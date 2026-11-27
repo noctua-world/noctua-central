@@ -2868,6 +2868,10 @@ fn the_daemons_limits_are_the_ones_the_registry_declares() {
         generated.interface_restore_countdown_ms,
         declared.interface_restore_countdown_ms
     );
+    assert_eq!(
+        generated.interface_answer_after_ms,
+        declared.interface_answer_after_ms
+    );
     assert_eq!(generated.pump_every_ms, declared.pump_every_ms);
     assert_eq!(generated.sweep_every_ms, declared.sweep_every_ms);
     assert_eq!(generated.stop_drain_ms, declared.stop_drain_ms);
@@ -2877,7 +2881,7 @@ fn the_daemons_limits_are_the_ones_the_registry_declares() {
     assert_eq!(generated.dev_logs_ring_lines, declared.dev_logs_ring_lines);
     assert_eq!(
         declared.each().len(),
-        18,
+        19,
         "a daemon limit was added or lost"
     );
 }

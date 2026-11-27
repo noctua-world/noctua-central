@@ -107,9 +107,10 @@ pub const DRAFT: &str = "draft";
 /// The document's own script: what the page says ([`LOADED`], [`SCALE`],
 /// [`ACTION`] and [`DRAFT`], and the keys, the lists, the focus and what the
 /// system's own pointer is over), and `window.noctua`'s calls, `draw`,
-/// `draft`, `keys`, `held`, `focus`, `seats` and `witness`, which bring the
-/// page to the state, tell it the keys in force and the seats that are not
-/// the system's own, and ask it what it shows.
+/// `draft`, `keys`, `held`, `focus`, `shown`, `asks`, `seats` and `witness`,
+/// which bring the page to the state, tell it the keys in force, that its
+/// window was shown and the seats that are not the system's own, and ask it
+/// what it shows.
 ///
 /// **The system's own pointer is said by what it is over**: whenever it
 /// moves onto another element, the target the nearest control or option
@@ -142,8 +143,10 @@ pub const DRAFT: &str = "draft";
 /// where the system's own seat is not in that state there; which part the
 /// system's own keyboard is in — none where the element it is on can no
 /// longer take it, since the system's webview drops it from there onto
-/// nothing a moment later; which parts draw anything; and every seat's
-/// state, by the element it is on.
+/// nothing a moment later — or the question open or the alert line's control
+/// it is on; which parts draw anything; which call an open question asks
+/// about and where the middle of its control that confirms is; and every
+/// seat's state, by the element it is on.
 ///
 /// **The keys are heard before anything else hears them**, on the window in
 /// its capture phase: the Leader's chord going down, which is said and kept
@@ -190,11 +193,43 @@ pub const DRAFT: &str = "draft";
 /// (`isTrusted`) on a click of the question's confirm or decline control, or
 /// on its cancel — Escape — is remembered with the question it was made in,
 /// and when the design system's dialog then says it closed with that same
-/// answer, the page says `answer`, the call's serial and the answer. A close
-/// no such press came before — a script's, a draw's — says nothing, so
-/// nothing in the page answers a call but a person's hand. A draw closes a
-/// question it brings and opens it again where it is still asked, the
-/// keyboard on declining, as the design system puts it.
+/// answer, the page says `answer`, the call's serial and the answer. A click
+/// or a cancel no person made is refused before the dialog hears it, so the
+/// question stays; and a close no such press came before — a script's own
+/// `close` or `requestSubmit` — says nothing and is asked again at once, so
+/// nothing in the page answers a call, or takes its question away, but a
+/// person's hand. A draw closes a question it brings and opens it again
+/// where it is still asked, the keyboard on declining, as the design system
+/// puts it — and the engine's word that the draw closed it, which arrives
+/// once it is open again, asks nothing again: only a question drawn as shown
+/// and found closed is.
+///
+/// **And only for a press of the question the person read**: a press counts
+/// from where it began — the key or the pointer going down, the person's own,
+/// inside the question — and it arms an answer only once the question has
+/// stood for as long as the region says (`data-noctua-answer-after`, the
+/// catalog's `interface_answer_after_ms`, which the window holds an answer to
+/// as well: `crate::over::ANSWER_AFTER`; none where the region says none)
+/// since it was drawn, asked again, or its window shown (`shown`, which the
+/// window calls), and never for a key held down, whose repeats are no press.
+/// A click or a cancel no armed press began is refused as a script's is, so
+/// the second press of a double press, a key held from the question before,
+/// and a press under way when a question appeared answer nothing and leave it
+/// asked. `asks` asks the question drawn again, which the window calls for an
+/// answer it did not take.
+///
+/// **The keyboard is never left on nothing by what stands over the
+/// interface**: the page keeps where the window last put the keyboard, or
+/// where it last said it went — the state's place for it, as far as the page
+/// knows. **While a question is open, `focus` moves nothing** — the question
+/// holds the keyboard, declining where it starts — and only keeps the place
+/// it names; once the question closes, or a draw takes it away, the keyboard
+/// goes to that place, whatever the engine gave it back to (the element it was
+/// on when the question opened, which may be nothing). **The alert line's
+/// control keeps it through a draw**: one that replaces the control the
+/// keyboard is on — the countdown beside it gone — puts it on the line's
+/// control as drawn, and one that takes the line away whole puts it in that
+/// place too.
 ///
 /// **A draw leaves nothing pointing at an option that is gone**: once a part
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
@@ -211,26 +246,58 @@ pub const SCRIPT: &str = r"(() => {
     const tab = event.target instanceof Element ? event.target.closest('#noctua-drawer .nd-tab') : null;
     if (tab) say('choose pages ' + tab.getAttribute('data-nd-value'));
   });
+  let since = performance.now();
+  let armed = null;
   let pressed = null;
+  const dwell = () => {
+    const over = document.getElementById('noctua-over');
+    return over ? parseInt(over.getAttribute('data-noctua-answer-after'), 10) : NaN;
+  };
   const asked = (element) => {
     const root = element instanceof Element ? element.closest('#noctua-over [data-nd-dialog]') : null;
     return root ? root.getAttribute('data-nd-dialog') : null;
   };
+  const begins = (event) => {
+    const name = asked(event.target);
+    armed = event.isTrusted && !event.repeat && performance.now() - since >= dwell() ? name : null;
+    if (name !== null && armed === null && ['Enter', ' ', 'Escape'].includes(event.key)) event.preventDefault();
+  };
+  document.addEventListener('keydown', begins, true);
+  document.addEventListener('pointerdown', begins, true);
+  const refuse = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
   document.addEventListener('click', (event) => {
-    const name = event.isTrusted ? asked(event.target) : null;
-    if (name === null) return;
-    if (event.target.closest('.nd-dialog-confirm')) pressed = [name, 'confirm'];
-    else if (event.target.closest('.nd-dialog-decline')) pressed = [name, 'decline'];
+    const name = asked(event.target);
+    const control = name === null ? null : event.target.closest('.nd-dialog-confirm, .nd-dialog-decline');
+    if (!control) return;
+    if (!event.isTrusted || armed !== name) refuse(event);
+    else pressed = [name, control.matches('.nd-dialog-confirm') ? 'confirm' : 'decline'];
   }, true);
   document.addEventListener('cancel', (event) => {
-    const name = event.isTrusted ? asked(event.target) : null;
-    if (name !== null) pressed = [name, 'decline'];
+    const name = asked(event.target);
+    if (name === null) return;
+    if (!event.isTrusted || armed !== name) refuse(event);
+    else pressed = [name, 'decline'];
   }, true);
+  const reask = () => {
+    const region = document.getElementById('noctua-over');
+    if (!region || !window.noctua.release || !window.noctua.enhance) return;
+    if (!region.querySelector('[data-nd-dialog][data-nd-shown=true]') || region.querySelector('dialog[open]')) return;
+    window.noctua.release(region);
+    window.noctua.enhance(region);
+    since = performance.now();
+  };
   document.addEventListener('nd-dialog-close', (event) => {
     const own = pressed;
     pressed = null;
+    armed = null;
     const { name, answer } = event.detail;
-    if (own && own[0] === name && own[1] === answer && name.startsWith('confirm-')) say('answer ' + name.slice(8) + ' ' + answer);
+    if (typeof name !== 'string' || !name.startsWith('confirm-')) return;
+    if (own && own[0] === name && own[1] === answer) say('answer ' + name.slice(8) + ' ' + answer);
+    else setTimeout(reask, 0);
+    settle();
   });
   document.addEventListener('input', (event) => {
     const area = event.target;
@@ -259,15 +326,21 @@ pub const SCRIPT: &str = r"(() => {
           : element.closest('footer .nd-footer-line[data-nd-kind=modeline]') ? 'modeline'
             : element.closest('#noctua-workspace') ? 'workspace' : null;
   let drawing = false;
+  let wanted = null;
   document.addEventListener('focusin', (event) => {
     const region = event.target instanceof Element ? regionOf(event.target) : null;
-    if (region) say('focus ' + region);
+    if (region) {
+      wanted = region;
+      say('focus ' + region);
+    }
   });
   document.addEventListener('focusout', () => {
     if (drawing) return;
     setTimeout(() => {
       const active = document.activeElement;
-      if (!active || active === document.body) say('focus workspace');
+      if (active && active !== document.body) return;
+      wanted = 'workspace';
+      say('focus workspace');
     }, 0);
   });
   const TARGET = /^[A-Za-z0-9._:\/-]{1,64}$/;
@@ -300,6 +373,25 @@ pub const SCRIPT: &str = r"(() => {
   const keyboardAt = () => {
     const active = document.activeElement;
     return active && active !== document.body ? regionOf(active) || 'workspace' : 'workspace';
+  };
+  const place = (where) => {
+    const active = document.activeElement;
+    if (where === 'workspace') {
+      if (active && active !== document.body && !active.closest('#noctua-workspace')) active.blur();
+      return;
+    }
+    const element = partOf(where);
+    if (!takes(element)) {
+      say('focus ' + keyboardAt());
+      return;
+    }
+    if (active !== element) element.focus();
+  };
+  const settle = () => {
+    if (wanted === null || document.querySelector('#noctua-over dialog[open]')) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && keeps(active) && regionOf(active) === wanted) return;
+    place(wanted);
   };
   const within = (where) => where === 'prompt'
     ? document.querySelector('footer')
@@ -400,7 +492,10 @@ pub const SCRIPT: &str = r"(() => {
       const region = next.id ? document.getElementById(next.id) : document.querySelector(next.localName);
       if (!region || !drawn.has(key)) return;
       const before = document.activeElement;
-      const held = before && before !== document.body && region.contains(before) ? regionOf(before) : null;
+      const inside = before !== null && before !== document.body && region.contains(before);
+      const held = inside ? regionOf(before) : null;
+      const lined = inside && key === 'noctua-over' && !before.closest('dialog');
+      const asking = key === 'noctua-over' && region.querySelector('dialog[open]') !== null;
       drawing = true;
       if (window.noctua.release) window.noctua.release(region);
       bring(region, drawn.get(key), next);
@@ -410,12 +505,20 @@ pub const SCRIPT: &str = r"(() => {
         if (!document.getElementById(holder.getAttribute('aria-activedescendant'))) holder.removeAttribute('aria-activedescendant');
       }
       drawing = false;
+      if (key === 'noctua-over') since = performance.now();
       const after = document.activeElement;
       if (held && (!after || !keeps(after))) {
         const part = partOf(held);
         if (keeps(part)) part.focus();
       }
+      if (key === 'noctua-over' && (inside || asking) && !region.querySelector('dialog[open]')) {
+        const control = lined ? region.querySelector('.nd-message-bar [data-nd-action]') : null;
+        if (!keeps(control)) settle();
+        else if (document.activeElement !== control) control.focus();
+      }
     },
+    shown() { since = performance.now(); },
+    asks() { reask(); },
     draft(text) {
       const area = document.querySelector('footer .nd-prompt-input');
       if (!area || area.value === text || area.closest('[data-nd-composing]')) return;
@@ -428,17 +531,9 @@ pub const SCRIPT: &str = r"(() => {
       else say('leader up');
     },
     focus(where) {
-      const active = document.activeElement;
-      if (where === 'workspace') {
-        if (active && active !== document.body && !active.closest('#noctua-workspace')) active.blur();
-        return;
-      }
-      const element = partOf(where);
-      if (!takes(element)) {
-        say('focus ' + keyboardAt());
-        return;
-      }
-      if (active !== element) element.focus();
+      wanted = where;
+      if (document.querySelector('#noctua-over dialog[open]')) return;
+      place(where);
     },
     seats(told) {
       const seat = window.noctua.seat;
@@ -522,7 +617,9 @@ pub const SCRIPT: &str = r"(() => {
           || (SCROLLS.includes(style.overflowX) && element.scrollWidth - element.clientWidth > 1);
         if (scrolls && !stops(element)) reachable = false;
       }
-      const placeOf = (element) => regionOf(element) || 'elsewhere';
+      const placeOf = (element) => regionOf(element)
+        || (element.closest('#noctua-over dialog') ? 'question'
+          : element.closest('#noctua-over .nd-message-bar') ? 'alert' : 'elsewhere');
       const active = document.activeElement;
       const keyboard = !active || !keeps(active) ? '-' : placeOf(active);
       const holds = (part) => part !== null && Array.from(part.querySelectorAll('*')).some(rendered);
@@ -559,8 +656,15 @@ pub const SCRIPT: &str = r"(() => {
           }
         }
       }
+      const open = document.querySelector('#noctua-over dialog[open]');
+      const confirming = open ? open.querySelector('.nd-dialog-confirm') : null;
+      const holder = open ? open.closest('#noctua-over [data-nd-dialog]') : null;
+      const serial = holder ? holder.getAttribute('data-nd-dialog').slice(8) : '';
+      const middle = confirming && /^[0-9]{1,19}$/.test(serial) ? confirming.getBoundingClientRect() : null;
+      const question = middle ? serial + '@' + Math.round(middle.left + middle.width / 2) + ','
+        + Math.round(middle.top + middle.height / 2) : '-';
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
-        shows.length ? shows.join(',') : '-', ...seen].join(' '));
+        shows.length ? shows.join(',') : '-', question, ...seen].join(' '));
     },
   };
 })();";
@@ -576,7 +680,9 @@ pub const SCRIPT: &str = r"(() => {
 /// page (`seats.js`);
 /// and what stands over the interface to `dialog.js`, which opens a question
 /// shown, puts the keyboard on declining and says how it closed, and to
-/// `message-bar.js`, which counts the alert line down to its deadline.
+/// `message-bar.js`, which counts the alert line down to its deadline — both
+/// taken back before a draw, so an element a draw turns from the line into a
+/// question, or back, is handed to the script of what it became.
 ///
 /// A drawer's behaviour is never taken back, so where the focus came into it
 /// from is still known when a draw collapses it.
@@ -590,9 +696,9 @@ import { enhanceTabs, releaseTabs } from "./dist/tabs.js";
 import { enhanceRoving } from "./dist/roving.js";
 import { seatHover, seatFocus, seatDrag, seatOption, clearSeat } from "./dist/seats.js";
 import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
-import { enhanceMessageBars } from "./dist/message-bar.js";
+import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
 window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); };
-window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); };
+window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
 /// The document, in `locale` and `theme`, its footer `footer`, as the
@@ -894,8 +1000,10 @@ pub(crate) mod tests {
                      <div id=\"noctua-sidebar\" class=\"contents\"></div>\
                      <div id=\"noctua-workspace\" class=\"flex-1\"></div></div>{}\
                      <div id=\"noctua-drawer\" class=\"contents\"></div>\
-                     <div id=\"noctua-over\" class=\"contents\"></div></main>",
-                    markup(&first)
+                     <div id=\"noctua-over\" class=\"contents\" \
+                     data-noctua-answer-after=\"{}\"></div></main>",
+                    markup(&first),
+                    nc_catalog::DAEMON.interface_answer_after_ms
                 )
             );
         }
@@ -922,8 +1030,10 @@ pub(crate) mod tests {
             "say('choose ' + event.detail.name + ' ' + event.detail.value);".to_owned(),
             "say('active ' + event.detail.name + ' ' + event.detail.value);".to_owned(),
             "say(active === null ? 'send' : 'send ' + active);".to_owned(),
-            "if (region) say('focus ' + region);".to_owned(),
-            "if (!active || active === document.body) say('focus workspace');".to_owned(),
+            "if (region) {\n      wanted = region;\n      say('focus ' + region);".to_owned(),
+            "if (active && active !== document.body) return;\n      wanted = 'workspace';\n      \
+             say('focus workspace');"
+                .to_owned(),
             "if (drawing) return;".to_owned(),
             "const regionOf = (element) => element.closest('#noctua-drawer') ? 'drawer'\n    \
              : element.closest('#noctua-sidebar') ? 'sidebar'\n      \
@@ -932,7 +1042,7 @@ pub(crate) mod tests {
              : element.closest('footer .nd-footer-line[data-nd-kind=modeline]') ? 'modeline'\n            \
              : element.closest('#noctua-workspace') ? 'workspace' : null;"
                 .to_owned(),
-            "if (where === 'workspace') {\n        \
+            "if (where === 'workspace') {\n      \
              if (active && active !== document.body && !active.closest('#noctua-workspace')) \
              active.blur();"
                 .to_owned(),
@@ -977,7 +1087,7 @@ pub(crate) mod tests {
              enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
              enhanceDialogs(root); };",
             "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
-             releaseDialogs(root); };",
+             releaseDialogs(root); releaseMessageBars(root); };",
         ] {
             assert!(ENHANCES.contains(handed), "{handed} is not in {ENHANCES}");
         }
@@ -992,6 +1102,7 @@ pub(crate) mod tests {
             ("dialog.js", "export function enhanceDialogs("),
             ("dialog.js", "export function releaseDialogs("),
             ("message-bar.js", "export function enhanceMessageBars("),
+            ("message-bar.js", "export function releaseMessageBars("),
         ] {
             assert!(
                 noctua_design_dist::FILES
@@ -1004,29 +1115,57 @@ pub(crate) mod tests {
 
     /// An answer to a held call is said only for the person's own press:
     /// the press is taken only where the engine marks it the person's, on the
-    /// question's own confirm or decline control or its own cancel, and the
-    /// answer is said only when the dialog closed with the answer that press
-    /// gave, in the question it was made in — never for a close alone. The
-    /// design system's dialog says how it closed by the event and the answers
-    /// this reads, and puts the keyboard on declining. What each does in the
-    /// system's webview is held by
-    /// `apps/desktop/tests/the_window_answers_what_waits.rs`.
+    /// question's own confirm or decline control or its own cancel, begun by
+    /// a key or a pointer going down once the question had stood as long as
+    /// the window holds it to, and the answer is said only when the dialog
+    /// closed with the answer that press gave, in the question it was made in
+    /// — never for a close alone, which is asked again. The design system's
+    /// dialog says how it closed by the event and the answers this reads, and
+    /// puts the keyboard on declining. **These are the script's words; what
+    /// they do is run**: `--probe` presses, submits and closes a question by
+    /// script in the system's webview and holds that nothing is answered
+    /// (`crate::host::Exercised::unanswered`), and
+    /// `apps/desktop/tests/the_window_answers_what_waits.rs` presses real keys
+    /// and a real pointer.
     #[test]
     pub(crate) fn the_script_says_an_answer_only_for_the_persons_own_press() {
         for written in [
             "let pressed = null;",
             "const root = element instanceof Element ? \
              element.closest('#noctua-over [data-nd-dialog]') : null;",
-            "const name = event.isTrusted ? asked(event.target) : null;\n    \
-             if (name === null) return;\n    \
-             if (event.target.closest('.nd-dialog-confirm')) pressed = [name, 'confirm'];\n    \
-             else if (event.target.closest('.nd-dialog-decline')) pressed = [name, 'decline'];",
+            "armed = event.isTrusted && !event.repeat && performance.now() - since >= dwell() ? \
+             name : null;",
+            "return over ? parseInt(over.getAttribute('data-noctua-answer-after'), 10) : NaN;",
+            "if (name !== null && armed === null && ['Enter', ' ', 'Escape'].includes(event.key)) \
+             event.preventDefault();",
+            "document.addEventListener('keydown', begins, true);\n  \
+             document.addEventListener('pointerdown', begins, true);",
+            "const refuse = (event) => {\n    event.preventDefault();\n    \
+             event.stopPropagation();\n  };",
+            "const control = name === null ? null : \
+             event.target.closest('.nd-dialog-confirm, .nd-dialog-decline');\n    \
+             if (!control) return;\n    \
+             if (!event.isTrusted || armed !== name) refuse(event);\n    \
+             else pressed = [name, control.matches('.nd-dialog-confirm') ? 'confirm' : 'decline'];",
             "document.addEventListener('cancel', (event) => {\n    \
-             const name = event.isTrusted ? asked(event.target) : null;\n    \
-             if (name !== null) pressed = [name, 'decline'];",
-            "const own = pressed;\n    pressed = null;",
-            "if (own && own[0] === name && own[1] === answer && name.startsWith('confirm-')) \
-             say('answer ' + name.slice(8) + ' ' + answer);",
+             const name = asked(event.target);\n    \
+             if (name === null) return;\n    \
+             if (!event.isTrusted || armed !== name) refuse(event);\n    \
+             else pressed = [name, 'decline'];",
+            "const own = pressed;\n    pressed = null;\n    armed = null;",
+            "if (typeof name !== 'string' || !name.startsWith('confirm-')) return;",
+            "if (!region.querySelector('[data-nd-dialog][data-nd-shown=true]') || \
+             region.querySelector('dialog[open]')) return;\n    \
+             window.noctua.release(region);\n    window.noctua.enhance(region);\n    \
+             since = performance.now();",
+            "if (key === 'noctua-over') since = performance.now();",
+            "shown() { since = performance.now(); },",
+            "asks() { reask(); },",
+            "focus(where) {\n      wanted = where;\n      \
+             if (document.querySelector('#noctua-over dialog[open]')) return;\n      \
+             place(where);",
+            "if (own && own[0] === name && own[1] === answer) say('answer ' + name.slice(8) + ' ' + \
+             answer);",
             "document.getElementById('noctua-over')];",
             "['alert', document.querySelector('#noctua-over .nd-message-bar')], \
              ['question', document.querySelector('#noctua-over dialog[open]')]]",
@@ -1040,8 +1179,20 @@ pub(crate) mod tests {
         );
         assert_eq!(
             SCRIPT.matches("pressed = [").count(),
+            2,
+            "a click and a cancel give one"
+        );
+        assert_eq!(
+            SCRIPT.matches("armed = ").count(),
             3,
-            "three presses give one"
+            "a press is declared, armed where it begins, and disarmed once a question closed"
+        );
+        assert!(
+            crate::over::markup(&crate::over::View::default()).contains(&format!(
+                "data-noctua-answer-after=\"{}\"",
+                crate::over::ANSWER_AFTER.as_millis()
+            )),
+            "the page holds a question as long as the window does, read off the region"
         );
         assert_eq!(crate::over::ASKS, "confirm-");
         assert_eq!(
@@ -1073,27 +1224,46 @@ pub(crate) mod tests {
     /// A draw that takes away the element the keyboard is on, or leaves it
     /// unable to take it, puts it on the own element of the part it was in,
     /// where that part still holds one that can take it; a part `focus`
-    /// names that cannot take it is answered with where the keyboard is; and
-    /// the witness says a keyboard on an element that cannot take it as on
-    /// nothing, and holds every box that scrolls to being a stop of the
-    /// keyboard or holding one. What each does in the system's webview is
-    /// held by `apps/desktop/tests/the_window_follows_its_daemon.rs`, the
-    /// window suite.
+    /// names that cannot take it is answered with where the keyboard is; a
+    /// draw that replaces the alert line's control under the keyboard puts it
+    /// on the control as drawn, and one that takes the line or a question
+    /// away, or a question closing, puts it where the window put it last; the
+    /// question keeps it while it is open; and the witness says a keyboard on
+    /// an element that cannot take it as on nothing, and holds every box that
+    /// scrolls to being a stop of the keyboard or holding one. What each does
+    /// in the system's webview is held by
+    /// `apps/desktop/tests/the_window_follows_its_daemon.rs`, the window
+    /// suite, and by `--probe`'s exercise (`crate::host::Exercised::lined`
+    /// and `stayed`).
     #[test]
     fn the_script_keeps_the_keyboard_where_the_state_says() {
         for written in [
-            "const held = before && before !== document.body && region.contains(before) ? \
-             regionOf(before) : null;",
+            "const inside = before !== null && before !== document.body && \
+             region.contains(before);\n      const held = inside ? regionOf(before) : null;",
             "if (held && (!after || !keeps(after))) {\n        \
              const part = partOf(held);\n        \
              if (keeps(part)) part.focus();",
+            "const lined = inside && key === 'noctua-over' && !before.closest('dialog');",
+            "const asking = key === 'noctua-over' && region.querySelector('dialog[open]') !== null;",
+            "if (key === 'noctua-over' && (inside || asking) && \
+             !region.querySelector('dialog[open]')) {\n        \
+             const control = lined ? region.querySelector('.nd-message-bar [data-nd-action]') : \
+             null;\n        if (!keeps(control)) settle();\n        \
+             else if (document.activeElement !== control) control.focus();",
+            "if (own && own[0] === name && own[1] === answer) say('answer ' + name.slice(8) + ' ' + \
+             answer);\n    else setTimeout(reask, 0);\n    settle();",
+            "if (wanted === null || document.querySelector('#noctua-over dialog[open]')) return;",
+            "if (active && active !== document.body && keeps(active) && regionOf(active) === wanted) \
+             return;\n    place(wanted);",
+            "|| (element.closest('#noctua-over dialog') ? 'question'\n          \
+             : element.closest('#noctua-over .nd-message-bar') ? 'alert' : 'elsewhere');",
             "const takes = (element) => element !== null && !element.closest('[inert], [hidden]');",
             "const TAKERS = '[tabindex], a[href], button:enabled, input:enabled, \
              select:enabled, textarea:enabled';",
             "const keeps = (element) => takes(element) && element.matches(TAKERS) && \
              element.getClientRects().length > 0;",
             "const keyboard = !active || !keeps(active) ? '-' : placeOf(active);",
-            "if (!takes(element)) {\n        say('focus ' + keyboardAt());\n        return;\n      }",
+            "if (!takes(element)) {\n      say('focus ' + keyboardAt());\n      return;\n    }",
             "return active && active !== document.body ? regionOf(active) || 'workspace' : \
              'workspace';",
             "if (scrolls && !stops(element)) reachable = false;",

@@ -916,6 +916,9 @@ pub struct DaemonLimits {
     /// How long the interface's alert line counts down before it restores the
     /// daemon it lost.
     pub interface_restore_countdown_ms: u64,
+    /// How long a question about a call held for the person stands in a
+    /// window shown before a press in it answers anything.
+    pub interface_answer_after_ms: u64,
     /// How often the daemon pumps its kernel.
     pub pump_every_ms: u64,
     /// How often the daemon sweeps the blobs no committed unit holds.
@@ -956,6 +959,7 @@ impl DaemonLimits {
             ipc_note_max_bytes,
             ipc_display_value_max_bytes,
             interface_restore_countdown_ms,
+            interface_answer_after_ms,
             pump_every_ms,
             sweep_every_ms,
             stop_drain_ms,
@@ -1039,6 +1043,12 @@ impl DaemonLimits {
                 interface_restore_countdown_ms,
                 Unit::Milliseconds,
                 "How long the interface's alert line counts down before it restores the daemon",
+            ),
+            wide(
+                "interface_answer_after_ms",
+                interface_answer_after_ms,
+                Unit::Milliseconds,
+                "How long a question about a held call stands before a press answers it",
             ),
             wide(
                 "pump_every_ms",

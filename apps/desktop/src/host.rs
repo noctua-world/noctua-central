@@ -65,17 +65,20 @@
 //! **It attaches as the desktop its daemon started, and answers what waits
 //! for the person** ([`crate::client::Standing`], [`crate::over`]): the
 //! secret its standard input holds is read on a thread of its own, since an
-//! input nobody closes never ends, and proven on the asking connection; a
-//! call the watched state lists as held is read by `confirmations.read` and
-//! asked in the design system's alert dialog, by an attached window alone,
-//! and the page's word for the person's own press there
-//! ([`Said::Answer`]) is sent as a confirm or a decline for the call being
-//! asked about and no other ([`crate::over::answered`]) — which no command,
-//! key, list, control or surface reaches. A window whose secret a daemon
-//! refuses was another daemon's: it announces where it runs and ends.
+//! input nobody closes never ends, and proven on the asking connection, which
+//! runs on a runtime of its own between two requests, so the protocol's ping
+//! keeps it, and the attach, alive while nothing is asked; a call the watched
+//! state lists as held is read by `confirmations.read` and asked in the
+//! design system's alert dialog, by an attached window alone, the window
+//! shown for it where the state says it is hidden ([`show_asks`]), and the
+//! page's word for the person's own press there ([`Said::Answer`]) is sent as
+//! a confirm or a decline for the call being asked about and no other, from a
+//! question that has stood to be read ([`crate::over::answered`]) — which no
+//! command, key, list, control or surface reaches. A window whose secret a
+//! daemon refuses was another daemon's: it announces where it runs and ends.
 //! **Before an undo, the info line says what it takes back**
-//! ([`SHOWN_BEFORE`]): `kernel.history`'s next step, and the agent that made
-//! it.
+//! ([`SHOWN_BEFORE`], `crate::client::Asker::run`): `kernel.history`'s next
+//! step, and the agent that made it.
 //!
 //! **It outlives its daemon, says so, and restores it** (§12.17,
 //! `nc_ipc::alert`): once following the daemon says it is lost, the window
@@ -168,9 +171,10 @@ pub enum Said {
     /// everything after the word and its one space.
     Draft(String),
     /// `exercised <enhanced> <kept> <written> <rails> <capped> <pointed>
-    /// <refused>`, each `1` or `0`: what a probe's exercise of the footer and
-    /// the drawer found (`EXERCISE`) — said by a probe's exercise alone.
-    Exercised([bool; 7]),
+    /// <refused> <lined> <stayed> <asked>`, each `1` or `0`: what a probe's
+    /// exercise of the footer, the drawer and what stands over them found
+    /// (`EXERCISE`) — said by a probe's exercise alone.
+    Exercised([bool; 10]),
     /// `leader down`: the page saw the Leader's chord go down.
     LeaderDown,
     /// `leader up`: one of the Leader's modifiers was let go while it was
@@ -245,6 +249,11 @@ pub struct Witnessed {
     /// The parts that draw anything, of `footer`, `drawer`, `sidebar` and
     /// `workspace`, in that order.
     pub shows: Vec<String>,
+    /// The question open, while one is: the serial of the call it asks
+    /// about, and the middle of its control that confirms, in CSS pixels from
+    /// the page's corner — which call it is, and where a test's own pointer
+    /// presses it.
+    pub asked: Option<(u64, (u32, u32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -261,14 +270,18 @@ const PARTS: [&str; 6] = [
     "question",
 ];
 
-/// The parts the system's own keyboard may be said to be in.
-const KEYBOARDS: [&str; 8] = [
+/// The parts the system's own keyboard may be said to be in: one the state
+/// names, the question asked or the alert line's control, which stand over
+/// every part, or anywhere else, or nothing.
+const KEYBOARDS: [&str; 10] = [
     "prompt",
     "drawer",
     "sidebar",
     "info",
     "modeline",
     "workspace",
+    "question",
+    "alert",
     "elsewhere",
     "-",
 ];
@@ -277,8 +290,9 @@ const KEYBOARDS: [&str; 8] = [
 const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
 
 /// What a witness's words say, where they are what one says: its size, four
-/// bits, the keyboard, the parts and at most five states of each seat the
-/// kernel allows, each word of its closed shape.
+/// bits, the keyboard, the parts, the question open — its serial and the
+/// middle of its confirming control — or `-`, and at most five states of each
+/// seat the kernel allows, each word of its closed shape.
 fn witnessed(words: &[&str]) -> Option<Witnessed> {
     let [
         width,
@@ -289,10 +303,18 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         styled,
         keyboard,
         shows,
+        asked,
         seats @ ..,
     ] = words
     else {
         return None;
+    };
+    let asked = if *asked == "-" {
+        None
+    } else {
+        let (serial, middle) = asked.split_once('@')?;
+        let (across, down) = middle.split_once(',')?;
+        Some((number(serial)?, (number(across)?, number(down)?)))
     };
     let shows: Vec<String> = if *shows == "-" {
         Vec::new()
@@ -328,6 +350,7 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 styled: bit(styled)?,
                 keyboard: (*keyboard).to_owned(),
                 shows,
+                asked,
                 seats,
             })
         })
@@ -365,9 +388,14 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     let at = window
         .at
         .map_or_else(|| "-".to_owned(), |(x, y)| format!("{x},{y}"));
+    let asked = seen.asked.map_or_else(
+        || "-".to_owned(),
+        |(serial, (x, y))| format!("{serial}@{x},{y}"),
+    );
     format!(
         "witnessed shown={} decorated={} attached={} at={at} drawn={drawn:016x} page={}x{} \
-         fits={} lines={} reachable={} styled={} keyboard={} shows={} seats={}",
+         fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
+         seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -471,6 +499,9 @@ pub fn said(message: &str) -> Option<Said> {
             capped,
             pointed,
             refused,
+            lined,
+            stayed,
+            asked,
         ] => Some(Said::Exercised([
             bit(enhanced)?,
             bit(kept)?,
@@ -479,6 +510,9 @@ pub fn said(message: &str) -> Option<Said> {
             bit(capped)?,
             bit(pointed)?,
             bit(refused)?,
+            bit(lined)?,
+            bit(stayed)?,
+            bit(asked)?,
         ])),
         ["send"] => Some(Said::Send(None)),
         ["escape"] => Some(Said::Escape),
@@ -525,6 +559,9 @@ pub enum Arrived {
     /// The call held as this serial, as `confirmations.read` answered it;
     /// none where the kernel holds none as it any longer.
     Held(u64, Option<Pending>),
+    /// The answer sent for the call held as this serial: whether the daemon
+    /// took it.
+    Settled(u64, bool),
 }
 
 /// Why no window was opened.
@@ -860,15 +897,17 @@ impl Showing {
 }
 
 /// `window` shown or hidden as `showing` says, and focused when it is shown
-/// by this.
-fn apply(window: &Window, showing: Showing) {
+/// by this: whether this showed it.
+fn apply(window: &Window, showing: Showing) -> bool {
     let shows = showing.shows();
-    if window.is_visible() != shows {
+    let changed = window.is_visible() != shows;
+    if changed {
         window.set_visible(shows);
         if shows {
             window.set_focus();
         }
     }
+    changed && shows
 }
 
 /// What [`probe`] saw of one window, opened and closed.
@@ -902,7 +941,7 @@ pub struct Seen {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "fourteen facts a probe observes, each independent of the others: there is no \
+    reason = "seventeen facts a probe observes, each independent of the others: there is no \
               state they move through, so no machine to write"
 )]
 pub struct Exercised {
@@ -918,7 +957,8 @@ pub struct Exercised {
     pub acted: bool,
     /// The footer brought to new markup showed what the markup changed and
     /// kept the focus on the chevron and what the design system's script
-    /// added to the prompt.
+    /// added to the prompt; and the info line collapsed with the keyboard on
+    /// its expanded box put it on the chevron, never on nothing.
     pub kept: bool,
     /// A draft written into the prompt reached its text area.
     pub written: bool,
@@ -948,6 +988,21 @@ pub struct Exercised {
     /// them — Super's own key going down and up, and no Meta flag on any key
     /// — was said going down, a key pressed with it held, and going up.
     pub held: bool,
+    /// The alert line's control, the keyboard on it, kept the keyboard
+    /// through the draw that takes the countdown beside it away, and the
+    /// line taken away whole left it where the window had put it last.
+    pub lined: bool,
+    /// A question kept the keyboard on declining while the window put it on
+    /// nothing and then on the prompt line, and gave it to the prompt line,
+    /// where the window put it last, once a draw took the question away and
+    /// once a script closed it — not to the nothing it opened over.
+    pub stayed: bool,
+    /// A question drawn and left to stand took no answer from anything a
+    /// script does — a press and a key it dispatches on the confirming
+    /// control, a cancel, a submit of the question's form, the dialog closed
+    /// with the confirming answer, a draw that takes the question away — and
+    /// was asked again after each that closed it: the page said no `answer`.
+    pub unanswered: bool,
 }
 
 /// The text a probe's exercise types into the prompt.
@@ -975,8 +1030,11 @@ const PROBED_TAB: u64 = 3;
 /// is over; typing into the prompt, and activating the
 /// info line's chevron with the focus on it; the draw, after which the
 /// chevron still has the focus and says the line is expanded, the message is
-/// shown, the prompt still holds what was typed and is still enhanced; a
-/// draft written; the drawer drawn, after which the design system's scripts
+/// shown, the prompt still holds what was typed and is still enhanced; the
+/// keyboard put on the expanded line's box and the line drawn collapsed
+/// (`{collapsed}`), after which the keyboard is on the chevron, not on the
+/// box that is no stop now, and the line drawn expanded again; a draft
+/// written; the drawer drawn, after which the design system's scripts
 /// took it and its tabs rail, and it stands below the footer inside the
 /// window with its content scrolling, shorter than the workspace area and at
 /// the share of the room the footer leaves that its markup names, and every
@@ -984,10 +1042,24 @@ const PROBED_TAB: u64 = 3;
 /// prompt pointing at the list's active option; a tab and collapse pressed; a
 /// Leader holding Super pressed as `WebKitGTK` reports its keys (`{keys}`);
 /// both drawn closed, after which nothing points at an option that is gone;
-/// and the keyboard given up to nothing. It says what it found as
+/// the keyboard given up to nothing; then, the window putting the keyboard on
+/// the prompt line, the alert line drawn counting down (`{lost}`), the
+/// keyboard put on its control, the line drawn again with no countdown
+/// (`{acted}`), after which the keyboard is on the control as drawn, and the
+/// line taken away (`{none}`), after which it is on the prompt line again; a
+/// question drawn (`{asked}`) over a keyboard the window gave up to nothing,
+/// declining taking it, the window putting it on nothing and then on the
+/// prompt line while the question stands, and the question taken away, after
+/// which it is on the prompt line; and a question drawn again and left to
+/// stand as long as one takes no answer (`{stands}`), then pressed, keyed,
+/// cancelled, submitted and closed as confirmed by this script, which no
+/// engine marks a person's — the keyboard on the prompt line, where the
+/// window put it last, once the close let it go — asked again after each
+/// that closed it, and taken away by a draw. It says what it found as
 /// [`Said::Exercised`] once the policy has refused both loads, or a second
 /// has passed, after the draft, the action, the tab, the control, the keys
-/// and the keyboard's places the page's own script said.
+/// and the keyboard's places the page's own script said — and any answer it
+/// said, which is the defect the last steps look for.
 const EXERCISE: &str = "(() => {
   const refused = window.noctuaRefused || [];
   fetch('http://127.0.0.1:9/probed').catch(() => null);
@@ -1006,11 +1078,18 @@ const EXERCISE: &str = "(() => {
   toggle.focus();
   toggle.click();
   {draw}
-  const kept = document.activeElement === toggle
+  const drawn = document.activeElement === toggle
     && toggle.getAttribute('aria-expanded') === 'true'
     && footer.textContent.includes('{message}')
     && area.value === '{typed}'
     && enhanced();
+  const scroller = footer.querySelector('.nd-footer-line[data-nd-kind=info] [tabindex]');
+  if (scroller) scroller.focus();
+  const boxed = scroller !== null && document.activeElement === scroller;
+  {collapsed}
+  const kept = drawn && boxed && document.activeElement === toggle
+    && toggle.getAttribute('aria-expanded') === 'false';
+  {draw}
   window.noctua.draft('{written}');
   const written = area.value === '{written}';
   {drawer}
@@ -1057,6 +1136,28 @@ const EXERCISE: &str = "(() => {
   const pointed = pointedOpen && Array.from(document.querySelectorAll('[aria-activedescendant]'))
     .every((holder) => document.getElementById(holder.getAttribute('aria-activedescendant')) !== null);
   if (document.activeElement) document.activeElement.blur();
+  const over = document.getElementById('noctua-over');
+  const offer = () => over.querySelector('.nd-message-bar [data-nd-action]');
+  const surface = () => over.querySelector('dialog');
+  const open = () => surface() !== null && surface().open;
+  const declining = () => open() && document.activeElement === over.querySelector('.nd-dialog-decline');
+  const prompted = () => document.activeElement === document.querySelector('footer .nd-prompt-input');
+  let lined = false;
+  let stayed = false;
+  let asked = false;
+  const made = (kind, type, more) => new kind(type, { bubbles: true, cancelable: true, ...more });
+  const scripted = () => {
+    const confirm = over.querySelector('.nd-dialog-confirm');
+    if (!confirm) return;
+    confirm.dispatchEvent(made(PointerEvent, 'pointerdown', {}));
+    confirm.dispatchEvent(made(MouseEvent, 'click', {}));
+    confirm.dispatchEvent(made(KeyboardEvent, 'keydown', { key: 'Enter', code: 'Enter' }));
+    confirm.click();
+    surface().dispatchEvent(made(Event, 'cancel', {}));
+    asked = asked && open();
+    const form = confirm.closest('form');
+    if (form) form.requestSubmit(confirm);
+  };
   const off = (address) => address.startsWith('http://127.0.0.1:9');
   const bit = (held) => (held ? '1' : '0');
   const finish = (left) => {
@@ -1066,9 +1167,51 @@ const EXERCISE: &str = "(() => {
     }
     const turned = refused.filter(off).length === 2 && refused.every(off);
     window.ipc.postMessage('exercised ' + bit(wasEnhanced) + ' ' + bit(kept) + ' ' + bit(written)
-      + ' ' + bit(rails) + ' ' + bit(capped) + ' ' + bit(pointed) + ' ' + bit(turned));
+      + ' ' + bit(rails) + ' ' + bit(capped) + ' ' + bit(pointed) + ' ' + bit(turned)
+      + ' ' + bit(lined) + ' ' + bit(stayed) + ' ' + bit(asked));
   };
-  setTimeout(() => finish(40), 0);
+  setTimeout(() => {
+    window.noctua.focus('prompt');
+    {lost}
+    if (offer()) offer().focus();
+    const offered = offer() !== null && document.activeElement === offer();
+    {acted}
+    const kept = offered && offer() !== null && document.activeElement === offer()
+      && over.querySelector('[data-nd-deadline]') === null;
+    {none}
+    lined = kept && offer() === null && prompted();
+    window.noctua.focus('workspace');
+    {asked}
+    stayed = declining();
+    window.noctua.focus('workspace');
+    window.noctua.focus('prompt');
+    stayed = stayed && declining();
+    {none}
+    stayed = stayed && !open() && prompted();
+    window.noctua.focus('workspace');
+    {asked}
+    asked = open();
+    setTimeout(() => {
+      scripted();
+      setTimeout(() => {
+        asked = asked && open();
+        window.noctua.focus('prompt');
+        let closed = false;
+        document.addEventListener('nd-dialog-close', () => {
+          closed = true;
+          stayed = stayed && !open() && prompted();
+        }, { once: true });
+        if (open()) surface().close('confirm');
+        setTimeout(() => {
+          stayed = stayed && closed;
+          asked = asked && open();
+          {none}
+          asked = asked && !open();
+          setTimeout(() => finish(40), 100);
+        }, 100);
+      }, 100);
+    }, {stands});
+  }, 50);
 })();";
 
 /// The drawer a probe's exercise draws: the command list over the leader
@@ -1128,9 +1271,51 @@ fn probed_drawer(locale: nc_catalog::Locale) -> crate::drawer::View {
     )
 }
 
+/// The moment the alert line a probe's exercise draws counts down to, in
+/// milliseconds since the Unix epoch: the first of the year 2100, which no
+/// probe reaches.
+const PROBED_DEADLINE: u64 = 4_102_444_800_000;
+
+/// The call that draws the alert line over a probe's page, counting down to
+/// `deadline_ms` or counting nothing.
+fn probed_line(deadline_ms: Option<u64>, locale: nc_catalog::Locale) -> String {
+    let line = Line {
+        said: nc_ipc::alert::Said::NotRunning,
+        offer: Offer::RestoreNow,
+        deadline_ms,
+    };
+    crate::footer::draw(&crate::over::markup(&crate::over::view(
+        None,
+        true,
+        None,
+        Some(line),
+        locale,
+    )))
+}
+
+/// The call that draws a question over a probe's page: a held switch of MCP
+/// to on, asked by an attached window.
+fn probed_question(locale: nc_catalog::Locale) -> String {
+    let pending = Pending {
+        serial: 1,
+        command: "settings.mcp.set".to_owned(),
+        agent: None,
+        irreversible: false,
+        args: r#"{"on":true}"#.to_owned(),
+    };
+    crate::footer::draw(&crate::over::markup(&crate::over::view(
+        Some((&pending, None, 0)),
+        true,
+        None,
+        None,
+        locale,
+    )))
+}
+
 /// The exercise of the footer and the drawer a window opened for `context`
 /// is put through (`EXERCISE`).
 fn exercise(context: Context) -> String {
+    let locale = context.locale;
     let drawer = probed_drawer(context.locale);
     let mut view = crate::footer::view(None, context);
     view.info.expanded = true;
@@ -1140,12 +1325,29 @@ fn exercise(context: Context) -> String {
         ..view.clone()
     };
     view.controls = drawer.controls();
+    let mut collapsed = view.clone();
+    collapsed.info.expanded = false;
     EXERCISE
         .replace("{typed}", PROBED_DRAFT)
         .replace("{message}", PROBED_MESSAGE)
         .replace("{written}", PROBED_WRITTEN)
         .replace("{tab}", &PROBED_TAB.to_string())
         .replace("{keys}", &probed_keys().to_canonical())
+        .replace("{lost}", &probed_line(Some(PROBED_DEADLINE), locale))
+        .replace("{acted}", &probed_line(None, locale))
+        .replace("{asked}", &probed_question(locale))
+        .replace(
+            "{none}",
+            &crate::footer::draw(&crate::over::markup(&crate::over::View::default())),
+        )
+        .replace(
+            "{stands}",
+            &(crate::over::ANSWER_AFTER.as_millis() + 100).to_string(),
+        )
+        .replace(
+            "{collapsed}",
+            &crate::footer::draw(&crate::footer::markup(&collapsed)),
+        )
         .replace(
             "{draw}",
             &crate::footer::draw(&crate::footer::markup(&view)),
@@ -1216,6 +1418,9 @@ struct Watched {
     shrunk: bool,
     /// The page's size it had last said when the window was asked.
     before: Option<(u32, u32)>,
+    /// Whether its page said an answer to a held call, which nothing a
+    /// script does may make it say.
+    answered: bool,
     /// What the page's own script said while the footer and the drawer were
     /// exercised: a draft, an action, a tab, a control, the keys held and the
     /// keyboard's places.
@@ -1263,6 +1468,7 @@ impl Watched {
             shrunk: false,
             before: None,
             exercised: Exercised::default(),
+            answered: false,
             held: 0,
             placed: 0,
             context,
@@ -1312,7 +1518,20 @@ impl Watched {
             Said::Hover(ref target) => {
                 self.exercised.hovered |= target.as_deref() == Some(Action::ExpandInfo.command());
             }
-            Said::Exercised([enhanced, kept, written, rails, capped, pointed, refused]) => {
+            Said::Exercised(
+                [
+                    enhanced,
+                    kept,
+                    written,
+                    rails,
+                    capped,
+                    pointed,
+                    refused,
+                    lined,
+                    stayed,
+                    asked,
+                ],
+            ) => {
                 self.seen.footer = Some(Exercised {
                     enhanced,
                     kept,
@@ -1321,6 +1540,9 @@ impl Watched {
                     capped,
                     pointed,
                     refused,
+                    lined,
+                    stayed,
+                    unanswered: asked && !self.answered,
                     held: self.held == 3,
                     placed: self.placed == 2,
                     ..self.exercised
@@ -1341,9 +1563,9 @@ impl Watched {
             | Said::Active(..)
             | Said::Focus(_)
             | Said::Escape
-            | Said::Answer(..)
             | Said::Offer(_)
             | Said::Seen(_) => {}
+            Said::Answer(..) => self.answered = true,
         }
         false
     }
@@ -1588,6 +1810,35 @@ pub const HELD_READ: &str = "confirmations.read";
 /// with the agent that made it (`crate::over::step_said`).
 pub const SHOWN_BEFORE: [(&str, &str); 1] = [("kernel.undo", "kernel.history")];
 
+/// The command the window reads what it shows from before it runs `command`,
+/// where it shows something first ([`SHOWN_BEFORE`]).
+#[must_use]
+pub fn shown_before(command: &str) -> Option<String> {
+    SHOWN_BEFORE
+        .iter()
+        .find(|(before, _)| *before == command)
+        .map(|(_, shown)| (*shown).to_owned())
+}
+
+/// `window.show` for this window, as the window asks it for a call held
+/// while it is hidden (`crate::over::raises`).
+#[must_use]
+pub fn show_asks(window: u64, locale: nc_catalog::Locale) -> Ask {
+    Ask::Dispatch {
+        command: "window.show".to_owned(),
+        arguments: nc_canon::Value::object([(
+            "window",
+            nc_canon::Value::Integer(i64::try_from(window).unwrap_or(i64::MAX)),
+        )]),
+        clear: false,
+        locale,
+    }
+}
+
+/// How often a test's install is told what its window shows while its daemon
+/// is lost, when no state moves to tell it: every other look.
+pub const TOLD_EVERY: Duration = Duration::from_millis(500);
+
 /// What activating the footer's control `action` asks: its command, with its
 /// arguments, dispatched as the person — and **its refusal said on the info
 /// line** in `locale`, as a key's or a list's is, never dropped.
@@ -1661,13 +1912,28 @@ pub fn refused_said(refusal: &nc_ipc::Refusal, locale: nc_catalog::Locale) -> St
 }
 
 /// `info.say` with `text`, as the window runs it.
-fn say_on_the_info_line(text: &str) -> nc_canon::Value {
+#[must_use]
+pub fn say_on_the_info_line(text: &str) -> nc_canon::Value {
     nc_canon::Value::object([("text", nc_canon::Value::text(text))])
 }
 
 /// A runtime of one thread, for one connection.
 fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+}
+
+/// The asking connection's runtime, **which runs between two requests**: one
+/// worker thread of its own, so the connection's ping after each heartbeat of
+/// silence is sent while the asking thread waits for what the loop asks next
+/// — a runtime driven only while a request is asked would send none, and the
+/// daemon would drop the connection as silent, and the attach with it.
+fn runtime_that_keeps_alive() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("noctua-asking-alive")
         .enable_io()
         .enable_time()
         .build()
@@ -1698,12 +1964,15 @@ fn asking(
     proxy: EventLoopProxy<Arrived>,
     secrets: std::sync::mpsc::Receiver<nc_ipc::Secret>,
 ) -> std::io::Result<std::sync::mpsc::Sender<Ask>> {
-    let runtime = runtime()?;
+    let runtime = runtime_that_keeps_alive()?;
     let (sender, asks) = std::sync::mpsc::channel::<Ask>();
     std::thread::Builder::new()
         .name("noctua-asking".to_owned())
         .spawn(move || {
             let mut asker = Asker::new(found);
+            // What a window whose secret is refused announces, so the daemon
+            // answering starts its own desktop where this one ran.
+            asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
             let mut standing = asker.standing();
             while let Ok(ask) = asks.recv() {
                 if let Ok(secret) = secrets.try_recv() {
@@ -1730,8 +1999,10 @@ fn asking(
                     }
                     Ask::Settle { pending, confirmed } => {
                         // A call no longer held was answered by its wait's
-                        // end, which the state then says.
-                        let _ = runtime.block_on(asker.settle(pending, confirmed));
+                        // end, which the state then says; an answer the
+                        // daemon did not take is asked for again.
+                        let taken = runtime.block_on(asker.settle(pending, confirmed)).is_ok();
+                        let _ = proxy.send_event(Arrived::Settled(pending, taken));
                     }
                     Ask::Note(note) => {
                         let taken = runtime.block_on(asker.note(note)).is_ok();
@@ -1754,32 +2025,7 @@ fn asking(
                         clear,
                         locale,
                     } => {
-                        if let Some((_, shown)) =
-                            SHOWN_BEFORE.iter().find(|(before, _)| *before == command)
-                            && let Ok(Ok(answered)) = runtime.block_on(asker.dispatch(
-                                shown,
-                                nc_canon::Value::object(Vec::<(&str, nc_canon::Value)>::new()),
-                            ))
-                            && let Some(said) = crate::over::step_said(&answered, locale)
-                        {
-                            let _ = runtime
-                                .block_on(asker.dispatch("info.say", say_on_the_info_line(&said)));
-                        }
-                        match runtime.block_on(asker.dispatch(&command, arguments)) {
-                            Ok(Ok(_)) if clear => {
-                                let _ = runtime.block_on(asker.dispatch(
-                                    "prompt.clear",
-                                    nc_canon::Value::object(Vec::<(&str, nc_canon::Value)>::new()),
-                                ));
-                            }
-                            Ok(Err(refusal)) => {
-                                let said = refused_said(&refusal, locale);
-                                let _ = runtime.block_on(
-                                    asker.dispatch("info.say", say_on_the_info_line(&said)),
-                                );
-                            }
-                            _ => {}
-                        }
+                        runtime.block_on(asker.run((&command, arguments), clear, locale));
                     }
                     other @ Ask::Close(_) => {
                         if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
@@ -1791,15 +2037,6 @@ fn asking(
                 }
                 if asker.standing() != standing {
                     standing = asker.standing();
-                    if standing == Standing::Retired
-                        && let Some(environment) =
-                            crate::client::environment(&|name| std::env::var_os(name))
-                    {
-                        // The daemon answering starts its own desktop where
-                        // this one ran; one that cannot be told starts it at
-                        // the next press of the Leader.
-                        let _ = runtime.block_on(asker.display(environment));
-                    }
                     let _ = proxy.send_event(Arrived::Standing(standing));
                 }
             }
@@ -2166,8 +2403,18 @@ struct Running<'said> {
     read: Option<u64>,
     /// The call held that the window asks the person about, once read.
     pending: Option<Pending>,
-    /// The serial the person answered here last, which is not asked again.
+    /// The serial the person answered here last, which is not asked again
+    /// unless the daemon did not take the answer.
     answered: Option<u64>,
+    /// The call whose question is drawn, while one is.
+    question: Option<u64>,
+    /// The call whose question is drawn in the window shown, and since when.
+    stood: Option<(u64, Instant)>,
+    /// The call the window was last shown for.
+    raised: Option<u64>,
+    /// When a test's install was last told what the window shows while its
+    /// daemon is lost.
+    told: Option<Instant>,
     /// The daemon's absence, while it is lost.
     absence: Option<Absence>,
     /// The alert line drawn, while the daemon is lost.
@@ -2301,13 +2548,14 @@ impl Running<'_> {
     }
 
     /// What stands over the interface, drawn: the question for the oldest
-    /// call held, asked for first where it was not read yet, and the alert
-    /// line. A call the state no longer lists is asked about no longer.
+    /// call held that was not answered here, asked for first where it was
+    /// not read yet, and the alert line. A call the state no longer lists is
+    /// asked about no longer. **A question drawn in a window the state says
+    /// is hidden shows the window**, as the state shows it, once for each
+    /// call (`crate::over::raises`).
     fn over(&mut self, opened: &mut Opened) {
-        let oldest = self.mirror.held().first().copied();
-        if self.pending.as_ref().map(|pending| pending.serial) != oldest {
-            self.pending = None;
-        }
+        let oldest = crate::over::asked(self.mirror.held(), self.answered);
+        self.pending = crate::over::kept(self.pending.take(), oldest);
         if oldest != self.read {
             self.read = oldest;
             if let Some(serial) = oldest {
@@ -2320,17 +2568,49 @@ impl Running<'_> {
             .and_then(|pending| self.commands.named(&pending.command))
             .and_then(|command| command.texts(self.context.locale))
             .map(|texts| texts.title.clone());
+        let waiting = crate::over::waiting(self.mirror.held(), self.answered);
         let view = crate::over::view(
             self.pending
                 .as_ref()
-                .map(|pending| (pending, title.as_deref())),
+                .map(|pending| (pending, title.as_deref(), waiting)),
             self.standing == Standing::Attached,
             self.answered,
             self.line,
             self.context.locale,
         );
+        let question = view.question.as_ref().and(oldest);
+        if crate::over::raises(question, shown(&self.mirror), self.raised) {
+            self.raised = question;
+            if let Some(window) = self.window() {
+                self.ask(show_asks(window, self.context.locale));
+            }
+        }
+        self.question = question;
         let scripts = opened.drawing.over(crate::over::markup(&view));
         opened.send(scripts);
+        self.stands(opened);
+    }
+
+    /// Since when the question drawn has stood in the window shown, as it is
+    /// now (`crate::over::stood`).
+    fn stands(&mut self, opened: &Opened) {
+        self.stood = crate::over::stood(
+            self.stood,
+            self.question,
+            opened.window.is_visible(),
+            Instant::now(),
+        );
+    }
+
+    /// The window shown or hidden as the state and its document say; one
+    /// shown by this tells its page, and a question in it stands from now —
+    /// none takes an answer for having stood in a window nobody saw.
+    fn shows(&mut self, opened: &Opened) {
+        if apply(&opened.window, self.showing) {
+            self.stood = None;
+            opened.send(vec!["window.noctua.shown();".to_owned()]);
+        }
+        self.stands(opened);
     }
 
     /// The alert line looked at, while the daemon is lost and
@@ -2359,6 +2639,12 @@ impl Running<'_> {
             self.line = Some(seen.line);
             self.over(opened);
             self.witness(opened);
+            self.told = Some(Instant::now());
+        } else if self.told.is_none_or(|told| told.elapsed() >= TOLD_EVERY) {
+            // No state moves while the daemon is lost, so a test's install
+            // is told what the window shows by the clock.
+            self.witness(opened);
+            self.told = Some(Instant::now());
         }
     }
 
@@ -2473,18 +2759,28 @@ impl Running<'_> {
 
     /// The person's own press answered the question for the call held as
     /// `serial`: sent as a confirm or a decline where that is the call this
-    /// window asks about, attached, and has not answered — once, and the
-    /// question taken away.
+    /// window asks about, attached, has not answered, and has drawn in the
+    /// window shown for long enough to be read (`crate::over::answered`) —
+    /// once, and the question taken away. **An answer not taken leaves the
+    /// question asked**: the page, which closed it, is told to ask it again.
     fn answer(&mut self, opened: &mut Opened, serial: u64, confirmed: bool) {
         let asking = self.pending.as_ref().map(|pending| pending.serial);
         let attached = self.standing == Standing::Attached;
-        if self.answered != Some(serial) && crate::over::answered(serial, asking, attached) {
+        let stood = self
+            .stood
+            .filter(|(asked, _)| *asked == serial)
+            .map(|(_, since)| since.elapsed());
+        if crate::over::answered(serial, asking, attached, self.answered, stood) {
             self.answered = Some(serial);
             self.ask(Ask::Settle {
                 pending: serial,
                 confirmed,
             });
             self.over(opened);
+        } else if self.question == Some(serial) {
+            self.stood = None;
+            self.stands(opened);
+            opened.send(vec!["window.noctua.asks();".to_owned()]);
         }
     }
 
@@ -2514,15 +2810,25 @@ impl Running<'_> {
             }
             Arrived::Standing(standing) => {
                 self.standing = standing;
+                if standing == Standing::Attached {
+                    // A call whose reading was lost with the connection is
+                    // read again on the one attached now.
+                    self.read = self.pending.as_ref().map(|pending| pending.serial);
+                }
                 self.over(opened);
                 self.witness(opened);
             }
             Arrived::Held(serial, pending) => {
-                if self.mirror.held().first() == Some(&serial) {
+                if crate::over::asked(self.mirror.held(), self.answered) == Some(serial) {
                     self.pending = pending;
                     self.over(opened);
                     self.witness(opened);
                 }
+            }
+            Arrived::Settled(serial, taken) => {
+                self.answered = crate::over::settled(self.answered, serial, taken);
+                self.over(opened);
+                self.witness(opened);
             }
             Arrived::Heard(Heard::Reached) => {
                 self.mirror.reconnected();
@@ -2678,7 +2984,7 @@ impl Running<'_> {
                     ));
                     opened.send(scripts);
                     self.keyboard(opened);
-                    apply(&opened.window, self.showing);
+                    self.shows(opened);
                     self.witness(opened);
                 }
                 Said::Scale(thousandths) => {
@@ -2706,7 +3012,8 @@ impl Running<'_> {
             Event::UserEvent(
                 arrived @ (Arrived::Heard(Heard::Lost(_) | Heard::Reached)
                 | Arrived::Standing(_)
-                | Arrived::Held(..)),
+                | Arrived::Held(..)
+                | Arrived::Settled(..)),
             ) => self.daemon(opened, arrived),
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
                 // A state this build does not read leaves the one held drawn.
@@ -2720,7 +3027,7 @@ impl Running<'_> {
                     self.arranged(opened);
                     if let Some(shown) = shown(&self.mirror) {
                         self.showing.want(shown);
-                        apply(&opened.window, self.showing);
+                        self.shows(opened);
                     }
                     self.witness(opened);
                 }
@@ -2856,6 +3163,10 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         read: None,
         pending: None,
         answered: None,
+        question: None,
+        stood: None,
+        raised: None,
+        told: None,
         absence: None,
         line: None,
         looked: None,
@@ -3037,7 +3348,34 @@ pub(crate) mod tests {
             assert_eq!((declared.action, declared.mutating), ("Read", false));
             assert!(nc_catalog::command(command).is_some(), "{command}");
         }
+        assert_eq!(
+            super::shown_before("kernel.undo").as_deref(),
+            Some("kernel.history")
+        );
+        for other in ["kernel.redo", "kernel.history", "page.help", ""] {
+            assert_eq!(super::shown_before(other), None, "{other}");
+        }
         assert!(nc_catalog::command(super::HELD_READ).is_some());
+    }
+
+    /// A call held while the window is hidden shows it as the state shows a
+    /// window: `window.show` naming this window, a change of the interface's
+    /// state that is no step, dispatched as the person, its refusal said on
+    /// the info line in the window's locale — no flag of the window's own.
+    #[test]
+    pub(crate) fn a_held_call_shows_the_window_as_the_state_shows_it() {
+        let asked = super::show_asks(3, nc_catalog::Locale::PtBR);
+        assert_eq!(
+            asked,
+            Ask::Dispatch {
+                command: "window.show".to_owned(),
+                arguments: Value::object([("window", Value::Integer(3))]),
+                clear: false,
+                locale: nc_catalog::Locale::PtBR,
+            }
+        );
+        let declared = nc_catalog::command("window.show").expect("declared");
+        assert!(!declared.mutating, "a window shown is no step");
     }
 
     /// The loop ends for a window that retired, wakes for its alert line
@@ -3183,20 +3521,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a probe's exercise found is read as its seven bits, in their
+    /// What a probe's exercise found is read as its ten bits, in their
     /// order, each `1` or `0`, and nothing else is.
     #[test]
-    fn an_exercise_is_read_as_its_seven_bits() {
+    fn an_exercise_is_read_as_its_ten_bits() {
         assert_eq!(
-            said("exercised 1 0 1 0 1 0 1"),
+            said("exercised 1 0 1 0 1 0 1 0 1 0"),
             Some(Said::Exercised([
-                true, false, true, false, true, false, true
+                true, false, true, false, true, false, true, false, true, false
             ]))
         );
         assert_eq!(
-            said("exercised 0 1 0 1 0 1 0"),
+            said("exercised 0 1 0 1 0 1 0 1 0 1"),
             Some(Said::Exercised([
-                false, true, false, true, false, true, false
+                false, true, false, true, false, true, false, true, false, true
             ]))
         );
         for other in [
@@ -3206,10 +3544,13 @@ pub(crate) mod tests {
             "exercised 1 1 1 1",
             "exercised 1 1 1 1 1",
             "exercised 1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1",
             "exercised 1 1 1 1 1 1 1 1",
-            "exercised 1 1 2 1 1 1 1",
-            "exercised true 1 1 1 1 1 1",
-            "exercised 1  1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1 1 1 1 1",
+            "exercised 1 1 2 1 1 1 1 1 1 1",
+            "exercised true 1 1 1 1 1 1 1 1 1",
+            "exercised 1  1 1 1 1 1 1 1 1 1",
         ] {
             assert_eq!(said(other), None, "{other:?}");
         }
@@ -3229,7 +3570,7 @@ pub(crate) mod tests {
         );
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
-            "seen 320 240 1 0 0 1 drawer footer,drawer,sidebar 2:hover:info.expand \
+            "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7@12,34 2:hover:info.expand \
              2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
@@ -3240,12 +3581,13 @@ pub(crate) mod tests {
                 lines: false,
                 reachable: false,
                 styled: true,
-                keyboard: "drawer".to_owned(),
+                keyboard: "question".to_owned(),
                 shows: vec![
                     "footer".to_owned(),
                     "drawer".to_owned(),
                     "sidebar".to_owned()
                 ],
+                asked: Some((7, (12, 34))),
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -3255,7 +3597,7 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - -"),
+            said("seen 800 600 0 1 1 0 - - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -3264,12 +3606,13 @@ pub(crate) mod tests {
                 styled: false,
                 keyboard: "-".to_owned(),
                 shows: Vec::new(),
+                asked: None,
                 seats: Vec::new(),
             }))
         );
         let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
-        assert!(said(&format!("seen 1 1 1 1 1 1 - footer {}", seats(most))).is_some());
+        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - {}", seats(most))).is_some());
         for other in [
             "hover ".to_owned(),
             "hover a b".to_owned(),
@@ -3279,19 +3622,28 @@ pub(crate) mod tests {
             "seen".to_owned(),
             "seen 320 240 1 1 1 1 prompt".to_owned(),
             "seen 320 240 1 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 2 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 1 1 2 prompt footer".to_owned(),
-            "seen 320 240 1 1 1 1 window footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt drawer,footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,page".to_owned(),
-            "seen 320 240 1 1 1 1 prompt ".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer {}", seats(most + 1)),
+            "seen 320 240 1 2 1 1 prompt footer -".to_owned(),
+            "seen 320 240 1 1 1 2 prompt footer -".to_owned(),
+            "seen 320 240 1 1 1 1 window footer -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt drawer,footer -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,footer -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,page -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt  -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 12".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 12,34".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34,56".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer x@12,34".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@a,b".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer -@-,-".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer -".to_owned(),
+            format!("seen 1 1 1 1 1 1 - footer - {}", seats(most + 1)),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -3309,6 +3661,7 @@ pub(crate) mod tests {
             styled: false,
             keyboard: "prompt".to_owned(),
             shows: vec!["footer".to_owned(), "drawer".to_owned()],
+            asked: Some((9, (440, 253))),
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -3324,7 +3677,7 @@ pub(crate) mod tests {
             witnessed_line(window, 0xab, &seen),
             "witnessed shown=1 decorated=0 attached=1 at=-4,60 drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
-             shows=footer,drawer seats=2:hover:info.expand,2:focus:prompt"
+             shows=footer,drawer asked=9@440,253 seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
             fits: false,
@@ -3332,6 +3685,7 @@ pub(crate) mod tests {
             reachable: false,
             styled: true,
             shows: Vec::new(),
+            asked: None,
             seats: Vec::new(),
             ..seen
         };
@@ -3344,7 +3698,7 @@ pub(crate) mod tests {
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
             "witnessed shown=0 decorated=1 attached=0 at=- drawn=ffffffffffffffff page=320x240 \
-             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- seats=-"
+             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);

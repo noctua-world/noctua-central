@@ -61,8 +61,9 @@
 //! room the footer leaves in the window's column, which the document gives it
 //! by putting it straight in that column beside a workspace row that grows
 //! from nothing. The design system holds a share to its own cap,
-//! `--noctua-shell-drawer-share-max`, so a share the kernel lets past that cap
-//! is drawn at the cap.
+//! `--noctua-shell-drawer-share-max`, and the kernel's bound on the share it
+//! keeps, `shell_drawer_share_max`, is that cap, so every share the state
+//! keeps is drawn as it is.
 
 use dioxus::prelude::*;
 use nc_canon::Value;
@@ -636,6 +637,16 @@ pub fn TheDrawer(view: View) -> Element {
         .flat_map(|(_, tabs)| tabs)
         .map(|tab| (tab.page.to_string(), tab.selected))
         .collect();
+    // **The box that scrolls what the drawer shows is a stop of the keyboard
+    // where nothing in it is**: the command list, which the prompt's keys
+    // walk and no keyboard stops on, alone in the drawer — in a tab panel,
+    // the panel is the stop — so a keyboard alone reaches all it holds.
+    let (stop, role, named) = match &list {
+        Some((List::Commands, named, _)) if panels.is_empty() => {
+            (Some("0"), Some("region"), Some(named.clone()))
+        }
+        _ => (None, None, None),
+    };
     rsx! {
         div { id: ID, class: "contents",
             if shown {
@@ -643,7 +654,7 @@ pub fn TheDrawer(view: View) -> Element {
                     if let Some(rail) = rail {
                         ControlsRail { rail }
                     }
-                    div {
+                    div { tabindex: stop, role, "aria-label": named,
                         if panels.is_empty() {
                             Shown { list }
                         } else {
@@ -857,6 +868,10 @@ pub(crate) mod tests {
                 written.contains("tabindex=\"0\""),
                 "the menu takes the keyboard"
             );
+            assert!(
+                !written.contains("<div tabindex=\"0\" role=\"region\""),
+                "the box around a list the keyboard stops on is no stop of its own: {written}"
+            );
         }
     }
 
@@ -942,6 +957,16 @@ pub(crate) mod tests {
             written.matches("role=\"option\"").count(),
             commands.list().len(),
             "an empty query lists every command"
+        );
+        // **The box that scrolls it is a stop of the keyboard**, since the
+        // list, which the prompt walks, is none: one stop, named as the list.
+        let (_, named, _) = shown.list.clone().expect("a list");
+        assert_eq!(written.matches("tabindex=\"0\"").count(), 1, "{written}");
+        assert!(
+            written.contains(&format!(
+                "<div tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+            )),
+            "{written}"
         );
     }
 
@@ -1373,6 +1398,28 @@ pub(crate) mod tests {
                 "{share}: {written}"
             );
         }
+    }
+
+    /// The share the state keeps and the share a window draws are one
+    /// bound: the kernel's `shell_drawer_share_max` is the design system's
+    /// own cap on a drawer's share (`--noctua-shell-drawer-share-max`, as its
+    /// sheet of tokens declares it), so no share the state allows is drawn at
+    /// another.
+    #[test]
+    pub(crate) fn the_states_bound_on_the_share_is_the_design_systems_cap() {
+        let cap = noctua_design_dist::FILES
+            .iter()
+            .filter(|(name, _)| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("css"))
+            })
+            .find_map(|(_, sheet)| {
+                let (_, declared) = sheet.split_once("--noctua-shell-drawer-share-max:")?;
+                declared.split_once(';')?.0.trim().parse::<u32>().ok()
+            })
+            .expect("the design system caps a drawer's share");
+        assert_eq!(nc_catalog::KERNEL.shell_drawer_share_max, cap);
     }
 
     /// The controls of the page in focus follow the controls rail's first

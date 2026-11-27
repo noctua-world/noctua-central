@@ -2123,7 +2123,9 @@ mod tests {
                  the footer leaves, which the window's layout lets act — a drawer at its \
                  share, shorter than the workspace area, is held in a real webview by \
                  `--probe` in `apps/desktop/tests/the_window_opens_hidden.rs`; that no share \
-                 passes the cap is the design system's and its browser suite's",
+                 passes the cap is the design system's and its browser suite's, and that the \
+                 state keeps none past it is \
+                 `the_states_bound_on_the_share_is_the_design_systems_cap`",
             ),
         ),
         (

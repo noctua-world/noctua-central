@@ -344,8 +344,9 @@ fn laid_out(seen: &Witnessed) -> bool {
 /// control at least the least target, moves where the state puts it, puts
 /// the keyboard on the sidebar; killed, it leaves the daemon's state as it
 /// was, and started again it draws exactly what it drew, at its size and its
-/// place; it hides when the state says so; and, its daemon killed, it says so
-/// on its alert line and takes the line away once a daemon is reached again.
+/// place; its daemon killed, it says so on its alert line, inside the
+/// smallest window, and takes the line away once a daemon is reached again;
+/// and it hides when the state says so.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -536,9 +537,15 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     let listed = window.until("the command list in its drawer", |seen| {
         seen.get("at") == "60,40"
     });
+    // Every command, more than the drawer shows: the box that scrolls them
+    // is a stop of the keyboard, the list itself being none.
     assert_eq!(
-        (listed.get("shows"), listed.get("keyboard")),
-        ("footer,drawer", "drawer"),
+        (
+            listed.get("shows"),
+            listed.get("keyboard"),
+            listed.get("reachable")
+        ),
+        ("footer,drawer", "drawer", "1"),
         "{listed:?}"
     );
     assert_eq!(keyboard_of(&run("shell.read", none())), "drawer");
@@ -754,18 +761,24 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     let drew = format!("exactly what it drew before it was killed, {kept:?}");
     window.until(&drew, |seen| *seen == kept);
 
-    // **Hidden by the state**.
-    run("window.hide", none());
-    let hidden = window.until("itself hidden", |seen| seen.get("shown") == "0");
-    assert_eq!(hidden.get("decorated"), "0", "{hidden:?}");
-
     // **Its daemon killed**: the window runs on, and says so on its alert
-    // line, below everything it drew.
+    // line, below everything it drew — inside the smallest window too, its
+    // control a target, the footer's lines whole.
     drop(daemon);
     let lost = window.until("its alert line", |seen| {
         seen.get("shows").split(',').any(|part| part == "alert")
     });
-    assert_eq!(lost.get("shows"), "footer,drawer,sidebar,alert", "{lost:?}");
+    assert_eq!(
+        (
+            lost.get("shows"),
+            lost.get("page"),
+            lost.get("fits"),
+            lost.get("lines"),
+            lost.get("reachable"),
+        ),
+        ("footer,drawer,sidebar,alert", least.as_str(), "1", "1", "1"),
+        "{lost:?}"
+    );
 
     // **A daemon started again is reached again**: the line goes, and the
     // window draws the state that daemon holds.
@@ -779,6 +792,11 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         !seen.get("shows").split(',').any(|part| part == "alert")
     });
     assert_eq!(back.get("attached"), "0", "{back:?}");
+
+    // **Hidden by the state**.
+    run("window.hide", none());
+    let hidden = window.until("itself hidden", |seen| seen.get("shown") == "0");
+    assert_eq!(hidden.get("decorated"), "0", "{hidden:?}");
     drop(window);
     drop(display);
 

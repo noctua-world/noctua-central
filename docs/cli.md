@@ -731,7 +731,7 @@ Usage:
   noctua drawer.resize -- '<one JSON object>'
 
 Arguments:
-  --share <whole number, from 1 to 49>  required
+  --share <whole number, from 1 to 40>  required
 ```
 
 In `pt-BR`:
@@ -750,7 +750,7 @@ Usage:
   noctua drawer.resize -- '<one JSON object>'
 
 Arguments:
-  --share <whole number, from 1 to 49>  required
+  --share <whole number, from 1 to 40>  required
 ```
 
 ## `drawer.toward`

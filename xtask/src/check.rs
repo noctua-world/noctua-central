@@ -20122,24 +20122,24 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/client.rs", 24, 1),
+        ("desktop/client.rs", 29, 1),
         ("desktop/commands.rs", 35, 6),
-        ("desktop/drawer.rs", 63, 4),
-        ("desktop/following_the_daemon.rs", 8, 2),
+        ("desktop/drawer.rs", 64, 4),
+        ("desktop/following_the_daemon.rs", 10, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 144, 14),
+        ("desktop/host.rs", 154, 14),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 16),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 105, 22),
-        ("desktop/over.rs", 28, 3),
+        ("desktop/over.rs", 40, 3),
         ("desktop/page.rs", 21, 1),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 68, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_what_waits.rs", 15, 3),
+        ("desktop/the_window_answers_what_waits.rs", 25, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -20309,7 +20309,7 @@ mod the_frozen_path_rule {
         ("nc-platform/macos.rs", 16, 10),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
-        ("nc-platform/testing.rs", 44, 7),
+        ("nc-platform/testing.rs", 46, 7),
         ("nc-platform/unix.rs", 107, 4),
         ("nc-platform/webview.rs", 6, 4),
         ("nc-platform/windows.rs", 155, 15),
@@ -23146,8 +23146,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 963 scratches this tree
-    /// builds, 875 of the 963 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 965 scratches this tree
+    /// builds, 877 of the 965 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23242,7 +23242,7 @@ mod the_frozen_path_rule {
         ("daemon/the_binary_prepares_a_profile.rs", 2, 2),
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 2, 1),
-        ("desktop/following_the_daemon.rs", 4, 4),
+        ("desktop/following_the_daemon.rs", 6, 6),
         ("desktop/host.rs", 2, 2),
         ("desktop/main.rs", 2, 2),
         ("desktop/the_window_opens_hidden.rs", 2, 2),
@@ -26324,7 +26324,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26065;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26131;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26343,7 +26343,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8394;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8466;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26360,7 +26360,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2875;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2902;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26377,7 +26377,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [307, 45, 74, 76, 121];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [327, 47, 75, 77, 120];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26394,7 +26394,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 33906;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34072;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26412,7 +26412,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 910;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 932;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26448,8 +26448,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **910 of 33,906 are accepted by the first-line
-    /// rule alone, and 623 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **932 of 34,072 are accepted by the first-line
+    /// rule alone, and 646 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26470,8 +26470,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **307 ascending sorts, 45 descending, 74
-    /// swaps, 76 rotations and 121 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **327 ascending sorts, 47 descending, 75
+    /// swaps, 77 rotations and 120 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **2875 of
+    /// this tree offers, **2902 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -38986,7 +38986,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3748] = [
+    static OPERATORS: [(&str, &str, &str); 3777] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -53626,7 +53626,7 @@ Options:
         (
             "desktop_main",
             "probed",
-            "a dark first frame not the dark surface fails the probe",
+            "a first frame not its mode's page colour fails the probe",
         ),
         (
             "desktop_main",
@@ -54478,6 +54478,147 @@ Options:
             "the line's control is read by either offer's word",
         ),
         (
+            "desktop_over",
+            "asked",
+            "a call answered here is passed over for the next",
+        ),
+        (
+            "desktop_over",
+            "asked",
+            "the oldest call held is asked first",
+        ),
+        (
+            "desktop_over",
+            "waiting",
+            "the call answered here is not counted as waiting",
+        ),
+        (
+            "desktop_over",
+            "kept",
+            "a call the state lists no longer is asked about no longer",
+        ),
+        (
+            "desktop_over",
+            "raises",
+            "a window hidden again stays hidden for that call",
+        ),
+        (
+            "desktop_over",
+            "raises",
+            "a window is shown only where the state says it is hidden",
+        ),
+        (
+            "desktop_over",
+            "stood",
+            "a question stands only in a window shown",
+        ),
+        (
+            "desktop_over",
+            "stood",
+            "a question keeps the moment it was first drawn",
+        ),
+        (
+            "desktop_over",
+            "answered",
+            "a call answered here takes no second answer",
+        ),
+        (
+            "desktop_over",
+            "answered",
+            "an answer is taken only once its question has stood to be read",
+        ),
+        (
+            "desktop_over",
+            "settled",
+            "an answer the daemon did not take is asked again",
+        ),
+        (
+            "desktop_over",
+            "TheOver",
+            "the region writes the bound a press is held to",
+        ),
+        (
+            "desktop_client",
+            "found_dead",
+            "a connection the daemon turned away is made anew",
+        ),
+        (
+            "desktop_client",
+            "dispatch",
+            "a command whose connection was found dead is asked once more",
+        ),
+        (
+            "desktop_client",
+            "settle",
+            "an answer whose connection was found dead is sent once more",
+        ),
+        (
+            "desktop_client",
+            "connection",
+            "a window that retires announces where it runs",
+        ),
+        (
+            "desktop_client",
+            "run",
+            "what the next undo takes back is said before the undo runs",
+        ),
+        (
+            "desktop_client",
+            "run",
+            "a refusal of what the window runs is said on the info line",
+        ),
+        (
+            "desktop_client",
+            "run",
+            "a command run for the prompt clears it once it ran",
+        ),
+        (
+            "desktop_host",
+            "shown_before",
+            "what is shown before an undo is found by the undo",
+        ),
+        (
+            "desktop_host",
+            "show_asks",
+            "a held call shows the window by `window.show`",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a press arms an answer only once its question has stood",
+        ),
+        ("desktop_page", "SCRIPT", "a key held down is no press"),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a press is held to the bound the region writes",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "while a question is open the window moves no keyboard",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a question closing puts the keyboard where the window put it last",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a draw taking what stands over the page away puts the keyboard back",
+        ),
+        (
+            "desktop_page",
+            "ENHANCES",
+            "a draw takes the line's countdown back before it brings it",
+        ),
+        (
+            "desktop_drawer",
+            "TheDrawer",
+            "the box a list no keyboard stops on scrolls in is a stop of its own",
+        ),
+        (
             "desktop_client",
             "secret_from",
             "a secret is 32 bytes and then the input's end",
@@ -54494,7 +54635,7 @@ Options:
         ),
         (
             "desktop_client",
-            "settle",
+            "settle_once",
             "an answer to a held call is sent only once attached",
         ),
         (

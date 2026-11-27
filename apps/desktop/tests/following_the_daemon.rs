@@ -9,7 +9,8 @@
 
 use nc_canon::Value;
 use nc_desktop::client::{
-    Asker, Flow, Heard, Standing, again_after, environment, follow, secret_from, watch_wait,
+    Asker, Flow, Heard, Standing, again_after, environment, follow, found_dead, secret_from,
+    watch_wait,
 };
 use nc_ipc::testing::{Scratch, Script, Scripted};
 use nc_ipc::{Answer, Note, Refusal, RefusalKind, Request, Token};
@@ -287,7 +288,8 @@ fn the_environment_announced_is_the_windows_own_where_it_names_a_display() {
 /// what it was asked, and answers a held call only once attached; a window
 /// with no secret asks the daemon nothing for an answer; and a secret a
 /// daemon refuses is let go for good — the asker retires, an ordinary
-/// client on a connection made again, which attaches no more.
+/// client on a connection made again, which attaches no more, and on which
+/// it first announces the graphical environment it was told it runs in.
 #[test]
 fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refused() {
     let installed = Scratch::new("attach");
@@ -310,8 +312,9 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
                 vec![Answer::Attached, Answer::Settled, Answer::Settled],
                 // Made again by `renew`: the attach, refused.
                 vec![Answer::Refused(refusal)],
-                // Retired: the dispatch it was asked, and no attach.
-                vec![Answer::Result(Value::Null)],
+                // Retired: where it runs announced, the dispatch it was
+                // asked, and no attach.
+                vec![Answer::Displayed, Answer::Result(Value::Null)],
             ],
         },
     );
@@ -337,6 +340,9 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
 
         let mut asker = Asker::new(installed.found.clone());
         asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
+        asker.runs_in(environment(&|name| {
+            (name == "DISPLAY").then(|| std::ffi::OsString::from(":7"))
+        }));
         assert_eq!(asker.standing(), Standing::Plain, "nothing proven yet");
         assert_eq!(
             asker.attached().await.expect("attached"),
@@ -371,6 +377,11 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
             Request::AttachDesktop { .. } => "attach",
             Request::Confirm { pending: 4 } => "confirm 4",
             Request::Decline { pending: 5 } => "decline 5",
+            Request::Display(announced)
+                if announced.pairs().collect::<Vec<_>>() == [("DISPLAY", ":7")] =>
+            {
+                "display :7"
+            }
             _ => "another",
         })
         .collect();
@@ -382,8 +393,227 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
             "confirm 4",
             "decline 5",
             "attach",
+            "display :7",
             "dispatch"
         ],
         "{heard:?}"
+    );
+}
+
+/// A command and an answer to a held call whose connection the daemon
+/// closed under them are asked once more, on a connection made anew and
+/// attached again — and only once: one whose second connection closes as
+/// well fails, and a third is made by the next request, not by this one. A
+/// refusal, a daemon never reached and an answer unread are no connection
+/// found dead.
+#[test]
+fn a_request_whose_connection_was_found_dead_is_asked_once_more() {
+    let installed = Scratch::new("again");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![
+                // The attach, and a command: then the daemon closes it.
+                vec![Answer::Attached, Answer::Result(Value::Integer(1))],
+                // Made anew under the next command: attached, and answered;
+                // then closed again.
+                vec![Answer::Attached, Answer::Result(Value::Integer(2))],
+                // Made anew under an answer to a held call.
+                vec![Answer::Attached, Answer::Settled],
+                // Made anew under a command, and closed before it answers,
+                // as the one before it was: the command fails.
+                vec![Answer::Attached],
+                // The next request's.
+                vec![Answer::Attached, Answer::Result(Value::Integer(3))],
+            ],
+        },
+    );
+    let none = || Value::object(Vec::<(&str, Value)>::new());
+    runtime().block_on(async {
+        let mut asker = Asker::new(installed.found.clone());
+        asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
+        let first = asker.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(first, Ok(Value::Integer(1)));
+        let second = asker.dispatch("shell.read", none()).await;
+        assert!(
+            matches!(&second, Ok(Ok(Value::Integer(2)))),
+            "a command whose connection was closed under it is asked once more: {second:?}"
+        );
+        assert_eq!(asker.standing(), Standing::Attached, "attached again");
+        asker
+            .settle(4, true)
+            .await
+            .expect("an answer whose connection was closed under it is sent once more");
+        let twice = asker.dispatch("shell.read", none()).await;
+        assert!(
+            twice.is_err(),
+            "a connection found dead twice fails: {twice:?}"
+        );
+        let third = asker.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(third, Ok(Value::Integer(3)));
+    });
+    let heard = daemon.heard();
+    let shape: Vec<&str> = heard
+        .iter()
+        .map(|request| match request {
+            Request::Dispatch { .. } => "dispatch",
+            Request::AttachDesktop { .. } => "attach",
+            Request::Confirm { pending: 4 } => "confirm 4",
+            _ => "another",
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            "attach",
+            "dispatch",
+            "attach",
+            "dispatch",
+            "attach",
+            "confirm 4",
+            "attach",
+            "attach",
+            "dispatch"
+        ],
+        "{heard:?}"
+    );
+    let refused: Result<(), nc_ipc::client::Unasked> =
+        Err(nc_ipc::client::Unasked::Refused(Refusal {
+            code: nc_catalog::ErrorCode::DaemonNotAttached,
+            kind: RefusalKind::Denied,
+            sentence: "refused".to_owned(),
+        }));
+    let unread: Result<(), nc_ipc::client::Unasked> =
+        Err(nc_ipc::client::Unasked::Unread("unread".to_owned()));
+    let silent: Result<(), nc_ipc::client::Unasked> =
+        Err(nc_ipc::client::Unasked::Asking(nc_ipc::IpcError::Silent));
+    let never: Result<(), nc_ipc::client::Unasked> = Err(nc_ipc::client::Unasked::Connecting(
+        nc_ipc::IpcError::Lost("never made".to_owned()),
+    ));
+    for (what, asked) in [
+        ("a refusal", refused),
+        ("an answer unread", unread),
+        ("a daemon silent", silent),
+        ("a daemon never reached", never),
+        ("an answer", Ok(())),
+    ] {
+        assert!(!found_dead(&asked), "{what} is no connection found dead");
+    }
+    for dead in [
+        nc_ipc::IpcError::Lost("closed".to_owned()),
+        nc_ipc::IpcError::TurnedAway(nc_catalog::ErrorCode::IpcSilent),
+    ] {
+        let asked: Result<(), nc_ipc::client::Unasked> = Err(nc_ipc::client::Unasked::Asking(dead));
+        assert!(found_dead(&asked), "{asked:?}");
+    }
+}
+
+/// What the window runs for the person is run as the person: before an
+/// undo, what `kernel.history` names as the step it takes back, and the
+/// agent that made it, is said on the info line, and only then is the undo
+/// run; a refusal of what it runs is said on the info line in the window's
+/// locale; and a command run for the prompt clears it once it ran.
+#[test]
+fn what_the_window_runs_says_the_undo_first_and_its_refusal_after() {
+    let installed = Scratch::new("person");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let refusal = Refusal {
+        code: nc_catalog::ErrorCode::KernelNothingToUndo,
+        kind: RefusalKind::Denied,
+        sentence: "nothing to undo".to_owned(),
+    };
+    let step = Value::object([(
+        "undo",
+        Value::object([
+            ("label", Value::text("Set the footer")),
+            ("agent", Value::text("agent-1")),
+        ]),
+    )]);
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![vec![
+                // The undo: the history read, the step said, the undo run.
+                Answer::Result(step),
+                Answer::Result(Value::Null),
+                Answer::Result(Value::Null),
+                // A command refused: its refusal said.
+                Answer::Refused(refusal),
+                Answer::Result(Value::Null),
+                // A command run for the prompt: then the prompt cleared.
+                Answer::Result(Value::Null),
+                Answer::Result(Value::Null),
+            ]],
+        },
+    );
+    let none = || Value::object(Vec::<(&str, Value)>::new());
+    runtime().block_on(async {
+        let mut asker = Asker::new(installed.found.clone());
+        for (command, clear) in [
+            ("kernel.undo", false),
+            ("kernel.redo", false),
+            ("page.help", true),
+        ] {
+            asker
+                .run((command, none()), clear, nc_catalog::Locale::En)
+                .await;
+        }
+    });
+    let heard: Vec<String> = daemon
+        .heard()
+        .iter()
+        .map(|request| match request {
+            Request::Dispatch { command, args } => format!("{command} {}", args.to_canonical()),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    let said = |text: &str| {
+        format!(
+            "info.say {}",
+            Value::object([("text", Value::text(text))]).to_canonical()
+        )
+    };
+    let undone = nc_desktop::over::step_said(
+        &Value::object([(
+            "undo",
+            Value::object([
+                ("label", Value::text("Set the footer")),
+                ("agent", Value::text("agent-1")),
+            ]),
+        )]),
+        nc_catalog::Locale::En,
+    )
+    .expect("a step said");
+    let refused = nc_desktop::host::refused_said(
+        &Refusal {
+            code: nc_catalog::ErrorCode::KernelNothingToUndo,
+            kind: RefusalKind::Denied,
+            sentence: "nothing to undo".to_owned(),
+        },
+        nc_catalog::Locale::En,
+    );
+    assert!(
+        undone.contains("Set the footer") && undone.contains("agent-1"),
+        "{undone}"
+    );
+    assert_eq!(
+        heard,
+        [
+            "kernel.history {}".to_owned(),
+            said(&undone),
+            "kernel.undo {}".to_owned(),
+            "kernel.redo {}".to_owned(),
+            said(&refused),
+            "page.help {}".to_owned(),
+            "prompt.clear {}".to_owned(),
+        ],
+        "the undo's step is said before the undo runs, and a refusal after"
     );
 }

@@ -124,7 +124,7 @@ The bounds the local kernel holds every plugin to (`§11.3`), every agent a pers
 | `shell_text_bytes` | 4 KiB (4096 bytes) | How long the prompt's draft or the info line's message may be |
 | `shell_window_min_width` | 320 CSS pixels | How narrow a window of the interface may be |
 | `shell_window_min_height` | 240 CSS pixels | How short a window of the interface may be |
-| `shell_drawer_share_max` | 49 percent | How much of the height the drawer shares with the workspace area it may take |
+| `shell_drawer_share_max` | 40 percent | How much of the height the drawer shares with the workspace area it may take |
 | `dev_page_max` | 256 | How many rows one page of what the dev pages read may hold |
 
 ## Daemon
@@ -154,6 +154,7 @@ The bounds the daemon holds itself to, read from `[daemon]` and from nowhere els
 | `ipc_note_max_bytes` | 8 KiB (8192 bytes) | How much a note may carry, as its object's canonical text |
 | `ipc_display_value_max_bytes` | 4 KiB (4096 bytes) | How long one value of an announced graphical environment may be |
 | `interface_restore_countdown_ms` | 10000 milliseconds | How long the interface's alert line counts down before it restores the daemon |
+| `interface_answer_after_ms` | 750 milliseconds | How long a question about a held call stands before a press answers it |
 | `pump_every_ms` | 1000 milliseconds | How often the daemon fires its timers, delivers its events and prunes |
 | `sweep_every_ms` | 600000 milliseconds | How often the daemon sweeps the blobs no committed unit holds |
 | `stop_drain_ms` | 30000 milliseconds | How long a stop waits for the dispatches already running |

@@ -15,7 +15,21 @@
 //! **Only an attached window asks it.** A window the daemon did not start
 //! holds no secret, attaches nothing and can answer nothing
 //! ([`crate::client::Standing`]), so it draws no question it could not take
-//! the answer to. One call is asked at a time, the oldest held first.
+//! the answer to. One call is asked at a time, the oldest held that was not
+//! answered here first ([`asked`]) — so the next is asked as soon as one is
+//! answered — and the question says which call it is, by its serial, and how
+//! many more wait behind it, so two questions in a row never look the same; a
+//! call the state lists no longer is asked about no longer ([`kept`]).
+//!
+//! **A question is asked where the person can see it** ([`raises`]): a call
+//! held while the window is hidden shows the window as the state shows it —
+//! `window.show`, dispatched as the person, which the kernel's state then
+//! says, as a Leader's tap would — once for each call, and the keyboard is on
+//! declining there, where the design system's dialog puts it. The daemon
+//! holds the call rather than refuse it because a desktop is attached, and a
+//! desktop attaches only once its window is made (`crate::host::run`), so a
+//! call is held only where a window can be shown. A person who hides the
+//! window again has it stay hidden for that call.
 //!
 //! **The answer is the person's own press, and nothing else gives it.** The
 //! page says an answer only for a press the engine reports as the person's
@@ -24,7 +38,16 @@
 //! question it is drawing, once ([`answered`]); and what it sends is a
 //! confirm or a decline on its attached connection — no command, so no
 //! binding, list, control, plugin's surface or dispatched command reaches it
-//! ([`crate::host`]).
+//! ([`crate::host`]). **And the press is of the question the person read**
+//! ([`ANSWER_AFTER`], [`stood`]): a question takes no answer until it has
+//! stood in a window shown for the catalog's `[daemon]
+//! interface_answer_after_ms`, counted again for each question, on the page
+//! and in the window both, so the second press of a double press, a key held
+//! down, or a press already under way when a question appears answers nothing
+//! — a second call's question drawn where the first one's was is not
+//! confirmed by the hand that confirmed the first. An answer the daemon did
+//! not take — its connection lost under it, and lost again when made anew —
+//! is asked again ([`settled`]).
 //!
 //! **The alert line is the client's, drawn here** ([`line()`]): what
 //! `nc_ipc::alert` decided at this moment — what it says, what it offers, and
@@ -33,12 +56,14 @@
 //! runs what the line decides ([`crate::host`]).
 //!
 //! **Decided here, where `NOCTUA.md` is silent**: the texts of both — the
-//! dialog's two answers, its mark and who asks, and the line's two sentences,
-//! its two offers and its countdown — are this module's own table ([`Text`]),
-//! in both locales, until the interface's text registry exists in the
-//! catalog, when each row moves there; and what the next
-//! undo takes back is said on the info line as the step's label, and the
-//! agent whose call kept it where one did ([`step_said`]).
+//! dialog's two answers, its mark, who asks and which call it is, and the
+//! line's two sentences, its two offers and its countdown — are this module's
+//! own table ([`Text`]), in both locales, until the interface's text registry
+//! exists in the catalog, when each row moves there; and what the next undo
+//! takes back is said on the info line as the step's label, and the agent
+//! whose call kept it where one did ([`step_said`]).
+
+use core::time::Duration;
 
 use dioxus::prelude::*;
 use nc_canon::Value;
@@ -68,6 +93,10 @@ pub enum Text {
     AskedByAgent,
     /// Who asks, the person's own call from outside this window.
     AskedByPerson,
+    /// Which call it is: its serial follows.
+    Call,
+    /// How many more calls wait behind it: the count comes before.
+    MoreWaiting,
     /// The line: the local server is not running.
     NotRunning,
     /// The line: the local server is stopped.
@@ -88,12 +117,14 @@ pub enum Text {
 
 impl Text {
     /// Every text, in the order declared.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Confirm,
         Self::Decline,
         Self::Irreversible,
         Self::AskedByAgent,
         Self::AskedByPerson,
+        Self::Call,
+        Self::MoreWaiting,
         Self::NotRunning,
         Self::Stopped,
         Self::RestoreNow,
@@ -116,6 +147,8 @@ impl Text {
                 "Asked by you, from outside this window",
                 "Pedido por você, de fora desta janela",
             ),
+            Self::Call => ("Call", "Chamada"),
+            Self::MoreWaiting => ("more waiting", "a mais aguardando"),
             Self::NotRunning => (
                 "The local server is not running",
                 "O servidor local não está em execução",
@@ -243,6 +276,9 @@ pub struct Question {
     pub description: String,
     /// Who asks.
     pub requester: String,
+    /// Which call it is, by its serial, and how many more wait behind it
+    /// where any does.
+    pub call: String,
     /// The mark of a call that cannot be taken back, where it is one.
     pub irreversible: Option<String>,
     /// The words on the control that confirms.
@@ -277,10 +313,21 @@ pub struct View {
 }
 
 /// The question `pending` is drawn as in `locale`, its command called
-/// `title` where the registry names it.
+/// `title` where the registry names it, `waiting` more calls held behind it.
 #[must_use]
-pub fn question(pending: &Pending, title: Option<&str>, locale: Locale) -> Question {
+pub fn question(
+    pending: &Pending,
+    title: Option<&str>,
+    waiting: usize,
+    locale: Locale,
+) -> Question {
+    let call = format!("{} {}", Text::Call.said(locale), pending.serial);
     Question {
+        call: if waiting == 0 {
+            call
+        } else {
+            format!("{call}, {waiting} {}", Text::MoreWaiting.said(locale))
+        },
         name: format!("{ASKS}{}", pending.serial),
         heading: title.unwrap_or(pending.command.as_str()).to_owned(),
         description: format!("{} {}", pending.command, pending.args),
@@ -316,14 +363,16 @@ pub fn line(line: Line, locale: Locale) -> Alert {
     }
 }
 
-/// What stands over the interface: the question for `pending`, where this
+/// What stands over the interface: the question for `pending` — the call,
+/// its command's title where the registry names it, and how many more wait
+/// behind it — where this
 /// window is `attached` as the desktop its daemon started and the call was
 /// not `answered` here already, and the alert line `alert`, where the daemon
 /// is lost. **A daemon that is lost holds no call**, so no question is drawn
 /// beside the line.
 #[must_use]
 pub fn view(
-    pending: Option<(&Pending, Option<&str>)>,
+    pending: Option<(&Pending, Option<&str>, usize)>,
     attached: bool,
     answered: Option<u64>,
     alert: Option<Line>,
@@ -331,8 +380,8 @@ pub fn view(
 ) -> View {
     View {
         question: pending
-            .filter(|(pending, _)| attached && alert.is_none() && answered != Some(pending.serial))
-            .map(|(pending, title)| question(pending, title, locale)),
+            .filter(|(pending, ..)| attached && alert.is_none() && answered != Some(pending.serial))
+            .map(|(pending, title, waiting)| question(pending, title, waiting, locale)),
         alert: alert.map(|alert| line(alert, locale)),
     }
 }
@@ -345,12 +394,99 @@ pub fn offer_of(word: &str) -> Option<Offer> {
         .find(|offer| offer.word() == word)
 }
 
-/// Whether the page's answer for the call `serial` is taken: only for the
-/// call the window is asking about, `asking`, and only where this window is
-/// `attached`.
+/// How long a question stands in a window shown before it takes an answer:
+/// the catalog's `[daemon] interface_answer_after_ms`, which no caller hands
+/// in — long enough that the second press of a double press, at the speed
+/// every system calls one by default, and a press under way when the
+/// question appeared, land before it does.
+pub const ANSWER_AFTER: Duration =
+    Duration::from_millis(nc_catalog::DAEMON.interface_answer_after_ms);
+
+/// A question stands far less than a held call waits, so every call held is
+/// answerable before its wait ends.
+const _: () = assert!(
+    nc_catalog::DAEMON.interface_answer_after_ms * 10 < nc_catalog::KERNEL.confirmation_ttl_ms
+);
+
+/// The call asked about, of those `held`, the oldest first, once the one
+/// `answered` here is set aside: one at a time, the oldest, and the next as
+/// soon as one is answered.
 #[must_use]
-pub fn answered(serial: u64, asking: Option<u64>, attached: bool) -> bool {
-    attached && asking == Some(serial)
+pub fn asked(held: &[u64], answered: Option<u64>) -> Option<u64> {
+    held.iter()
+        .copied()
+        .find(|serial| Some(*serial) != answered)
+}
+
+/// How many calls of those `held` wait behind the one asked about, the one
+/// `answered` here set aside.
+#[must_use]
+pub fn waiting(held: &[u64], answered: Option<u64>) -> usize {
+    held.iter()
+        .filter(|serial| Some(**serial) != answered)
+        .count()
+        .saturating_sub(1)
+}
+
+/// The call read, `pending`, while it is still the one `asked` about: a call
+/// the state lists no longer — answered, or its wait ended — is asked about
+/// no longer.
+#[must_use]
+pub fn kept(pending: Option<Pending>, asked: Option<u64>) -> Option<Pending> {
+    pending.filter(|pending| asked == Some(pending.serial))
+}
+
+/// Whether the window is shown for the `question` it draws: where the state
+/// says it is hidden — `shown` false, and not where no state says — and it
+/// was not `raised` for that call already, so a person who hides it again is
+/// not shown it twice for one call.
+#[must_use]
+pub fn raises(question: Option<u64>, shown: Option<bool>, raised: Option<u64>) -> bool {
+    question.is_some() && shown == Some(false) && raised != question
+}
+
+/// Since when the `question` drawn has stood in a window `shown`, at `now`:
+/// since `was` says where that is the same question, since now where it is
+/// another or the window was not shown, and nothing where no question is
+/// drawn or the window is hidden.
+#[must_use]
+pub fn stood<T>(
+    was: Option<(u64, T)>,
+    question: Option<u64>,
+    shown: bool,
+    now: T,
+) -> Option<(u64, T)> {
+    let question = question.filter(|_| shown)?;
+    match was {
+        Some((serial, since)) if serial == question => Some((serial, since)),
+        _ => Some((question, now)),
+    }
+}
+
+/// Whether the page's answer for the call `serial` is taken: only for the
+/// call the window is asking about, `asking`, only where this window is
+/// `attached`, only once — not for the call `answered` here already — and
+/// only for a question that has `stood` in a window shown for
+/// [`ANSWER_AFTER`].
+#[must_use]
+pub fn answered(
+    serial: u64,
+    asking: Option<u64>,
+    attached: bool,
+    answered: Option<u64>,
+    stood: Option<Duration>,
+) -> bool {
+    let (asked_about, once) = (asking == Some(serial), answered != Some(serial));
+    let read = stood.is_some_and(|stood| stood >= ANSWER_AFTER);
+    attached && asked_about && once && read
+}
+
+/// The call answered here, once the daemon said whether it `taken` the
+/// answer sent for the call `serial`: still that call where it took it, and
+/// none where it did not, so the question is asked again.
+#[must_use]
+pub fn settled(answered: Option<u64>, serial: u64, taken: bool) -> Option<u64> {
+    answered.filter(|answered| taken || *answered != serial)
 }
 
 /// The region's markup, as a draw is handed it.
@@ -370,8 +506,11 @@ pub fn markup(view: &View) -> String {
 #[component]
 pub fn TheOver(view: View) -> Element {
     let View { question, alert } = view;
+    // The one bound a press is held to, written for the page's own script,
+    // which holds a press to it as the window does (`crate::page::SCRIPT`).
+    let answer_after = ANSWER_AFTER.as_millis().to_string();
     rsx! {
-        div { id: ID, class: "contents",
+        div { id: ID, class: "contents", "data-noctua-answer-after": answer_after,
             if let Some(alert) = alert {
                 MessageBar {
                     tone: "danger",
@@ -393,7 +532,7 @@ pub fn TheOver(view: View) -> Element {
                     dismissible: false,
                     shown: true,
                     alert: true,
-                    requester: question.requester,
+                    requester: format!("{}. {}.", question.requester, question.call),
                     irreversible_label: question.irreversible,
                     confirm_label: question.confirm,
                     decline_label: question.decline,
@@ -409,8 +548,11 @@ pub(crate) mod tests {
     use nc_catalog::Locale;
     use nc_ipc::alert::{Line, Offer, Said};
 
+    use core::time::Duration;
+
     use super::{
-        ASKS, Pending, Text, View, answered, line, markup, offer_of, question, step_said, view,
+        ANSWER_AFTER, ASKS, Pending, Text, View, answered, asked, kept, line, markup, offer_of,
+        question, raises, settled, step_said, stood, view, waiting,
     };
 
     /// What `confirmations.read` answers for a held call.
@@ -498,13 +640,14 @@ pub(crate) mod tests {
     }
 
     /// The question names its call by its serial, says who asks — the agent
-    /// by its identifier, or the person — and carries the mark only for a
-    /// call that cannot be taken back, in each locale.
+    /// by its identifier, or the person — which call it is and how many more
+    /// wait behind it, where any does, and carries the mark only for a call
+    /// that cannot be taken back, in each locale.
     #[test]
     fn a_question_says_who_asks_what_and_whether_it_can_be_taken_back() {
         for locale in Locale::ALL.iter().copied() {
             let agents = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
-            let asked = question(&agents, Some("Wipe"), locale);
+            let asked = question(&agents, Some("Wipe"), 2, locale);
             assert_eq!(asked.name, format!("{ASKS}7"));
             assert_eq!(asked.heading, "Wipe");
             assert_eq!(asked.description, r#"reference.wipe {"what":"<b>all</b>"}"#);
@@ -512,13 +655,22 @@ pub(crate) mod tests {
                 asked.requester,
                 format!("{} agent-1", Text::AskedByAgent.said(locale))
             );
+            assert_eq!(
+                asked.call,
+                format!(
+                    "{} 7, 2 {}",
+                    Text::Call.said(locale),
+                    Text::MoreWaiting.said(locale)
+                )
+            );
             assert_eq!(asked.irreversible, Some(Text::Irreversible.said(locale)));
             assert_eq!(
                 (asked.confirm, asked.decline),
                 (Text::Confirm.said(locale), Text::Decline.said(locale))
             );
             let own = Pending::read(&held(None, "write")).expect("read");
-            let asked = question(&own, None, locale);
+            let asked = question(&own, None, 0, locale);
+            assert_eq!(asked.call, format!("{} 7", Text::Call.said(locale)));
             assert_eq!(asked.heading, "reference.wipe");
             assert_eq!(asked.requester, Text::AskedByPerson.said(locale));
             assert_eq!(asked.irreversible, None);
@@ -552,7 +704,7 @@ pub(crate) mod tests {
     #[test]
     fn a_question_is_drawn_only_where_its_answer_can_be_taken() {
         let pending = Pending::read(&held(None, "irreversible")).expect("read");
-        let asked = Some((&pending, None));
+        let asked = Some((&pending, None, 0));
         let lost = Line {
             said: Said::NotRunning,
             offer: Offer::RestoreNow,
@@ -571,13 +723,124 @@ pub(crate) mod tests {
     }
 
     /// An answer is taken only for the call asked about, by a window
-    /// attached.
+    /// attached, once, and only for a question that has stood in the window
+    /// shown for as long as one is read in.
     #[test]
     fn an_answer_is_taken_only_for_the_call_asked_about() {
-        assert!(answered(7, Some(7), true));
-        assert!(!answered(7, Some(7), false));
-        assert!(!answered(8, Some(7), true));
-        assert!(!answered(7, None, true));
+        let read = Some(ANSWER_AFTER);
+        assert!(answered(7, Some(7), true, None, read));
+        assert!(answered(7, Some(7), true, Some(6), read));
+        assert!(!answered(7, Some(7), false, None, read));
+        assert!(!answered(8, Some(7), true, None, read));
+        assert!(!answered(7, None, true, None, read));
+        assert!(
+            !answered(7, Some(7), true, Some(7), read),
+            "a call answered here is answered once"
+        );
+        assert!(
+            !answered(7, Some(7), true, None, None),
+            "a question that never stood in a window shown takes no answer"
+        );
+        assert!(
+            !answered(
+                7,
+                Some(7),
+                true,
+                None,
+                Some(ANSWER_AFTER.saturating_sub(Duration::from_millis(1)))
+            ),
+            "the second press of a double press answers nothing"
+        );
+        assert!(
+            ANSWER_AFTER >= Duration::from_millis(500),
+            "no system calls two presses further apart than this one"
+        );
+    }
+
+    /// One call is asked at a time, the oldest held first, the rest waiting
+    /// behind it, and the next as soon as one is answered here; and a call
+    /// read is asked about only while it is that one.
+    #[test]
+    fn the_oldest_call_held_is_the_one_asked_about() {
+        assert_eq!(asked(&[3, 5, 4], None), Some(3));
+        assert_eq!(asked(&[5], None), Some(5));
+        assert_eq!(asked(&[], None), None);
+        assert_eq!(
+            asked(&[3, 5, 4], Some(3)),
+            Some(5),
+            "the next, once answered"
+        );
+        assert_eq!(asked(&[3, 5, 4], Some(5)), Some(3));
+        assert_eq!(asked(&[3], Some(3)), None);
+        assert_eq!(
+            (
+                waiting(&[3, 5, 4], None),
+                waiting(&[5], None),
+                waiting(&[], None),
+                waiting(&[3, 5, 4], Some(3)),
+                waiting(&[3], Some(3)),
+            ),
+            (2, 0, 0, 1, 0)
+        );
+        let read = Pending::read(&held(None, "write")).expect("read");
+        assert_eq!(kept(Some(read.clone()), Some(7)), Some(read.clone()));
+        assert_eq!(
+            kept(Some(read.clone()), Some(8)),
+            None,
+            "another call is the oldest"
+        );
+        assert_eq!(
+            kept(Some(read), None),
+            None,
+            "a call the state lists no longer is asked about no longer"
+        );
+        assert_eq!(kept(None, Some(7)), None);
+    }
+
+    /// The window is shown for a question drawn while the state says it is
+    /// hidden, once for each call; never where it is shown, where no state
+    /// says, or where nothing is asked.
+    #[test]
+    fn a_question_drawn_in_a_hidden_window_shows_it_once_for_each_call() {
+        assert!(raises(Some(7), Some(false), None));
+        assert!(raises(Some(8), Some(false), Some(7)), "another call");
+        assert!(
+            !raises(Some(7), Some(false), Some(7)),
+            "a window hidden again stays hidden for that call"
+        );
+        assert!(!raises(Some(7), Some(true), None), "shown already");
+        assert!(!raises(Some(7), None, None), "no state says");
+        assert!(!raises(None, Some(false), None), "nothing asked");
+        assert!(!raises(None, Some(false), Some(7)));
+    }
+
+    /// A question stands from when it was first drawn in the window shown:
+    /// the same question keeps its moment, another begins at now, as does
+    /// one whose window was hidden meanwhile, and none stands where nothing
+    /// is asked or the window is hidden.
+    #[test]
+    fn a_question_stands_from_when_it_was_drawn_in_the_window_shown() {
+        assert_eq!(stood(None, Some(7), true, 10), Some((7, 10)));
+        assert_eq!(stood(Some((7, 10)), Some(7), true, 20), Some((7, 10)));
+        assert_eq!(
+            stood(Some((7, 10)), Some(8), true, 20),
+            Some((8, 20)),
+            "another question has not stood yet"
+        );
+        assert_eq!(stood(Some((7, 10)), Some(7), false, 20), None, "hidden");
+        assert_eq!(stood(None, Some(7), false, 20), None);
+        assert_eq!(stood(Some((7, 10)), None, true, 20), None, "nothing asked");
+    }
+
+    /// An answer the daemon took stays answered, one it did not take is
+    /// asked again, and the word for another call changes nothing.
+    #[test]
+    fn an_answer_the_daemon_did_not_take_is_asked_again() {
+        assert_eq!(settled(Some(7), 7, true), Some(7));
+        assert_eq!(settled(Some(7), 7, false), None);
+        assert_eq!(settled(Some(7), 6, false), Some(7));
+        assert_eq!(settled(None, 7, false), None);
+        assert_eq!(settled(None, 7, true), None);
     }
 
     /// The line says what the client decided: its sentence and its offer in
@@ -626,7 +889,11 @@ pub(crate) mod tests {
     fn the_region_is_drawn_by_the_design_systems_components() {
         assert_eq!(
             markup(&View::default()),
-            r#"<div id="noctua-over" class="contents"></div>"#
+            format!(
+                r#"<div id="noctua-over" class="contents" data-noctua-answer-after="{}"></div>"#,
+                nc_catalog::DAEMON.interface_answer_after_ms
+            ),
+            "the region writes the bound a press is held to, for the page"
         );
         let lost = view(
             None,
@@ -654,7 +921,13 @@ pub(crate) mod tests {
         }
         assert!(!drawn.contains("nd-dialog"), "{drawn}");
         let pending = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
-        let drawn = markup(&view(Some((&pending, None)), true, None, None, Locale::En));
+        let drawn = markup(&view(
+            Some((&pending, None, 1)),
+            true,
+            None,
+            None,
+            Locale::En,
+        ));
         for part in [
             r#"data-nd-dialog="confirm-7""#,
             r#"data-nd-shown="true""#,
@@ -663,7 +936,7 @@ pub(crate) mod tests {
             "nd-dialog-decline",
             "nd-dialog-confirm",
             "nd-dialog-mark",
-            "Asked by the agent agent-1",
+            "Asked by the agent agent-1. Call 7, 1 more waiting.",
             "&#60;b&#62;all&#60;/b&#62;",
         ] {
             assert!(drawn.contains(part), "{part} in {drawn}");
@@ -672,7 +945,11 @@ pub(crate) mod tests {
         assert!(!drawn.contains("nd-dialog-close"), "{drawn}");
         assert!(!drawn.contains("nd-message-bar"), "{drawn}");
         let own = Pending::read(&held(None, "write")).expect("read");
-        let drawn = markup(&view(Some((&own, None)), true, None, None, Locale::En));
+        let drawn = markup(&view(Some((&own, None, 0)), true, None, None, Locale::En));
+        assert!(
+            drawn.contains("Asked by you, from outside this window. Call 7."),
+            "{drawn}"
+        );
         assert!(!drawn.contains("nd-dialog-mark"), "{drawn}");
     }
 

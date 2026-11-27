@@ -466,6 +466,32 @@ impl Display {
     /// (`crate::system::A_TEST_PRESSES_A_KEY`), where it does not answer or has no `XTEST`,
     /// and where a write to it or a read from it fails.
     pub fn press(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys
+            .iter()
+            .flat_map(|key| [(2, *key, (0, 0)), (3, *key, (0, 0))])
+            .collect();
+        self.faked(&inputs)
+    }
+
+    /// Moves this display's pointer to `at`, in the screen's pixels from its
+    /// corner, and presses its first button there and lets it go, as a hand
+    /// on its mouse would: through `XTEST`, as [`Self::press`] presses a
+    /// key, so the window under it is sent a real pointer's events, which no
+    /// page tells from a person's.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn click(&self, at: (i16, i16)) -> io::Result<()> {
+        self.faked(&[(6, 0, at), (4, 1, at), (5, 1, at)])
+    }
+
+    /// Sends each of `inputs` to this display through `XTEST`, in order —
+    /// the kind of event a core protocol's is numbered as (a key going down
+    /// 2 and up 3, a button 4 and 5, the pointer moved 6), its key or its
+    /// button, or zero for a move to a place of the screen, and that place —
+    /// and answers once the server has made of every one what it makes.
+    fn faked(&self, inputs: &[(u8, u8, (i16, i16))]) -> io::Result<()> {
         use std::io::{Read as _, Write as _};
         let named = self
             .environment
@@ -492,14 +518,15 @@ impl Display {
         if (reply[0], reply[8]) != (1, 1) {
             return Err(io::Error::other("the X server has no `XTEST`"));
         }
-        for key in keys {
-            for direction in [2, 3] {
-                let mut fake = vec![reply[9], 2, 9, 0, direction, *key];
-                fake.resize(36, 0);
-                stream.write_all(&fake)?;
-            }
+        for (kind, detail, (across, down)) in inputs {
+            let mut fake = vec![reply[9], 2, 9, 0, *kind, *detail];
+            fake.resize(24, 0);
+            fake.extend(across.to_le_bytes());
+            fake.extend(down.to_le_bytes());
+            fake.resize(36, 0);
+            stream.write_all(&fake)?;
         }
-        // Answered after everything before it, so every key was taken; what
+        // Answered after everything before it, so every input was taken; what
         // the server sends every client meanwhile — a keyboard's mapping
         // changed — is no answer, and is read past.
         stream.write_all(&crate::x11::get_input_focus())?;
@@ -509,7 +536,7 @@ impl Display {
                 1 => return Ok(()),
                 0 => {
                     return Err(io::Error::other(format!(
-                        "the X server refused a key pressed through `XTEST`, with error {}",
+                        "the X server refused an input made through `XTEST`, with error {}",
                         reply[1]
                     )));
                 }

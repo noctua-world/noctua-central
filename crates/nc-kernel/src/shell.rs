@@ -3963,7 +3963,7 @@ mod tests {
             (Verb::WindowResize, json!({"width": 65_536, "height": 240})),
             (Verb::WindowMove, json!({"x": -32_769, "y": 0})),
             (Verb::WindowMove, json!({"x": 0, "y": 32_768})),
-            (Verb::DrawerResize, json!({"share": 50})),
+            (Verb::DrawerResize, json!({"share": 41})),
             (Verb::DrawerResize, json!({"share": 0})),
             (Verb::PageScroll, json!({"page": 1, "to": -1})),
         ] {
@@ -4202,8 +4202,8 @@ mod tests {
             !focused.drawer.collapsed,
             "focusing a page in it expands it"
         );
-        let shared = ran(&open, Verb::DrawerResize, &json!({"share": 49}));
-        assert_eq!(shared.drawer.share, 49);
+        let shared = ran(&open, Verb::DrawerResize, &json!({"share": 40}));
+        assert_eq!(shared.drawer.share, 40);
     }
 
     /// A keyboard on a drawer that comes to show nothing open goes back to

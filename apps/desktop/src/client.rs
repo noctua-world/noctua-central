@@ -26,9 +26,25 @@
 //! confirm nothing ([`Standing::Plain`]). **A secret a daemon refuses was
 //! another daemon's** — the one that started this window is gone, and the one
 //! answering starts a desktop of its own — so the window lets the secret go,
-//! announces the graphical environment it runs in where it names a display,
-//! so the daemon answering can start its own there, and retires
-//! ([`Standing::Retired`]).
+//! announces the graphical environment it runs in where it names a display
+//! ([`Asker::runs_in`]), so the daemon answering can start its own there, and
+//! retires ([`Standing::Retired`]).
+//!
+//! **The asking connection is kept alive, and one found dead is made again
+//! under the request that found it.** A connection says it is there by a
+//! ping after each `ipc_heartbeat_ms` of silence, which the protocol's writer
+//! sends from a task of its own (`nc_ipc`), so the runtime the asker's
+//! connection lives on has to run between two requests — the window's is a
+//! runtime with a thread of its own ([`crate::host`]) — or the daemon drops
+//! the connection as silent after `ipc_silent_after_ms`, and the attach with
+//! it. And a command, or an answer to a held call, whose connection was
+//! closed under it — the daemon turned it away, or closed it before it
+//! answered — is asked once more, and only once, on a connection made anew,
+//! attached again ([`found_dead`]). A daemon closes a connection under a
+//! request it took only by ending, and one that ended after finishing a
+//! request and before answering it, and was started again before it is
+//! asked once more, runs that request twice: the window cannot tell that
+//! from a request never taken.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -161,6 +177,20 @@ pub fn environment(
     nc_ipc::Graphical::new(read.iter().map(|(name, value)| (*name, value.as_str()))).ok()
 }
 
+/// Whether `asked` failed as a connection found dead does: closed by the
+/// daemon, saying why or not, before the request was answered — and not as
+/// one never made, a daemon that answered, or one silent, which is still
+/// there. What failed so is asked once more on a connection made anew.
+#[must_use]
+pub const fn found_dead<T>(asked: &Result<T, Unasked>) -> bool {
+    matches!(
+        asked,
+        Err(Unasked::Asking(
+            nc_ipc::IpcError::Lost(_) | nc_ipc::IpcError::TurnedAway(_)
+        ))
+    )
+}
+
 /// What the asking connection is to its daemon.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -205,6 +235,9 @@ pub struct Asker {
     secret: Option<nc_ipc::Secret>,
     /// What the connection held is to its daemon.
     standing: Standing,
+    /// The graphical environment this process runs in, where one names a
+    /// display: announced to the daemon that refuses the secret held.
+    environment: Option<nc_ipc::Graphical>,
 }
 
 impl Asker {
@@ -216,7 +249,17 @@ impl Asker {
             connection: None,
             secret: None,
             standing: Standing::Plain,
+            environment: None,
         }
+    }
+
+    /// Tells this asker the graphical `environment` its process runs in,
+    /// where one names a display ([`environment`]): **what it announces once
+    /// a daemon refuses its secret**, on the ordinary connection it then
+    /// makes, so the daemon answering starts a desktop of its own there. One
+    /// that cannot be told starts it at the next press of the Leader.
+    pub fn runs_in(&mut self, environment: Option<nc_ipc::Graphical>) {
+        self.environment = environment;
     }
 
     /// Hands this asker `secret`, the one the daemon handed this process: the
@@ -261,7 +304,13 @@ impl Asker {
                     self.secret = None;
                     self.standing = Standing::Retired;
                     self.connection = None;
-                    self.connection = Some(nc_ipc::client::connect(&self.found).await?);
+                    let mut ordinary = nc_ipc::client::connect(&self.found).await?;
+                    if let Some(environment) = self.environment.clone() {
+                        // A daemon that does not take it starts its desktop
+                        // at the next press of the Leader.
+                        let _ = ordinary.display(environment).await;
+                    }
+                    self.connection = Some(ordinary);
                 }
                 Err(unasked) => {
                     self.connection = None;
@@ -307,7 +356,9 @@ impl Asker {
 
     /// Answers the call the daemon holds as `pending` for the person:
     /// confirmed, or declined. **Only on a connection attached**: an ordinary
-    /// client asks the daemon nothing and is refused here.
+    /// client asks the daemon nothing and is refused here. Asked once more,
+    /// on a connection made anew and attached, where the one held was found
+    /// dead ([`found_dead`]).
     ///
     /// # Errors
     ///
@@ -316,6 +367,16 @@ impl Asker {
     /// `nc_ipc::client::connect` refuses, and what
     /// `nc_ipc::client::Connection::settle` does.
     pub async fn settle(&mut self, pending: u64, confirmed: bool) -> Result<(), Unasked> {
+        let asked = self.settle_once(pending, confirmed).await;
+        if found_dead(&asked) {
+            return self.settle_once(pending, confirmed).await;
+        }
+        asked
+    }
+
+    /// What [`Self::settle`] sends, on the connection held or one made for
+    /// it.
+    async fn settle_once(&mut self, pending: u64, confirmed: bool) -> Result<(), Unasked> {
         let made = self.connection().await.map(drop);
         let asked = match (made, self.standing, self.connection.as_mut()) {
             (Err(unasked), ..) => Err(unasked),
@@ -343,18 +404,68 @@ impl Asker {
     }
 
     /// Runs `command` with `args`, as the person, and answers what it
-    /// answered or how the kernel refused it.
+    /// answered or how the kernel refused it; asked once more, on a
+    /// connection made anew, where the one held was found dead
+    /// ([`found_dead`]).
     ///
     /// # Errors
     ///
     /// What `nc_ipc::client::connect` refuses, and what
     /// `nc_ipc::client::Connection::dispatch` does.
     pub async fn dispatch(&mut self, command: &str, args: Value) -> Result<Dispatched, Unasked> {
+        let asked = self.dispatch_once(command, args.clone()).await;
+        if found_dead(&asked) {
+            return self.dispatch_once(command, args).await;
+        }
+        asked
+    }
+
+    /// What [`Self::dispatch`] asks, on the connection held or one made for
+    /// it.
+    async fn dispatch_once(&mut self, command: &str, args: Value) -> Result<Dispatched, Unasked> {
         let asked = match self.connection().await {
             Ok(connection) => connection.dispatch(command, args).await,
             Err(unasked) => Err(unasked),
         };
         self.kept(asked)
+    }
+
+    /// Runs `command` with its arguments as the person, as a key, a list, an
+    /// entry or a control of the window asks it (`crate::host::Ask::Dispatch`):
+    /// **before a command the window shows something of first**
+    /// (`crate::host::SHOWN_BEFORE`), what it reads from — before an undo,
+    /// what `kernel.history` names as the step it takes back and the agent
+    /// that made it — said on the info line in `locale`; then the command;
+    /// its refusal said on the info line, never dropped; and once it ran, the
+    /// prompt cleared where `clear`. What the daemon answers otherwise
+    /// reaches the window through the state it then holds.
+    pub async fn run(
+        &mut self,
+        (command, arguments): (&str, Value),
+        clear: bool,
+        locale: nc_catalog::Locale,
+    ) {
+        let none = || Value::object(Vec::<(&str, Value)>::new());
+        if let Some(shown) = crate::host::shown_before(command)
+            && let Ok(Ok(answered)) = self.dispatch(&shown, none()).await
+            && let Some(said) = crate::over::step_said(&answered, locale)
+        {
+            let _ = self
+                .dispatch("info.say", crate::host::say_on_the_info_line(&said))
+                .await;
+        }
+        match self.dispatch(command, arguments).await {
+            Ok(Ok(_)) if clear => {
+                let _ = self.dispatch("prompt.clear", none()).await;
+            }
+            Ok(Err(refusal)) => {
+                let said = crate::host::refused_said(&refusal, locale);
+                let _ = self
+                    .dispatch("info.say", crate::host::say_on_the_info_line(&said))
+                    .await;
+            }
+            _ => {}
+        }
     }
 
     /// Every command the daemon's registry holds — the catalog's and every

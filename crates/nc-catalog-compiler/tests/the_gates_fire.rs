@@ -2647,7 +2647,7 @@ fn a_kernel_limit_that_outgrows_the_one_bounding_it_fails_the_build() {
         ),
         (
             "drawer-share-half-or-more",
-            "shell_drawer_share_max = 49",
+            "shell_drawer_share_max = 40",
             "shell_drawer_share_max = 50",
             "`[kernel] shell_drawer_share_max` is 50",
         ),

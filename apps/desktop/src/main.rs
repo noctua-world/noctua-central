@@ -118,7 +118,7 @@ fn answer(
 /// Each fact the exercise of a window's footer and drawer found, `footer`,
 /// with what is wrong where it did not hold.
 // allow-logging: `held_by` hands back the sentences written as literals beside each fact, never text a caller gave
-fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
+fn held_by(footer: &Exercised) -> [(bool, &'static str); 17] {
     [
         (
             footer.enhanced,
@@ -136,7 +136,8 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
         (
             footer.kept,
             "the footer drawn again did not show the new markup with the focus and the \
-         prompt's block kept",
+             prompt's block kept, or its info line collapsed under the keyboard left it on \
+             nothing",
         ),
         (
             footer.written,
@@ -173,6 +174,21 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
         (
             footer.held,
             "a Leader holding Super, pressed as WebKitGTK reports it, was not heard held",
+        ),
+        (
+            footer.lined,
+            "the alert line's control did not keep the keyboard through the draw that takes \
+             its countdown away, or the line taken away left it on nothing",
+        ),
+        (
+            footer.stayed,
+            "a question let the window move the keyboard off it, or once taken away or closed \
+             left it where it opened rather than where the window put it last",
+        ),
+        (
+            footer.unanswered,
+            "a question was not drawn, was not asked again once a script closed it, or was \
+             answered by something a script did",
         ),
     ]
 }
@@ -427,6 +443,9 @@ mod tests {
                 refused: true,
                 placed: true,
                 held: true,
+                lined: true,
+                stayed: true,
+                unanswered: true,
             }),
         }
     }
@@ -540,6 +559,9 @@ mod tests {
                 (Some(11), "not refused by the document's policy"),
                 (Some(12), "was not said where it went"),
                 (Some(13), "was not heard held"),
+                (Some(14), "did not keep the keyboard through the draw"),
+                (Some(15), "rather than where the window put it last"),
+                (Some(16), "answered by something a script did"),
             ] {
                 let mut probed = passing;
                 let seen = if mode == "light" {
@@ -566,6 +588,9 @@ mod tests {
                             &mut footer.refused,
                             &mut footer.placed,
                             &mut footer.held,
+                            &mut footer.lined,
+                            &mut footer.stayed,
+                            &mut footer.unanswered,
                         ]
                         .into_iter()
                         .nth(part)

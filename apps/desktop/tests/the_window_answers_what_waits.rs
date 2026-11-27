@@ -1,8 +1,13 @@
 //! The desktop a real daemon starts: it attaches by the secret the daemon
-//! handed it, asks the person about a call the daemon holds, sends the
-//! person's own press as a confirm or a decline, says its daemon is lost,
-//! counts down and restores it, and retires once the daemon restored starts a
-//! desktop of its own (`NOCTUA.md §11.1`, §12.1, §12.17).
+//! handed it and stays attached while nothing is asked, shows its window for
+//! a call the daemon holds and asks the person about it, the oldest first,
+//! the keyboard on the question whatever the state says meanwhile and back
+//! where the state says once it is answered, sends the person's own press as
+//! a confirm or a decline once the question has stood to be read — and never
+//! the second press of a double press as the next question's answer — says
+//! its daemon is lost, counts down and restores it, and retires once the
+//! daemon restored starts a desktop of its own (`NOCTUA.md §11.1`, §12.1,
+//! §12.17).
 //!
 //! **A real daemon starts the real binary.** The daemon is a child of this
 //! suite's own binary told to serve a scratch install (`nc_daemon::testing`),
@@ -12,9 +17,18 @@
 //! and writes what it prints to the install's own `desktop.err`, which this
 //! suite reads as it grows. Nothing here attaches for it or answers for it:
 //! the suite asks as the CLI does, on connections that are not the
-//! desktop's, and **presses real keys** on the display
-//! (`nc_platform::testing::Display::press`), which reach the window that has
-//! the keyboard as a hand's would.
+//! desktop's, and **presses real keys and a real pointer's button** on the
+//! display (`nc_platform::testing::Display::press`, `click`), which reach the
+//! window as a hand's would.
+//!
+//! **It waits where a person would**: a question takes no answer until it
+//! has stood for the catalog's `interface_answer_after_ms`
+//! (`nc_desktop::over::ANSWER_AFTER`), so each press meant to answer comes
+//! after that, and the one meant to answer nothing — a double press's second
+//! — before; one held call is left to its wait's end, `confirmation_ttl_ms`,
+//! and another is read for longer than `ipc_silent_after_ms` before it is
+//! answered — the two waits no shorter run would meet, and the ones a
+//! connection that says nothing between two requests does not survive.
 //!
 //! **The held call is MCP switched on** (`settings.mcp.set`), which waits for
 //! the person as a call that cannot be undone does (§12.15) and is drawn by
@@ -65,6 +79,22 @@ struct Printed {
     partial: String,
     /// Every whole line read so far, for a failure to show.
     heard: Vec<String>,
+    /// The lines read and not yet looked at by [`Printed::until`]: a line
+    /// printed after the one a step waited for is the next step's to find.
+    unseen: std::collections::VecDeque<String>,
+}
+
+/// What the desktop printed is shown with any failure of the suite, not only
+/// one of a step that waited for a line: an answer the call did not get is
+/// read off what the window drew around it.
+impl Drop for Printed {
+    /// Every line read so far, printed where the suite is failing.
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.lines();
+            println!("the desktop printed:\n{}", self.heard.join("\n"));
+        }
+    }
 }
 
 impl Printed {
@@ -75,7 +105,16 @@ impl Printed {
             read: 0,
             partial: String::new(),
             heard: Vec::new(),
+            unseen: std::collections::VecDeque::new(),
         }
+    }
+
+    /// Everything printed so far set aside, so the next [`Printed::until`]
+    /// looks only at what is printed from now on: where a line printed before
+    /// a step would hold of what the step waits for.
+    fn fresh(&mut self) {
+        self.lines();
+        self.unseen.clear();
     }
 
     /// The whole lines printed since the last reading.
@@ -105,14 +144,22 @@ impl Printed {
         lines
     }
 
-    /// The first line printed from now on that `wanted` holds of, within
-    /// [`PATIENCE`]; the suite fails naming `what`, with everything printed,
-    /// otherwise.
+    /// The first line not looked at yet that `wanted` holds of, within
+    /// [`PATIENCE`] — those before it looked at and passed, those after it
+    /// kept for the next step; the suite fails naming `what`, with everything
+    /// printed, otherwise.
     fn until(&mut self, what: &str, wanted: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + PATIENCE;
         loop {
-            if let Some(line) = self.lines().into_iter().find(|line| wanted(line)) {
-                return line;
+            while let Some(line) = self.unseen.pop_front() {
+                if wanted(&line) {
+                    return line;
+                }
+            }
+            let read = self.lines();
+            self.unseen.extend(read);
+            if !self.unseen.is_empty() {
+                continue;
             }
             assert!(
                 Instant::now() < deadline,
@@ -129,12 +176,75 @@ fn says(line: &str, word: &str) -> bool {
     line.starts_with("noctua-desktop: witnessed ") && line.split(' ').any(|said| said == word)
 }
 
+/// What the witnessed line `line` says of `name`, as its `name=value` word;
+/// nothing where it says none.
+fn word<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split(' ')
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or("")
+}
+
 /// Whether the witnessed line `line` shows the part `part`.
 fn shows(line: &str, part: &str) -> bool {
-    line.split(' ')
-        .find_map(|word| word.strip_prefix("shows="))
-        .is_some_and(|parts| parts.split(',').any(|shown| shown == part))
+    word(line, "shows").split(',').any(|shown| shown == part)
 }
+
+/// Whether the witnessed line `line` shows no question, the window attached
+/// and the keyboard on the prompt line, where the state puts it.
+fn answered(line: &str) -> bool {
+    says(line, "attached=1") && !shows(line, "question") && says(line, "keyboard=prompt")
+}
+
+/// The two numbers `pair` writes as `<x>,<y>`.
+fn pair(pair: &str) -> Option<(i16, i16)> {
+    let (across, down) = pair.split_once(',')?;
+    Some((across.parse().ok()?, down.parse().ok()?))
+}
+
+/// The call whose question the witnessed line `line` shows open, by its
+/// serial, and where its control that confirms has its middle on the screen:
+/// the window's corner and the control's place in its page, one CSS pixel
+/// being one of the screen's on a display of the test's own.
+fn asked(line: &str) -> (u64, (i16, i16)) {
+    let (serial, middle) = word(line, "asked")
+        .split_once('@')
+        .expect("a question open");
+    let (left, top) = pair(word(line, "at")).expect("the window's corner");
+    let (across, down) = pair(middle).expect("the confirming control's middle");
+    (
+        serial.parse().expect("a serial"),
+        (left + across, top + down),
+    )
+}
+
+/// The serials of the calls the daemon holds, as `confirmations.list`
+/// answers them, oldest first.
+fn held(listed: &Value) -> Vec<u64> {
+    let mut serials: Vec<u64> = listed
+        .to_canonical()
+        .split("\"serial\":")
+        .skip(1)
+        .filter_map(|after| {
+            let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().ok()
+        })
+        .collect();
+    serials.sort_unstable();
+    serials
+}
+
+/// How long a question is left to stand before this suite answers it: what
+/// the window holds an answer to (`nc_desktop::over::ANSWER_AFTER`, the
+/// catalog's `interface_answer_after_ms`), and a margin for the page's own
+/// clock, which starts when it draws the question.
+fn stands() -> Duration {
+    nc_desktop::over::ANSWER_AFTER + Duration::from_millis(400)
+}
+
+/// How far apart the two presses of a double press are pressed: the longest
+/// pause a system's default takes as one (GTK's 400 ms, Windows' and macOS's
+/// 500 ms) less a tenth, and well inside the time a question stands.
+const DOUBLE_PRESS: Duration = Duration::from_millis(400);
 
 /// An empty object: a command's arguments where it takes none.
 fn none() -> Value {
@@ -230,12 +340,19 @@ fn switching_mcp_on(
     })
 }
 
-/// The daemon starts the desktop, which attaches; a call held for the person
-/// is asked in the window and confirmed by Tab and Enter, another declined by
-/// Enter where the keyboard starts, a third by Escape; the daemon killed is
-/// said lost, counted down and restored by the window; and the window the
-/// first daemon started retires once the second starts its own, which
-/// attaches in its turn.
+/// The daemon starts the desktop, which attaches, hidden. A call held shows
+/// the window and is asked in it, the keyboard on the question, at the least
+/// size as at any; the state moving the keyboard meanwhile leaves it on the
+/// question; declined by Enter where the keyboard starts, the keyboard is
+/// then where the state put it. Of three calls held the oldest is asked first
+/// and confirmed by the pointer, the next asked at once in its place, where
+/// the double press's second press lands and answers nothing; Escape
+/// declines it. The last, nobody answering it, ends by its wait, its question
+/// taken away, the desktop attached all the while; the next is held, read for
+/// longer than a silent connection lasts, and confirmed by Tab and Enter. The
+/// daemon killed is said lost, counted down and restored by the window; and
+/// the window the first daemon started retires once the second starts its
+/// own, which attaches in its turn.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -313,53 +430,95 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     };
     let mcp_is =
         |run: &mut dyn FnMut(&str, Value) -> Value| run("settings.mcp.read", none()).to_canonical();
+    let sized = |width: u32, height: u32| {
+        Value::object([
+            ("width", Value::Integer(i64::from(width))),
+            ("height", Value::Integer(i64::from(height))),
+        ])
+    };
 
     // **The daemon started the desktop, and it attached** by the secret it
-    // was handed: nothing here started it or proved anything for it.
+    // was handed: nothing here started it or proved anything for it. Its
+    // window is hidden, as the first run leaves it.
     let mut printed = Printed::at(&layout.desktop_err);
-    printed.until("itself attached", |line| says(line, "attached=1"));
-
-    // **Shown by the Leader**, so the window has the keyboard.
-    run("leader.tap", none());
-    printed.until("itself shown", |line| {
-        says(line, "shown=1") && says(line, "keyboard=prompt")
-    });
+    let hidden = printed.until("itself attached", |line| says(line, "attached=1"));
+    assert!(says(&hidden, "shown=0"), "{hidden}");
     assert!(mcp_is(&mut run).contains(r#""on":false"#), "MCP begins off");
 
-    // **A held call is asked in the window, and confirmed by the person's
-    // own keys**: Tab from declining, where the keyboard starts, to
-    // confirming, and Enter.
-    let held = switching_mcp_on(&found);
-    printed.until("the question for the call held", |line| {
-        shows(line, "question")
+    // **A call held while the window is hidden shows the window**, which
+    // nothing here asked for: the question is asked where a person sees it,
+    // the keyboard on it.
+    let held_first = switching_mcp_on(&found);
+    let question = printed.until("its window shown for the call held", |line| {
+        says(line, "shown=1") && shows(line, "question") && !word(line, "page").starts_with("0x")
     });
-    assert!(!held.is_finished(), "the call was answered before any key");
-    display
-        .press(&[Display::TAB, Display::ENTER])
-        .expect("Tab and Enter are pressed");
-    held.join()
-        .expect("the call was answered")
-        .unwrap_or_else(|refusal| panic!("a call confirmed was refused: {refusal:?}"));
     assert!(
-        mcp_is(&mut run).contains(r#""on":true"#),
-        "confirmed, MCP is on"
+        !held_first.is_finished(),
+        "the call was answered before any key: {question}"
     );
-    printed.until("the question taken away", |line| {
-        says(line, "attached=1") && !shows(line, "question")
+    assert!(says(&question, "keyboard=question"), "{question}");
+    let usual = word(&question, "page").to_owned();
+
+    // **At the least size**, the question and the footer inside the window
+    // and every control a touch can reach — and back at its usual size
+    // before any key is pressed: with no window manager on the display, a key
+    // goes to the window the pointer is in, and the pointer is not in the
+    // smallest one.
+    let (least_width, least_height) = (
+        nc_catalog::KERNEL.shell_window_min_width,
+        nc_catalog::KERNEL.shell_window_min_height,
+    );
+    let least = format!("{least_width}x{least_height}");
+    run("window.resize", sized(least_width, least_height));
+    let small = printed.until("the question at the least size", |line| {
+        word(line, "page") == least && shows(line, "question")
+    });
+    assert_eq!(
+        (
+            word(&small, "fits"),
+            word(&small, "lines"),
+            word(&small, "reachable")
+        ),
+        ("1", "1", "1"),
+        "{small}"
+    );
+    let (width, height) = usual.split_once('x').expect("a size");
+    run(
+        "window.resize",
+        sized(
+            width.parse().expect("a width"),
+            height.parse().expect("a height"),
+        ),
+    );
+    printed.until("the question at its usual size again", |line| {
+        word(line, "page") == usual && shows(line, "question")
     });
 
+    // **The state moves the keyboard while the question stands**, to nothing
+    // and then to the prompt line, as another client may: the question keeps
+    // it, since nothing else is to be pressed while it is asked.
+    for region in ["workspace", "prompt"] {
+        printed.fresh();
+        run(
+            "shell.focus",
+            Value::object([("region", Value::text(region))]),
+        );
+        let kept = printed.until("the question once the state moved the keyboard", |line| {
+            shows(line, "question")
+        });
+        assert!(
+            says(&kept, "keyboard=question"),
+            "the state's {region} took the keyboard off the question: {kept}"
+        );
+    }
+
     // **Declined by Enter where the keyboard starts**, which is on
-    // declining: a stray Enter never confirms.
-    run(
-        "settings.mcp.set",
-        Value::object([("on", Value::Bool(false))]),
-    );
-    let held = switching_mcp_on(&found);
-    printed.until("the question for the second call", |line| {
-        shows(line, "question")
-    });
+    // declining: a stray Enter never confirms. Once the question is taken
+    // away, the keyboard is where the state put it meanwhile — the prompt
+    // line — and not on the nothing the question opened over.
+    std::thread::sleep(stands());
     display.press(&[Display::ENTER]).expect("Enter is pressed");
-    let declined = held
+    let declined = held_first
         .join()
         .expect("the call was answered")
         .expect_err("a call declined ran");
@@ -372,19 +531,83 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         mcp_is(&mut run).contains(r#""on":false"#),
         "declined, MCP stays off"
     );
-    printed.until("the second question taken away", |line| {
-        says(line, "attached=1") && !shows(line, "question")
-    });
+    printed.until(
+        "the question taken away and the keyboard where the state put it",
+        answered,
+    );
 
-    // **And declined by Escape.**
-    let held = switching_mcp_on(&found);
-    printed.until("the question for the third call", |line| {
+    // **Three calls held, and one double press of the pointer on confirming
+    // the oldest**: the oldest is asked first, and confirmed by the first
+    // press; the next is asked at once, drawn where the first was, and the
+    // second press — as far behind the first as a double press goes — lands
+    // on its confirming control and answers nothing: a question takes no
+    // answer before it has stood to be read.
+    assert!(DOUBLE_PRESS < nc_desktop::over::ANSWER_AFTER);
+    let oldest = switching_mcp_on(&found);
+    printed.until("the question for the oldest call", |line| {
         shows(line, "question")
     });
+    // Each held before the next is asked, so the calls' serials are in the
+    // order of the threads that wait for them.
+    let mut holding = |count: usize| {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let serials = held(&run("confirmations.list", none()));
+            if serials.len() == count {
+                break serials;
+            }
+            assert!(Instant::now() < deadline, "{count} calls were never held");
+            std::thread::sleep(READ_EVERY);
+        }
+    };
+    let next = switching_mcp_on(&found);
+    holding(2);
+    let newest = switching_mcp_on(&found);
+    let serials = holding(3);
+    run(
+        "window.move",
+        Value::object([("x", Value::Integer(30)), ("y", Value::Integer(20))]),
+    );
+    let before = printed.until("the oldest call's question, two behind it", |line| {
+        word(line, "at") == "30,20" && shows(line, "question")
+    });
+    let (asked_first, confirm) = asked(&before);
+    assert_eq!(
+        asked_first, serials[0],
+        "the oldest is asked first: {before}"
+    );
+    std::thread::sleep(stands());
+    display.click(confirm).expect("the pointer's first press");
+    std::thread::sleep(DOUBLE_PRESS);
+    display.click(confirm).expect("the pointer's second press");
+    oldest
+        .join()
+        .expect("the call was answered")
+        .unwrap_or_else(|refusal| panic!("the oldest call, confirmed, was refused: {refusal:?}"));
+    assert!(
+        mcp_is(&mut run).contains(r#""on":true"#),
+        "confirmed, MCP is on"
+    );
+    let after = printed.until("the next call's question", |line| {
+        shows(line, "question") && asked(line).0 != asked_first
+    });
+    assert_eq!(
+        asked(&after),
+        (serials[1], confirm),
+        "the next call is asked, its confirming control where the second press landed: \
+         {after}"
+    );
+    std::thread::sleep(stands());
+    assert!(
+        !next.is_finished(),
+        "the second press of a double press answered the next call"
+    );
+
+    // **And declined by Escape**, the last call asked then.
     display
         .press(&[Display::ESCAPE])
         .expect("Escape is pressed");
-    let declined = held
+    let declined = next
         .join()
         .expect("the call was answered")
         .expect_err("a call declined by Escape ran");
@@ -393,9 +616,63 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         nc_catalog::ErrorCode::KernelMcpDeclined,
         "{declined:?}"
     );
-    printed.until("the third question taken away", |line| {
-        says(line, "attached=1") && !shows(line, "question")
+
+    // **A call nobody answers ends by its wait**, and its question is taken
+    // away with it, the keyboard where the state says; the desktop, which
+    // asked the daemon nothing all that while, is attached still.
+    let third = printed.until("the last call's question", |line| {
+        shows(line, "question") && asked(line).0 == serials[2]
     });
+    assert!(says(&third, "attached=1"), "{third}");
+    let unanswered = newest
+        .join()
+        .expect("the call was answered")
+        .expect_err("a call nobody answered ran");
+    assert_eq!(
+        unanswered.code,
+        nc_catalog::ErrorCode::KernelMcpNotConfirmedInTime,
+        "{unanswered:?}"
+    );
+    printed.until(
+        "the question of a call whose wait ended taken away",
+        answered,
+    );
+
+    // **Held all the same after that silence, read for longer than a silent
+    // connection lasts, and confirmed by the person's own keys**: Tab from
+    // declining, where the keyboard starts, to confirming, and Enter.
+    run(
+        "settings.mcp.set",
+        Value::object([("on", Value::Bool(false))]),
+    );
+    let held_last = switching_mcp_on(&found);
+    let question = printed.until(
+        "the question for a call made after a long silence",
+        |line| shows(line, "question"),
+    );
+    assert!(
+        !held_last.is_finished(),
+        "a call made once the desktop had asked nothing for a while was not held: {question}"
+    );
+    std::thread::sleep(Duration::from_millis(
+        nc_catalog::DAEMON.ipc_silent_after_ms + 2_000,
+    ));
+    assert!(
+        !held_last.is_finished(),
+        "the call was answered before any key"
+    );
+    display
+        .press(&[Display::TAB, Display::ENTER])
+        .expect("Tab and Enter are pressed");
+    held_last
+        .join()
+        .expect("the call was answered")
+        .unwrap_or_else(|refusal| panic!("a call confirmed was refused: {refusal:?}"));
+    assert!(
+        mcp_is(&mut run).contains(r#""on":true"#),
+        "confirmed, MCP is on"
+    );
+    printed.until("the question taken away", answered);
 
     // **The daemon killed**: the window says so on its alert line, and stays.
     let stops_it = Restored {
