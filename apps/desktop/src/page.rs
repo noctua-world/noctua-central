@@ -76,6 +76,7 @@ use dioxus::prelude::*;
 
 use crate::drawer::TheDrawer;
 use crate::footer::{TheFooter, View};
+use crate::over::TheOver;
 use crate::sidebar::TheSidebar;
 use crate::theme::Theme;
 
@@ -180,6 +181,17 @@ pub const DRAFT: &str = "draft";
 /// where the keyboard is, said as above, so the state follows the page rather
 /// than name a part the page has no keyboard in.
 ///
+/// **An answer to a held call is said only for the person's own press**
+/// (`crate::over`): the engine's own mark of an event a person made
+/// (`isTrusted`) on a click of the question's confirm or decline control, or
+/// on its cancel — Escape — is remembered with the question it was made in,
+/// and when the design system's dialog then says it closed with that same
+/// answer, the page says `answer`, the call's serial and the answer. A close
+/// no such press came before — a script's, a draw's — says nothing, so
+/// nothing in the page answers a call but a person's hand. A draw closes a
+/// question it brings and opens it again where it is still asked, the
+/// keyboard on declining, as the design system puts it.
+///
 /// **A draw leaves nothing pointing at an option that is gone**: once a part
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
 /// naming no element of the page is taken off whatever holds it — the prompt
@@ -194,6 +206,27 @@ pub const SCRIPT: &str = r"(() => {
     if (control) say('action ' + control.getAttribute('data-nd-action'));
     const tab = event.target instanceof Element ? event.target.closest('#noctua-drawer .nd-tab') : null;
     if (tab) say('choose pages ' + tab.getAttribute('data-nd-value'));
+  });
+  let pressed = null;
+  const asked = (element) => {
+    const root = element instanceof Element ? element.closest('#noctua-over [data-nd-dialog]') : null;
+    return root ? root.getAttribute('data-nd-dialog') : null;
+  };
+  document.addEventListener('click', (event) => {
+    const name = event.isTrusted ? asked(event.target) : null;
+    if (name === null) return;
+    if (event.target.closest('.nd-dialog-confirm')) pressed = [name, 'confirm'];
+    else if (event.target.closest('.nd-dialog-decline')) pressed = [name, 'decline'];
+  }, true);
+  document.addEventListener('cancel', (event) => {
+    const name = event.isTrusted ? asked(event.target) : null;
+    if (name !== null) pressed = [name, 'decline'];
+  }, true);
+  document.addEventListener('nd-dialog-close', (event) => {
+    const own = pressed;
+    pressed = null;
+    const { name, answer } = event.detail;
+    if (own && own[0] === name && own[1] === answer && name.startsWith('confirm-')) say('answer ' + name.slice(8) + ' ' + answer);
   });
   document.addEventListener('input', (event) => {
     const area = event.target;
@@ -322,7 +355,7 @@ pub const SCRIPT: &str = r"(() => {
   }, true);
   window.addEventListener('blur', () => { downs = [false, false, false, false]; superDown = false; held = false; });
   const drawn = new Map();
-  const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar')];
+  const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
   const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName;
   const bring = (live, was, next) => {
@@ -487,7 +520,8 @@ pub const SCRIPT: &str = r"(() => {
       const keyboard = !active || !keeps(active) ? '-' : placeOf(active);
       const holds = (part) => part !== null && Array.from(part.querySelectorAll('*')).some(rendered);
       const shows = [['footer', document.querySelector('footer')], ['drawer', document.getElementById('noctua-drawer')],
-        ['sidebar', document.getElementById('noctua-sidebar')], ['workspace', document.getElementById('noctua-workspace')]]
+        ['sidebar', document.getElementById('noctua-sidebar')], ['workspace', document.getElementById('noctua-workspace')],
+        ['alert', document.querySelector('#noctua-over .nd-message-bar')], ['question', document.querySelector('#noctua-over dialog[open]')]]
         .filter(([, part]) => holds(part)).map(([word]) => word);
       const look = (element) => [element, element.nextElementSibling, element.parentElement].map((one) => {
         if (!one) return '';
@@ -531,7 +565,10 @@ pub const SCRIPT: &str = r"(() => {
 /// stop — and hands `window.noctua` the same calls for a part a draw put in
 /// the page, the call that takes a list's and a strip's behaviour back
 /// before a draw changes them, and the design system's four calls that write
-/// a seat's hover, focus and drag and take a seat off the page (`seats.js`).
+/// a seat's hover, focus and drag and take a seat off the page (`seats.js`);
+/// and what stands over the interface to `dialog.js`, which opens a question
+/// shown, puts the keyboard on declining and says how it closed, and to
+/// `message-bar.js`, which counts the alert line down to its deadline.
 ///
 /// A drawer's behaviour is never taken back, so where the focus came into it
 /// from is still known when a draw collapses it.
@@ -544,8 +581,10 @@ import { enhanceDrawers } from "./dist/drawer.js";
 import { enhanceTabs, releaseTabs } from "./dist/tabs.js";
 import { enhanceRoving } from "./dist/roving.js";
 import { seatHover, seatFocus, seatDrag, clearSeat } from "./dist/seats.js";
-window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); };
-window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); };
+import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
+import { enhanceMessageBars } from "./dist/message-bar.js";
+window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); };
+window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, clear: clearSeat };"#;
 
 /// The document, in `locale` and `theme`, its footer `footer`, as the
@@ -572,7 +611,8 @@ pub fn document(locale: nc_catalog::Locale, theme: Theme, footer: &View) -> Stri
 /// of the design system and then the interface's sheet, and the interface's
 /// root, filling the window in one column — a row holding the sidebar at its
 /// start and the workspace area, which holds nothing yet, then the footer and
-/// the drawer below it — then the page's script and the module that enhances
+/// the drawer below it, and last what stands over them, the alert line at
+/// the very bottom (`crate::over`) — then the page's script and the module that enhances
 /// the prompt. **The row and the workspace area take what the footer and the
 /// drawer leave**, and the row hides what overflows it, so a sidebar's list
 /// scrolls inside the sidebar rather than pushing the footer out of the
@@ -603,6 +643,7 @@ fn Document(sheets: Vec<&'static str>, footer: View) -> Element {
                 }
                 TheFooter { view: footer }
                 TheDrawer { view: crate::drawer::View::hidden() }
+                TheOver { view: crate::over::View::default() }
             }
             script { src: crate::assets::SCRIPT }
             script { r#type: "module", src: crate::assets::ENHANCES }
@@ -748,7 +789,9 @@ pub(crate) mod tests {
                     "./dist/drawer.js",
                     "./dist/tabs.js",
                     "./dist/roving.js",
-                    "./dist/seats.js"
+                    "./dist/seats.js",
+                    "./dist/dialog.js",
+                    "./dist/message-bar.js"
                 ],
                 "{written}"
             );
@@ -844,7 +887,8 @@ pub(crate) mod tests {
                      <div class=\"flex flex-1 overflow-hidden\">\
                      <div id=\"noctua-sidebar\" class=\"contents\"></div>\
                      <div id=\"noctua-workspace\" class=\"flex-1\"></div></div>{}\
-                     <div id=\"noctua-drawer\" class=\"contents\"></div></main>",
+                     <div id=\"noctua-drawer\" class=\"contents\"></div>\
+                     <div id=\"noctua-over\" class=\"contents\"></div></main>",
                     markup(&first)
                 )
             );
@@ -924,8 +968,10 @@ pub(crate) mod tests {
         for handed in [
             "enhanceOptionLists();",
             "enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); \
-             enhanceTabs(root); enhanceRoving(root);",
-            "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); };",
+             enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
+             enhanceDialogs(root); };",
+            "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
+             releaseDialogs(root); };",
         ] {
             assert!(ENHANCES.contains(handed), "{handed} is not in {ENHANCES}");
         }
@@ -937,12 +983,81 @@ pub(crate) mod tests {
             ("option-list.js", "export function enhanceOptionLists("),
             ("option-list.js", "export function releaseOptionLists("),
             ("prompt.js", "export function enhancePrompts("),
+            ("dialog.js", "export function enhanceDialogs("),
+            ("dialog.js", "export function releaseDialogs("),
+            ("message-bar.js", "export function enhanceMessageBars("),
         ] {
             assert!(
                 noctua_design_dist::FILES
                     .iter()
                     .any(|(name, contents)| *name == shipped && contents.contains(exported)),
                 "the design system ships {exported} in {shipped}, which the module imports"
+            );
+        }
+    }
+
+    /// An answer to a held call is said only for the person's own press:
+    /// the press is taken only where the engine marks it the person's, on the
+    /// question's own confirm or decline control or its own cancel, and the
+    /// answer is said only when the dialog closed with the answer that press
+    /// gave, in the question it was made in — never for a close alone. The
+    /// design system's dialog says how it closed by the event and the answers
+    /// this reads, and puts the keyboard on declining. What each does in the
+    /// system's webview is held by
+    /// `apps/desktop/tests/the_window_answers_what_waits.rs`.
+    #[test]
+    pub(crate) fn the_script_says_an_answer_only_for_the_persons_own_press() {
+        for written in [
+            "let pressed = null;",
+            "const root = element instanceof Element ? \
+             element.closest('#noctua-over [data-nd-dialog]') : null;",
+            "const name = event.isTrusted ? asked(event.target) : null;\n    \
+             if (name === null) return;\n    \
+             if (event.target.closest('.nd-dialog-confirm')) pressed = [name, 'confirm'];\n    \
+             else if (event.target.closest('.nd-dialog-decline')) pressed = [name, 'decline'];",
+            "document.addEventListener('cancel', (event) => {\n    \
+             const name = event.isTrusted ? asked(event.target) : null;\n    \
+             if (name !== null) pressed = [name, 'decline'];",
+            "const own = pressed;\n    pressed = null;",
+            "if (own && own[0] === name && own[1] === answer && name.startsWith('confirm-')) \
+             say('answer ' + name.slice(8) + ' ' + answer);",
+            "document.getElementById('noctua-over')];",
+            "['alert', document.querySelector('#noctua-over .nd-message-bar')], \
+             ['question', document.querySelector('#noctua-over dialog[open]')]]",
+        ] {
+            assert!(SCRIPT.contains(written), "{written} is not in {SCRIPT}");
+        }
+        assert_eq!(
+            SCRIPT.matches("say('answer ").count(),
+            1,
+            "one door says an answer"
+        );
+        assert_eq!(
+            SCRIPT.matches("pressed = [").count(),
+            3,
+            "three presses give one"
+        );
+        assert_eq!(crate::over::ASKS, "confirm-");
+        assert_eq!(
+            crate::over::ASKS.len(),
+            8,
+            "the serial follows eight characters"
+        );
+        let dialog = noctua_design_dist::FILES
+            .iter()
+            .find(|(name, _)| *name == "dialog.js")
+            .map(|(_, contents)| *contents)
+            .expect("the design system ships dialog.js");
+        for relied_on in [
+            "new CustomEvent(\"nd-dialog-close\"",
+            "detail: { name: root.getAttribute(\"data-nd-dialog\"), answer }",
+            "const leaving = decline ? \"decline\" : \"\";",
+            "decline?.setAttribute(\"autofocus\", \"\");",
+            "if (root.getAttribute(SHOWN) === \"true\") open();",
+        ] {
+            assert!(
+                dialog.contains(relied_on),
+                "dialog.js no longer holds {relied_on}"
             );
         }
     }

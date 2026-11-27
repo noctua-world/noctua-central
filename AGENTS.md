@@ -2137,6 +2137,40 @@ alone — `a_sessions_call_held_while_mcp_was_switched_off_is_refused_once_confi
 `a_session_asks_for_its_tools_and_dispatches_and_is_refused_the_rest` in
 `apps/daemon/src/server.rs`.
 
+**The desktop asks the person, and sends only the person's own answer**
+(`apps/desktop/src/over.rs`, `host.rs`, `client.rs`, `page.rs`). The desktop reads the secret
+its standard input holds — 32 bytes and then its end, and nothing else is one
+(`client::secret_from`), on a thread of its own, since an input nobody closes never ends —
+and proves it on its asking connection, again on each connection it makes
+(`client::Asker`); a window started by hand or by a test reads none and stays an ordinary
+client, whose `settle` asks the daemon nothing (`NC-DMN-0018`, said before anything is
+sent). It reads the serials the watched state lists as held (`mirror::held_in`, strictly),
+reads the oldest by `confirmations.read` (`over::Pending::read`, strictly), and — attached,
+and only then (`over::view`) — draws it as the design system's `Dialog`, an alert: the
+command by its display name, its name and arguments as the kernel holds them, who asks,
+the mark of a call that cannot be undone, declining where the keyboard starts and Escape
+declining, no control that closes it but its two answers. **The answer is the person's own
+press**: the page says `answer <serial> confirm|decline` only when its engine marked a
+click on the question's own confirm or decline control, or its cancel, as a person's
+(`isTrusted`), and the design system's dialog then closed with that same answer
+(`the_script_says_an_answer_only_for_the_persons_own_press`); the window takes it only for
+the call it is asking about, attached, once (`over::answered`), and sends `Confirm` or
+`Decline` — `Ask::Settle`, which names no command (`an_answer_to_a_held_call_is_no_command`)
+— so no binding, list, control, plugin's surface or dispatched command reaches it. A held
+switch of MCP to on is asked the same way, without the mark. **A secret a daemon refuses
+was another daemon's**: the desktop lets it go, announces the graphical environment it
+runs in where that names a display, so the daemon answering starts its own there, and
+ends (`Standing::Retired`, `host::flow_of`); a daemon reached anew is reached on a
+connection made again (`Asker::renew`), so the refusal is met at once and not at the next
+request a person happens to cause. `apps/desktop/tests/the_window_answers_what_waits.rs`
+holds all of it with a real daemon starting the shipped binary and real keys pressed on a
+display of the test's own (`nc_platform::testing::Display::press`): confirmed by Tab and
+Enter, declined by Enter where the keyboard starts and by Escape, the daemon killed, the
+alert line counted down, the daemon restored by the window as a restorer starts it, and
+the first daemon's window retired once the second's attached. It stands aside on macOS and
+Windows, where no test may press a key in a window on a display of its own
+(`nc_platform::system::A_TEST_PRESSES_A_KEY`).
+
 **Not answered:**
 
 - **a process running as the same user that tampers with the desktop interface**: it can
@@ -2147,10 +2181,13 @@ alone — `a_sessions_call_held_while_mcp_was_switched_off_is_refused_once_confi
   system that is not a boundary between two processes of one user (`NOCTUA.md §2.4`,
   §11.1); what is held is that a process that only speaks the protocol — the CLI, an MCP
   client, an agent, a plugin, a dispatched command — confirms nothing;
-- whether the desktop asked the person: that a `confirm` comes from a person's own input
-  in a confirmation the desktop drew is the desktop's to hold, and is not built yet;
-- a desktop a daemon started before it last started: it holds the old secret, so it can
-  watch and dispatch as the person and never attach, and retiring it is the desktop's;
+- anything in the desktop's page that the system's webview marks a person's own and was
+  not: the desktop sends a `confirm` only for a press its engine marks trusted, on the
+  question's own control, in the question it drew for the call it asks about (below), and
+  what the engine marks so is the engine's word — a key or a pointer the system delivers,
+  a hand's or a same-user process's synthetic one alike;
+- a desktop whose daemon is gone before any daemon answers it: it holds the old secret
+  until a daemon refuses it, and only then retires (below);
 - a process number handed out again: the process half compares the number the system
   named at the connection's other end as it was accepted, never when that process
   started, so a process that read the secret, connected, handed the connection to another
@@ -4184,6 +4221,23 @@ is installed.
   install's own CLI, `start`, which removes the mark. What the line reads of the mark says
   what it says; what keeps a stopped daemon down is the daemon's own restored start, so a
   mark written after the interface last read it holds the daemon down all the same.
+  **The desktop draws that line and runs what it decides** (`apps/desktop/src/host.rs`,
+  `over.rs`): once following the daemon says it is lost it begins an absence, asks the
+  client's alert every `LOOKS_EVERY` — a quarter of a second — with the clock and the mark
+  as it reads them then, draws what is answered as the design system's `MessageBar` in its
+  line form, in the danger tone, last in the window's column, its deadline the absolute
+  time the design system's script counts down to, and starts the install's own daemon as
+  a restorer does when the answer says to (`host::started`); the line's control is read
+  only by the word of an offer (`over::offer_of`) and, where the line drawn offers it,
+  ends the countdown and starts the install's own CLI; a daemon reached takes the line
+  away and its state is drawn again. Its texts are a table of that module's own, in both
+  locales (`over::Text`), until the interface's text registry exists. The real-window
+  suites hold the line appearing when the daemon is killed, going when one is reached, and
+  the countdown restoring it; **not held by any suite**: a press of the line's control in
+  a real window, which only the word's reading and `nc_ipc::alert`'s own tests hold; what
+  the CLI that press starts writes to its standard error, which goes to the daemon's own
+  error file as a spawner's start does and is read by nobody; and a start the system
+  refuses, which leaves the line as it is, saying nothing more.
 - **The development daemon has a restorer, and every restorer honours the mark.**
   `cargo xtask dev --install` registers the copied daemon with the system's service
   manager (`nc_platform::service`) under the name the layout gives it there, its one
@@ -7196,8 +7250,9 @@ it.** The system's answer is a constant of that crate, fixed per system as
 `RUNS_THE_STACK` is — `LISTED_AS_MADE`, a directory listed in the order its entries were
 made, `A_POSIX_SHELL`, `POSIX_SESSIONS`, a session of the POSIX kind for a process to
 leave, `NAMES_REACH_BY_LINKS`, a name in the bin directory reaching its program by a
-symbolic link, and `A_TEST_PRESSES_A_HOTKEY`, a press of a registered hotkey that a test
-may send — never a probe of the machine, so a Linux machine cannot stand a suite aside, and
+symbolic link, `A_TEST_PRESSES_A_HOTKEY`, a press of a registered hotkey that a test
+may send, and `A_TEST_PRESSES_A_KEY`, a key a test may press in a window on a display of
+its own — never a probe of the machine, so a Linux machine cannot stand a suite aside, and
 `linux_lacks_nothing_a_suite_stands_aside_for` holds every answer on every system. That module is compiled in every build, not behind `test-support`, because the
 gate reads it too. Each guard prints `skipped, not applicable on <system>:` and why — and
 cargo counts the test as passed and captures that line with the rest of a passing test's
@@ -7206,10 +7261,11 @@ same constants: before the tests, a `not applicable` line for each suite this sy
 aside (`THE_SUITES_A_SYSTEM_STANDS_ASIDE`); after them, `the ones that need what this
 system lacks` on the count line; and beside the verdict, `not applicable here: <suite>`.
 `finish` holds those lines to the list as it holds the stack's parts, so on macOS (the
-order on disk, and the part of the Leader's suite that presses a registered hotkey) and on
+order on disk, the part of the Leader's suite that presses a registered hotkey, and the
+suite about the desktop interface answering what waits for the person) and on
 Windows (the order on disk, the checkout script's guards, the two suites about
-leaving a session, `nc-platform`'s and the daemon's, and `nc-platform`'s about the link a
-name in the bin directory reaches its program by) a suite that stopped saying so is a
+leaving a session, `nc-platform`'s and the daemon's, `nc-platform`'s about the link a
+name in the bin directory reaches its program by, and that suite of the desktop's) a suite that stopped saying so is a
 refusal, and
 `the_suites_a_system_stands_aside_are_the_ones_written_down_for_it` holds the list per
 system, empty on Linux. `ANNOUNCES_WHAT_THE_SYSTEM_LACKS` in `xtask/src/check.rs` counts

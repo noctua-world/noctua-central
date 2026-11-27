@@ -446,6 +446,77 @@ impl Display {
         }
         command
     }
+
+    /// The key a keyboard's Escape is, as an X server numbers it.
+    pub const ESCAPE: u8 = 9;
+    /// The key a keyboard's Tab is, as an X server numbers it.
+    pub const TAB: u8 = 23;
+    /// The key a keyboard's Enter is, as an X server numbers it.
+    pub const ENTER: u8 = 36;
+
+    /// Presses each of `keys` and lets it go, in order, on this display, as
+    /// a hand on its keyboard would: through the X server's own test
+    /// extension, `XTEST`, so the window that has the keyboard is sent real
+    /// key events, which no page tells from a person's. The server has made
+    /// of every one of them what it makes before this answers.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`] where the display is not an X server of the test's own
+    /// (`crate::system::A_TEST_PRESSES_A_KEY`), where it does not answer or has no `XTEST`,
+    /// and where a write to it or a read from it fails.
+    pub fn press(&self, keys: &[u8]) -> io::Result<()> {
+        use std::io::{Read as _, Write as _};
+        let named = self
+            .environment
+            .iter()
+            .find(|(name, _)| *name == "DISPLAY")
+            .and_then(|(_, value)| value.clone())
+            .filter(|_| self.server.is_some())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "a key is pressed only on an X server of the test's own",
+                )
+            })?;
+        let refused = |refused: crate::leader::Refused| io::Error::other(refused.to_string());
+        let display = crate::x11::Display::parse(&named).map_err(refused)?;
+        let mut stream = crate::x11::dial(&display).map_err(refused)?;
+        stream.write_all(&crate::x11::setup_request(None))?;
+        crate::x11::read_setup(&mut stream).map_err(refused)?;
+        let mut query = vec![98, 0, 4, 0, 5, 0, 0, 0];
+        query.extend(b"XTEST\0\0\0");
+        stream.write_all(&query)?;
+        let mut reply = [0_u8; 32];
+        stream.read_exact(&mut reply)?;
+        if (reply[0], reply[8]) != (1, 1) {
+            return Err(io::Error::other("the X server has no `XTEST`"));
+        }
+        for key in keys {
+            for direction in [2, 3] {
+                let mut fake = vec![reply[9], 2, 9, 0, direction, *key];
+                fake.resize(36, 0);
+                stream.write_all(&fake)?;
+            }
+        }
+        // Answered after everything before it, so every key was taken; what
+        // the server sends every client meanwhile — a keyboard's mapping
+        // changed — is no answer, and is read past.
+        stream.write_all(&crate::x11::get_input_focus())?;
+        loop {
+            stream.read_exact(&mut reply)?;
+            match reply[0] {
+                1 => return Ok(()),
+                0 => {
+                    return Err(io::Error::other(format!(
+                        "the X server refused a key pressed through `XTEST`, with error {}",
+                        reply[1]
+                    )));
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 impl Drop for Display {

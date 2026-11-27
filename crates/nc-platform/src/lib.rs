@@ -364,6 +364,21 @@ pub mod system {
     /// not asked there. The suite says so in its own output, by the system's
     /// name, and the Linux and Windows jobs ask them.
     pub const A_TEST_PRESSES_A_HOTKEY: bool = crate::imp::A_TEST_PRESSES_A_HOTKEY;
+
+    /// Whether a test here may press a key in a window, on a display of its
+    /// own ([`crate::testing::Display::press`]): true on Linux alone.
+    ///
+    /// **What the suite about the desktop interface answering what waits for
+    /// the person stands aside for where it is false.** A held call is
+    /// answered only by the person's own press in the window (`NOCTUA.md
+    /// §11.1`), so the suite presses real keys: on Linux through the test
+    /// extension of an X server the test started, which reaches no window of
+    /// the person's. On macOS a key posted to the session needs a permission
+    /// of the person's that no runner holds, and on Windows a test has no
+    /// display but the session's own, where a key goes to whatever window is
+    /// in front. The suite says so in its own output, by the system's name,
+    /// and the Linux job runs it.
+    pub const A_TEST_PRESSES_A_KEY: bool = crate::imp::A_TEST_PRESSES_A_KEY;
 }
 
 /// Whether [`sync_directory`] syncs anything here, and so can fail.
@@ -1230,11 +1245,11 @@ mod tests {
     #[test]
     fn linux_lacks_nothing_a_suite_stands_aside_for() {
         let expected = if cfg!(target_os = "linux") {
-            (Some("/dev/shm"), true, true, true, true)
+            (Some("/dev/shm"), true, true, true, true, true)
         } else if cfg!(windows) {
-            (None, false, false, false, true)
+            (None, false, false, false, true, false)
         } else {
-            (None, true, true, true, false)
+            (None, true, true, true, false, false)
         };
         assert_eq!(
             (
@@ -1242,7 +1257,8 @@ mod tests {
                 super::system::A_POSIX_SHELL,
                 super::system::POSIX_SESSIONS,
                 super::system::NAMES_REACH_BY_LINKS,
-                super::system::A_TEST_PRESSES_A_HOTKEY
+                super::system::A_TEST_PRESSES_A_HOTKEY,
+                super::system::A_TEST_PRESSES_A_KEY
             ),
             expected,
             "what this system lacks for a suite is not what it is written to lack"

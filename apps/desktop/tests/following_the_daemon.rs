@@ -8,7 +8,9 @@
 //! read. No daemon process is started.
 
 use nc_canon::Value;
-use nc_desktop::client::{Asker, Flow, Heard, again_after, follow, watch_wait};
+use nc_desktop::client::{
+    Asker, Flow, Heard, Standing, again_after, environment, follow, secret_from, watch_wait,
+};
 use nc_ipc::testing::{Scratch, Script, Scripted};
 use nc_ipc::{Answer, Note, Refusal, RefusalKind, Request, Token};
 
@@ -242,5 +244,146 @@ fn an_asker_dispatches_and_notes_and_makes_its_connection_again_once_it_failed()
             note.clone(),
             note,
         ]
+    );
+}
+
+/// A secret is 32 bytes and then the input's end, and nothing else is one:
+/// an input that is empty, shorter or longer — a window started by hand or
+/// by a test reads none, and stays an ordinary client.
+#[test]
+fn a_secret_is_thirty_two_bytes_and_then_the_end() {
+    let bytes = [7_u8; 40];
+    let read = secret_from(&bytes[..32]).expect("32 bytes are a secret");
+    assert_eq!(read.as_bytes(), &[7_u8; 32]);
+    for length in [0, 1, 31, 33, 40] {
+        assert!(
+            secret_from(&bytes[..length]).is_none(),
+            "{length} bytes were read as a secret"
+        );
+    }
+}
+
+/// The environment a window announces is what its own names of the
+/// protocol's variables, where one names a display; none where none does,
+/// and none of a variable that is empty.
+#[test]
+fn the_environment_announced_is_the_windows_own_where_it_names_a_display() {
+    let of = |pairs: &'static [(&'static str, &'static str)]| {
+        environment(&|name| {
+            pairs
+                .iter()
+                .find(|(named, _)| *named == name)
+                .map(|(_, value)| std::ffi::OsString::from(value))
+        })
+    };
+    let announced = of(&[("DISPLAY", ":7"), ("XAUTHORITY", ""), ("HOME", "/home/x")])
+        .expect("a display is announced");
+    assert_eq!(announced.pairs().collect::<Vec<_>>(), [("DISPLAY", ":7")]);
+    assert!(of(&[("XAUTHORITY", "/run/x")]).is_none(), "no display");
+    assert!(of(&[]).is_none(), "nothing");
+}
+
+/// An asker handed a secret attaches each connection it makes by it, before
+/// what it was asked, and answers a held call only once attached; a window
+/// with no secret asks the daemon nothing for an answer; and a secret a
+/// daemon refuses is let go for good — the asker retires, an ordinary
+/// client on a connection made again, which attaches no more.
+#[test]
+fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refused() {
+    let installed = Scratch::new("attach");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let refusal = Refusal {
+        code: nc_catalog::ErrorCode::DaemonAttachRefused,
+        kind: RefusalKind::Denied,
+        sentence: "the connection did not prove it is the desktop".to_owned(),
+    };
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![
+                // A plain window: its one dispatch.
+                vec![Answer::Result(Value::Null)],
+                // Attached: the attach, a confirm and a decline.
+                vec![Answer::Attached, Answer::Settled, Answer::Settled],
+                // Made again by `renew`: the attach, refused.
+                vec![Answer::Refused(refusal)],
+                // Retired: the dispatch it was asked, and no attach.
+                vec![Answer::Result(Value::Null)],
+            ],
+        },
+    );
+    let none = || Value::object(Vec::<(&str, Value)>::new());
+    runtime().block_on(async {
+        let mut plain = Asker::new(installed.found.clone());
+        let refused = plain.settle(4, true).await.expect_err("not attached");
+        assert!(
+            matches!(
+                &refused,
+                nc_ipc::client::Unasked::Refused(said)
+                    if said.code == nc_catalog::ErrorCode::DaemonNotAttached
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(plain.standing(), Standing::Plain);
+        plain
+            .dispatch("shell.read", none())
+            .await
+            .expect("asked")
+            .expect("answered");
+        drop(plain);
+
+        let mut asker = Asker::new(installed.found.clone());
+        asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
+        assert_eq!(asker.standing(), Standing::Plain, "nothing proven yet");
+        assert_eq!(
+            asker.attached().await.expect("attached"),
+            Standing::Attached
+        );
+        asker.settle(4, true).await.expect("confirmed");
+        asker.settle(5, false).await.expect("declined");
+        asker.renew();
+        assert_eq!(
+            asker.standing(),
+            Standing::Plain,
+            "a connection let go proves nothing"
+        );
+        assert_eq!(asker.attached().await.expect("asked"), Standing::Retired);
+        asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
+        asker
+            .dispatch("shell.read", none())
+            .await
+            .expect("asked")
+            .expect("answered");
+        assert_eq!(asker.standing(), Standing::Retired, "retired for good");
+        assert!(
+            asker.settle(6, true).await.is_err(),
+            "a retired window answers nothing"
+        );
+    });
+    let heard = daemon.heard();
+    let shape: Vec<&str> = heard
+        .iter()
+        .map(|request| match request {
+            Request::Dispatch { .. } => "dispatch",
+            Request::AttachDesktop { .. } => "attach",
+            Request::Confirm { pending: 4 } => "confirm 4",
+            Request::Decline { pending: 5 } => "decline 5",
+            _ => "another",
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            "dispatch",
+            "attach",
+            "confirm 4",
+            "decline 5",
+            "attach",
+            "dispatch"
+        ],
+        "{heard:?}"
     );
 }

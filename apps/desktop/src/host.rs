@@ -35,7 +35,8 @@
 //! footer's markup, and the page is brought to it — once its document has
 //! loaded, and only where the markup changed. What the page says the person
 //! did is what any client could do: a control activated is its command,
-//! dispatched as the person ([`Ask::Run`]), and an edit of the prompt is a
+//! dispatched as the person, its refusal said on the info line as a key's or
+//! a list's is ([`action_asks`]), and an edit of the prompt is a
 //! draft this window says ([`Fact::Draft`]), told to the daemon as a note on
 //! the asking connection, one in flight at a time, and taken back when the
 //! daemon refuses it.
@@ -60,6 +61,29 @@
 //! held with the Leader, an entry of the leader menu and a row of a list each
 //! run the command it names, dispatched as the person, and a refusal of one
 //! is said on the info line too.
+//!
+//! **It attaches as the desktop its daemon started, and answers what waits
+//! for the person** ([`crate::client::Standing`], [`crate::over`]): the
+//! secret its standard input holds is read on a thread of its own, since an
+//! input nobody closes never ends, and proven on the asking connection; a
+//! call the watched state lists as held is read by `confirmations.read` and
+//! asked in the design system's alert dialog, by an attached window alone,
+//! and the page's word for the person's own press there
+//! ([`Said::Answer`]) is sent as a confirm or a decline for the call being
+//! asked about and no other ([`crate::over::answered`]) — which no command,
+//! key, list, control or surface reaches. A window whose secret a daemon
+//! refuses was another daemon's: it announces where it runs and ends.
+//! **Before an undo, the info line says what it takes back**
+//! ([`SHOWN_BEFORE`]): `kernel.history`'s next step, and the agent that made
+//! it.
+//!
+//! **It outlives its daemon, says so, and restores it** (§12.17,
+//! `nc_ipc::alert`): once following the daemon says it is lost, the window
+//! asks the client's alert at each look ([`LOOKS_EVERY`]) what the line says,
+//! draws it as the design system's line below everything, starts the
+//! install's own daemon as a restorer does when the countdown says to
+//! ([`started`]), runs the install's own CLI for the line's control, and
+//! takes the line away once a daemon is reached, drawing its state again.
 //!
 //! **The event loop is the main thread's**, as macOS requires and GTK
 //! expects, and the two connections to the daemon run on two threads of
@@ -100,12 +124,15 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWi
 use tao::platform::run_return::EventLoopExtRunReturn as _;
 use tao::window::{Window, WindowBuilder};
 
-use crate::client::{Asker, Flow, Heard};
+use nc_ipc::alert::{Absence, Line, Offer, Run};
+
+use crate::client::{Asker, Flow, Heard, Standing};
 use crate::commands::Commands;
 use crate::drawer::{Control, List};
 use crate::footer::{Action, Context, Drawing};
 use crate::keys::{Act, Keymap, key_of};
 use crate::mirror::{Fact, Mirror, Region, Shell};
+use crate::over::Pending;
 use crate::theme::Theme;
 use nc_schema::keys::Key;
 
@@ -175,6 +202,13 @@ pub enum Said {
     /// `seen …`: what the page shows, as its witness says it — asked of a
     /// test's install alone ([`Witnessed`]).
     Seen(Witnessed),
+    /// `answer <serial> confirm` or `answer <serial> decline`: the person's
+    /// own press answered the question asked for the call held as that
+    /// serial — confirmed where `true`.
+    Answer(u64, bool),
+    /// `action <word>`: the alert line's control was activated, the
+    /// [`Offer`] its word names.
+    Offer(Offer),
 }
 
 /// What a page says it shows when the window asks it (`window.noctua.witness`
@@ -218,7 +252,14 @@ pub struct Witnessed {
 }
 
 /// The parts of the page a witness says draw anything, in their order.
-const PARTS: [&str; 4] = ["footer", "drawer", "sidebar", "workspace"];
+const PARTS: [&str; 6] = [
+    "footer",
+    "drawer",
+    "sidebar",
+    "workspace",
+    "alert",
+    "question",
+];
 
 /// The parts the system's own keyboard may be said to be in.
 const KEYBOARDS: [&str; 8] = [
@@ -303,6 +344,8 @@ pub struct Windowed {
     /// Where its corner is, in the system's logical pixels, where the system
     /// says.
     pub at: Option<(i64, i64)>,
+    /// Whether it is attached as the desktop its daemon started.
+    pub attached: bool,
 }
 
 /// The line a test's install prints of what its window and its page show:
@@ -323,10 +366,11 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         .at
         .map_or_else(|| "-".to_owned(), |(x, y)| format!("{x},{y}"));
     format!(
-        "witnessed shown={} decorated={} at={at} drawn={drawn:016x} page={}x{} fits={} \
-         lines={} reachable={} styled={} keyboard={} shows={} seats={}",
+        "witnessed shown={} decorated={} attached={} at={at} drawn={drawn:016x} page={}x{} \
+         fits={} lines={} reachable={} styled={} keyboard={} shows={} seats={}",
         bit(window.shown),
         bit(window.decorated),
+        bit(window.attached),
         seen.page.0,
         seen.page.1,
         bit(seen.fits),
@@ -407,7 +451,10 @@ pub fn said(message: &str) -> Option<Said> {
     match words.as_slice() {
         [action, command] if *action == crate::page::ACTION => Action::of(command)
             .map(Said::Action)
-            .or_else(|| Control::of(command).map(Said::Control)),
+            .or_else(|| Control::of(command).map(Said::Control))
+            .or_else(|| crate::over::offer_of(command).map(Said::Offer)),
+        ["answer", serial, "confirm"] => number(serial).map(|serial| Said::Answer(serial, true)),
+        ["answer", serial, "decline"] => number(serial).map(|serial| Said::Answer(serial, false)),
         [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),
         [scale, thousandths] if *scale == crate::page::SCALE => {
             number(thousandths).map(Said::Scale)
@@ -473,6 +520,11 @@ pub enum Arrived {
     Unheard(String),
     /// The registry, asked in each locale: the commands the list shows.
     Registry(Commands),
+    /// What the asking connection is to its daemon, once that changed.
+    Standing(Standing),
+    /// The call held as this serial, as `confirmations.read` answered it;
+    /// none where the kernel holds none as it any longer.
+    Held(u64, Option<Pending>),
 }
 
 /// Why no window was opened.
@@ -1280,6 +1332,8 @@ impl Watched {
             | Said::Active(..)
             | Said::Focus(_)
             | Said::Escape
+            | Said::Answer(..)
+            | Said::Offer(_)
             | Said::Seen(_) => {}
         }
         false
@@ -1431,8 +1485,22 @@ pub fn shown(mirror: &Mirror) -> Option<bool> {
 pub enum Ask {
     /// `window.close` for this window, which the system asked to close.
     Close(u64),
-    /// The command a control of the footer runs.
-    Run(Action),
+    /// The secret this process was handed has been read: the asking
+    /// connection is attached by it.
+    Attach,
+    /// A daemon was reached anew: the asking connection is made again, and
+    /// attached where a secret is held.
+    Renew,
+    /// `confirmations.read` for the call held as this serial.
+    Held(u64),
+    /// The person's answer to the call held as `pending`: no command, sent
+    /// on the attached connection alone.
+    Settle {
+        /// The call's serial.
+        pending: u64,
+        /// Whether the person confirmed it.
+        confirmed: bool,
+    },
     /// A command a key or a list runs, with its arguments: a refusal is said
     /// on the info line in `locale`, and once it ran, the prompt is cleared
     /// where `clear`.
@@ -1453,20 +1521,23 @@ pub enum Ask {
 }
 
 impl Ask {
-    /// The command it dispatches; nothing for a note or the registry, which
-    /// dispatch nothing.
+    /// The command it dispatches; nothing for a note, the registry, an attach
+    /// or an answer to a held call, which dispatch nothing — **an answer is
+    /// no command** (`NOCTUA.md §11.1`).
     #[must_use]
     pub fn command(&self) -> Option<&str> {
         match self {
             Self::Close(_) => Some("window.close"),
-            Self::Run(action) => Some(action.command()),
+            Self::Held(_) => Some(HELD_READ),
             Self::Dispatch { command, .. } => Some(command),
-            Self::Note(_) | Self::Registry => None,
+            Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
+                None
+            }
         }
     }
 
-    /// The arguments it dispatches its command with; nothing for a note or
-    /// the registry.
+    /// The arguments it dispatches its command with; nothing for what
+    /// dispatches nothing.
     #[must_use]
     pub fn arguments(&self) -> Option<nc_canon::Value> {
         match self {
@@ -1474,9 +1545,14 @@ impl Ask {
                 "window",
                 nc_canon::Value::Integer(i64::try_from(*window).unwrap_or(i64::MAX)),
             )])),
-            Self::Run(action) => Some(action.arguments()),
+            Self::Held(serial) => Some(nc_canon::Value::object([(
+                "serial",
+                nc_canon::Value::Integer(i64::try_from(*serial).unwrap_or(i64::MAX)),
+            )])),
             Self::Dispatch { arguments, .. } => Some(arguments.clone()),
-            Self::Note(_) | Self::Registry => None,
+            Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
+                None
+            }
         }
     }
 
@@ -1490,6 +1566,74 @@ impl Ask {
             locale,
         }
     }
+}
+
+/// The command that reads one call held for the person's confirmation.
+pub const HELD_READ: &str = "confirmations.read";
+
+/// The commands the window shows something of before it runs them, each with
+/// the command it reads what it shows from: before an undo, what
+/// `kernel.history` names as the step it takes back, said on the info line
+/// with the agent that made it (`crate::over::step_said`).
+pub const SHOWN_BEFORE: [(&str, &str); 1] = [("kernel.undo", "kernel.history")];
+
+/// What activating the footer's control `action` asks: its command, with its
+/// arguments, dispatched as the person — and **its refusal said on the info
+/// line** in `locale`, as a key's or a list's is, never dropped.
+#[must_use]
+pub fn action_asks(action: Action, locale: nc_catalog::Locale) -> Ask {
+    Ask::Dispatch {
+        command: action.command().to_owned(),
+        arguments: action.arguments(),
+        clear: false,
+        locale,
+    }
+}
+
+/// How often the window looks at its alert line while its daemon is lost:
+/// often enough that the line's restore follows its deadline within a blink,
+/// and the mark a `noctua stop` writes is read within one.
+pub const LOOKS_EVERY: Duration = Duration::from_millis(250);
+
+/// The time now, in milliseconds since the Unix epoch, as the alert line's
+/// deadline is written; zero for a clock before it.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Starts what the alert line runs, `run`, detached, as its spawner starts
+/// the daemon of `layout`'s install: its standard error the daemon's own
+/// file, made new and private, in a log directory made private where it is
+/// not there.
+///
+/// # Errors
+///
+/// [`std::io::Error`] for a file that could not be made, or a program the
+/// system did not start.
+pub fn started(
+    run: &Run,
+    layout: &nc_channel::Layout,
+) -> std::io::Result<nc_platform::process::Detached> {
+    if let Some(log) = layout.daemon_err.parent()
+        && !log.is_dir()
+    {
+        nc_platform::create_private_directory(log)?;
+    }
+    match std::fs::remove_file(&layout.daemon_err) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let standard_error = nc_platform::create_private(&layout.daemon_err)?;
+    nc_platform::process::spawn_detached(
+        &run.program,
+        run.arguments,
+        standard_error,
+        nc_platform::process::Handed::default(),
+    )
 }
 
 /// What the info line says of `refusal`, in `locale`: its code, and its
@@ -1541,6 +1685,7 @@ fn following(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<()
 fn asking(
     found: Found,
     proxy: EventLoopProxy<Arrived>,
+    secrets: std::sync::mpsc::Receiver<nc_ipc::Secret>,
 ) -> std::io::Result<std::sync::mpsc::Sender<Ask>> {
     let runtime = runtime()?;
     let (sender, asks) = std::sync::mpsc::channel::<Ask>();
@@ -1548,8 +1693,35 @@ fn asking(
         .name("noctua-asking".to_owned())
         .spawn(move || {
             let mut asker = Asker::new(found);
+            let mut standing = asker.standing();
             while let Ok(ask) = asks.recv() {
+                if let Ok(secret) = secrets.try_recv() {
+                    asker.hand(secret);
+                }
                 match ask {
+                    Ask::Renew => {
+                        asker.renew();
+                        let _ = runtime.block_on(asker.attached());
+                    }
+                    Ask::Attach => {
+                        // A daemon that is not there is attached to by the
+                        // next request that reaches one.
+                        let _ = runtime.block_on(asker.attached());
+                    }
+                    Ask::Held(serial) => {
+                        let held = Ask::Held(serial);
+                        if let (Some(command), Some(args)) = (held.command(), held.arguments())
+                            && let Ok(read) = runtime.block_on(asker.dispatch(command, args))
+                        {
+                            let pending = read.ok().as_ref().and_then(Pending::read);
+                            let _ = proxy.send_event(Arrived::Held(serial, pending));
+                        }
+                    }
+                    Ask::Settle { pending, confirmed } => {
+                        // A call no longer held was answered by its wait's
+                        // end, which the state then says.
+                        let _ = runtime.block_on(asker.settle(pending, confirmed));
+                    }
                     Ask::Note(note) => {
                         let taken = runtime.block_on(asker.note(note)).is_ok();
                         // A loop that has ended has no use for the answer.
@@ -1570,27 +1742,54 @@ fn asking(
                         arguments,
                         clear,
                         locale,
-                    } => match runtime.block_on(asker.dispatch(&command, arguments)) {
-                        Ok(Ok(_)) if clear => {
-                            let _ = runtime.block_on(asker.dispatch(
-                                "prompt.clear",
+                    } => {
+                        if let Some((_, shown)) =
+                            SHOWN_BEFORE.iter().find(|(before, _)| *before == command)
+                            && let Ok(Ok(answered)) = runtime.block_on(asker.dispatch(
+                                shown,
                                 nc_canon::Value::object(Vec::<(&str, nc_canon::Value)>::new()),
-                            ));
-                        }
-                        Ok(Err(refusal)) => {
-                            let said = refused_said(&refusal, locale);
+                            ))
+                            && let Some(said) = crate::over::step_said(&answered, locale)
+                        {
                             let _ = runtime
                                 .block_on(asker.dispatch("info.say", say_on_the_info_line(&said)));
                         }
-                        _ => {}
-                    },
-                    other => {
+                        match runtime.block_on(asker.dispatch(&command, arguments)) {
+                            Ok(Ok(_)) if clear => {
+                                let _ = runtime.block_on(asker.dispatch(
+                                    "prompt.clear",
+                                    nc_canon::Value::object(Vec::<(&str, nc_canon::Value)>::new()),
+                                ));
+                            }
+                            Ok(Err(refusal)) => {
+                                let said = refused_said(&refusal, locale);
+                                let _ = runtime.block_on(
+                                    asker.dispatch("info.say", say_on_the_info_line(&said)),
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                    other @ Ask::Close(_) => {
                         if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
                             // What the daemon answers reaches the window
                             // through the state it then holds.
                             let _ = runtime.block_on(asker.dispatch(command, args));
                         }
                     }
+                }
+                if asker.standing() != standing {
+                    standing = asker.standing();
+                    if standing == Standing::Retired
+                        && let Some(environment) =
+                            crate::client::environment(&|name| std::env::var_os(name))
+                    {
+                        // The daemon answering starts its own desktop where
+                        // this one ran; one that cannot be told starts it at
+                        // the next press of the Leader.
+                        let _ = runtime.block_on(asker.display(environment));
+                    }
+                    let _ = proxy.send_event(Arrived::Standing(standing));
                 }
             }
         })?;
@@ -1929,8 +2128,8 @@ struct Running<'said> {
     placed: Option<Region>,
     /// What the info line is to say of the Leader, where it is not heard.
     unheard: Option<String>,
-    /// The install whose keys these are, read again when a setting wrote
-    /// them.
+    /// The install whose daemon this window is a view of, and whose keys
+    /// these are, read again when a setting wrote them.
     found: Found,
     /// What a press of the Leader, and a registration lost, reach the loop
     /// through.
@@ -1950,6 +2149,22 @@ struct Running<'said> {
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
+    /// What the asking connection is to its daemon.
+    standing: Standing,
+    /// The serial `confirmations.read` was last asked for.
+    read: Option<u64>,
+    /// The call held that the window asks the person about, once read.
+    pending: Option<Pending>,
+    /// The serial the person answered here last, which is not asked again.
+    answered: Option<u64>,
+    /// The daemon's absence, while it is lost.
+    absence: Option<Absence>,
+    /// The alert line drawn, while the daemon is lost.
+    line: Option<Line>,
+    /// When the alert line was looked at last.
+    looked: Option<Instant>,
+    /// What the alert line started, kept until it ended.
+    restoring: Vec<nc_platform::process::Detached>,
 }
 
 impl Running<'_> {
@@ -2029,6 +2244,7 @@ impl Running<'_> {
                 shown: opened.window.is_visible(),
                 decorated: opened.window.is_decorated(),
                 at,
+                attached: self.standing == Standing::Attached,
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
         }
@@ -2071,6 +2287,76 @@ impl Running<'_> {
         scripts.extend(opened.drawing.seats(told, redrawn));
         opened.send(scripts);
         self.keyboard(opened);
+    }
+
+    /// What stands over the interface, drawn: the question for the oldest
+    /// call held, asked for first where it was not read yet, and the alert
+    /// line. A call the state no longer lists is asked about no longer.
+    fn over(&mut self, opened: &mut Opened) {
+        let oldest = self.mirror.held().first().copied();
+        if self.pending.as_ref().map(|pending| pending.serial) != oldest {
+            self.pending = None;
+        }
+        if oldest != self.read {
+            self.read = oldest;
+            if let Some(serial) = oldest {
+                self.ask(Ask::Held(serial));
+            }
+        }
+        let title = self
+            .pending
+            .as_ref()
+            .and_then(|pending| self.commands.named(&pending.command))
+            .and_then(|command| command.texts(self.context.locale))
+            .map(|texts| texts.title.clone());
+        let view = crate::over::view(
+            self.pending
+                .as_ref()
+                .map(|pending| (pending, title.as_deref())),
+            self.standing == Standing::Attached,
+            self.answered,
+            self.line,
+            self.context.locale,
+        );
+        let scripts = opened.drawing.over(crate::over::markup(&view));
+        opened.send(scripts);
+    }
+
+    /// The alert line looked at, while the daemon is lost and
+    /// [`LOOKS_EVERY`] has passed since the last look: what the client's
+    /// alert says at this moment, with the mark as it reads now, drawn where
+    /// it changed, and the daemon restored where it says to.
+    fn look(&mut self, opened: &mut Opened) {
+        let Some(absence) = self.absence.as_mut() else {
+            return;
+        };
+        if self
+            .looked
+            .is_some_and(|looked| looked.elapsed() < LOOKS_EVERY)
+        {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let stopped = nc_ipc::alert::stopped(&self.found.layout, &self.found.user);
+        let seen = absence.at(now_ms(), stopped);
+        if seen.restore {
+            self.start(&Run::restorer(&self.found.layout));
+        }
+        self.restoring
+            .retain_mut(|process| matches!(process.ended(), Ok(None)));
+        if self.line != Some(seen.line) {
+            self.line = Some(seen.line);
+            self.over(opened);
+            self.witness(opened);
+        }
+    }
+
+    /// Starts `run` for the alert line, kept until it ended; one the system
+    /// did not start leaves the line as it is, to be pressed again.
+    fn start(&mut self, run: &Run) {
+        if let Ok(process) = started(run, &self.found.layout) {
+            self.restoring.push(process);
+        }
     }
 
     /// Seat 1's keyboard put where the state says, once the document has
@@ -2174,6 +2460,76 @@ impl Running<'_> {
         }
     }
 
+    /// The person's own press answered the question for the call held as
+    /// `serial`: sent as a confirm or a decline where that is the call this
+    /// window asks about, attached, and has not answered — once, and the
+    /// question taken away.
+    fn answer(&mut self, opened: &mut Opened, serial: u64, confirmed: bool) {
+        let asking = self.pending.as_ref().map(|pending| pending.serial);
+        let attached = self.standing == Standing::Attached;
+        if self.answered != Some(serial) && crate::over::answered(serial, asking, attached) {
+            self.answered = Some(serial);
+            self.ask(Ask::Settle {
+                pending: serial,
+                confirmed,
+            });
+            self.over(opened);
+        }
+    }
+
+    /// The alert line's control was pressed for `offer`: where the line
+    /// drawn offers it, the person acted — the countdown ends — and the
+    /// install's own CLI is started.
+    fn offered(&mut self, offer: Offer) {
+        if self.line.is_some_and(|line| line.offer == offer)
+            && let Some(absence) = self.absence.as_mut()
+        {
+            absence.acted();
+            self.looked = None;
+            self.start(&Run::offered(offer, &self.found.layout));
+        }
+    }
+
+    /// Takes what following the daemon and the asking thread said of the
+    /// daemon itself: lost, reached, what this window is to it, and a held
+    /// call read.
+    fn daemon(&mut self, opened: &mut Opened, arrived: Arrived) {
+        match arrived {
+            Arrived::Heard(Heard::Lost(_)) => {
+                if self.absence.is_none() {
+                    self.absence = Some(Absence::new());
+                    self.looked = None;
+                }
+            }
+            Arrived::Standing(standing) => {
+                self.standing = standing;
+                self.over(opened);
+                self.witness(opened);
+            }
+            Arrived::Held(serial, pending) => {
+                if self.mirror.held().first() == Some(&serial) {
+                    self.pending = pending;
+                    self.over(opened);
+                    self.witness(opened);
+                }
+            }
+            Arrived::Heard(Heard::Reached) => {
+                self.mirror.reconnected();
+                self.absence = None;
+                self.line = None;
+                self.read = None;
+                self.pending = None;
+                self.over(opened);
+                self.ask(Ask::Renew);
+                self.ask(Ask::Registry);
+                if let Some(said) = self.unheard.clone() {
+                    self.run("info.say", say_on_the_info_line(&said), false);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Takes what the page said of the keys, the lists and the focus.
     fn heard(&mut self, opened: &mut Opened, said: Said) {
         match said {
@@ -2259,6 +2615,8 @@ impl Running<'_> {
                     self.said(fact);
                 }
             }
+            Said::Answer(serial, confirmed) => self.answer(opened, serial, confirmed),
+            Said::Offer(offer) => self.offered(offer),
             Said::Choose(List::Shortcuts, _)
             | Said::Loaded
             | Said::Scale(_)
@@ -2317,7 +2675,7 @@ impl Running<'_> {
                     self.witness(opened);
                 }
                 Said::Seen(seen) => self.witnessed(opened, &seen),
-                Said::Action(action) => self.ask(Ask::Run(action)),
+                Said::Action(action) => self.ask(action_asks(action, self.context.locale)),
                 Said::Draft(text) => {
                     let (draft, scripts) = opened.drawing.typed(&text);
                     opened.send(scripts);
@@ -2334,13 +2692,11 @@ impl Running<'_> {
                 self.mirror.told(taken);
                 tell(&mut self.mirror, &self.asks);
             }
-            Event::UserEvent(Arrived::Heard(Heard::Reached)) => {
-                self.mirror.reconnected();
-                self.ask(Ask::Registry);
-                if let Some(said) = self.unheard.clone() {
-                    self.run("info.say", say_on_the_info_line(&said), false);
-                }
-            }
+            Event::UserEvent(
+                arrived @ (Arrived::Heard(Heard::Lost(_) | Heard::Reached)
+                | Arrived::Standing(_)
+                | Arrived::Held(..)),
+            ) => self.daemon(opened, arrived),
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
                 // A state this build does not read leaves the one held drawn.
                 if self.mirror.watched(changed).is_ok() {
@@ -2349,6 +2705,7 @@ impl Running<'_> {
                         self.rebound(opened);
                     }
                     self.redraw(opened);
+                    self.over(opened);
                     self.arranged(opened);
                     if let Some(shown) = shown(&self.mirror) {
                         self.showing.want(shown);
@@ -2400,6 +2757,43 @@ impl Running<'_> {
     }
 }
 
+/// The line a test's install prints when its window retires: its secret was
+/// another daemon's, and the daemon answering starts a desktop of its own.
+pub const RETIRED: &str = "retired";
+
+/// What the event loop does next: it ends for a window that retired, wakes
+/// at the next look at the alert line while the daemon is `lost`, and waits
+/// for an event otherwise.
+fn flow_of(standing: Standing, lost: bool) -> ControlFlow {
+    match (standing, lost) {
+        (Standing::Retired, _) => ControlFlow::Exit,
+        (_, true) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
+        (_, false) => ControlFlow::Wait,
+    }
+}
+
+/// Starts the thread that reads the secret the daemon handed this process
+/// down its standard input, hands it to the asking thread through `handed`
+/// and tells that thread to attach. **A thread of its own**, since an input
+/// nobody closes — a terminal's — never ends, and the window runs on without
+/// it, an ordinary client.
+fn reading_the_secret(
+    handed: std::sync::mpsc::Sender<nc_ipc::Secret>,
+    asks: std::sync::mpsc::Sender<Ask>,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("noctua-secret".to_owned())
+        .spawn(move || {
+            if let Some(secret) = crate::client::secret_from(std::io::stdin().lock())
+                && handed.send(secret).is_ok()
+            {
+                // A loop that has ended has no use for an attach.
+                let _ = asks.send(Ask::Attach);
+            }
+        })
+        .map(drop)
+}
+
 /// Runs the interface for the daemon of `found`'s install: a window opened
 /// hidden in the theme the system prefers, shown and hidden as the daemon's
 /// state says once its document has loaded, its footer and its drawer drawn
@@ -2413,6 +2807,11 @@ impl Running<'_> {
 /// what it shows, and
 /// [`witnessed_line`] of it is handed to `said`, which the binary prints.
 /// Nothing is handed to it for any other install.
+///
+/// **It ends when the window retires** ([`Standing::Retired`]): a window the
+/// daemon started whose secret the daemon answering refuses — the daemon that
+/// started it is gone — ends, since that daemon starts a desktop of its own,
+/// and a test's install is told [`RETIRED`].
 ///
 /// # Errors
 ///
@@ -2436,8 +2835,20 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
     let (held, unheard) = listened(&found, &keymap, &event_loop.create_proxy(), context.locale);
     let witness = found.install.namespace.is_some().then_some(said);
     following(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
-    let asks = asking(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
+    let (handed, secrets) = std::sync::mpsc::channel();
+    let asks =
+        asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
+    reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
     let mut running = Running {
+        found,
+        standing: Standing::Plain,
+        read: None,
+        pending: None,
+        answered: None,
+        absence: None,
+        line: None,
+        looked: None,
+        restoring: Vec::new(),
         context,
         mirror: Mirror::new(),
         showing: Showing::default(),
@@ -2447,7 +2858,6 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         focused: false,
         placed: None,
         unheard,
-        found,
         proxy: event_loop.create_proxy(),
         held,
         keys_read: 0,
@@ -2458,9 +2868,15 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| {
-        *flow = ControlFlow::Wait;
         running.on(&mut opened, event);
+        running.look(&mut opened);
+        *flow = flow_of(running.standing, running.absence.is_some());
     });
+    if running.standing == Standing::Retired
+        && let Some(witness) = running.witness.as_mut()
+    {
+        witness(RETIRED);
+    }
     drop(opened);
     drop(running.held.take());
     Ok(())
@@ -2554,6 +2970,88 @@ pub(crate) mod tests {
         assert!(!showing.shows(), "loaded, and asked to hide");
     }
 
+    /// An answer to a held call is no command: it dispatches nothing, as an
+    /// attach does, while reading the call is `confirmations.read` naming its
+    /// serial; the page's word for an answer is read only as `answer`, a
+    /// serial and one of the two answers, and the alert line's control only
+    /// by the word of an offer; and what is shown before an undo is read by
+    /// a command the catalog declares a read.
+    #[test]
+    pub(crate) fn an_answer_to_a_held_call_is_no_command() {
+        for ask in [
+            Ask::Settle {
+                pending: 7,
+                confirmed: true,
+            },
+            Ask::Settle {
+                pending: 7,
+                confirmed: false,
+            },
+            Ask::Attach,
+            Ask::Renew,
+        ] {
+            assert_eq!((ask.command(), ask.arguments()), (None, None), "{ask:?}");
+        }
+        let read = Ask::Held(7);
+        assert_eq!(read.command(), Some("confirmations.read"));
+        assert_eq!(
+            read.arguments(),
+            Some(Value::object([("serial", Value::Integer(7))]))
+        );
+        assert_eq!(said("answer 7 confirm"), Some(Said::Answer(7, true)));
+        assert_eq!(said("answer 7 decline"), Some(Said::Answer(7, false)));
+        for other in [
+            "answer 7",
+            "answer 7 yes",
+            "answer -7 confirm",
+            "answer x confirm",
+            "answer 7 confirm now",
+            "action confirm",
+            "action settle",
+            "confirm 7",
+        ] {
+            assert_eq!(said(other), None, "{other}");
+        }
+        assert_eq!(
+            said("action restore"),
+            Some(Said::Offer(nc_ipc::alert::Offer::RestoreNow))
+        );
+        assert_eq!(
+            said("action start"),
+            Some(Said::Offer(nc_ipc::alert::Offer::Start))
+        );
+        for (command, shown) in super::SHOWN_BEFORE {
+            assert_eq!(command, "kernel.undo");
+            let declared = nc_catalog::command(shown).expect("declared");
+            assert_eq!((declared.action, declared.mutating), ("Read", false));
+            assert!(nc_catalog::command(command).is_some(), "{command}");
+        }
+        assert!(nc_catalog::command(super::HELD_READ).is_some());
+    }
+
+    /// The loop ends for a window that retired, wakes for its alert line
+    /// while the daemon is lost, and waits otherwise.
+    #[test]
+    pub(crate) fn the_loop_ends_for_a_window_that_retired_and_wakes_for_its_alert_line() {
+        use crate::client::Standing;
+        use tao::event_loop::ControlFlow;
+        for lost in [false, true] {
+            assert_eq!(super::flow_of(Standing::Retired, lost), ControlFlow::Exit);
+        }
+        for standing in [Standing::Plain, Standing::Attached] {
+            assert_eq!(super::flow_of(standing, false), ControlFlow::Wait);
+            assert!(
+                matches!(
+                    super::flow_of(standing, true),
+                    ControlFlow::WaitUntil(at)
+                        if at > std::time::Instant::now()
+                            && at <= std::time::Instant::now() + super::LOOKS_EVERY
+                ),
+                "{standing:?}"
+            );
+        }
+    }
+
     /// Closing the window is `window.close`, naming it; a control's action
     /// is its command, with no argument; and a note dispatches nothing.
     #[test]
@@ -2565,12 +3063,18 @@ pub(crate) mod tests {
             Some(Value::object([("window", Value::Integer(3))]))
         );
         for action in Action::ALL {
-            let run = Ask::Run(action);
-            assert_eq!(run.command(), Some(action.command()));
-            assert_eq!(
-                run.arguments(),
-                Some(Value::object(Vec::<(&str, Value)>::new()))
-            );
+            for locale in nc_catalog::Locale::ALL.iter().copied() {
+                assert_eq!(
+                    super::action_asks(action, locale),
+                    Ask::Dispatch {
+                        command: action.command().to_owned(),
+                        arguments: Value::object(Vec::<(&str, Value)>::new()),
+                        clear: false,
+                        locale,
+                    },
+                    "a control's refusal is said on the info line, in the window's locale"
+                );
+            }
         }
         let note = nc_ipc::Note::new(Value::object([(
             "draft",
@@ -2802,12 +3306,13 @@ pub(crate) mod tests {
             shown: true,
             decorated: false,
             at: Some((-4, 60)),
+            attached: true,
         };
         assert_eq!(
             witnessed_line(window, 0xab, &seen),
-            "witnessed shown=1 decorated=0 at=-4,60 drawn=00000000000000ab page=320x240 fits=1 \
-             lines=1 reachable=1 styled=0 keyboard=prompt shows=footer,drawer \
-             seats=2:hover:info.expand,2:focus:prompt"
+            "witnessed shown=1 decorated=0 attached=1 at=-4,60 drawn=00000000000000ab \
+             page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
+             shows=footer,drawer seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
             fits: false,
@@ -2822,11 +3327,12 @@ pub(crate) mod tests {
             shown: false,
             decorated: true,
             at: None,
+            attached: false,
         };
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
-            "witnessed shown=0 decorated=1 at=- drawn=ffffffffffffffff page=320x240 fits=0 \
-             lines=0 reachable=0 styled=1 keyboard=prompt shows=- seats=-"
+            "witnessed shown=0 decorated=1 attached=0 at=- drawn=ffffffffffffffff page=320x240 \
+             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);

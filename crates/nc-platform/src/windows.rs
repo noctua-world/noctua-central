@@ -131,6 +131,12 @@ pub(crate) const POSIX_SESSIONS: bool = false;
 /// registered it.
 pub(crate) const A_TEST_PRESSES_A_HOTKEY: bool = true;
 
+/// Whether a test here may press a key in a window on a display of its own
+/// (`crate::system::A_TEST_PRESSES_A_KEY`): not on Windows, where a test has
+/// no display but the session's own, and a key sent there goes to whatever
+/// window the session's person, or another test, has in front.
+pub(crate) const A_TEST_PRESSES_A_KEY: bool = false;
+
 /// Python 3 by the name its installers give it here: `python3` is, where it
 /// is anything, the system's shortcut to its app store.
 #[cfg(any(test, feature = "test-support"))]

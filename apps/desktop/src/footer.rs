@@ -647,6 +647,10 @@ pub struct Drawing {
     sidebar_drawn: String,
     /// The sidebar's markup the state shows.
     sidebar_wanted: String,
+    /// The markup the page holds of what stands over the interface.
+    over_drawn: String,
+    /// The markup of what stands over the interface now.
+    over_wanted: String,
     /// A draft to write into the page once it has loaded.
     waiting: Option<String>,
     /// What the page's prompt holds.
@@ -664,7 +668,10 @@ impl Drawing {
     pub fn new(markup: String) -> Self {
         let drawer = crate::drawer::markup(&crate::drawer::View::hidden());
         let sidebar = crate::sidebar::markup(&crate::sidebar::View::hidden());
+        let over = crate::over::markup(&crate::over::View::default());
         Self {
+            over_drawn: over.clone(),
+            over_wanted: over,
             loaded: false,
             drawn: markup.clone(),
             wanted: markup,
@@ -728,10 +735,22 @@ impl Drawing {
             self.sidebar_drawn.clone_from(&self.sidebar_wanted);
             scripts.push(draw(&self.sidebar_drawn));
         }
+        if self.over_wanted != self.over_drawn {
+            self.over_drawn.clone_from(&self.over_wanted);
+            scripts.push(draw(&self.over_drawn));
+        }
         if let Some(waiting) = self.waiting.take() {
             scripts.push(draft(&waiting));
         }
         scripts
+    }
+
+    /// What stands over the interface is `markup` — the question asked and
+    /// the alert line (`crate::over`): the scripts that bring the page to it,
+    /// once its document has loaded.
+    pub fn over(&mut self, markup: String) -> Vec<String> {
+        self.over_wanted = markup;
+        self.brought()
     }
 
     /// The document said it loaded: the scripts that bring it to what the
@@ -2181,27 +2200,38 @@ mod tests {
         (
             "12.17",
             "It says that the local server is",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::By(crate::over::tests::the_line_is_what_the_client_decided),
         ),
         (
             "12.17",
             "It offers restore now, which sta",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Partly(
+                crate::host::tests::an_answer_to_a_held_call_is_no_command,
+                "the control's word is read as the offer the line makes, and what it runs is \
+                 `nc_ipc::alert`'s own test's; a press of it in a real window, starting the \
+                 install's own CLI, is driven by no suite yet",
+            ),
         ),
         (
             "12.17",
             "It shows a countdown; if the dae",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_answers_what_waits.rs",
+                "the_desktop_its_daemon_started_answers_what_waits_and_restores_it",
+            ),
         ),
         (
             "12.17",
             "An explicit stop is respected. W",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::By(crate::over::tests::the_line_is_what_the_client_decided),
         ),
         (
             "12.17",
             "When the daemon returns, the lin",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_follows_its_daemon.rs",
+                "the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat",
+            ),
         ),
         (
             "12.18",
@@ -2640,6 +2670,33 @@ mod tests {
             Vec::<String>::new(),
             "no seat, nothing told"
         );
+    }
+
+    /// What stands over the interface is brought to the page once its
+    /// document has loaded, and only where its markup changed.
+    #[test]
+    pub(crate) fn what_stands_over_is_drawn_once_loaded_and_only_where_it_changed() {
+        let mut drawing = Drawing::new(markup(&view(None, production(Locale::En))));
+        let none = crate::over::markup(&crate::over::View::default());
+        let line = crate::over::markup(&crate::over::view(
+            None,
+            false,
+            None,
+            Some(nc_ipc::alert::Line {
+                said: nc_ipc::alert::Said::Stopped,
+                offer: nc_ipc::alert::Offer::Start,
+                deadline_ms: None,
+            }),
+            Locale::En,
+        ));
+        assert_eq!(
+            drawing.over(line.clone()),
+            Vec::<String>::new(),
+            "before it loaded"
+        );
+        assert_eq!(drawing.loaded(), [draw(&line)], "once it loaded");
+        assert_eq!(drawing.over(line), Vec::<String>::new(), "unchanged");
+        assert_eq!(drawing.over(none.clone()), [draw(&none)], "taken away");
     }
 
     /// Two drawings that hold the same markup have one digest, and a change

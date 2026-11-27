@@ -778,7 +778,11 @@ impl Shell {
 /// the daemon holds one; `display`, the graphical environment a connection
 /// announced last, each variable of the ones `nc_ipc::Graphical` names as a
 /// text; and `leader`, what came of the daemon's asking for the Leader —
-/// held, or refused with a code and a sentence — and no other field.
+/// held, or refused with a code and a sentence; `keys`, how many times a
+/// shortcut setting wrote the keybinding configuration, a whole number above
+/// zero read by [`watched_keys`]; and `confirmations`, the serials of the
+/// calls the kernel holds for the person's confirmation, read by
+/// [`held_in`] — and no other field.
 ///
 /// # Errors
 ///
@@ -786,6 +790,9 @@ impl Shell {
 /// read among them, or a state [`Shell::read`] refuses.
 pub fn watched_shell(value: &Value) -> Result<Option<Shell>, Unread> {
     let mut top = Fields::of("what a watch answered", value)?;
+    if let Some(held) = top.optional("confirmations") {
+        serials(held)?;
+    }
     if let Some(display) = top.optional("display") {
         let Value::Object(variables) = display else {
             return Err(Unread(
@@ -850,6 +857,44 @@ pub fn watched_keys(value: &Value) -> u64 {
             _ => 0,
         },
         _ => 0,
+    }
+}
+
+/// The serials `held` lists: an array of whole numbers none below zero, each
+/// once, in the order written.
+fn serials(held: &Value) -> Result<Vec<u64>, Unread> {
+    let unread = || {
+        Unread("the calls a watch answered as held are not a list of serials, each once".to_owned())
+    };
+    let Value::Array(listed) = held else {
+        return Err(unread());
+    };
+    let mut read = Vec::with_capacity(listed.len());
+    for serial in listed {
+        let Value::Integer(serial) = serial else {
+            return Err(unread());
+        };
+        let serial = u64::try_from(*serial).map_err(|_| unread())?;
+        if read.contains(&serial) {
+            return Err(unread());
+        }
+        read.push(serial);
+    }
+    Ok(read)
+}
+
+/// The serials of the calls the kernel holds for the person's confirmation,
+/// as the object a watch is answered with lists them under `confirmations`;
+/// none where it holds no such field, which a daemon writes only while a
+/// call is held.
+///
+/// # Errors
+///
+/// [`Unread`] for a list of another shape.
+pub fn held_in(value: &Value) -> Result<Vec<u64>, Unread> {
+    match value {
+        Value::Object(fields) => fields.get("confirmations").map_or(Ok(Vec::new()), serials),
+        _ => Ok(Vec::new()),
     }
 }
 
@@ -993,6 +1038,9 @@ pub struct Mirror {
     revision: Option<u64>,
     /// The state at that revision.
     shell: Option<Shell>,
+    /// The serials of the calls held for the person's confirmation at that
+    /// revision.
+    held: Vec<u64>,
     /// The facts said, each by what it is about, with where it is.
     said: BTreeMap<About, (Fact, Stage)>,
     /// How many times the daemon said the keybinding configuration was
@@ -1029,6 +1077,13 @@ impl Mirror {
         self.shell.as_ref()
     }
 
+    /// The serials of the calls the kernel holds for the person's
+    /// confirmation, as the last watch answered them, the oldest first.
+    #[must_use]
+    pub fn held(&self) -> &[u64] {
+        &self.held
+    }
+
     /// Takes what a watch answered.
     ///
     /// An answer holding a state replaces the one held — once it is read, as
@@ -1046,6 +1101,7 @@ impl Mirror {
             return Ok(Moved::Unchanged);
         };
         let shell = watched_shell(&state)?;
+        self.held = held_in(&state)?;
         self.keys = watched_keys(&state);
         self.revision = Some(changed.revision);
         if let Some(shell) = shell {
@@ -1111,11 +1167,13 @@ impl Mirror {
         }
     }
 
-    /// Forgets the revision held and every fact said: a connection to a
-    /// daemon begins having seen nothing, and the new daemon heard none of
-    /// them. The state is kept, to draw until the new daemon answers.
+    /// Forgets the revision held, the calls held and every fact said: a
+    /// connection to a daemon begins having seen nothing, and the new daemon
+    /// heard none of them and holds no call the last one held. The state is
+    /// kept, to draw until the new daemon answers.
     pub fn reconnected(&mut self) {
         self.revision = None;
+        self.held.clear();
         self.said.clear();
     }
 
@@ -1834,6 +1892,51 @@ pub(crate) mod tests {
             let refused = super::watched_shell(&answered).expect_err("refused");
             assert!(refused.to_string().contains(said), "{said}: {refused}");
         }
+    }
+
+    /// The calls held for the person are the serials a watch lists under
+    /// `confirmations`, in its order; none where it lists none; a list of
+    /// another shape — no list, a serial that is no whole number or below
+    /// zero, one written twice — refuses the whole answer; and a daemon
+    /// reached anew holds none of the last one's.
+    #[test]
+    pub(crate) fn the_calls_held_are_the_serials_a_watch_lists() {
+        let listing =
+            |held: Value| Value::object([("shell", first_run()), ("confirmations", held)]);
+        let serials =
+            |listed: &[i64]| Value::Array(listed.iter().map(|one| Value::Integer(*one)).collect());
+        assert_eq!(super::held_in(&listing(serials(&[9, 3]))), Ok(vec![9, 3]));
+        assert_eq!(super::held_in(&as_watched(first_run())), Ok(Vec::new()));
+        for refused in [
+            Value::Integer(1),
+            Value::Array(vec![Value::text("1")]),
+            serials(&[-1]),
+            serials(&[2, 2]),
+        ] {
+            let answered = listing(refused);
+            assert!(super::held_in(&answered).is_err(), "{answered:?}");
+            assert!(super::watched_shell(&answered).is_err(), "{answered:?}");
+        }
+        let mut mirror = Mirror::new();
+        let held = Changed {
+            revision: 1,
+            state: Some(listing(serials(&[9, 3]))),
+        };
+        assert_eq!(mirror.watched(held.clone()), Ok(Moved::To(1)));
+        assert_eq!(mirror.held(), [9, 3]);
+        assert_eq!(mirror.shell(), Some(&read(&first_run())));
+        assert_eq!(
+            mirror.watched(changed(2, Some(first_run()))),
+            Ok(Moved::To(2))
+        );
+        assert_eq!(mirror.held(), [0_u64; 0], "a watch listing none holds none");
+        assert_eq!(mirror.watched(held), Ok(Moved::To(1)));
+        mirror.reconnected();
+        assert_eq!(
+            mirror.held(),
+            [0_u64; 0],
+            "another daemon holds none of them"
+        );
     }
 
     /// A watch that holds a state moves the mirror to it; one that holds none
