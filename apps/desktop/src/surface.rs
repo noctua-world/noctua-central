@@ -48,13 +48,13 @@
 //! or a node placed in a 3D scene — draws its tree alike, since where a
 //! surface is placed is the pages' and the layout modes'.
 //!
-//! **Not drawn yet**, and why: a column's or a row's `gap`, since the design
-//! system's Tailwind bridge maps none of its spacing tokens, so every gap is
-//! drawn as none; a `text`'s `danger` and `success` tones, since the design
-//! system's `Paragraph` holds no such tone, so each is drawn in the default
-//! one; an image's picture, since no blob reaches the webview, so its `alt`
-//! stands in for it; and an integer input's bound, which `NumberInput` does
-//! not take — the kernel holds what is typed to it. **Nor is a surface
+//! A column's or a row's `gap` is a step of the design system's spacing
+//! scale, by the utility its Tailwind bridge maps onto it — `small` its
+//! second step, `medium` its fourth, `large` its eighth, and `none` no
+//! utility at all — and a text's four tones are `Paragraph`'s four.
+//!
+//! **Not drawn yet**, and why: an image's picture, since no blob reaches the
+//! webview, so its `alt` stands in for it. **Nor is a surface
 //! drawn in the window yet**: asking the daemon which surfaces are open and
 //! what each shows, and a control activated as `surfaces.activate`, arrive
 //! with those commands later in Stage 16.
@@ -688,12 +688,14 @@ pub fn TheSurface(view: View) -> Element {
     }
 }
 
-/// The design system's tone for a text of `tone`: its default for every tone
-/// but `muted`, since `Paragraph` holds no other.
+/// The design system's tone for a text of `tone`: `Paragraph`'s own of the
+/// same name, and its default for `normal`.
 const fn tone_of(tone: Tone) -> ParagraphTone {
     match tone {
+        Tone::Normal => ParagraphTone::Default,
         Tone::Muted => ParagraphTone::Muted,
-        Tone::Normal | Tone::Danger | Tone::Success => ParagraphTone::Default,
+        Tone::Danger => ParagraphTone::Danger,
+        Tone::Success => ParagraphTone::Success,
     }
 }
 
@@ -710,20 +712,50 @@ const fn size_of(level: u8) -> HeadingSize {
 #[component]
 fn Drawn(node: Node, surface: String) -> Element {
     match node {
-        Node::Column { children, .. } => rsx! {
-            div { class: "flex flex-col",
+        Node::Column { gap, children } => {
+            let children = rsx! {
                 for child in children {
                     Drawn { node: child, surface: surface.clone() }
                 }
+            };
+            // A class is a literal where it is written, so each gap is a
+            // box of its own (`cargo xtask build --sheet`).
+            match gap {
+                Gap::None => rsx! {
+                    div { class: "flex flex-col", {children} }
+                },
+                Gap::Small => rsx! {
+                    div { class: "flex flex-col gap-2", {children} }
+                },
+                Gap::Medium => rsx! {
+                    div { class: "flex flex-col gap-4", {children} }
+                },
+                Gap::Large => rsx! {
+                    div { class: "flex flex-col gap-8", {children} }
+                },
             }
-        },
-        Node::Row { children, .. } => rsx! {
-            div { class: "flex flex-row flex-wrap",
+        }
+        Node::Row { gap, children } => {
+            let children = rsx! {
                 for child in children {
                     Drawn { node: child, surface: surface.clone() }
                 }
+            };
+            match gap {
+                Gap::None => rsx! {
+                    div { class: "flex flex-row flex-wrap", {children} }
+                },
+                Gap::Small => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-2", {children} }
+                },
+                Gap::Medium => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-4", {children} }
+                },
+                Gap::Large => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-8", {children} }
+                },
             }
-        },
+        }
         Node::Text { text, tone } => {
             let lines: Vec<(bool, String)> = text
                 .split('\n')
@@ -778,7 +810,7 @@ fn Drawn(node: Node, surface: String) -> Element {
                     Input { name, label, value, maxlength }
                 },
                 Field::Integer => rsx! {
-                    NumberInput { name, label, value }
+                    NumberInput { name, label, value, maxlength }
                 },
                 Field::Multiline => rsx! {
                     Textarea { name, label, value, maxlength }
@@ -1071,7 +1103,7 @@ pub(crate) mod tests {
     fn every_kind_is_drawn_by_a_design_component() {
         let written = markup(&View::read("surface-1", "Notes", Some(&every())).expect("read"));
         for (root, count) in [
-            ("<div class=\"flex flex-col\"", 1),
+            ("<div class=\"flex flex-col gap-2\"", 1),
             ("<div class=\"flex flex-row flex-wrap\"", 1),
             ("<h1 class=\"nd-heading\" data-nd-size=\"h1\"", 1),
             ("<h3 class=\"nd-heading\" data-nd-size=\"h3\"", 1),
@@ -1449,16 +1481,16 @@ pub(crate) mod tests {
         );
     }
 
-    /// A text keeps every line break it holds, and reads quieter where its
-    /// tone is `muted`; `danger` and `success` are drawn in the default tone,
-    /// which the design system's `Paragraph` holds beside `muted` alone.
+    /// A text keeps every line break it holds, and is drawn in its tone:
+    /// the design system's default where it is `normal`, and `muted`,
+    /// `danger` and `success` as the design system's own of that name.
     #[test]
-    fn a_text_keeps_its_line_breaks_and_a_muted_one_reads_quieter() {
+    fn a_text_keeps_its_line_breaks_and_is_drawn_in_its_tone() {
         for (tone, drawn) in [
             ("normal", "default"),
             ("muted", "muted"),
-            ("danger", "default"),
-            ("success", "default"),
+            ("danger", "danger"),
+            ("success", "success"),
         ] {
             let written = markup(&shown(&format!(
                 r#"{{"node":"text","text":"a\nb\n\nc","tone":"{tone}"}}"#
@@ -1472,6 +1504,45 @@ pub(crate) mod tests {
         }
         let plain = markup(&shown(r#"{"node":"text","text":"a"}"#));
         assert!(plain.contains("data-nd-tone=\"default\">a</p>"), "{plain}");
+    }
+
+    /// A column's and a row's children are set apart by their `gap`: a step
+    /// of the design system's spacing scale for each of `small`, `medium`
+    /// and `large`, each wider than the last, and no utility where it is
+    /// `none` or unsaid — and every step is one the design system's tokens
+    /// hold, by the rule the sheet gives its utility.
+    #[test]
+    fn a_column_and_a_row_set_their_children_apart_by_their_gap() {
+        for (node, layout) in [
+            ("column", "flex flex-col"),
+            ("row", "flex flex-row flex-wrap"),
+        ] {
+            for (gap, step) in [
+                (None, None),
+                (Some("none"), None),
+                (Some("small"), Some(2)),
+                (Some("medium"), Some(4)),
+                (Some("large"), Some(8)),
+            ] {
+                let said = gap.map_or_else(String::new, |gap| format!(r#","gap":"{gap}""#));
+                let written = markup(&shown(&format!(
+                    r#"{{"node":"{node}"{said},"children":[]}}"#
+                )));
+                let classes =
+                    step.map_or_else(|| layout.to_owned(), |step| format!("{layout} gap-{step}"));
+                assert!(
+                    written.contains(&format!("<div class=\"{classes}\">")),
+                    "{node} {gap:?}: {written}"
+                );
+                if let Some(step) = step {
+                    assert!(
+                        crate::sheet::SHEET
+                            .contains(&format!(".gap-{step}{{gap:var(--noctua-space-{step})}}")),
+                        "the sheet's `gap-{step}` is not the design system's step"
+                    );
+                }
+            }
+        }
     }
 
     /// A heading is drawn at its level, and at that level's size.
@@ -1507,10 +1578,7 @@ pub(crate) mod tests {
             r#"{"node":"input","name":"n","label":"N","value":"3","kind":"integer","max_length":4}"#,
         ));
         assert!(number.contains("class=\"nd-number-input"), "{number}");
-        assert!(
-            !number.contains("maxlength"),
-            "`NumberInput` takes no bound: {number}"
-        );
+        assert!(number.contains("maxlength=\"4\""), "{number}");
         assert!(
             number.contains("name=\"surface-1-n\"") && number.contains("value=\"3\""),
             "{number}"

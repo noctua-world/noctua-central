@@ -484,15 +484,14 @@ fn InfoLine(info: Info) -> Element {
                 tabindex: stop,
                 role,
                 "aria-label": label,
-                div {
+                InfoRow { expanded,
                     Icon { icon: IconDrawing::INFO, size: IconSize::Small }
                     if let Some(row) = first {
-                        " "
                         Said { row }
                     }
                 }
                 for row in rest {
-                    div {
+                    InfoRow { expanded,
                         Said { row }
                     }
                 }
@@ -501,8 +500,27 @@ fn InfoLine(info: Info) -> Element {
     }
 }
 
+/// One row of the info line: its parts in a row, set apart by the design
+/// system's own step of space. One line tall, the row keeps to its line and
+/// what does not fit is cut at its end, as the design system's line cuts it;
+/// expanded, a part with no room left goes under the one before it.
+#[component]
+fn InfoRow(expanded: bool, children: Element) -> Element {
+    // A class is a literal where it is written (`cargo xtask build --sheet`).
+    if expanded {
+        rsx! {
+            div { class: "flex flex-wrap items-center gap-x-1", {children} }
+        }
+    } else {
+        rsx! {
+            div { class: "flex items-center gap-x-1", {children} }
+        }
+    }
+}
+
 /// One row of the info line, as it is said: a message, or a hover — its
-/// seat's name where there are several, its hand's glyph, and what it is on.
+/// seat's name where there are several, its hand's glyph, and what it is on,
+/// each a part of its row ([`InfoRow`]).
 #[component]
 fn Said(row: Row) -> Element {
     match row {
@@ -512,14 +530,11 @@ fn Said(row: Row) -> Element {
         Row::Hover(Hover { seat, by, about }) => rsx! {
             if let Some(seat) = seat {
                 Text { size: TextSize::Caption, tone: TextTone::Muted, numeric: true, "{seat}" }
-                " "
             }
             Icon { icon: glyph_of(by), size: IconSize::Small }
-            " "
             match about {
                 About::Command { title, line } => rsx! {
                     Text { size: TextSize::Caption, weight: TextWeight::Medium, "{title}" }
-                    " "
                     Text { size: TextSize::Caption, tone: TextTone::Muted, "{line}" }
                 },
                 About::Said(target) => rsx! {
@@ -828,6 +843,14 @@ mod tests {
         draw, markup, title_of, view, within,
     };
     use crate::mirror::{By, Drawer, Place, Seat, Shell};
+
+    /// How a row of the info line opens while the line is one line tall: its
+    /// parts set apart by the design system's own step of space.
+    const ROW: &str = "<div class=\"flex items-center gap-x-1\">";
+
+    /// How a row of the info line opens once the line is expanded: a part
+    /// with no room left goes under the one before it.
+    const ROWS: &str = "<div class=\"flex flex-wrap items-center gap-x-1\">";
 
     /// The first run's state as the footer reads it: the drawer and the
     /// sidebar empty, the footer shown and nothing said.
@@ -1249,7 +1272,7 @@ mod tests {
                 .expect("a live content");
             assert!(
                 content.starts_with(
-                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div><svg"
+                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
                 ),
                 "{content}"
             );
@@ -1310,10 +1333,10 @@ mod tests {
                 let scroller = if expanded {
                     format!(
                         "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\" \
-                         tabindex=\"0\" role=\"region\" aria-label=\"{named}\"><div><svg"
+                         tabindex=\"0\" role=\"region\" aria-label=\"{named}\">{ROWS}<svg"
                     )
                 } else {
-                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div><svg"
+                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
                         .to_owned()
                 };
                 assert!(
@@ -1447,7 +1470,7 @@ mod tests {
         assert_eq!(built.info.rows.len(), 1, "{:?}", built.info.rows);
         let written = markup(&built);
         let info = line(&written, "info");
-        assert_eq!(info.matches("<div>").count(), 1, "{info}");
+        assert_eq!(info.matches(ROW).count(), 1, "{info}");
         assert!(!info.contains("data-nd-expanded"), "{info}");
     }
 
@@ -1481,7 +1504,7 @@ mod tests {
             assert_eq!(built.info.rows.len(), 4, "{:?}", built.info.rows);
             let written = markup(&built);
             let info = line(&written, "info");
-            assert_eq!(info.matches("<div>").count(), 4, "{info}");
+            assert_eq!(info.matches(ROWS).count(), 4, "{info}");
             assert_eq!(
                 glyphs(info),
                 [
@@ -2095,12 +2118,12 @@ mod tests {
             "12.11",
             "Its height is capped by a token,",
             Held::Partly(
-                crate::drawer::tests::a_controls_rail_holds_collapse_and_close_whenever_something_is_open,
-                "the cap is `Drawer`'s `--noctua-shell-drawer-max`, which the window's layout \
-                 lets act — held in a real webview by `--probe` in \
-                 `apps/desktop/tests/the_window_opens_hidden.rs`; a drawer shorter than the \
-                 workspace area in a window under 480 CSS pixels tall, and the share \
-                 `drawer.resize` keeps, wait for the design system's `Drawer`",
+                crate::drawer::tests::the_drawer_is_drawn_at_the_share_the_state_holds,
+                "the cap is `Drawer`'s `--noctua-shell-drawer-share-max`, a share of the room \
+                 the footer leaves, which the window's layout lets act — a drawer at its \
+                 share, shorter than the workspace area, is held in a real webview by \
+                 `--probe` in `apps/desktop/tests/the_window_opens_hidden.rs`; that no share \
+                 passes the cap is the design system's and its browser suite's",
             ),
         ),
         (

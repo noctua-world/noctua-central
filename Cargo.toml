@@ -72,14 +72,14 @@ rust-version = "1.96"
 # `noctua-colors` is deliberately absent. The colour system reaches this
 # repository *through* `noctua-design`, never directly and never redefined
 # (`NOCTUA.md §8.8`, invariant 1); `cargo xtask check` fails if any manifest here names it.
-noctua-design = "0.3.0"
+noctua-design = "0.3.1"
 # **What the design system ships, embedded** — its stylesheets and the
-# Tailwind bridge its colour tokens are mapped by (`NOCTUA.md §8.5`). `xtask`
+# Tailwind bridge its tokens are mapped by (`NOCTUA.md §8.5`). `xtask`
 # takes it, for the one file the desktop's sheet is built from:
 # its Tailwind bridge, read from `noctua_design_dist::FILES` by name
 # (`xtask/src/tailwind.rs`), so the sheet is built against the release the
 # lockfile holds and no copy of the bridge sits in this tree.
-noctua-design-dist = "0.3.0"
+noctua-design-dist = "0.3.1"
 
 # **The desktop interface's window and its webview** (`NOCTUA.md §4`, "Desktop
 # app shell": a Rust host and a web frontend), hosted directly rather than
@@ -103,11 +103,11 @@ noctua-design-dist = "0.3.0"
 wry = { version = "=0.53.5", default-features = false, features = ["os-webview", "protocol"] }
 tao = { version = "=0.34.8", default-features = false, features = ["rwh_06"] }
 # **The interface's markup, written in Dioxus** (`NOCTUA.md §4`, "Rust UI
-# framework"), at the release `noctua-design` 0.3.0 is built with — every
+# framework"), at the release `noctua-design` 0.3.1 is built with — every
 # crate of the family moves together, and a fresh resolve of `^0.7` takes the
 # newer sub-crates, so the pins are exact. `macro`, `html` and `signals`
 # alone: `rsx!`, the elements, and the signals `rsx!` writes a formatted
-# attribute through — each a feature `noctua-design` 0.3.0 enables itself.
+# attribute through — each a feature `noctua-design` 0.3.1 enables itself.
 # `dioxus-ssr` renders the first frame's markup into the document the webview
 # is handed before it is shown (`apps/desktop/src/page.rs`).
 dioxus = { version = "=0.7.9", default-features = false, features = ["macro", "html", "signals"] }

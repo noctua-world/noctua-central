@@ -9,8 +9,8 @@
 //! [`crate::page`] builds, so the expensive step — making a webview — is done
 //! before anybody asks to see it (§12.10). **Its theme is decided before the
 //! webview exists** ([`crate::theme`]): the system's mode resolved, the
-//! window told it, the webview's own background the page's where the design
-//! system gives it, and the document stamped with it.
+//! window told it, the webview's own background the page's as the design
+//! system gives it for that mode, and the document stamped with it.
 //!
 //! **Everything the webview loads is the custom protocol's**
 //! ([`crate::assets`]): the document is loaded from its root, and its policy
@@ -274,10 +274,10 @@ const KEYBOARDS: [&str; 8] = [
 ];
 
 /// The states a seat may be said to be in.
-const STATES: [&str; 4] = ["hover", "focus", "active", "drag"];
+const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
 
 /// What a witness's words say, where they are what one says: its size, four
-/// bits, the keyboard, the parts and at most four states of each seat the
+/// bits, the keyboard, the parts and at most five states of each seat the
 /// kernel allows, each word of its closed shape.
 fn witnessed(words: &[&str]) -> Option<Witnessed> {
     let [
@@ -926,7 +926,8 @@ pub struct Exercised {
     /// its tabs rail: the drawer is marked enhanced, the strip a tab list.
     pub rails: bool,
     /// The drawer, holding more than fits, stood below the footer and
-    /// inside the window, its content scrolling: its cap held.
+    /// inside the window, its content scrolling, shorter than the workspace
+    /// area and as tall as its share of the room the footer leaves.
     pub capped: bool,
     /// Pressing a tab of the tabs rail said the page it names.
     pub tabbed: bool,
@@ -977,7 +978,9 @@ const PROBED_TAB: u64 = 3;
 /// shown, the prompt still holds what was typed and is still enhanced; a
 /// draft written; the drawer drawn, after which the design system's scripts
 /// took it and its tabs rail, and it stands below the footer inside the
-/// window with its content scrolling, and every tab names a tab panel; the
+/// window with its content scrolling, shorter than the workspace area and at
+/// the share of the room the footer leaves that its markup names, and every
+/// tab names a tab panel; the
 /// prompt pointing at the list's active option; a tab and collapse pressed; a
 /// Leader holding Super pressed as `WebKitGTK` reports its keys (`{keys}`);
 /// both drawn closed, after which nothing points at an option that is gone;
@@ -1028,9 +1031,13 @@ const EXERCISE: &str = "(() => {
   const whole = document.getElementById('noctua').getBoundingClientRect();
   const lines = footer.getBoundingClientRect();
   const box = drawer ? drawer.getBoundingClientRect() : null;
+  const work = document.getElementById('noctua-workspace').getBoundingClientRect();
+  const share = drawer ? Number(drawer.getAttribute('data-nd-share')) : 0;
   const capped = box !== null && content !== null && content.scrollHeight > content.clientHeight
     && lines.top >= whole.top - 0.5 && lines.bottom <= box.top + 0.5
-    && box.bottom <= whole.bottom + 0.5;
+    && box.bottom <= whole.bottom + 0.5
+    && share > 0 && box.height < work.height
+    && Math.abs(box.height - (whole.height - lines.height) * share / 100) <= 1;
   const other = strip ? strip.querySelector('.nd-tab[data-nd-value=\"{tab}\"]') : null;
   if (other) other.click();
   const collapse = region.querySelector('[data-nd-action=\"drawer.collapse\"]');
@@ -1186,6 +1193,8 @@ pub struct Probed {
     pub light: Seen,
     /// The window opened in the dark.
     pub dark: Seen,
+    /// What the light page is painted with, as the design system gives it.
+    pub light_backdrop: Option<[u8; 3]>,
     /// What the dark page is painted with, as the design system gives it.
     pub dark_backdrop: Option<[u8; 3]>,
 }
@@ -1458,6 +1467,8 @@ pub fn probe(within: Duration) -> Result<Probed, Unopened> {
     Ok(Probed {
         light,
         dark,
+        light_backdrop: Theme::chosen(Mode::Light, noctua_design::model::Palette::DEFAULT, true)
+            .backdrop(),
         dark_backdrop: Theme::chosen(Mode::Dark, noctua_design::model::Palette::DEFAULT, true)
             .backdrop(),
     })
@@ -3219,7 +3230,7 @@ pub(crate) mod tests {
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
             "seen 320 240 1 0 0 1 drawer footer,drawer,sidebar 2:hover:info.expand \
-             2:focus:prompt 12:drag:a:b",
+             2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -3239,6 +3250,7 @@ pub(crate) mod tests {
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
                     "12:drag:a:b".to_owned(),
+                    "3:option:page.help".to_owned(),
                 ],
             }))
         );
@@ -3255,7 +3267,7 @@ pub(crate) mod tests {
                 seats: Vec::new(),
             }))
         );
-        let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 4;
+        let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
         assert!(said(&format!("seen 1 1 1 1 1 1 - footer {}", seats(most))).is_some());
         for other in [

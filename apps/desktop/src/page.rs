@@ -123,7 +123,11 @@ pub const DRAFT: &str = "draft";
 /// `data-nd-action` or `data-nd-value` is the word named, compared as text,
 /// and its keyboard on the element its selection names inside the part its
 /// keyboard is on, else on that part's own element, the one `focus` gives the
-/// system's own keyboard.
+/// system's own keyboard. **A selection that names an option of a list is
+/// that seat's place in the list**, the design system's twin of the mark a
+/// walked list moves in place of the focus (`data-nd-seat-option`), and the
+/// seat's keyboard is then on the list around it, where the system's own is
+/// while it walks one.
 ///
 /// **`witness` answers what the page shows**, asked only for a test's install
 /// (`crate::host`), once every animation running that ends has ended — a
@@ -308,8 +312,8 @@ pub const SCRIPT: &str = r"(() => {
     }
     return null;
   };
-  const STAMPS = [['hover', 'data-nd-seat-hover'], ['focus', 'data-nd-seat-focus'], ['active', 'data-nd-seat-active'], ['drag', 'data-nd-seat-drag']];
-  const NATIVE = { hover: ':hover', focus: ':focus-within', active: ':active', drag: null };
+  const STAMPS = [['hover', 'data-nd-seat-hover'], ['focus', 'data-nd-seat-focus'], ['active', 'data-nd-seat-active'], ['drag', 'data-nd-seat-drag'], ['option', 'data-nd-seat-option']];
+  const NATIVE = { hover: ':hover', focus: ':focus-within', active: ':active', drag: null, option: '[data-nd-active=true]' };
   const LOOKS = ['background-color', 'color', 'outline-style', 'outline-color', 'outline-width', 'box-shadow', 'border-top-color', 'border-left-color', 'border-right-color', 'text-decoration-line', 'opacity'];
   let keys = null;
   let held = false;
@@ -447,7 +451,10 @@ pub const SCRIPT: &str = r"(() => {
       }
       for (const one of told) {
         seat.hover(one.seat, named(one.hover));
-        seat.focus(one.seat, named(one.selection, within(one.part)) || partOf(one.part));
+        const chosen = named(one.selection, within(one.part));
+        const option = chosen && chosen.matches('.nd-option-item') ? chosen : null;
+        seat.option(one.seat, option);
+        seat.focus(one.seat, (option ? option.closest('[role=listbox][tabindex]') : chosen) || partOf(one.part));
         seat.drag(one.seat, named(one.drag));
       }
     },
@@ -564,8 +571,9 @@ pub const SCRIPT: &str = r"(() => {
 /// shuts around it, a strip's roles and its arrows, and a toolbar's one tab
 /// stop — and hands `window.noctua` the same calls for a part a draw put in
 /// the page, the call that takes a list's and a strip's behaviour back
-/// before a draw changes them, and the design system's four calls that write
-/// a seat's hover, focus and drag and take a seat off the page (`seats.js`);
+/// before a draw changes them, and the design system's five calls that write
+/// a seat's hover, focus, drag and place in a list and take a seat off the
+/// page (`seats.js`);
 /// and what stands over the interface to `dialog.js`, which opens a question
 /// shown, puts the keyboard on declining and says how it closed, and to
 /// `message-bar.js`, which counts the alert line down to its deadline.
@@ -580,12 +588,12 @@ enhanceOptionLists();
 import { enhanceDrawers } from "./dist/drawer.js";
 import { enhanceTabs, releaseTabs } from "./dist/tabs.js";
 import { enhanceRoving } from "./dist/roving.js";
-import { seatHover, seatFocus, seatDrag, clearSeat } from "./dist/seats.js";
+import { seatHover, seatFocus, seatDrag, seatOption, clearSeat } from "./dist/seats.js";
 import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars } from "./dist/message-bar.js";
 window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); };
 window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); };
-window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, clear: clearSeat };"#;
+window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
 /// The document, in `locale` and `theme`, its footer `footer`, as the
 /// webview is handed it.
@@ -616,11 +624,9 @@ pub fn document(locale: nc_catalog::Locale, theme: Theme, footer: &View) -> Stri
 /// the prompt. **The row and the workspace area take what the footer and the
 /// drawer leave**, and the row hides what overflows it, so a sidebar's list
 /// scrolls inside the sidebar rather than pushing the footer out of the
-/// window. **The body is the window, edge to edge**: its auto margins are
-/// used as none, since a block whose width is auto takes none (CSS 2,
-/// sections 10.3.3 and 10.6.3) — the one way the utilities alone take back the
-/// engine's own margin on the body, Tailwind's preflight not being imported
-/// and its spacing scale emitting nothing here.
+/// window. **The body is the window, edge to edge**: its margin is the design
+/// system's step of no space, which takes back the engine's own margin on the
+/// body, Tailwind's preflight not being imported.
 #[component]
 fn Document(sheets: Vec<&'static str>, footer: View) -> Element {
     let linked = sheets
@@ -635,7 +641,7 @@ fn Document(sheets: Vec<&'static str>, footer: View) -> Element {
             }
             link { rel: "stylesheet", href: crate::assets::SHEET }
         }
-        body { class: "m-auto h-screen overflow-hidden",
+        body { class: "m-0 h-screen overflow-hidden",
             main { id: "noctua", class: "flex h-full w-full flex-col",
                 div { class: "flex flex-1 overflow-hidden",
                     TheSidebar { view: crate::sidebar::View::hidden() }
@@ -876,7 +882,7 @@ pub(crate) mod tests {
             let first = footer(*locale);
             let written = document(*locale, themes()[0], &first);
             let body = written
-                .split_once("<body class=\"m-auto h-screen overflow-hidden\">")
+                .split_once("<body class=\"m-0 h-screen overflow-hidden\">")
                 .and_then(|(_, body)| body.split_once("<script"))
                 .map(|(body, _)| body)
                 .expect("a body");
@@ -1101,12 +1107,20 @@ pub(crate) mod tests {
     /// system's `seats.js`, which the module imports and hands it — a seat's
     /// hover and drag on the element whose action or value is the word
     /// named, its keyboard on what its selection names inside its part, or
-    /// on that part's own element — and takes every other seat off the page.
+    /// on that part's own element, and its place in a list on the option its
+    /// selection names, its keyboard then on the list around it — and takes
+    /// every other seat off the page, its place in a list with it.
     #[test]
     fn the_script_writes_the_seats_the_window_names() {
         for written in [
             "seat.hover(one.seat, named(one.hover));",
-            "seat.focus(one.seat, named(one.selection, within(one.part)) || partOf(one.part));",
+            "const chosen = named(one.selection, within(one.part));",
+            "const option = chosen && chosen.matches('.nd-option-item') ? chosen : null;",
+            "seat.option(one.seat, option);",
+            "seat.focus(one.seat, (option ? option.closest('[role=listbox][tabindex]') : chosen) \
+             || partOf(one.part));",
+            "['option', 'data-nd-seat-option']];",
+            "option: '[data-nd-active=true]' };",
             "seat.drag(one.seat, named(one.drag));",
             "if (id && !kept.has(id)) seat.clear(id);",
             "if (element.getAttribute('data-nd-action') === word || \
@@ -1117,10 +1131,11 @@ pub(crate) mod tests {
         }
         assert!(
             ENHANCES.contains(
-                "import { seatHover, seatFocus, seatDrag, clearSeat } from \"./dist/seats.js\";"
+                "import { seatHover, seatFocus, seatDrag, seatOption, clearSeat } from \
+                 \"./dist/seats.js\";"
             ) && ENHANCES.contains(
                 "window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, \
-                 clear: clearSeat };"
+                 option: seatOption, clear: clearSeat };"
             ),
             "{ENHANCES}"
         );
@@ -1128,6 +1143,7 @@ pub(crate) mod tests {
             "export function seatHover(",
             "export function seatFocus(",
             "export function seatDrag(",
+            "export function seatOption(",
             "export function clearSeat(",
         ] {
             assert!(

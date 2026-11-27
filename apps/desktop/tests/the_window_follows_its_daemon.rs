@@ -578,6 +578,43 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
          {seated:?}"
     );
 
+    // **Its place in a list**: its keyboard in the drawer and its selection
+    // on an entry of the leader menu, drawn on that option by the design
+    // system's twin of the mark a walked list moves, its keyboard on the
+    // list around it — where the system's own keyboard is, which it moves
+    // nothing of — and back on the prompt once it leaves.
+    for (region, target) in [("drawer", Some("page.shortcuts")), ("prompt", None)] {
+        run(
+            "shell.focus",
+            Value::object([("seat", Value::Integer(2)), ("region", Value::text(region))]),
+        );
+        run(
+            "shell.hover",
+            Value::object(
+                [("seat", Value::Integer(2)), ("by", Value::text("keyboard"))]
+                    .into_iter()
+                    .chain(target.map(|target| ("target", Value::text(target)))),
+            ),
+        );
+        let placed = window.until("a second seat's place in a list", |seen| {
+            seen.seats()
+                == if target.is_some() {
+                    vec![
+                        "2:hover:info.expand",
+                        "2:focus:drawer",
+                        "2:option:page.shortcuts",
+                    ]
+                } else {
+                    vec!["2:hover:info.expand", "2:focus:prompt"]
+                }
+        });
+        assert_eq!(
+            (placed.get("styled"), placed.get("keyboard")),
+            ("1", "drawer"),
+            "{placed:?}"
+        );
+    }
+
     // **The smallest window**: everything inside it, every control a target.
     run(
         "window.resize",

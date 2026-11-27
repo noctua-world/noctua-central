@@ -54,11 +54,15 @@
 //!
 //! **Not drawn yet**, and why: what a page other than a list shows in the
 //! drawer, which arrives with the pages; the sentence an empty list says,
-//! which arrives with the interface's own texts; and the share of the height
-//! the state holds for the drawer (`drawer.resize`), since the design
-//! system's `Drawer` takes none — it is as tall as what it holds, up to its
-//! token, `--noctua-shell-drawer-max` of the window, which the document
-//! measures it against by putting it straight in the window's column.
+//! which arrives with the interface's own texts.
+//!
+//! **It is as tall as the state says** (`drawer.resize`): the share the state
+//! holds is the design system's `Drawer`'s `share`, a whole percentage of the
+//! room the footer leaves in the window's column, which the document gives it
+//! by putting it straight in that column beside a workspace row that grows
+//! from nothing. The design system holds a share to its own cap,
+//! `--noctua-shell-drawer-share-max`, so a share the kernel lets past that cap
+//! is drawn at the cap.
 
 use dioxus::prelude::*;
 use nc_canon::Value;
@@ -384,6 +388,8 @@ pub struct View {
     pub shown: bool,
     /// Whether it is collapsed.
     pub collapsed: bool,
+    /// Its share of the height it shares with the workspace area, in percent.
+    pub share: u32,
     /// Its name ([`part_named`]).
     pub label: String,
     /// The list it shows, its name, and its rows.
@@ -402,6 +408,7 @@ impl View {
         Self {
             shown: false,
             collapsed: false,
+            share: 0,
             label: String::new(),
             list: None,
             rail: None,
@@ -590,6 +597,7 @@ pub fn view(
     View {
         shown,
         collapsed: shell.drawer.collapsed && shell.asking.is_none(),
+        share: shell.drawer.share,
         label: part_named(ID_COMMAND, locale),
         list: list.zip(named).map(|(list, named)| (list, named, rows)),
         rail,
@@ -609,18 +617,20 @@ pub fn markup(view: &View) -> String {
 /// list it shows and its tabs rail, or nothing while nothing is open in it.
 ///
 /// **Its region is no box of its own** (`contents`), so the design system's
-/// `Drawer` stands in the window's column and its cap, a share of the box
-/// around it, is a share of the window's height.
+/// `Drawer` stands in the window's column and its share is of the room the
+/// footer leaves there, the workspace row growing from nothing beside it.
 #[component]
 pub fn TheDrawer(view: View) -> Element {
     let View {
         shown,
         collapsed,
+        share,
         label,
         list,
         rail,
         tabs,
     } = view;
+    let share = share.to_string();
     let panels: Vec<(String, bool)> = tabs
         .iter()
         .flat_map(|(_, tabs)| tabs)
@@ -629,7 +639,7 @@ pub fn TheDrawer(view: View) -> Element {
     rsx! {
         div { id: ID, class: "contents",
             if shown {
-                Drawer { name: ID, label, side: DrawerSide::Bottom, collapsed,
+                Drawer { name: ID, label, side: DrawerSide::Bottom, collapsed, share,
                     if let Some(rail) = rail {
                         ControlsRail { rail }
                     }
@@ -1344,6 +1354,25 @@ pub(crate) mod tests {
         assert!(shown.shown && shown.collapsed);
         assert!(shown.rail.is_some() && shown.tabs.is_some());
         assert!(markup(&shown).contains("data-nd-collapsed=\"true\""));
+    }
+
+    /// The drawer is drawn at the share of the height the state holds for
+    /// it, as the design system's own attribute, and at another when the
+    /// state holds another.
+    #[test]
+    pub(crate) fn the_drawer_is_drawn_at_the_share_the_state_holds() {
+        let mut shell = holding(&[(Kind::Settings, None)]);
+        for share in [1, 33, 40] {
+            shell.drawer.share = share;
+            let shown = of(&shell, Locale::En);
+            assert_eq!(shown.share, share);
+            let written = markup(&shown);
+            assert_eq!(written.matches("data-nd-share=").count(), 1, "{written}");
+            assert!(
+                written.contains(&format!("data-nd-share=\"{share}\"")),
+                "{share}: {written}"
+            );
+        }
     }
 
     /// The controls of the page in focus follow the controls rail's first

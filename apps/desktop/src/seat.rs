@@ -12,14 +12,16 @@
 //! hovers, where its keyboard is and what it drags, which the page's script
 //! writes onto the page as the design system's seat attributes through its
 //! own `seats.js` — `data-nd-seat-hover` on the element and everything above
-//! it, `data-nd-seat-focus` on one element, `data-nd-seat-drag` on one — and
-//! which the design system's sheets style exactly as they style the native
-//! pseudo-classes, rule for rule (§9.7). The page finds each:
+//! it, `data-nd-seat-focus` on one element, `data-nd-seat-drag` on one,
+//! `data-nd-seat-option` on one option of a list — and which the design
+//! system's sheets style exactly as they style the native pseudo-classes and
+//! the mark a walked list moves, rule for rule (§9.7). The page finds each:
 //!
 //! | The seat's | is drawn on |
 //! |---|---|
 //! | pointer's hover | the element its target names |
-//! | keyboard | the element its selection names, inside the part of the window its keyboard is on; else that part's own — the prompt's text area, or the drawer's or the sidebar's list, or the first control of its rail — as the window puts the system's own keyboard there |
+//! | keyboard | the element its selection names, inside the part of the window its keyboard is on — the list around it where that element is an option of one; else that part's own — the prompt's text area, or the drawer's or the sidebar's list, or the first control of its rail — as the window puts the system's own keyboard there |
+//! | place in a list | the option its selection names, inside the part of the window its keyboard is on: the twin of `data-nd-active`, the mark the system's own keyboard moves through a list in place of the focus |
 //! | drag | the element its target names |
 //!
 //! **A target is found by what it names, never by markup the state writes**:
@@ -38,13 +40,6 @@
 //! whose keyboard is on the workspace area, the info line or the modeline is
 //! drawn with no focus until those parts hold something a keyboard is on; and
 //! no seat is drawn pressing, since the state holds no press.
-//!
-//! **What the design system does not draw** (reported to it, never patched
-//! here): a list marks the option the system's own keyboard is on with
-//! `data-nd-active`, which is no pseudo-class and has no seat twin, so a
-//! second seat's selection on an option is drawn as that seat's focus on the
-//! option, which the design system's sheets style on the list around it and
-//! not on the option.
 
 use nc_canon::Value;
 
