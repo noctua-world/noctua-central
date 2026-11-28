@@ -4,10 +4,14 @@
 //! the keyboard on the question whatever the state says meanwhile and back
 //! where the state says once it is answered, sends the person's own press as
 //! a confirm or a decline once the question has stood to be read — and never
-//! the second press of a double press as the next question's answer — says
-//! its daemon is lost, counts down and restores it, and retires once the
-//! daemon restored starts a desktop of its own (`NOCTUA.md §11.1`, §12.1,
-//! §12.17).
+//! the second press of a double press as the next question's answer — draws
+//! a plugin's surface where a page shows it and again as the plugin renders
+//! it anew, sends a press of its control as `surfaces.activate` and says a
+//! refusal of one on its info line, says to the state the size and the place
+//! the system's own gesture gives its window, closes as the system asks it
+//! to, says its daemon is lost, counts down and restores it, and retires once
+//! the daemon restored starts a desktop of its own (`NOCTUA.md §11.1`,
+//! §11.6, §12.1, §12.2, §12.17).
 //!
 //! **A real daemon starts the real binary.** The daemon is a child of this
 //! suite's own binary told to serve a scratch install (`nc_daemon::testing`),
@@ -19,7 +23,13 @@
 //! the suite asks as the CLI does, on connections that are not the
 //! desktop's, and **presses real keys and a real pointer's button** on the
 //! display (`nc_platform::testing::Display::press`, `click`), which reach the
-//! window as a hand's would.
+//! window as a hand's would. **And it is the window manager there is none
+//! of**: the system's own gestures — a drag that moves or resizes the window,
+//! a close — reach a window as a window manager's requests, so this suite's
+//! own client of the display makes those requests
+//! (`nc_platform::testing::Display::arrange`, `ask_to_close`), which the
+//! server carries out and tells the window's toolkit of exactly as it would a
+//! window manager's.
 //!
 //! **It waits where a person would**: a question takes no answer until it
 //! has stood for the catalog's `interface_answer_after_ms`
@@ -30,11 +40,24 @@
 //! answered — the two waits no shorter run would meet, and the ones a
 //! connection that says nothing between two requests does not survive.
 //!
-//! **The held call is MCP switched on** (`settings.mcp.set`), which waits for
-//! the person as a call that cannot be undone does (§12.15) and is drawn by
-//! the same dialog; the catalog declares no irreversible command of the
-//! kernel's own, and the mark an irreversible one adds is held by
-//! `nc_desktop::over`'s own tests.
+//! **The held calls are the CLI's own**, run in-process (`nc_cli::run`): a
+//! command that cannot be undone, the reference plugin's
+//! `reference.irreversible.do` — the plugin installed in the scratch install
+//! as its sources build it today (`nc_kernel::component_for_tests`), the
+//! daemon loading it as any install's — declined once and confirmed once,
+//! each ending in the exit code the CLI gives it; and MCP switched on
+//! (`settings.mcp.set`), which waits for the person as such a command does
+//! (§12.15) and is asked in the same dialog without the mark. The same plugin
+//! shows the surface (`reference.ui.show`).
+//!
+//! **No agent renders a surface here**: the household's pack lets an agent
+//! reach no plugin's command — naming and finding alone (§12.1) — so no
+//! agent's call tree can render one in a real daemon, whose pack is the one
+//! it was built with. The kernel's own suite holds that refusal
+//! (`NC-KERN-0035`) with a permit a test adds; the window says it as any
+//! refusal of `surfaces.activate`, which this suite holds by a press the
+//! kernel refuses — a button that would run what cannot be undone, since a
+//! press is never a confirmation.
 //!
 //! **The daemon restored is this binary too**: the install's daemon, where
 //! the alert line's countdown starts it, is a script that runs this suite's
@@ -51,6 +74,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use nc_canon::Value;
+use nc_cli::exit::Exit;
 use nc_daemon::testing::{Installed, PATIENCE};
 use nc_platform::testing::Display;
 
@@ -65,6 +89,27 @@ const NAME: &str = "the_desktop_its_daemon_started_answers_what_waits_and_restor
 
 /// How often the file a desktop prints to is read again.
 const READ_EVERY: Duration = Duration::from_millis(50);
+
+/// The reference plugin's manifest as an installer grants it: what it shows
+/// a surface with among it.
+const GRANTED: &str = "id = \"noctua:reference\"\nnamespace = \"reference\"\ncapabilities = \
+                       [\"context\", \"store\", \"blobs.read\", \"blobs.write\", \
+                       \"commands.dispatch\", \"commands.begin\", \"events.publish\", \"ui\", \
+                       \"timers\"]\n";
+
+/// A form the reference plugin shows: a heading, an input holding a text
+/// before anything is typed, a button writing the photo's note with it, and
+/// a button doing what cannot be undone.
+const FORM: &str = r#"{"node":"column","children":[{"node":"heading","text":"Notes","level":2},{"node":"input","name":"text","label":"Text","value":"kept by a press"},{"node":"button","label":"Save","command":"reference.note.put","args":{"note":"photo"},"bind":["text"]},{"node":"button","label":"Do","command":"reference.irreversible.do","args":{"note":"photo"}}]}"#;
+
+/// The same surface rendered anew: its input and the one button writing the
+/// note.
+const FORM_AGAIN: &str = r#"{"node":"column","children":[{"node":"input","name":"text","label":"Text","value":"again"},{"node":"button","label":"Save","command":"reference.note.put","args":{"note":"photo"},"bind":["text"]}]}"#;
+
+/// How long a window prints nothing before it is taken to have settled: two
+/// orders of magnitude above a round trip of the channel, and as many below
+/// [`PATIENCE`].
+const QUIET: Duration = Duration::from_secs(2);
 
 /// What a desktop the daemon started prints, read from the file the daemon
 /// gave it as its standard error, from where the last reading ended — and
@@ -115,6 +160,14 @@ impl Printed {
     fn fresh(&mut self) {
         self.lines();
         self.unseen.clear();
+    }
+
+    /// Every line not looked at yet: those read and kept for the next step,
+    /// and those printed since the last reading.
+    fn since(&mut self) -> Vec<String> {
+        let mut lines: Vec<String> = self.unseen.drain(..).collect();
+        lines.extend(self.lines());
+        lines
     }
 
     /// The whole lines printed since the last reading.
@@ -212,9 +265,105 @@ fn asked(line: &str) -> (u64, (i16, i16)) {
     let (left, top) = pair(word(line, "at")).expect("the window's corner");
     let (across, down) = pair(middle).expect("the confirming control's middle");
     (
-        serial.parse().expect("a serial"),
+        serial.trim_end_matches('!').parse().expect("a serial"),
         (left + across, top + down),
     )
+}
+
+/// Whether the question the witnessed line `line` shows open bears the mark
+/// of a call that cannot be undone.
+fn marked(line: &str) -> bool {
+    word(line, "asked")
+        .split_once('@')
+        .is_some_and(|(serial, _)| serial.ends_with('!'))
+}
+
+/// The hooks of the controls of the surfaces the witnessed line `line` says
+/// the page draws, in their order.
+fn pressable(line: &str) -> Vec<&str> {
+    match word(line, "pressable") {
+        "-" | "" => Vec::new(),
+        listed => listed
+            .split(';')
+            .filter_map(|one| one.split_once('@').map(|(hook, _)| hook))
+            .collect(),
+    }
+}
+
+/// Where the middle of the control `hook` the witnessed line `line` says the
+/// page draws is on the screen: the window's corner and the control's place
+/// in its page.
+fn pressed_at(line: &str, hook: &str) -> (i16, i16) {
+    let middle = word(line, "pressable")
+        .split(';')
+        .find_map(|one| one.strip_prefix(hook)?.strip_prefix('@'))
+        .unwrap_or_else(|| panic!("the page draws no {hook}: {line}"));
+    let (left, top) = pair(word(line, "at")).expect("the window's corner");
+    let (across, down) = pair(middle).expect("the control's middle");
+    (left + across, top + down)
+}
+
+/// The field `name` of `value`, where it is an object.
+fn field<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(fields) => fields.get(name),
+        _ => None,
+    }
+}
+
+/// What the state holds of a window: whether it is shown, its size and its
+/// place, where it holds them.
+type Arranged = (bool, Option<(i64, i64)>, Option<(i64, i64)>);
+
+/// What the state `shell.read` answered, `read`, holds of its first window.
+fn window_of(read: &Value) -> Arranged {
+    let window = field(read, "shell")
+        .and_then(|shell| field(shell, "windows"))
+        .and_then(|windows| match windows {
+            Value::Array(windows) => windows.first(),
+            _ => None,
+        })
+        .expect("a window");
+    let integer = |name: &str| match field(window, name) {
+        Some(Value::Integer(value)) => Some(*value),
+        _ => None,
+    };
+    (
+        field(window, "shown") == Some(&Value::Bool(true)),
+        integer("width").zip(integer("height")),
+        integer("x").zip(integer("y")),
+    )
+}
+
+/// What the info line of the state `shell.read` answered, `read`, says.
+fn message_of(read: &Value) -> String {
+    match field(read, "shell")
+        .and_then(|shell| field(shell, "info"))
+        .and_then(|info| field(info, "message"))
+    {
+        Some(Value::Text(message)) => message.clone(),
+        _ => String::new(),
+    }
+}
+
+/// The size the witnessed line `line` says the page is, as two numbers.
+fn page_of(line: &str) -> (i64, i64) {
+    let (width, height) = word(line, "page").split_once('x').expect("a size");
+    (
+        width.parse().expect("a width"),
+        height.parse().expect("a height"),
+    )
+}
+
+/// The CLI run with `line`, in English, against the daemon of `found`, on a
+/// thread of its own, since a call held waits for the person: how it ended.
+fn cli(
+    found: &nc_channel::found::Found,
+    line: &[&str],
+) -> std::thread::JoinHandle<nc_cli::Outcome> {
+    let found = found.clone();
+    let argv: Vec<std::ffi::OsString> = line.iter().map(std::ffi::OsString::from).collect();
+    std::thread::spawn(move || nc_cli::run(&argv, &found, &nc_cli::Env::of(|_| None)))
 }
 
 /// The serials of the calls the daemon holds, as `confirmations.list`
@@ -340,19 +489,28 @@ fn switching_mcp_on(
     })
 }
 
-/// The daemon starts the desktop, which attaches, hidden. A call held shows
-/// the window and is asked in it, the keyboard on the question, at the least
-/// size as at any; the state moving the keyboard meanwhile leaves it on the
-/// question; declined by Enter where the keyboard starts, the keyboard is
-/// then where the state put it. Of three calls held the oldest is asked first
-/// and confirmed by the pointer, the next asked at once in its place, where
-/// the double press's second press lands and answers nothing; Escape
-/// declines it. The last, nobody answering it, ends by its wait, its question
-/// taken away, the desktop attached all the while; the next is held, read for
-/// longer than a silent connection lasts, and confirmed by Tab and Enter. The
-/// daemon killed is said lost, counted down and restored by the window; and
-/// the window the first daemon started retires once the second starts its
-/// own, which attaches in its turn.
+/// The daemon starts the desktop, which attaches, hidden. The CLI's call to
+/// a command that cannot be undone, held, shows the window and is asked in
+/// it bearing that mark, the keyboard on the question, at the least size as
+/// at any; the state moving the keyboard meanwhile leaves it on the
+/// question; declined by Enter where the keyboard starts, the CLI ends as
+/// declined and the keyboard is then where the state put it. Of three calls
+/// switching MCP on the oldest is asked first and confirmed by the pointer,
+/// the next asked at once in its place, where the double press's second
+/// press lands and answers nothing; Escape declines it. The last, nobody
+/// answering it, ends by its wait, its question taken away, the desktop
+/// attached all the while; the CLI's next call that cannot be undone is
+/// held, read for longer than a silent connection lasts, confirmed by Tab
+/// and Enter, and run. A surface the plugin shows is drawn where a page
+/// shows it, a press of its button runs what the button names with the text
+/// its input holds, a press the kernel refuses is said on the info line, and
+/// the surface rendered anew is drawn anew. Moved and resized by a request
+/// of the system's, the window says its place and its page's size to the
+/// state, and a drag's many steps end with the state at the last of them and
+/// the window staying there; asked by the system to close, it is hidden as
+/// the state then says. The daemon killed is said lost, counted down and
+/// restored by the window; and the window the first daemon started retires
+/// once the second starts its own, which attaches in its turn.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -379,6 +537,12 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     }
     let this = std::env::current_exe().expect("this test binary");
     let installed = Installed::new(&this);
+    installed.install_plugin(
+        "reference",
+        GRANTED,
+        &nc_daemon::testing::entries_of("reference"),
+        &nc_kernel::component_for_tests("reference"),
+    );
     let layout = &installed.layout;
     let built = Path::new(env!("CARGO_BIN_EXE_noctua-desktop"));
     let desktop = layout.install.join(format!(
@@ -430,6 +594,13 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     };
     let mcp_is =
         |run: &mut dyn FnMut(&str, Value) -> Value| run("settings.mcp.read", none()).to_canonical();
+    let note_is = |run: &mut dyn FnMut(&str, Value) -> Value| {
+        run(
+            "reference.note.get",
+            Value::object([("note", Value::text("photo"))]),
+        )
+        .to_canonical()
+    };
     let sized = |width: u32, height: u32| {
         Value::object([
             ("width", Value::Integer(i64::from(width))),
@@ -446,9 +617,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     assert!(mcp_is(&mut run).contains(r#""on":false"#), "MCP begins off");
 
     // **A call held while the window is hidden shows the window**, which
-    // nothing here asked for: the question is asked where a person sees it,
-    // the keyboard on it.
-    let held_first = switching_mcp_on(&found);
+    // nothing here asked for: the CLI's call to a command that cannot be
+    // undone is asked where a person sees it, the keyboard on it, the
+    // question bearing the mark that says so.
+    let held_first = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
     let question = printed.until("its window shown for the call held", |line| {
         says(line, "shown=1") && shows(line, "question") && !word(line, "page").starts_with("0x")
     });
@@ -457,6 +629,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         "the call was answered before any key: {question}"
     );
     assert!(says(&question, "keyboard=question"), "{question}");
+    assert!(
+        marked(&question),
+        "a call that cannot be undone is asked without its mark: {question}"
+    );
     let usual = word(&question, "page").to_owned();
 
     // **At the least size**, the question and the footer inside the window
@@ -518,18 +694,13 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // line — and not on the nothing the question opened over.
     std::thread::sleep(stands());
     display.press(&[Display::ENTER]).expect("Enter is pressed");
-    let declined = held_first
-        .join()
-        .expect("the call was answered")
-        .expect_err("a call declined ran");
-    assert_eq!(
-        declined.code,
-        nc_catalog::ErrorCode::KernelMcpDeclined,
-        "{declined:?}"
-    );
+    let declined = held_first.join().expect("the CLI ended");
+    assert_eq!(declined.exit, Exit::Declined, "{declined:?}");
     assert!(
-        mcp_is(&mut run).contains(r#""on":false"#),
-        "declined, MCP stays off"
+        declined
+            .stderr
+            .contains(nc_catalog::ErrorCode::KernelDeclined.code()),
+        "{declined:?}"
     );
     printed.until(
         "the question taken away and the keyboard where the state put it",
@@ -624,6 +795,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         shows(line, "question") && asked(line).0 == serials[2]
     });
     assert!(says(&third, "attached=1"), "{third}");
+    assert!(
+        !marked(&third),
+        "a switch of MCP to on is asked with the mark of what cannot be undone: {third}"
+    );
     let unanswered = newest
         .join()
         .expect("the call was answered")
@@ -639,13 +814,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     );
 
     // **Held all the same after that silence, read for longer than a silent
-    // connection lasts, and confirmed by the person's own keys**: Tab from
-    // declining, where the keyboard starts, to confirming, and Enter.
-    run(
-        "settings.mcp.set",
-        Value::object([("on", Value::Bool(false))]),
-    );
-    let held_last = switching_mcp_on(&found);
+    // connection lasts, and confirmed by the person's own keys**: the CLI's
+    // call to what cannot be undone, Tab from declining, where the keyboard
+    // starts, to confirming, and Enter — and the CLI ends as it ran.
+    let held_last = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
     let question = printed.until(
         "the question for a call made after a long silence",
         |line| shows(line, "question"),
@@ -654,6 +826,7 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         !held_last.is_finished(),
         "a call made once the desktop had asked nothing for a while was not held: {question}"
     );
+    assert!(marked(&question), "{question}");
     std::thread::sleep(Duration::from_millis(
         nc_catalog::DAEMON.ipc_silent_after_ms + 2_000,
     ));
@@ -664,15 +837,181 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     display
         .press(&[Display::TAB, Display::ENTER])
         .expect("Tab and Enter are pressed");
-    held_last
-        .join()
-        .expect("the call was answered")
-        .unwrap_or_else(|refusal| panic!("a call confirmed was refused: {refusal:?}"));
-    assert!(
-        mcp_is(&mut run).contains(r#""on":true"#),
-        "confirmed, MCP is on"
-    );
+    let confirmed = held_last.join().expect("the CLI ended");
+    assert_eq!(confirmed.exit, Exit::Success, "{confirmed:?}");
+    assert!(confirmed.stdout.contains(r#""done":true"#), "{confirmed:?}");
     printed.until("the question taken away", answered);
+
+    // **A surface the plugin shows, drawn where a page shows it**: the
+    // workspace area's page in front, its heading, its input and its two
+    // buttons, each control found by its node and never by what it runs.
+    let shown_surface = run(
+        "reference.ui.show",
+        Value::object([
+            ("note", Value::text("photo")),
+            ("title", Value::text("Notes")),
+            ("tree", Value::text(FORM)),
+        ]),
+    );
+    let surface = match field(&shown_surface, "surface") {
+        Some(Value::Text(surface)) => surface.clone(),
+        _ => panic!("the plugin showed no surface: {shown_surface:?}"),
+    };
+    run(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("surface")),
+            ("topic", Value::text(surface.as_str())),
+            ("in", Value::text("workspace")),
+        ]),
+    );
+    let (save, done) = (
+        format!("{surface}#/children/2"),
+        format!("{surface}#/children/3"),
+    );
+    let drawn = printed.until("the surface in its workspace area", |line| {
+        shows(line, "workspace") && pressable(line) == [save.as_str(), done.as_str()]
+    });
+
+    // **A press of its button runs what the button names**, with the text
+    // its input holds — `surfaces.activate`, which the kernel reads the
+    // command and its arguments for from the tree it kept.
+    display
+        .click(pressed_at(&drawn, &save))
+        .expect("the pointer presses Save");
+    let deadline = Instant::now() + PATIENCE;
+    while !note_is(&mut run).contains("kept by a press") {
+        assert!(
+            Instant::now() < deadline,
+            "a press of the surface's button wrote nothing: {}",
+            note_is(&mut run)
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // **A press the kernel refuses is said on the info line**: the button
+    // that would run what cannot be undone, which a press never confirms —
+    // refused, and nothing held for the person.
+    display
+        .click(pressed_at(&drawn, &done))
+        .expect("the pointer presses Do");
+    let unconfirmed = nc_catalog::ErrorCode::KernelUnconfirmed.code();
+    let deadline = Instant::now() + PATIENCE;
+    while !message_of(&run("shell.read", none())).contains(unconfirmed) {
+        assert!(
+            Instant::now() < deadline,
+            "the refusal of a press was not said on the info line: {:?}",
+            message_of(&run("shell.read", none()))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(held(&run("confirmations.list", none())), [0_u64; 0]);
+
+    // **The surface rendered anew is drawn anew**: nothing of the
+    // interface's state moved, only what the surface shows, which the
+    // daemon counts in what it answers a watch with.
+    run(
+        "reference.ui.show",
+        Value::object([
+            ("note", Value::text("photo")),
+            ("surface", Value::text(surface.as_str())),
+            ("tree", Value::text(FORM_AGAIN)),
+        ]),
+    );
+    let again = format!("{surface}#/children/1");
+    printed.until("the surface drawn anew", |line| {
+        shows(line, "workspace") && pressable(line) == [again.as_str()]
+    });
+
+    // **Moved and resized as a gesture of the system's moves and resizes
+    // it**: the window says the place of its corner and the size its page
+    // then is to the state, which holds them.
+    let window = display
+        .window_titled(nc_desktop::host::TITLE)
+        .expect("the display answers")
+        .expect("the window is on the display");
+    let before = page_of(&drawn);
+    display
+        .arrange(window, (50, 70), (500, 400))
+        .expect("the window is arranged");
+    let gestured = printed.until("its window where the gesture left it", |line| {
+        word(line, "at") == "50,70" && page_of(line) != before
+    });
+    let page = page_of(&gestured);
+    let deadline = Instant::now() + PATIENCE;
+    while window_of(&run("shell.read", none())) != (true, Some(page), Some((50, 70))) {
+        assert!(
+            Instant::now() < deadline,
+            "the state never held the gesture's size {page:?} and place: {:?}",
+            window_of(&run("shell.read", none()))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // **A drag's many steps end with the state at the last of them**, and
+    // the window stays where the last left it: nothing it said comes back
+    // to move it.
+    for step in 1..=12_u16 {
+        let along = i16::try_from(step).expect("small");
+        display
+            .arrange(window, (50 + along * 5, 70), (500 + step * 10, 400))
+            .expect("the window is dragged");
+    }
+    let dragged = printed.until("its window where the drag left it", |line| {
+        word(line, "at") == "110,70"
+    });
+    let deadline = Instant::now() + PATIENCE;
+    let mut settled_page = page_of(&dragged);
+    loop {
+        let lines = printed.since();
+        assert!(
+            lines.iter().all(|line| word(line, "at") == "110,70"),
+            "the window moved back from where the drag left it: {lines:?}"
+        );
+        if let Some(latest) = lines.iter().rev().find(|line| says(line, "shown=1")) {
+            settled_page = page_of(latest);
+        }
+        let held_now = window_of(&run("shell.read", none()));
+        if held_now == (true, Some(settled_page), Some((110, 70))) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the drag did not settle at its last step: the state holds {held_now:?}, the window \
+             drew {settled_page:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    std::thread::sleep(QUIET);
+    let lines = printed.since();
+    assert!(
+        lines
+            .iter()
+            .all(|line| word(line, "at") == "110,70" && page_of(line) == settled_page),
+        "the window moved once the drag had settled: {lines:?}"
+    );
+    assert_eq!(
+        window_of(&run("shell.read", none())),
+        (true, Some(settled_page), Some((110, 70))),
+        "the state moved once the drag had settled"
+    );
+
+    // **Asked by the system to close, it is hidden**, as `window.close`
+    // leaves it and the state then says; the Leader shows it again.
+    display
+        .ask_to_close(window)
+        .expect("the window is asked to close");
+    printed.until("its window hidden by its close", |line| {
+        says(line, "shown=0")
+    });
+    assert!(
+        !window_of(&run("shell.read", none())).0,
+        "the state still shows the window it closed"
+    );
+    run("leader.tap", none());
+    printed.until("its window shown again", |line| {
+        says(line, "shown=1") && shows(line, "workspace")
+    });
 
     // **The daemon killed**: the window says so on its alert line, and stays.
     let stops_it = Restored {

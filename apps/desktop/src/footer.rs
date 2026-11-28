@@ -662,6 +662,10 @@ pub struct Drawing {
     sidebar_drawn: String,
     /// The sidebar's markup the state shows.
     sidebar_wanted: String,
+    /// The workspace area's markup the page holds.
+    workspace_drawn: String,
+    /// The workspace area's markup the state shows.
+    workspace_wanted: String,
     /// The markup the page holds of what stands over the interface.
     over_drawn: String,
     /// The markup of what stands over the interface now.
@@ -684,7 +688,10 @@ impl Drawing {
         let drawer = crate::drawer::markup(&crate::drawer::View::hidden());
         let sidebar = crate::sidebar::markup(&crate::sidebar::View::hidden());
         let over = crate::over::markup(&crate::over::View::default());
+        let workspace = crate::surface::workspace_markup(None);
         Self {
+            workspace_drawn: workspace.clone(),
+            workspace_wanted: workspace,
             over_drawn: over.clone(),
             over_wanted: over,
             loaded: false,
@@ -716,14 +723,19 @@ impl Drawing {
         vec![self.seats_drawn.clone()]
     }
 
-    /// A digest of what the page holds of the footer, the drawer and the
-    /// sidebar: their markup, each ended by a zero byte, under 64-bit FNV-1a —
-    /// equal for two windows exactly when, short of a collision, they draw the
-    /// same.
+    /// A digest of what the page holds of the footer, the drawer, the sidebar
+    /// and the workspace area: their markup, each ended by a zero byte, under
+    /// 64-bit FNV-1a — equal for two windows exactly when, short of a
+    /// collision, they draw the same.
     #[must_use]
     pub fn digest(&self) -> u64 {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for part in [&self.drawn, &self.drawer_drawn, &self.sidebar_drawn] {
+        for part in [
+            &self.drawn,
+            &self.drawer_drawn,
+            &self.sidebar_drawn,
+            &self.workspace_drawn,
+        ] {
             for byte in part.bytes().chain(core::iter::once(0)) {
                 hash ^= u64::from(byte);
                 hash = hash.wrapping_mul(0x0100_0000_01b3);
@@ -749,6 +761,10 @@ impl Drawing {
         if self.sidebar_wanted != self.sidebar_drawn {
             self.sidebar_drawn.clone_from(&self.sidebar_wanted);
             scripts.push(draw(&self.sidebar_drawn));
+        }
+        if self.workspace_wanted != self.workspace_drawn {
+            self.workspace_drawn.clone_from(&self.workspace_wanted);
+            scripts.push(draw(&self.workspace_drawn));
         }
         if self.over_wanted != self.over_drawn {
             self.over_drawn.clone_from(&self.over_wanted);
@@ -788,17 +804,18 @@ impl Drawing {
         self.brought()
     }
 
-    /// The state shows the drawer `drawer`, the sidebar `sidebar` and, where
-    /// the window holds a state, the footer and the prompt's draft `footer`:
-    /// the scripts that bring the page to all three at once — **the footer's
-    /// first**, so a list the drawer draws finds the prompt that names it in
-    /// `aria-controls` already naming it, and the design system's script
-    /// points the prompt at the list's active option as it enhances the list.
+    /// The state shows the drawer `drawer`, the sidebar `sidebar`, the
+    /// workspace area `workspace` and, where the window holds a state, the
+    /// footer and the prompt's draft `footer`: the scripts that bring the page
+    /// to all of them at once — **the footer's first**, so a list the drawer
+    /// draws finds the prompt that names it in `aria-controls` already naming
+    /// it, and the design system's script points the prompt at the list's
+    /// active option as it enhances the list.
     pub fn parts(
         &mut self,
         footer: Option<(String, &str)>,
         drawer: String,
-        sidebar: String,
+        (sidebar, workspace): (String, String),
     ) -> Vec<String> {
         if let Some((markup, draft)) = footer {
             self.wanted = markup;
@@ -808,6 +825,7 @@ impl Drawing {
         }
         self.drawer_wanted = drawer;
         self.sidebar_wanted = sidebar;
+        self.workspace_wanted = workspace;
         self.brought()
     }
 
@@ -1646,8 +1664,8 @@ mod tests {
             "Every action the interface perfo",
             Held::Partly(
                 every_act_of_the_window_is_a_command,
-                "the person's answer to a call held for them, which is no command, with the \
-                 confirmation surface later in Stage 16",
+                "the person's answer to a call held for them, which is no command, held by the \
+                 suite in which a real daemon starts the window (`the_window_answers_what_waits.rs`)",
             ),
         ),
         (
@@ -1668,8 +1686,10 @@ mod tests {
             "\"No buttons\" is a visual decisio",
             Held::Partly(
                 the_window_hides_closes_moves_and_resizes_by_command,
-                "moving and resizing by the system's own gestures, which no test drives, on the \
-                 list kept by hand at the Stage's close",
+                "the system's own gestures: the requests a window manager makes for a move, a \
+                 resize and a close, by the real window's suite \
+                 (`the_window_answers_what_waits.rs`), and a compositor's own gesture on the list \
+                 kept by hand at the Stage's close",
             ),
         ),
         (
@@ -2340,23 +2360,29 @@ mod tests {
     }
 
     /// Every act of the window is a command: each control of the footer, of
-    /// the drawer's rail and of a surface, and each word the page says, read
-    /// only as one of the closed set it runs (§12.1).
+    /// the drawer's rail and of a surface — a press of which is
+    /// `surfaces.activate` — and each word the page says, read only as one of
+    /// the closed set it runs (§12.1).
     fn every_act_of_the_window_is_a_command() {
         every_action_is_a_command_without_arguments();
         crate::drawer::tests::every_control_and_tab_runs_its_command();
         crate::host::tests::only_the_closed_set_is_read_from_the_webview();
+        crate::host::tests::a_press_of_a_surfaces_control_is_read_as_its_hook_and_its_fields();
         crate::surface::tests::every_control_is_found_by_its_node_and_never_by_its_command();
+        crate::surface::tests::a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs();
     }
 
     /// The window hides, closes, moves and resizes by command: the `w` list
     /// holds its four actions, a close the system asks for is
-    /// `window.close`, and a size or a place the state asks is applied
-    /// (§12.2).
+    /// `window.close`, a size or a place the state asks is applied, and one
+    /// its system gives it is said back as those commands' facts, never one
+    /// the window asked for itself (§12.2).
     fn the_window_hides_closes_moves_and_resizes_by_command() {
         crate::drawer::tests::the_w_list_holds_the_windows_actions_and_nothing_else_is_listed();
         crate::host::tests::a_close_is_window_close_naming_the_window();
         crate::host::tests::a_size_or_a_place_is_applied_once_per_change();
+        crate::host::tests::a_size_or_a_place_the_system_gave_is_said_as_its_commands_fact();
+        crate::host::tests::a_report_of_what_the_window_asked_is_its_own();
     }
 
     /// The info line says what the system's own pointer is over: the window
@@ -2725,9 +2751,10 @@ mod tests {
     }
 
     /// Two drawings that hold the same markup have one digest, and a change
-    /// of the footer, the drawer or the sidebar changes it.
+    /// of the footer, the drawer, the sidebar or the workspace area changes
+    /// it.
     #[test]
-    fn the_digest_is_of_the_three_parts_the_page_holds() {
+    fn the_digest_is_of_every_part_the_page_holds() {
         let first = markup(&view(None, production(Locale::En)));
         let mut drawing = Drawing::new(first.clone());
         let again = Drawing::new(first);
@@ -2739,20 +2766,35 @@ mod tests {
         assert_ne!(drawing.digest(), held);
         let footer = drawing.digest();
         let hidden = crate::sidebar::markup(&crate::sidebar::View::hidden());
-        drawing.parts(None, "<div id=\"noctua-drawer\">x</div>".to_owned(), hidden);
+        let empty = crate::surface::workspace_markup(None);
+        drawing.parts(
+            None,
+            "<div id=\"noctua-drawer\">x</div>".to_owned(),
+            (hidden, empty.clone()),
+        );
         assert_ne!(drawing.digest(), footer);
         let drawer = drawing.digest();
         drawing.parts(
             None,
             "<div id=\"noctua-drawer\">x</div>".to_owned(),
-            "<div id=\"noctua-sidebar\">x</div>".to_owned(),
+            ("<div id=\"noctua-sidebar\">x</div>".to_owned(), empty),
         );
         assert_ne!(drawing.digest(), drawer);
+        let sidebar = drawing.digest();
+        drawing.parts(
+            None,
+            "<div id=\"noctua-drawer\">x</div>".to_owned(),
+            (
+                "<div id=\"noctua-sidebar\">x</div>".to_owned(),
+                "<div id=\"noctua-workspace\">x</div>".to_owned(),
+            ),
+        );
+        assert_ne!(drawing.digest(), sidebar);
     }
 
-    /// The three parts are brought together and the footer first, so the
-    /// prompt names the list the drawer draws before the list is enhanced;
-    /// a part that did not change is not sent.
+    /// The parts are brought together and the footer first, so the prompt
+    /// names the list the drawer draws before the list is enhanced; a part
+    /// that did not change is not sent.
     #[test]
     fn the_footer_is_brought_before_the_drawer_it_names_a_list_of() {
         let first = markup(&view(None, production(Locale::En)));
@@ -2761,17 +2803,24 @@ mod tests {
         let footer = drawn(&everything(), production(Locale::En));
         let drawer = "<div id=\"noctua-drawer\">x</div>".to_owned();
         let sidebar = "<div id=\"noctua-sidebar\">x</div>".to_owned();
+        let workspace = "<div id=\"noctua-workspace\">x</div>".to_owned();
+        let others = (sidebar.clone(), workspace.clone());
         assert_eq!(
-            drawing.parts(Some((footer.clone(), "")), drawer.clone(), sidebar.clone()),
-            [draw(&footer), draw(&drawer), draw(&sidebar)]
+            drawing.parts(Some((footer.clone(), "")), drawer.clone(), others.clone()),
+            [
+                draw(&footer),
+                draw(&drawer),
+                draw(&sidebar),
+                draw(&workspace)
+            ]
         );
         assert_eq!(
-            drawing.parts(Some((first.clone(), "")), drawer.clone(), sidebar.clone()),
+            drawing.parts(Some((first.clone(), "")), drawer.clone(), others.clone()),
             [draw(&first)],
             "only what changed"
         );
         assert_eq!(
-            drawing.parts(None, drawer, sidebar),
+            drawing.parts(None, drawer, others),
             Vec::<String>::new(),
             "no state, no footer"
         );

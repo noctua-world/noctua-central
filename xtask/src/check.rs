@@ -20115,7 +20115,7 @@ mod the_frozen_path_rule {
         ("daemon/profile.rs", 19, 5),
         ("daemon/run.rs", 24, 1),
         ("daemon/schedule.rs", 18, 2),
-        ("daemon/server.rs", 173, 32),
+        ("daemon/server.rs", 177, 34),
         ("daemon/serves_its_kernel.rs", 28, 3),
         ("daemon/testing.rs", 45, 8),
         ("daemon/the_binary_prepares_a_profile.rs", 7, 4),
@@ -20124,22 +20124,22 @@ mod the_frozen_path_rule {
         ("desktop/assets.rs", 21, 3),
         ("desktop/client.rs", 29, 1),
         ("desktop/commands.rs", 35, 6),
-        ("desktop/drawer.rs", 64, 4),
+        ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 10, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 154, 14),
+        ("desktop/host.rs", 186, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 16),
         ("desktop/main.rs", 24, 6),
-        ("desktop/mirror.rs", 105, 22),
+        ("desktop/mirror.rs", 113, 22),
         ("desktop/over.rs", 40, 3),
-        ("desktop/page.rs", 21, 1),
+        ("desktop/page.rs", 22, 1),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
-        ("desktop/surface.rs", 68, 19),
+        ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_what_waits.rs", 25, 3),
+        ("desktop/the_window_answers_what_waits.rs", 39, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -20263,7 +20263,7 @@ mod the_frozen_path_rule {
         ("nc-kernel/host/timers.rs", 1, 7),
         ("nc-kernel/host/ui.rs", 5, 7),
         ("nc-kernel/isolation.rs", 71, 47),
-        ("nc-kernel/lib.rs", 71, 61),
+        ("nc-kernel/lib.rs", 72, 61),
         ("nc-kernel/limits.rs", 18, 19),
         ("nc-kernel/logging.rs", 14, 12),
         ("nc-kernel/manifest.rs", 32, 19),
@@ -20280,7 +20280,7 @@ mod the_frozen_path_rule {
         ("nc-kernel/the_reference_plugin_activates.rs", 15, 0),
         ("nc-kernel/the_rest_of_the_world.rs", 77, 65),
         ("nc-kernel/timers.rs", 18, 5),
-        ("nc-kernel/ui.rs", 97, 16),
+        ("nc-kernel/ui.rs", 100, 16),
         ("nc-kernel/units.rs", 117, 18),
         ("nc-kernel/units_and_history.rs", 166, 49),
         ("nc-kernel/where_a_blob_is.rs", 40, 37),
@@ -20309,7 +20309,7 @@ mod the_frozen_path_rule {
         ("nc-platform/macos.rs", 16, 10),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
-        ("nc-platform/testing.rs", 46, 7),
+        ("nc-platform/testing.rs", 51, 7),
         ("nc-platform/unix.rs", 107, 4),
         ("nc-platform/webview.rs", 6, 4),
         ("nc-platform/windows.rs", 155, 15),
@@ -26324,7 +26324,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26131;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26265;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26343,7 +26343,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8466;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8584;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26360,7 +26360,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2902;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2941;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26377,7 +26377,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [327, 47, 75, 77, 120];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [368, 49, 78, 80, 123];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26394,7 +26394,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34072;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34380;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26412,7 +26412,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 932;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 985;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26448,8 +26448,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **932 of 34,072 are accepted by the first-line
-    /// rule alone, and 646 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **985 of 34,380 are accepted by the first-line
+    /// rule alone, and 698 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26470,8 +26470,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **327 ascending sorts, 47 descending, 75
-    /// swaps, 77 rotations and 120 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **368 ascending sorts, 49 descending, 78
+    /// swaps, 80 rotations and 123 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **2902 of
+    /// this tree offers, **2941 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -38986,7 +38986,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3777] = [
+    static OPERATORS: [(&str, &str, &str); 3818] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54397,6 +54397,11 @@ Options:
             "the digest is of the sidebar too",
         ),
         (
+            "desktop_footer",
+            "digest",
+            "the digest is of the workspace area too",
+        ),
+        (
             "desktop_mirror",
             "watched_shell",
             "a watch's state is its `shell`",
@@ -55976,6 +55981,206 @@ Options:
             "local_open",
             "made",
             "a new file is turned into a write-ahead log before it is renamed",
+        ),
+        (
+            "desktop_surface",
+            "hook_of",
+            "a hook names a surface the kernel mints",
+        ),
+        (
+            "desktop_surface",
+            "is_a_pointer",
+            "a pointer goes down a node's own lists alone",
+        ),
+        (
+            "desktop_surface",
+            "is_a_pointer",
+            "a pointer is held to the kernel's bound on one",
+        ),
+        (
+            "desktop_surface",
+            "is_a_pointer",
+            "an index into a node's list has no leading zero",
+        ),
+        (
+            "desktop_surface",
+            "activation",
+            "a disabled button asks nothing of the kernel",
+        ),
+        (
+            "desktop_surface",
+            "activation",
+            "a press gives the kernel the inputs its node binds alone",
+        ),
+        (
+            "desktop_surface",
+            "answered",
+            "an answer naming another surface is drawn as nothing",
+        ),
+        (
+            "desktop_surface",
+            "TheWorkspace",
+            "a workspace area holding a surface is a stop of the keyboard",
+        ),
+        (
+            "desktop_host",
+            "activated",
+            "a field of a press is named as an input is",
+        ),
+        (
+            "desktop_host",
+            "activated",
+            "a field of a press is named once",
+        ),
+        (
+            "desktop_host",
+            "activated",
+            "the texts of a press are bounded together",
+        ),
+        (
+            "desktop_host",
+            "decoded",
+            "a percent is followed by two hexadecimal digits",
+        ),
+        (
+            "desktop_host",
+            "to_read",
+            "a surface is read again once what the surfaces show moved",
+        ),
+        (
+            "desktop_host",
+            "surfaces_shown",
+            "a surface two pages show is read once",
+        ),
+        (
+            "desktop_host",
+            "front_surface",
+            "only a page of the surface kind shows a surface",
+        ),
+        (
+            "desktop_host",
+            "asked",
+            "an ask of where the window stands owes no report",
+        ),
+        (
+            "desktop_host",
+            "own",
+            "a report heard while one is owed is the window's own",
+        ),
+        (
+            "desktop_host",
+            "own",
+            "the ask reported last settles every report owed",
+        ),
+        (
+            "desktop_host",
+            "size_said",
+            "no gesture's size is said of a window nobody sees",
+        ),
+        (
+            "desktop_host",
+            "size_said",
+            "a size said is one window.resize takes",
+        ),
+        (
+            "desktop_host",
+            "size_said",
+            "a size the state holds is not said again",
+        ),
+        (
+            "desktop_host",
+            "place_said",
+            "no gesture's place is said of a window nobody sees",
+        ),
+        (
+            "desktop_host",
+            "place_said",
+            "a place said is one window.move takes",
+        ),
+        (
+            "desktop_host",
+            "pressable_of",
+            "a control a witness names is one the window writes",
+        ),
+        (
+            "desktop_host",
+            "witnessed",
+            "a witness says the mark of a call that cannot be undone",
+        ),
+        (
+            "desktop_mirror",
+            "told",
+            "a note answered lets the next one fly",
+        ),
+        (
+            "desktop_mirror",
+            "moves_counted",
+            "a count of moves is above zero",
+        ),
+        (
+            "desktop_mirror",
+            "watched",
+            "each answer's count of moves is the one held",
+        ),
+        (
+            "desktop_mirror",
+            "reconnected",
+            "another daemon counts the moves of its own surfaces",
+        ),
+        (
+            "desktop_mirror",
+            "size",
+            "a size this window said is shown over the state's",
+        ),
+        (
+            "desktop_mirror",
+            "arguments",
+            "a size is told as window.resize's width and height",
+        ),
+        (
+            "desktop_drawer",
+            "surface_shown",
+            "a collapsed drawer shows no surface",
+        ),
+        (
+            "desktop_drawer",
+            "surface_shown",
+            "only a page of the surface kind in the drawer shows one",
+        ),
+        (
+            "kernel_ui",
+            "next_move",
+            "the count of moves turns back to one after the wire's last",
+        ),
+        (
+            "kernel_ui",
+            "forget",
+            "a plugin unloaded with no surface moved nothing shown",
+        ),
+        (
+            "kernel_units",
+            "released",
+            "a call tree that showed nothing moves nothing shown",
+        ),
+        (
+            "kernel",
+            "unload",
+            "a plugin unloaded with its surfaces is a move of what is shown",
+        ),
+        (
+            "daemon_server",
+            "surfaced",
+            "a count told again moves no revision",
+        ),
+        (
+            "daemon_server",
+            "surfaces_written",
+            "the count of moves is written once one moved",
+        ),
+        (
+            "daemon_server",
+            "watch",
+            "a move of what the surfaces show answers a watch",
         ),
     ];
 

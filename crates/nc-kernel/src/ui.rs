@@ -526,9 +526,12 @@ impl Surfaces {
         self.open.values().cloned().collect()
     }
 
-    /// Closes every surface the plugin in `owner` holds: one being unloaded.
-    pub(crate) fn forget(&mut self, owner: PluginSlot) {
+    /// Closes every surface the plugin in `owner` holds — one being unloaded
+    /// — answering whether it held any, so what is shown moved.
+    pub(crate) fn forget(&mut self, owner: PluginSlot) -> bool {
+        let before = self.open.len();
         self.open.retain(|_, surface| surface.owner != owner);
+        self.open.len() != before
     }
 
     /// What activating the node `node` of the surface `surface` runs, with
@@ -647,6 +650,24 @@ impl Surfaces {
             command: command.clone(),
             args: Value::Object(args).to_canonical(),
         })
+    }
+}
+
+/// Tells `moves` that what the surfaces show moved, once it has: the count
+/// one more — after `i64::MAX`, the largest whole number the wire writes, one
+/// again, never zero, which says nothing moved yet — so a receiver woken by it
+/// reads what moved or what moved later (`crate::Kernel::surface_moves`).
+pub(crate) fn moved(moves: &tokio::sync::watch::Sender<u64>) {
+    moves.send_modify(|count| *count = next_move(*count));
+}
+
+/// The count of moves after `count`: one more, and one again after the last
+/// the wire writes.
+pub(crate) const fn next_move(count: u64) -> u64 {
+    if count >= i64::MAX.unsigned_abs() {
+        1
+    } else {
+        count + 1
     }
 }
 
@@ -1701,8 +1722,34 @@ mod tests {
         assert_eq!(surfaces.listed(), [] as [crate::ui::Surface; 0]);
         let again = shown_open(&mut surfaces, one, SurfaceKind::Overlay, "Again").expect("opened");
         assert_ne!(again, id, "an identifier is never handed out twice");
-        surfaces.forget(one);
+        assert!(
+            surfaces.forget(one),
+            "a plugin holding a surface moved what is shown"
+        );
         assert_eq!(surfaces.listed(), [] as [crate::ui::Surface; 0]);
+        assert!(
+            !surfaces.forget(one),
+            "a plugin holding none moved nothing that is shown"
+        );
+    }
+
+    /// What the surfaces show is counted as it moves: one more each time,
+    /// one again after the last whole number the wire writes, never zero,
+    /// which says nothing moved yet; and a receiver hears each move.
+    #[test]
+    fn what_the_surfaces_show_is_counted_as_it_moves() {
+        assert_eq!(super::next_move(0), 1);
+        assert_eq!(super::next_move(41), 42);
+        let last = i64::MAX.unsigned_abs();
+        assert_eq!(super::next_move(last - 1), last);
+        assert_eq!(super::next_move(last), 1);
+        assert_eq!(super::next_move(u64::MAX), 1);
+        let moves = tokio::sync::watch::Sender::new(0_u64);
+        let mut heard = moves.subscribe();
+        heard.borrow_and_update();
+        super::moved(&moves);
+        assert!(heard.has_changed().expect("held"));
+        assert_eq!(*heard.borrow_and_update(), 1);
     }
 
     #[test]

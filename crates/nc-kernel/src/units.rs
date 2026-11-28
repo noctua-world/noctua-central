@@ -379,7 +379,8 @@ impl Later {
     /// Releases what it holds: its events reach the event queue, in the order
     /// published, its timers are armed and cancelled as they were set and
     /// cancelled, what it did to the surfaces is shown, in the order done, and
-    /// the interface's state it holds becomes the kernel's.
+    /// told as one move where it did anything (`crate::ui::moved`), and the
+    /// interface's state it holds becomes the kernel's.
     ///
     /// **No bound is asked again here.** Each event and timer was counted
     /// against its bound as already queued or armed when it was held, and no
@@ -399,11 +400,15 @@ impl Later {
             timers.cancel(id);
         }
         drop(timers);
+        let showed = !self.shown.is_empty();
         let mut surfaces = crate::dispatch::lock(&shared.surfaces);
         for shown in self.shown {
             surfaces.shown(shown);
         }
         drop(surfaces);
+        if showed {
+            crate::ui::moved(&shared.surface_moves);
+        }
         if let Some(held) = self.shell {
             crate::shell::released(shared, held);
         }

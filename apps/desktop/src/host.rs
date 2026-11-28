@@ -46,8 +46,20 @@
 //! its page is that many CSS pixels, through the one door that never makes
 //! it less than its least ([`Opened::size_to`]), and a place — `window.move`
 //! — puts its corner there, each once per change, so a window started again
-//! comes back at the size and the place the state holds. **What the system's
-//! own pointer is over is said, and every other seat drawn**
+//! comes back at the size and the place the state holds. **And a size or a
+//! place its system gives it is said back** ([`size_said`], [`place_said`]):
+//! the size its page says it is and the corner the system reports, said as
+//! `window.resize`'s and `window.move`'s facts in a note while the window is
+//! shown, within what each command takes, and never one the window asked for
+//! itself and has not heard reported yet ([`Echo`]), so a gesture of the
+//! person's — through a window manager or a compositor — is what the state
+//! then holds. **A plugin's surface is drawn where a page shows it**
+//! ([`surfaces_shown`], [`crate::surface`]): read by `surfaces.read` when it
+//! is first shown and again each time the watch counts what the surfaces
+//! show moved ([`to_read`]), and a press of one of its controls is
+//! `surfaces.activate`, its refusal said on the info line as any command's.
+//! **What the system's own pointer is over is said, and every other seat
+//! drawn**
 //! ([`hover_said`], [`crate::seat`]): the system's own pointer as seat 1's
 //! hover, a note told once per target it moves onto, and every other seat the
 //! state holds written onto the page after every draw as the design system's
@@ -213,6 +225,19 @@ pub enum Said {
     /// `action <word>`: the alert line's control was activated, the
     /// [`Offer`] its word names.
     Offer(Offer),
+    /// `activate <hook> <name>=<text>…`: a control of a plugin's surface was
+    /// pressed — the surface and the pointer to its node its hook names
+    /// ([`crate::surface::hook_of`]) — with the text each field of that
+    /// surface held, by its input's name, each written as
+    /// `encodeURIComponent` writes it.
+    Activate {
+        /// The surface.
+        surface: String,
+        /// The pointer to the node.
+        node: String,
+        /// Each field's input's name and its text.
+        typed: Vec<(String, String)>,
+    },
 }
 
 /// What a page says it shows when the window asks it (`window.noctua.witness`
@@ -254,6 +279,13 @@ pub struct Witnessed {
     /// the page's corner — which call it is, and where a test's own pointer
     /// presses it.
     pub asked: Option<(u64, (u32, u32))>,
+    /// Whether the question open bears the mark of a call that cannot be
+    /// undone.
+    pub marked: bool,
+    /// Every control of a plugin's surface the page draws, by its hook
+    /// ([`crate::surface::hook`]), and its middle in CSS pixels from the
+    /// page's corner — where a test's own pointer presses it.
+    pub pressable: Vec<(String, (u32, u32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -289,10 +321,36 @@ const KEYBOARDS: [&str; 10] = [
 /// The states a seat may be said to be in.
 const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
 
+/// A middle in CSS pixels, written `<across>,<down>`.
+fn middle_of(written: &str) -> Option<(u32, u32)> {
+    let (across, down) = written.split_once(',')?;
+    Some((number(across)?, number(down)?))
+}
+
+/// The controls of the surfaces a witness says the page draws, written
+/// `<hook>@<across>,<down>` and joined by `;`, or `-` for none: each hook one
+/// [`crate::surface::hook_of`] reads, and no more of them than a tree holds
+/// nodes.
+fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
+    if written == "-" {
+        return Some(Vec::new());
+    }
+    let pressable = written
+        .split(';')
+        .map(|one| {
+            let (hook, middle) = one.split_once('@')?;
+            crate::surface::hook_of(hook)?;
+            Some((hook.to_owned(), middle_of(middle)?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (u32::try_from(pressable.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes).then_some(pressable)
+}
+
 /// What a witness's words say, where they are what one says: its size, four
 /// bits, the keyboard, the parts, the question open — its serial and the
-/// middle of its confirming control — or `-`, and at most five states of each
-/// seat the kernel allows, each word of its closed shape.
+/// middle of its confirming control — or `-`, the controls of the surfaces
+/// drawn, and at most five states of each seat the kernel allows, each word
+/// of its closed shape.
 fn witnessed(words: &[&str]) -> Option<Witnessed> {
     let [
         width,
@@ -304,18 +362,22 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         keyboard,
         shows,
         asked,
+        pressable,
         seats @ ..,
     ] = words
     else {
         return None;
     };
-    let asked = if *asked == "-" {
-        None
+    let (asked, marked) = if *asked == "-" {
+        (None, false)
     } else {
         let (serial, middle) = asked.split_once('@')?;
-        let (across, down) = middle.split_once(',')?;
-        Some((number(serial)?, (number(across)?, number(down)?)))
+        let (serial, marked) = serial
+            .strip_suffix('!')
+            .map_or((serial, false), |serial| (serial, true));
+        (Some((number(serial)?, middle_of(middle)?)), marked)
     };
+    let pressable = pressable_of(pressable)?;
     let shows: Vec<String> = if *shows == "-" {
         Vec::new()
     } else {
@@ -351,6 +413,8 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 keyboard: (*keyboard).to_owned(),
                 shows,
                 asked,
+                marked,
+                pressable,
                 seats,
             })
         })
@@ -388,14 +452,24 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     let at = window
         .at
         .map_or_else(|| "-".to_owned(), |(x, y)| format!("{x},{y}"));
+    let mark = if seen.marked { "!" } else { "" };
     let asked = seen.asked.map_or_else(
         || "-".to_owned(),
-        |(serial, (x, y))| format!("{serial}@{x},{y}"),
+        |(serial, (x, y))| format!("{serial}{mark}@{x},{y}"),
     );
+    let pressable = if seen.pressable.is_empty() {
+        "-".to_owned()
+    } else {
+        seen.pressable
+            .iter()
+            .map(|(hook, (x, y))| format!("{hook}@{x},{y}"))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
     format!(
         "witnessed shown={} decorated={} attached={} at={at} drawn={drawn:016x} page={}x{} \
          fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
-         seats={}",
+         pressable={pressable} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -454,6 +528,66 @@ fn channels(words: &[&str]) -> Option<[u8; 4]> {
     }
 }
 
+/// `word` as `encodeURIComponent` wrote it, read back: each `%` and the two
+/// hexadecimal digits after it the byte they name, every other character
+/// itself, and the bytes UTF-8; nothing for a `%` without two such digits, or
+/// bytes that are no UTF-8.
+fn decoded(word: &str) -> Option<String> {
+    let bytes = word.as_bytes();
+    let mut read = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(byte) = bytes.get(at) {
+        if *byte == b'%' {
+            let pair = bytes.get(at + 1..at + 3)?;
+            if !pair.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            read.push(u8::from_str_radix(core::str::from_utf8(pair).ok()?, 16).ok()?);
+            at += 3;
+        } else {
+            read.push(*byte);
+            at += 1;
+        }
+    }
+    String::from_utf8(read).ok()
+}
+
+/// The most bytes the texts of a press's fields hold together: half of what
+/// one dispatch carries, since canonical JSON may write a byte as two.
+const TYPED_BYTES_MAX: u64 = nc_catalog::KERNEL.payload_bytes / 2;
+
+/// What `activate`'s words after it, `rest`, say: the hook of a surface's
+/// control ([`crate::surface::hook_of`]), then each field of its surface as
+/// its input's name and its text, `<name>=<text>`, each written as
+/// `encodeURIComponent` writes it — each name an input's as the kernel holds
+/// one and named once, no more of them than a tree holds nodes, and their
+/// texts within [`TYPED_BYTES_MAX`] together; nothing for words of any other
+/// shape. **A text's own length is the kernel's to judge**, against the
+/// input's bound, so a refusal of it is said on the info line rather than a
+/// press read as nothing.
+fn activated(rest: &str) -> Option<Said> {
+    let mut words = rest.split(' ');
+    let (surface, node) = crate::surface::hook_of(words.next()?)?;
+    let mut typed: Vec<(String, String)> = Vec::new();
+    let mut bytes = 0_u64;
+    for word in words {
+        let (name, text) = word.split_once('=')?;
+        let (name, text) = (decoded(name)?, decoded(text)?);
+        if !crate::surface::is_a_name(&name) || typed.iter().any(|(had, _)| *had == name) {
+            return None;
+        }
+        bytes = bytes.checked_add(u64::try_from(text.len()).ok()?)?;
+        typed.push((name, text));
+    }
+    (bytes <= TYPED_BYTES_MAX
+        && u32::try_from(typed.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes)
+        .then_some(Said::Activate {
+            surface,
+            node,
+            typed,
+        })
+}
+
 /// What `message`, from the webview's channel, says; nothing for a message
 /// of any other shape — the words are split at single spaces, and nothing
 /// else separates or surrounds them, but for a draft, whose text is the
@@ -465,6 +599,9 @@ pub fn said(message: &str) -> Option<Said> {
         .and_then(|rest| rest.strip_prefix(' '))
     {
         return Some(Said::Draft(text.to_owned()));
+    }
+    if let Some(rest) = message.strip_prefix("activate ") {
+        return activated(rest);
     }
     if let Some(rest) = message.strip_prefix("choose ") {
         return option(rest).map(|(list, value)| Said::Choose(list, value));
@@ -562,6 +699,19 @@ pub enum Arrived {
     /// The answer sent for the call held as this serial: whether the daemon
     /// took it.
     Settled(u64, bool),
+    /// What `surfaces.read` came to for the surface it names.
+    Surface(String, Surfaced),
+}
+
+/// What `surfaces.read` came to for one surface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Surfaced {
+    /// It answered, this.
+    Answered(nc_canon::Value),
+    /// The kernel refused it: no surface of that identifier is open.
+    Refused,
+    /// No daemon answered, and the read is asked again at the next state.
+    Unasked,
 }
 
 /// Why no window was opened.
@@ -1564,6 +1714,7 @@ impl Watched {
             | Said::Focus(_)
             | Said::Escape
             | Said::Offer(_)
+            | Said::Activate { .. }
             | Said::Seen(_) => {}
             Said::Answer(..) => self.answered = true,
         }
@@ -1751,6 +1902,9 @@ pub enum Ask {
     Note(nc_ipc::Note),
     /// The registry, in each locale: the commands the list shows.
     Registry,
+    /// `surfaces.read` for the surface of this identifier, which a page the
+    /// window draws shows.
+    Surface(String),
 }
 
 impl Ask {
@@ -1762,6 +1916,7 @@ impl Ask {
         match self {
             Self::Close(_) => Some("window.close"),
             Self::Held(_) => Some(HELD_READ),
+            Self::Surface(_) => Some(SURFACE_READ),
             Self::Dispatch { command, .. } => Some(command),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
@@ -1781,6 +1936,10 @@ impl Ask {
             Self::Held(serial) => Some(nc_canon::Value::object([(
                 "serial",
                 nc_canon::Value::Integer(i64::try_from(*serial).unwrap_or(i64::MAX)),
+            )])),
+            Self::Surface(surface) => Some(nc_canon::Value::object([(
+                "surface",
+                nc_canon::Value::text(surface.as_str()),
             )])),
             Self::Dispatch { arguments, .. } => Some(arguments.clone()),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
@@ -1803,6 +1962,12 @@ impl Ask {
 
 /// The command that reads one call held for the person's confirmation.
 pub const HELD_READ: &str = "confirmations.read";
+
+/// The command that reads one surface, with the tree it shows.
+pub const SURFACE_READ: &str = "surfaces.read";
+
+/// The command a press of a surface's control is (`crate::surface::activation`).
+pub const ACTIVATE: &str = "surfaces.activate";
 
 /// The commands the window shows something of before it runs them, each with
 /// the command it reads what it shows from: before an undo, what
@@ -1996,6 +2161,20 @@ fn asking(
                             let pending = read.ok().as_ref().and_then(Pending::read);
                             let _ = proxy.send_event(Arrived::Held(serial, pending));
                         }
+                    }
+                    Ask::Surface(surface) => {
+                        let read = Ask::Surface(surface.clone());
+                        let surfaced = match (read.command(), read.arguments()) {
+                            (Some(command), Some(args)) => {
+                                match runtime.block_on(asker.dispatch(command, args)) {
+                                    Ok(Ok(answer)) => Surfaced::Answered(answer),
+                                    Ok(Err(_)) => Surfaced::Refused,
+                                    Err(_) => Surfaced::Unasked,
+                                }
+                            }
+                            _ => Surfaced::Unasked,
+                        };
+                        let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
                     }
                     Ask::Settle { pending, confirmed } => {
                         // A call no longer held was answered by its wait's
@@ -2336,6 +2515,146 @@ pub fn selection_said(value: String) -> Option<Fact> {
     })
 }
 
+/// The surface the workspace area of the window `window` of `shell` shows:
+/// the one the page in front of its stack shows, where that page is of the
+/// `surface` kind — its topic, the surface's identifier.
+#[must_use]
+pub fn front_surface(shell: &Shell, window: u64) -> Option<String> {
+    shell
+        .windows
+        .iter()
+        .find(|held| held.id == window)
+        .and_then(|held| held.focused)
+        .and_then(|page| shell.pages.get(&page))
+        .filter(|page| page.kind == crate::mirror::Kind::Surface)
+        .and_then(|page| page.topic.clone())
+}
+
+/// The surfaces the window `window` of `shell` shows: the one the page in
+/// front of its workspace area shows, where that page is of the `surface`
+/// kind, and the one the drawer's page in focus shows
+/// (`crate::drawer::surface_shown`) — each by its identifier, the page's
+/// topic, once.
+#[must_use]
+pub fn surfaces_shown(shell: &Shell, window: u64) -> Vec<String> {
+    let mut shown: Vec<String> = Vec::new();
+    for surface in front_surface(shell, window)
+        .into_iter()
+        .chain(crate::drawer::surface_shown(shell))
+    {
+        if !shown.contains(&surface) {
+            shown.push(surface);
+        }
+    }
+    shown
+}
+
+/// Which of the surfaces `shown` the window reads by `surfaces.read` now,
+/// what the surfaces show having moved `count` times as the state says: each
+/// it has not read at that count — never read, or read before the kernel
+/// said what the surfaces show moved again — as `asked` holds the count each
+/// was read at.
+#[must_use]
+pub fn to_read(
+    shown: &[String],
+    asked: &std::collections::BTreeMap<String, Option<u64>>,
+    count: Option<u64>,
+) -> Vec<String> {
+    shown
+        .iter()
+        .filter(|surface| asked.get(*surface) != Some(&count))
+        .cloned()
+        .collect()
+}
+
+/// What the window asked its system for last, of a size or a place, and how
+/// many of the system's reports of it it has not heard yet: **a report heard
+/// while one is owed is the window's own doing, never a gesture's**, so what
+/// the window applied of the state is never said back to it as the system's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Echo<T> {
+    /// What it asked for last.
+    asked: Option<T>,
+    /// How many reports it has not heard yet.
+    owed: u32,
+}
+
+impl<T: Copy + PartialEq> Echo<T> {
+    /// The window asked its system for `value`, the window standing at `now`
+    /// as far as it knows: one report more is owed — none where it stands
+    /// there already, which the system reports nothing of.
+    pub fn asked(&mut self, value: T, now: Option<T>) {
+        if now == Some(value) {
+            return;
+        }
+        self.asked = Some(value);
+        self.owed = self.owed.saturating_add(1);
+    }
+
+    /// Whether the system's report of `value` is the window's own doing: one
+    /// heard while a report is owed — the one asked last, which settles every
+    /// report owed, since a system may report two asks as one, or another,
+    /// which settles one.
+    pub fn own(&mut self, value: T) -> bool {
+        if self.owed == 0 {
+            return false;
+        }
+        if self.asked == Some(value) {
+            self.owed = 0;
+        } else {
+            self.owed -= 1;
+        }
+        true
+    }
+}
+
+/// The most a window's page is each way in CSS pixels, as `window.resize`
+/// takes it: its schema's bound, which a test holds this to.
+pub const SIZE_MAX: i64 = 65_535;
+
+/// The nearest and the farthest a window's corner is each way in logical
+/// pixels, as `window.move` takes it: its schema's bounds, which a test holds
+/// these to.
+pub const PLACE_BOUNDS: (i64, i64) = (-32_768, 32_767);
+
+/// What the window says once its page is `size` CSS pixels, a report its
+/// system gave and not one of the window's own: that window's size, where it
+/// is `window` of the state, the window is shown — no gesture moves a window
+/// nobody sees — the size within what `window.resize` takes, and another than
+/// the one `mirror` holds; nothing otherwise, so a note never carries a fact
+/// its command would refuse and take the note's other facts back with it.
+#[must_use]
+pub fn size_said(
+    mirror: &Mirror,
+    window: Option<u64>,
+    (width, height): (i64, i64),
+    shown: bool,
+) -> Option<Fact> {
+    let window = window.filter(|_| shown)?;
+    let within = (i64::from(nc_catalog::KERNEL.shell_window_min_width)..=SIZE_MAX).contains(&width)
+        && (i64::from(nc_catalog::KERNEL.shell_window_min_height)..=SIZE_MAX).contains(&height);
+    (within && mirror.size(window) != Some((width, height))).then_some(Fact::Size {
+        window,
+        size: (width, height),
+    })
+}
+
+/// What the window says once its corner is `at` in logical pixels, a report
+/// its system gave and not one of the window's own: that window's place,
+/// held to what `window.move` takes and said as [`size_said`] says a size.
+#[must_use]
+pub fn place_said(
+    mirror: &Mirror,
+    window: Option<u64>,
+    (x, y): (i64, i64),
+    shown: bool,
+) -> Option<Fact> {
+    let window = window.filter(|_| shown)?;
+    let bounds = PLACE_BOUNDS.0..=PLACE_BOUNDS.1;
+    (bounds.contains(&x) && bounds.contains(&y) && mirror.place(window) != Some((x, y)))
+        .then_some(Fact::Place { window, at: (x, y) })
+}
+
 /// `value`, a size or a place the state holds, as the system's pixels a
 /// window is asked in: the state holds each to a bound far inside `i32`.
 fn pixels(value: i64) -> f64 {
@@ -2351,6 +2670,16 @@ fn pixels(value: i64) -> f64 {
 )]
 fn rounded(value: f64) -> i64 {
     value.round() as i64
+}
+
+/// Where `window`'s corner is, in the system's logical pixels rounded to
+/// whole ones, where the system says.
+fn corner(window: &Window) -> Option<(i64, i64)> {
+    let scale_factor = window.scale_factor();
+    window.outer_position().ok().map(|corner| {
+        let corner = corner.to_logical::<f64>(scale_factor);
+        (rounded(corner.x), rounded(corner.y))
+    })
 }
 
 /// What the event loop keeps beside the window: the state mirrored, the keys
@@ -2390,10 +2719,24 @@ struct Running<'said> {
     keys_read: u64,
     /// The asking thread.
     asks: std::sync::mpsc::Sender<Ask>,
-    /// The size the state asked last that the window applied.
+    /// The size the state asked last that the window applied, or the one it
+    /// said its system gave it.
     sized: Option<(i64, i64)>,
-    /// The place the state asked last that the window applied.
+    /// The place the state asked last that the window applied, or the one it
+    /// said its system gave it.
     moved: Option<(i64, i64)>,
+    /// What the window asked its system for of its page's size.
+    sizing: Echo<(i64, i64)>,
+    /// What the window asked its system for of its corner's place.
+    placing: Echo<(i64, i64)>,
+    /// The size the page last said it is, in CSS pixels.
+    viewport: Option<(i64, i64)>,
+    /// What each surface a page of the window shows was read as, by its
+    /// identifier.
+    surfaces: std::collections::BTreeMap<String, crate::surface::View>,
+    /// How many times what the surfaces show had moved when each surface a
+    /// page of the window shows was read, by its identifier.
+    surfaces_read: std::collections::BTreeMap<String, Option<u64>>,
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
@@ -2464,20 +2807,109 @@ impl Running<'_> {
     }
 
     /// The window sized and placed as the state asks, where it asks what the
-    /// window has not applied yet.
+    /// window has not applied yet — or said itself, so a size its system gave
+    /// it is never asked of it again — each owed as a report of the window's
+    /// own doing ([`Echo`]).
     fn arranged(&mut self, opened: &mut Opened) {
-        let Some(window) = self.mirror.shell().and_then(this_window) else {
+        let Some(window) = self.window() else {
             return;
         };
-        let (size, place) = (window.size, window.place);
+        let (size, place) = (self.mirror.size(window), self.mirror.place(window));
         if let Some((width, height)) = asked_anew(size, self.sized) {
+            self.sizing.asked((width, height), self.viewport);
             opened.size_to(LogicalSize::new(pixels(width), pixels(height)));
             self.sized = Some((width, height));
         }
         if let Some((x, y)) = asked_anew(place, self.moved) {
+            self.placing.asked((x, y), corner(&opened.window));
             opened.place_at(LogicalPosition::new(pixels(x), pixels(y)));
             self.moved = Some((x, y));
         }
+    }
+
+    /// The page said it is `width` × `height` CSS pixels: a size its system
+    /// gave the window — its own gesture, a window manager's, a screen that
+    /// changed — said to the state as `window.resize`'s fact, unless the
+    /// window asked for it ([`size_said`]).
+    fn sized_by_the_system(&mut self, opened: &Opened, (width, height): (u32, u32)) {
+        let size = (i64::from(width), i64::from(height));
+        self.viewport = Some(size);
+        if self.sizing.own(size) {
+            return;
+        }
+        if let Some(fact) = size_said(
+            &self.mirror,
+            self.window(),
+            size,
+            opened.window.is_visible(),
+        ) {
+            self.sized = Some(size);
+            self.said(fact);
+        }
+    }
+
+    /// The system said the window's corner is at `position`: a place its
+    /// system gave it, in logical pixels rounded to whole ones, said to the
+    /// state as `window.move`'s fact unless the window asked for it
+    /// ([`place_said`]); and a test's install told where the window is.
+    fn placed_by_the_system(&mut self, opened: &Opened, position: tao::dpi::PhysicalPosition<i32>) {
+        let corner = position.to_logical::<f64>(opened.window.scale_factor());
+        let at = (rounded(corner.x), rounded(corner.y));
+        if !self.placing.own(at)
+            && let Some(fact) =
+                place_said(&self.mirror, self.window(), at, opened.window.is_visible())
+        {
+            self.moved = Some(at);
+            self.said(fact);
+        }
+        self.witness(opened);
+    }
+
+    /// Each surface a page of the window shows read by `surfaces.read` where
+    /// the window has not read it since what the surfaces show last moved
+    /// ([`to_read`]), and every one no page shows any longer forgotten.
+    fn read_surfaces(&mut self) {
+        let shown = match (self.mirror.shell(), self.window()) {
+            (Some(shell), Some(window)) => surfaces_shown(shell, window),
+            _ => Vec::new(),
+        };
+        self.surfaces.retain(|surface, _| shown.contains(surface));
+        self.surfaces_read
+            .retain(|surface, _| shown.contains(surface));
+        let count = self.mirror.surfaces();
+        for surface in to_read(&shown, &self.surfaces_read, count) {
+            self.surfaces_read.insert(surface.clone(), count);
+            self.ask(Ask::Surface(surface));
+        }
+    }
+
+    /// What `surfaces.read` came to for `surface`: drawn where a page still
+    /// shows it — its tree as the window reads one, or nothing for a surface
+    /// the kernel no longer holds open — and asked again at the next state
+    /// where no daemon answered, which draws nothing new.
+    fn surfaced(&mut self, opened: &mut Opened, surface: String, surfaced: Surfaced) {
+        if !self.surfaces_read.contains_key(&surface) {
+            return;
+        }
+        match surfaced {
+            Surfaced::Answered(answer) => match crate::surface::answered(&surface, &answer) {
+                Some(view) => {
+                    self.surfaces.insert(surface, view);
+                }
+                None => {
+                    self.surfaces.remove(&surface);
+                }
+            },
+            Surfaced::Refused => {
+                self.surfaces.remove(&surface);
+            }
+            Surfaced::Unasked => {
+                self.surfaces_read.remove(&surface);
+                return;
+            }
+        }
+        self.redraw(opened);
+        self.witness(opened);
     }
 
     /// The page asked what it shows, for a test's install, once its document
@@ -2493,25 +2925,23 @@ impl Running<'_> {
     /// install.
     fn witnessed(&mut self, opened: &Opened, seen: &Witnessed) {
         if let Some(witness) = self.witness.as_mut() {
-            let scale_factor = opened.window.scale_factor();
-            let at = opened.window.outer_position().ok().map(|corner| {
-                let corner = corner.to_logical::<f64>(scale_factor);
-                (rounded(corner.x), rounded(corner.y))
-            });
             let window = Windowed {
                 shown: opened.window.is_visible(),
                 decorated: opened.window.is_decorated(),
-                at,
+                at: corner(&opened.window),
                 attached: self.standing == Standing::Attached,
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
         }
     }
 
-    /// The footer, the drawer and the sidebar drawn from the state and what
-    /// this window said, every seat but the system's own told to the page,
+    /// The footer, the drawer, the sidebar and the workspace area drawn from
+    /// the state and what this window said — each surface a page shows drawn
+    /// as the window last read it, and read again where what the surfaces
+    /// show moved since — every seat but the system's own told to the page,
     /// and seat 1's keyboard put where the state says.
     fn redraw(&mut self, opened: &mut Opened) {
+        self.read_surfaces();
         let draft = self.mirror.draft().unwrap_or_default().to_owned();
         let selected = self
             .mirror
@@ -2519,12 +2949,19 @@ impl Running<'_> {
             .map(str::to_owned);
         let window = self.window();
         let shell = self.mirror.shell();
-        let drawer = crate::drawer::view(
+        let drawn = |surface: Option<String>| surface.and_then(|id| self.surfaces.get(&id));
+        let mut drawer = crate::drawer::view(
             shell,
             &draft,
             selected.as_deref(),
             (&self.keymap, &self.commands),
             self.context.locale,
+        );
+        drawer.surface = drawn(shell.and_then(crate::drawer::surface_shown)).cloned();
+        let workspace = drawn(
+            shell
+                .zip(window)
+                .and_then(|(shell, window)| front_surface(shell, window)),
         );
         let sidebar = crate::sidebar::view(shell, window, selected.as_deref(), self.context.locale);
         let footer = shell.map(|shell| {
@@ -2535,7 +2972,10 @@ impl Running<'_> {
         let mut scripts = opened.drawing.parts(
             footer,
             crate::drawer::markup(&drawer),
-            crate::sidebar::markup(&sidebar),
+            (
+                crate::sidebar::markup(&sidebar),
+                crate::surface::workspace_markup(workspace),
+            ),
         );
         let told = match (shell, window) {
             (Some(shell), Some(window)) => crate::seat::script(&crate::seat::told(shell, window)),
@@ -2784,6 +3224,35 @@ impl Running<'_> {
         }
     }
 
+    /// The page said the system's own keyboard went to `region`: where the
+    /// window put it last, as far as it knows, and said as seat 1's focus
+    /// where the state holds it elsewhere.
+    fn keyboard_went(&mut self, region: Region) {
+        self.placed = Some(region);
+        if let Some(window) = self.window() {
+            let on = crate::mirror::Focus { window, region };
+            if self.mirror.focus(1) != Some(on) {
+                self.said(Fact::Focus { seat: 1, on });
+            }
+        }
+    }
+
+    /// A control of the surface `surface` was pressed, the node at `node`,
+    /// its surface's fields holding `typed`: `surfaces.activate` asked as
+    /// the person for that node of a surface the window drew, with the inputs
+    /// it binds ([`crate::surface::activation`]), its refusal said on the
+    /// info line as any command's is — the one for a tree an agent rendered
+    /// among them — and nothing asked for a control the window did not draw.
+    fn activate(&self, surface: &str, node: &str, typed: &[(String, String)]) {
+        if let Some(arguments) = self
+            .surfaces
+            .get(surface)
+            .and_then(|view| crate::surface::activation(view, node, typed))
+        {
+            self.run(ACTIVATE, arguments, false);
+        }
+    }
+
     /// The alert line's control was pressed for `offer`: where the line
     /// drawn offers it, the person acted — the countdown ends — and the
     /// install's own CLI is started.
@@ -2832,6 +3301,9 @@ impl Running<'_> {
             }
             Arrived::Heard(Heard::Reached) => {
                 self.mirror.reconnected();
+                // Another daemon's surfaces, read again once it says which.
+                self.surfaces.clear();
+                self.surfaces_read.clear();
                 self.absence = None;
                 self.line = None;
                 self.read = None;
@@ -2911,15 +3383,7 @@ impl Running<'_> {
                     self.said(fact);
                 }
             }
-            Said::Focus(region) => {
-                self.placed = Some(region);
-                if let Some(window) = self.window() {
-                    let on = crate::mirror::Focus { window, region };
-                    if self.mirror.focus(1) != Some(on) {
-                        self.said(Fact::Focus { seat: 1, on });
-                    }
-                }
-            }
+            Said::Focus(region) => self.keyboard_went(region),
             Said::Escape => {
                 let asking = self
                     .mirror
@@ -2934,6 +3398,11 @@ impl Running<'_> {
             }
             Said::Answer(serial, confirmed) => self.answer(opened, serial, confirmed),
             Said::Offer(offer) => self.offered(offer),
+            Said::Activate {
+                surface,
+                node,
+                typed,
+            } => self.activate(&surface, &node, &typed),
             Said::Choose(List::Shortcuts, _)
             | Said::Loaded
             | Said::Scale(_)
@@ -2969,6 +3438,27 @@ impl Running<'_> {
         )]);
     }
 
+    /// Takes the state a watch answered: the keys in force read again where
+    /// a setting wrote them, and everything drawn from it drawn again. **A
+    /// state this build does not read leaves the one held drawn.**
+    fn changed(&mut self, opened: &mut Opened, changed: nc_ipc::client::Changed) {
+        if self.mirror.watched(changed).is_err() {
+            return;
+        }
+        if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
+            self.keys_read = self.mirror.keys();
+            self.rebound(opened);
+        }
+        self.redraw(opened);
+        self.over(opened);
+        self.arranged(opened);
+        if let Some(shown) = shown(&self.mirror) {
+            self.showing.want(shown);
+            self.shows(opened);
+        }
+        self.witness(opened);
+    }
+
     /// Takes what reached the event loop: the page's words, the daemon's
     /// state, a press of the Leader, the registry, and the window's own
     /// events.
@@ -2999,12 +3489,15 @@ impl Running<'_> {
                     self.said(Fact::Draft(draft));
                     self.redraw(opened);
                 }
-                Said::FirstFrame(_)
-                | Said::Settled(_)
-                | Said::Viewport(..)
-                | Said::Exercised(_) => {}
+                Said::Viewport(width, height) => {
+                    self.sized_by_the_system(opened, (width, height));
+                }
+                Said::FirstFrame(_) | Said::Settled(_) | Said::Exercised(_) => {}
                 other => self.heard(opened, other),
             },
+            Event::UserEvent(Arrived::Surface(surface, surfaced)) => {
+                self.surfaced(opened, surface, surfaced);
+            }
             Event::UserEvent(Arrived::Told(taken)) => {
                 self.mirror.told(taken);
                 tell(&mut self.mirror, &self.asks);
@@ -3016,21 +3509,7 @@ impl Running<'_> {
                 | Arrived::Settled(..)),
             ) => self.daemon(opened, arrived),
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
-                // A state this build does not read leaves the one held drawn.
-                if self.mirror.watched(changed).is_ok() {
-                    if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
-                        self.keys_read = self.mirror.keys();
-                        self.rebound(opened);
-                    }
-                    self.redraw(opened);
-                    self.over(opened);
-                    self.arranged(opened);
-                    if let Some(shown) = shown(&self.mirror) {
-                        self.showing.want(shown);
-                        self.shows(opened);
-                    }
-                    self.witness(opened);
-                }
+                self.changed(opened, changed);
             }
             Event::UserEvent(Arrived::Pressed) => {
                 let focused = self.focused && self.showing.shows();
@@ -3059,9 +3538,9 @@ impl Running<'_> {
                 }
             }
             Event::WindowEvent {
-                event: WindowEvent::Moved(_),
+                event: WindowEvent::Moved(position),
                 ..
-            } => self.witness(opened),
+            } => self.placed_by_the_system(opened, position),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -3186,6 +3665,11 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         asks,
         sized: None,
         moved: None,
+        sizing: Echo::default(),
+        placing: Echo::default(),
+        viewport: None,
+        surfaces: std::collections::BTreeMap::new(),
+        surfaces_read: std::collections::BTreeMap::new(),
         witness,
     };
     running.ask(Ask::Registry);
@@ -3559,8 +4043,10 @@ pub(crate) mod tests {
     /// What the system's own pointer is over is read as a target of the
     /// shape `shell.hover` takes, or as nothing, and what a page says it shows
     /// in its one shape — every word of the closed set it is, the parts in
-    /// their order, each seat's state a number, a state and a target, and no
-    /// more of them than the seats the kernel allows can be in.
+    /// their order, each control of a surface by a hook the window writes and
+    /// its middle, no more of them than a tree holds nodes, each seat's state
+    /// a number, a state and a target, and no more of them than the seats the
+    /// kernel allows can be in.
     #[test]
     pub(crate) fn the_pointer_and_the_witness_are_read_in_one_shape() {
         assert_eq!(said("hover"), Some(Said::Hover(None)));
@@ -3570,7 +4056,8 @@ pub(crate) mod tests {
         );
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
-            "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7@12,34 2:hover:info.expand \
+            "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
+             surface-2#/children/1@40,50;surface-2#/@3,4 2:hover:info.expand \
              2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
@@ -3588,6 +4075,11 @@ pub(crate) mod tests {
                     "sidebar".to_owned()
                 ],
                 asked: Some((7, (12, 34))),
+                marked: true,
+                pressable: vec![
+                    ("surface-2#/children/1".to_owned(), (40, 50)),
+                    ("surface-2#/".to_owned(), (3, 4)),
+                ],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -3597,7 +4089,7 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - - -"),
+            said("seen 800 600 0 1 1 0 - - - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -3607,12 +4099,15 @@ pub(crate) mod tests {
                 keyboard: "-".to_owned(),
                 shows: Vec::new(),
                 asked: None,
+                marked: false,
+                pressable: Vec::new(),
                 seats: Vec::new(),
             }))
         );
         let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
-        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - {}", seats(most))).is_some());
+        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most))).is_some());
+
         for other in [
             "hover ".to_owned(),
             "hover a b".to_owned(),
@@ -3622,28 +4117,55 @@ pub(crate) mod tests {
             "seen".to_owned(),
             "seen 320 240 1 1 1 1 prompt".to_owned(),
             "seen 320 240 1 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 2 1 1 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 2 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 1 window footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt drawer,footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,page -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt  -".to_owned(),
+            "seen 320 240 1 2 1 1 prompt footer - -".to_owned(),
+            "seen 320 240 1 1 1 2 prompt footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 window footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt drawer,footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,page - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt  - -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 12".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 12,34".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 7@12".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 7@12,34,56".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer x@12,34".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 7@a,b".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer -@-,-".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 7@12,34@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer -".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer - {}", seats(most + 1)),
+            "seen 320 240 1 1 1 1 prompt footer 12 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34,56 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer x@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@a,b -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer -@-,- -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34@1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - -".to_owned(),
+            format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most + 1)),
+        ] {
+            assert_eq!(said(&other), None, "{other:?}");
+        }
+    }
+
+    /// The controls of the surfaces a witness says the page draws are read
+    /// each by a hook the window writes and its middle, joined by `;`, no
+    /// more of them than a tree holds nodes, and nothing else is one.
+    #[test]
+    fn the_controls_of_a_surface_are_read_in_the_witness_by_their_hook() {
+        let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
+        let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
+        let seen = said(&format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes)));
+        assert!(
+            matches!(&seen, Some(Said::Seen(seen)) if seen.pressable.len() == nodes),
+            "{seen:?}"
+        );
+        for other in [
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2;".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/".to_owned(),
+            format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes + 1)),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -3662,6 +4184,11 @@ pub(crate) mod tests {
             keyboard: "prompt".to_owned(),
             shows: vec!["footer".to_owned(), "drawer".to_owned()],
             asked: Some((9, (440, 253))),
+            marked: true,
+            pressable: vec![
+                ("surface-3#/children/0".to_owned(), (20, 30)),
+                ("surface-3#/".to_owned(), (5, 6)),
+            ],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -3677,7 +4204,9 @@ pub(crate) mod tests {
             witnessed_line(window, 0xab, &seen),
             "witnessed shown=1 decorated=0 attached=1 at=-4,60 drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
-             shows=footer,drawer asked=9@440,253 seats=2:hover:info.expand,2:focus:prompt"
+             shows=footer,drawer asked=9!@440,253 \
+             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 \
+             seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
             fits: false,
@@ -3686,6 +4215,8 @@ pub(crate) mod tests {
             styled: true,
             shows: Vec::new(),
             asked: None,
+            marked: false,
+            pressable: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -3698,7 +4229,8 @@ pub(crate) mod tests {
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
             "witnessed shown=0 decorated=1 attached=0 at=- drawn=ffffffffffffffff page=320x240 \
-             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- seats=-"
+             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
+             seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);
@@ -3790,6 +4322,266 @@ pub(crate) mod tests {
         assert_eq!(super::pixels(-32_768), -32_768.0);
         assert_eq!(super::pixels(i64::MAX), f64::from(i32::MAX));
         assert_eq!(super::pixels(i64::MIN), f64::from(i32::MIN));
+    }
+
+    /// A state holding one window, `1`, shown where `shown`, at `size` and
+    /// `place` where they are something, read as the mirror reads one.
+    fn arranged(shown: bool, size: Option<(i64, i64)>, place: Option<(i64, i64)>) -> Mirror {
+        let mut window = vec![
+            ("id", Value::Integer(1)),
+            ("shown", Value::Bool(shown)),
+            ("pages", Value::Array(Vec::new())),
+        ];
+        if let Some((width, height)) = size {
+            window.push(("width", Value::Integer(width)));
+            window.push(("height", Value::Integer(height)));
+        }
+        if let Some((x, y)) = place {
+            window.push(("x", Value::Integer(x)));
+            window.push(("y", Value::Integer(y)));
+        }
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(crate::mirror::tests::as_watched(
+                    crate::mirror::tests::a_state_with_windows(vec![Value::object(window)]),
+                )),
+            })
+            .expect("the state is read");
+        mirror
+    }
+
+    /// A size or a place the system gave a shown window is said to the state
+    /// as its command's fact, and nothing else is: not one the state
+    /// holds already — the window's own, applied — not one of a window
+    /// nobody sees, not one of a window the state does not hold, and not one
+    /// past what `window.resize` and `window.move` take, whose refusal would
+    /// take a note's other facts back with it; the bounds are those
+    /// commands' own schemas'.
+    #[test]
+    pub(crate) fn a_size_or_a_place_the_system_gave_is_said_as_its_commands_fact() {
+        let mirror = arranged(true, Some((800, 600)), Some((10, 20)));
+        assert_eq!(
+            super::size_said(&mirror, Some(1), (640, 480), true),
+            Some(Fact::Size {
+                window: 1,
+                size: (640, 480)
+            })
+        );
+        assert_eq!(
+            super::place_said(&mirror, Some(1), (-5, 7), true),
+            Some(Fact::Place {
+                window: 1,
+                at: (-5, 7)
+            })
+        );
+        let (least_width, least_height) = (
+            i64::from(nc_catalog::KERNEL.shell_window_min_width),
+            i64::from(nc_catalog::KERNEL.shell_window_min_height),
+        );
+        for (size, said) in [
+            ((800, 600), false),
+            ((least_width, least_height), true),
+            ((least_width - 1, 600), false),
+            ((800, least_height - 1), false),
+            ((super::SIZE_MAX, super::SIZE_MAX), true),
+            ((super::SIZE_MAX + 1, 600), false),
+            ((800, super::SIZE_MAX + 1), false),
+        ] {
+            assert_eq!(
+                super::size_said(&mirror, Some(1), size, true).is_some(),
+                said,
+                "{size:?}"
+            );
+        }
+        let (nearest, farthest) = super::PLACE_BOUNDS;
+        for (at, said) in [
+            ((10, 20), false),
+            ((nearest, farthest), true),
+            ((nearest - 1, 0), false),
+            ((0, farthest + 1), false),
+        ] {
+            assert_eq!(
+                super::place_said(&mirror, Some(1), at, true).is_some(),
+                said,
+                "{at:?}"
+            );
+        }
+        assert_eq!(super::size_said(&mirror, Some(1), (640, 480), false), None);
+        assert_eq!(super::place_said(&mirror, Some(1), (-5, 7), false), None);
+        assert_eq!(super::size_said(&mirror, None, (640, 480), true), None);
+        assert_eq!(super::place_said(&mirror, None, (-5, 7), true), None);
+        let unplaced = arranged(true, None, None);
+        assert!(super::size_said(&unplaced, Some(1), (800, 600), true).is_some());
+        assert!(super::place_said(&unplaced, Some(1), (0, 0), true).is_some());
+        let mut said = arranged(true, Some((800, 600)), Some((10, 20)));
+        said.said(Fact::Size {
+            window: 1,
+            size: (640, 480),
+        });
+        assert_eq!(
+            super::size_said(&said, Some(1), (640, 480), true),
+            None,
+            "a size the window said already is not said again"
+        );
+        let schema = |command: &str| {
+            nc_catalog::command(command)
+                .expect("registered")
+                .args_schema
+                .to_owned()
+        };
+        assert!(
+            schema("window.resize").contains(&format!(
+                "\"minimum\":{least_width},\"maximum\":{}",
+                super::SIZE_MAX
+            )),
+            "the width's bounds are not `window.resize`'s"
+        );
+        assert!(
+            schema("window.move")
+                .contains(&format!("\"minimum\":{nearest},\"maximum\":{farthest}")),
+            "the place's bounds are not `window.move`'s"
+        );
+    }
+
+    /// What the window asked its system for is never said back as the
+    /// system's: each ask owes one report, none where the window stands
+    /// there already; a report heard while one is owed is the window's own —
+    /// the one asked last settling every report owed, another settling one —
+    /// and once nothing is owed, a report is the system's.
+    #[test]
+    pub(crate) fn a_report_of_what_the_window_asked_is_its_own() {
+        let mut echo = super::Echo::default();
+        assert!(!echo.own((1, 1)), "nothing asked, nothing owed");
+        echo.asked((400, 300), Some((400, 300)));
+        assert!(!echo.own((400, 300)), "standing there, nothing is reported");
+        echo.asked((400, 300), Some((800, 600)));
+        assert!(echo.own((400, 300)));
+        assert!(!echo.own((500, 300)), "settled: a gesture's");
+        echo.asked((500, 400), None);
+        echo.asked((600, 500), Some((500, 400)));
+        assert!(echo.own((500, 400)), "the first of two asks, reported");
+        assert!(echo.own((600, 500)), "the last");
+        assert!(!echo.own((600, 500)), "nothing owed");
+        echo.asked((500, 400), None);
+        echo.asked((600, 500), None);
+        assert!(echo.own((600, 500)), "two asks reported as one");
+        assert!(!echo.own((700, 500)), "settled by the last");
+    }
+
+    /// The surfaces a window shows are the one its workspace area's page in
+    /// front shows and the one the drawer's page in focus shows, each once,
+    /// and none of a page of another kind, a drawer collapsed or showing the
+    /// prompt's list, or another window; and each is read again only where
+    /// what the surfaces show moved since it was read.
+    #[test]
+    pub(crate) fn a_surface_a_page_shows_is_read_again_only_once_what_surfaces_show_moved() {
+        let shell = |front: u64, drawer: Option<u64>, collapsed: bool| {
+            let text = format!(
+                r#"{{"windows":[{{"id":1,"shown":true,"pages":[2,3],"focused":{front}}},{{"id":9,"shown":false,"pages":[5],"focused":5}}],"pages":[{{"id":2,"kind":"surface","topic":"surface-1","trail":[],"scroll":0}},{{"id":3,"kind":"settings","topic":"mcp","trail":[],"scroll":0}},{{"id":4,"kind":"surface","topic":"surface-2","trail":[],"scroll":0}},{{"id":5,"kind":"surface","topic":"surface-3","trail":[],"scroll":0}},{{"id":6,"kind":"surface","topic":"surface-1","trail":[],"scroll":0}}],"drawer":{{"pages":[4,6],{}"collapsed":{collapsed},"toward":"workspace","flipped":false,"share":33}},"sidebar":{{"shown":false}},"footer":{{"shown":true}},"info":{{"expanded":false}},"prompt":{{"draft":""}},"seats":[],"settings":{{"language":"system","mode":"system","visibility":"always"}},"next":7}}"#,
+                drawer.map_or_else(String::new, |page| format!(r#""focused":{page},"#))
+            );
+            crate::mirror::Shell::read(&nc_canon::parse(&text).expect("a state")).expect("read")
+        };
+        let shown = super::surfaces_shown(&shell(2, Some(4), false), 1);
+        assert_eq!(shown, ["surface-1", "surface-2"]);
+        assert_eq!(
+            super::surfaces_shown(&shell(2, Some(6), false), 1),
+            ["surface-1"],
+            "one surface shown twice is read once"
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(3, Some(4), true), 1),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(3, None, false), 1),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(2, Some(4), false), 9),
+            ["surface-3", "surface-2"],
+            "another window's front"
+        );
+        let mut asked = std::collections::BTreeMap::new();
+        assert_eq!(super::to_read(&shown, &asked, Some(3)), shown);
+        asked.insert("surface-1".to_owned(), Some(3));
+        assert_eq!(super::to_read(&shown, &asked, Some(3)), ["surface-2"]);
+        asked.insert("surface-2".to_owned(), Some(3));
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(3)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(4)),
+            shown,
+            "what the surfaces show moved"
+        );
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(1)),
+            shown,
+            "another count, not a larger one"
+        );
+        let read = Ask::Surface("surface-2".to_owned());
+        assert_eq!(read.command(), Some("surfaces.read"));
+        assert_eq!(
+            read.arguments().map(|args| args.to_canonical()),
+            Some(r#"{"surface":"surface-2"}"#.to_owned())
+        );
+        for command in [super::SURFACE_READ, super::ACTIVATE] {
+            assert!(nc_catalog::command(command).is_some(), "{command}");
+        }
+    }
+
+    /// A press of a surface's control is read as its hook and each field of
+    /// its surface, a name and a text as `encodeURIComponent` writes them —
+    /// a space, a line break and a letter outside ASCII among them — and
+    /// nothing else is one: a hook the window writes no such, a name no input
+    /// has or one named twice, a `%` without two hexadecimal digits, bytes
+    /// that are no UTF-8, and texts past what one dispatch carries.
+    #[test]
+    pub(crate) fn a_press_of_a_surfaces_control_is_read_as_its_hook_and_its_fields() {
+        assert_eq!(
+            said("activate surface-2#/children/1 text=a%20b%0Ac%C3%A9 empty="),
+            Some(Said::Activate {
+                surface: "surface-2".to_owned(),
+                node: "/children/1".to_owned(),
+                typed: vec![
+                    ("text".to_owned(), "a b\ncé".to_owned()),
+                    ("empty".to_owned(), String::new()),
+                ],
+            })
+        );
+        assert_eq!(
+            said("activate surface-2#/"),
+            Some(Said::Activate {
+                surface: "surface-2".to_owned(),
+                node: "/".to_owned(),
+                typed: Vec::new(),
+            })
+        );
+        let long = "a".repeat(usize::try_from(super::TYPED_BYTES_MAX).expect("a size"));
+        assert!(said(&format!("activate surface-1#/ text={long}")).is_some());
+        for other in [
+            "activate".to_owned(),
+            "activate ".to_owned(),
+            "activate sidebar.show".to_owned(),
+            "activate surface-2#children".to_owned(),
+            "activate surface-2#/ text".to_owned(),
+            "activate surface-2#/ Text=a".to_owned(),
+            "activate surface-2#/ 1text=a".to_owned(),
+            "activate surface-2#/ text=a text=b".to_owned(),
+            "activate surface-2#/ text=%2".to_owned(),
+            "activate surface-2#/ text=%zz".to_owned(),
+            "activate surface-2#/ text=%+1".to_owned(),
+            "activate surface-2#/ text=%FF".to_owned(),
+            "activate surface-2#/  text=a".to_owned(),
+            format!("activate surface-1#/ text={long}a"),
+            format!("activate surface-1#/ a={long} b=c"),
+        ] {
+            assert_eq!(said(&other), None, "{other:?}");
+        }
     }
 
     /// The keys, the lists and the focus the page says are read in one

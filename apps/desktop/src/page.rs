@@ -40,8 +40,9 @@
 //! when it is activated, by the `data-nd-action` the design system writes on
 //! it ([`ACTION`]), and the page a tab of the drawer's tabs rail names when it
 //! is pressed; and the prompt's text whenever an edit changes it
-//! ([`DRAFT`]). `window.noctua.draw` brings the footer, the drawer or the
-//! sidebar to the markup it is handed by changing only what that markup
+//! ([`DRAFT`]). `window.noctua.draw` brings the footer, the drawer, the
+//! sidebar or the workspace area to the markup it is handed by changing only
+//! what that markup
 //! changed since the last: an
 //! attribute set, removed or changed, a text changed, an element whose name
 //! changed replaced and one added or taken away — so an element that stays
@@ -78,6 +79,7 @@ use crate::drawer::TheDrawer;
 use crate::footer::{TheFooter, View};
 use crate::over::TheOver;
 use crate::sidebar::TheSidebar;
+use crate::surface::TheWorkspace;
 use crate::theme::Theme;
 
 /// The document's content security policy: a script, a sheet and a font
@@ -112,6 +114,21 @@ pub const DRAFT: &str = "draft";
 /// window was shown and the seats that are not the system's own, and ask it
 /// what it shows.
 ///
+/// **Its size is said whenever it changes**, once it has loaded and at each
+/// resize: `viewport` and its width and height in CSS pixels, which the
+/// window says to the state as the size its system gave it where nothing of
+/// the window's own asked it (`crate::host`).
+///
+/// **A press of a control of a plugin's surface is said as that control and
+/// the text of its surface's fields** (`crate::surface`): a button or a
+/// switch found by its hook — the surface and its node's pointer, which no
+/// command is spelled as — is said as `activate`, the hook, and each field of
+/// the surface the press is in as its input's name and its text, each written
+/// as `encodeURIComponent` writes it, so no space or line break of a text
+/// splits the words; and nothing of what the node runs, which the page never
+/// holds. The design system's own script for a switch is not loaded, so a
+/// switch shows what the state says until the plugin draws it again.
+///
 /// **The system's own pointer is said by what it is over**: whenever it
 /// moves onto another element, the target the nearest control or option
 /// around it names — its `data-nd-action` or its `data-nd-value`, a word of
@@ -145,8 +162,10 @@ pub const DRAFT: &str = "draft";
 /// longer take it, since the system's webview drops it from there onto
 /// nothing a moment later — or the question open or the alert line's control
 /// it is on; which parts draw anything; which call an open question asks
-/// about and where the middle of its control that confirms is; and every
-/// seat's state, by the element it is on.
+/// about, whether it bears the mark of a call that cannot be undone, and
+/// where the middle of its control that confirms is; every control
+/// of a surface drawn, by its hook and the middle of it; and every seat's
+/// state, by the element it is on.
 ///
 /// **The keys are heard before anything else hears them**, on the window in
 /// its capture phase: the Leader's chord going down, which is said and kept
@@ -238,9 +257,30 @@ pub const DRAFT: &str = "draft";
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
-  window.addEventListener('load', () => { scale(); say('loaded'); });
-  window.addEventListener('resize', scale);
+  const viewport = () => say('viewport ' + window.innerWidth + ' ' + window.innerHeight);
+  window.addEventListener('load', () => { scale(); say('loaded'); viewport(); });
+  window.addEventListener('resize', () => { scale(); viewport(); });
+  const SURFACE = 'section[id^=\x22noctua-surface-\x22]';
+  const PRESSED = '[data-nd-action*=\x22#\x22], [role=switch][data-nd-group*=\x22#\x22]';
+  const hookOf = (control) => control.getAttribute('data-nd-action') || control.getAttribute('data-nd-group');
+  const activate = (control) => {
+    const surface = control.closest(SURFACE);
+    const hook = hookOf(control);
+    if (!surface || !hook) return;
+    const prefix = surface.id.slice('noctua-'.length) + '-';
+    const typed = [];
+    for (const field of surface.querySelectorAll('input[name], textarea[name]')) {
+      const name = field.getAttribute('name');
+      if (name.startsWith(prefix)) typed.push(encodeURIComponent(name.slice(prefix.length)) + '=' + encodeURIComponent(field.value));
+    }
+    say(['activate', hook, ...typed].join(' '));
+  };
   document.addEventListener('click', (event) => {
+    const pressed = event.target instanceof Element ? event.target.closest(PRESSED) : null;
+    if (pressed) {
+      activate(pressed);
+      return;
+    }
     const control = event.target instanceof Element ? event.target.closest('[data-nd-action]') : null;
     if (control) say('action ' + control.getAttribute('data-nd-action'));
     const tab = event.target instanceof Element ? event.target.closest('#noctua-drawer .nd-tab') : null;
@@ -451,7 +491,7 @@ pub const SCRIPT: &str = r"(() => {
   }, true);
   window.addEventListener('blur', () => { downs = [false, false, false, false]; superDown = false; held = false; });
   const drawn = new Map();
-  const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over')];
+  const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
   const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName;
   const bring = (live, was, next) => {
@@ -661,10 +701,15 @@ pub const SCRIPT: &str = r"(() => {
       const holder = open ? open.closest('#noctua-over [data-nd-dialog]') : null;
       const serial = holder ? holder.getAttribute('data-nd-dialog').slice(8) : '';
       const middle = confirming && /^[0-9]{1,19}$/.test(serial) ? confirming.getBoundingClientRect() : null;
-      const question = middle ? serial + '@' + Math.round(middle.left + middle.width / 2) + ','
+      const marked = open && open.querySelector('.nd-dialog-mark') ? '!' : '';
+      const question = middle ? serial + marked + '@' + Math.round(middle.left + middle.width / 2) + ','
         + Math.round(middle.top + middle.height / 2) : '-';
+      const pressable = Array.from(root.querySelectorAll(SURFACE + ' :is(' + PRESSED + ')')).filter(rendered).map((one) => {
+        const box = one.getBoundingClientRect();
+        return hookOf(one) + '@' + Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
+      });
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
-        shows.length ? shows.join(',') : '-', question, ...seen].join(' '));
+        shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -724,7 +769,8 @@ pub fn document(locale: nc_catalog::Locale, theme: Theme, footer: &View) -> Stri
 /// The document's markup: its head, saying its policy and linking `sheets`
 /// of the design system and then the interface's sheet, and the interface's
 /// root, filling the window in one column — a row holding the sidebar at its
-/// start and the workspace area, which holds nothing yet, then the footer and
+/// start and the workspace area, holding nothing until a state shows a
+/// surface in it (`crate::surface::TheWorkspace`), then the footer and
 /// the drawer below it, and last what stands over them, the alert line at
 /// the very bottom (`crate::over`) — then the page's script and the module that enhances
 /// the prompt. **The row and the workspace area take what the footer and the
@@ -751,7 +797,7 @@ fn Document(sheets: Vec<&'static str>, footer: View) -> Element {
             main { id: "noctua", class: "flex h-full w-full flex-col",
                 div { class: "flex flex-1 overflow-hidden",
                     TheSidebar { view: crate::sidebar::View::hidden() }
-                    div { id: "noctua-workspace", class: "flex-1" }
+                    TheWorkspace { view: None }
                 }
                 TheFooter { view: footer }
                 TheDrawer { view: crate::drawer::View::hidden() }
@@ -998,7 +1044,8 @@ pub(crate) mod tests {
                     "<main id=\"noctua\" class=\"flex h-full w-full flex-col\">\
                      <div class=\"flex flex-1 overflow-hidden\">\
                      <div id=\"noctua-sidebar\" class=\"contents\"></div>\
-                     <div id=\"noctua-workspace\" class=\"flex-1\"></div></div>{}\
+                     <div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>\
+                     </div>{}\
                      <div id=\"noctua-drawer\" class=\"contents\"></div>\
                      <div id=\"noctua-over\" class=\"contents\" \
                      data-noctua-answer-after=\"{}\"></div></main>",
@@ -1009,6 +1056,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// The script says the page's size in CSS pixels once it loaded and at
+    /// each resize, a press of a surface's control as its hook and each
+    /// field of its surface — never as the action the footer's controls say —
+    /// and, in what it says it shows, the mark of a question that cannot be
+    /// undone and every control of a surface drawn with its middle.
+    #[test]
+    fn the_script_says_its_size_and_a_press_of_a_surfaces_control() {
+        for said in [
+            "const viewport = () => say('viewport ' + window.innerWidth + ' ' + \
+             window.innerHeight);",
+            "const pressed = event.target instanceof Element ? event.target.closest(PRESSED) : \
+             null;\n    if (pressed) {\n      activate(pressed);\n      return;\n    }",
+            "say(['activate', hook, ...typed].join(' '));",
+            "typed.push(encodeURIComponent(name.slice(prefix.length)) + '=' + \
+             encodeURIComponent(field.value));",
+            "const PRESSED = '[data-nd-action*=\\x22#\\x22], \
+             [role=switch][data-nd-group*=\\x22#\\x22]';",
+            "const marked = open && open.querySelector('.nd-dialog-mark') ? '!' : '';",
+            "shows.length ? shows.join(',') : '-', question, pressable.length ? \
+             pressable.join(';') : '-', ...seen].join(' '));",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
+        assert!(
+            SCRIPT.find("activate(pressed);") < SCRIPT.find("say('action ' +"),
+            "a press of a surface's control is said as an action"
+        );
+    }
+
     /// The script says the words the window reads — the scale, that the
     /// document loaded once it and every sheet it links have loaded, the
     /// command a control runs, and the prompt's text whole — and the module
@@ -1016,9 +1092,11 @@ pub(crate) mod tests {
     #[test]
     fn the_script_says_the_words_the_window_reads() {
         for said in [
-            format!("window.addEventListener('load', () => {{ scale(); say('{LOADED}'); }});"),
+            format!(
+                "window.addEventListener('load', () => {{ scale(); say('{LOADED}'); viewport(); }});"
+            ),
             format!("say('{SCALE} ' + Math.round(window.devicePixelRatio * 1000))"),
-            "window.addEventListener('resize', scale);".to_owned(),
+            "window.addEventListener('resize', () => { scale(); viewport(); });".to_owned(),
             format!("say('{ACTION} ' + control.getAttribute('data-nd-action'))"),
             format!("say('{DRAFT} ' + area.value)"),
             "const say = (message) => window.ipc.postMessage(message);".to_owned(),
@@ -1166,7 +1244,7 @@ pub(crate) mod tests {
              place(where);",
             "if (own && own[0] === name && own[1] === answer) say('answer ' + name.slice(8) + ' ' + \
              answer);",
-            "document.getElementById('noctua-over')];",
+            "document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];",
             "['alert', document.querySelector('#noctua-over .nd-message-bar')], \
              ['question', document.querySelector('#noctua-over dialog[open]')]]",
         ] {

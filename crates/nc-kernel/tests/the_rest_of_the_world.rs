@@ -1806,18 +1806,38 @@ async fn a_callbacks_dispatch_whose_journal_stalls_lets_the_pump_go_within_its_t
 #[tokio::test]
 async fn an_unloaded_plugin_takes_its_commands_timers_and_surfaces_with_it() {
     let fixture = opened().await;
+    // **What the surfaces show is told as it moves**: a surface opened, and
+    // every one of a plugin unloaded, each once, and nothing that shows
+    // nothing new — a timer, an event, a read of the surfaces.
+    let mut moves = fixture.kernel.surface_moves();
+    assert_eq!(*moves.borrow_and_update(), 0, "nothing moved yet");
     fixture
         .ana("reference.timer.set", &timer(1_000, "log", &[]))
         .await;
     fixture
         .ana("reference.ui.show", r#"{"note":"photo","title":"Notes"}"#)
         .await;
+    assert_eq!(*moves.borrow_and_update(), 1, "a surface opened is a move");
     fixture
         .ana("reference.event.publish", &event("reference.noted", &[]))
         .await;
+    fixture.ana("surfaces.list", "{}").await;
+    assert!(
+        !moves.has_changed().expect("the kernel tells"),
+        "an event or a read moved what the surfaces show"
+    );
     assert_eq!(fixture.kernel.surfaces().len(), 1);
     assert!(fixture.kernel.unload(fixture.reference).await);
+    assert_eq!(
+        *moves.borrow_and_update(),
+        2,
+        "a plugin unloaded with its surface is a move"
+    );
     assert!(!fixture.kernel.unload(fixture.reference).await, "once");
+    assert!(
+        !moves.has_changed().expect("the kernel tells"),
+        "an unload of nothing moved what the surfaces show"
+    );
     assert!(fixture.kernel.plugin_status(fixture.reference).is_none());
     assert_eq!(fixture.kernel.surfaces(), [] as [nc_kernel::Surface; 0]);
     assert!(

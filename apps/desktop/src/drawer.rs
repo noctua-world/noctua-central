@@ -400,6 +400,9 @@ pub struct View {
     /// The tabs rail, its name and its tabs, while two pages or more are open
     /// in the drawer.
     pub tabs: Option<(String, Vec<PageTab>)>,
+    /// The surface the page in focus shows, where it is a surface the window
+    /// read and the drawer shows no list (`crate::surface`).
+    pub surface: Option<crate::surface::View>,
 }
 
 impl View {
@@ -414,6 +417,7 @@ impl View {
             list: None,
             rail: None,
             tabs: None,
+            surface: None,
         }
     }
 
@@ -603,7 +607,22 @@ pub fn view(
         list: list.zip(named).map(|(list, named)| (list, named, rows)),
         rail,
         tabs: (tabs.len() > 1).then(|| (title_of(List::Tabs.named_by(), locale), tabs)),
+        surface: None,
     }
+}
+
+/// The surface the drawer of `shell` shows: the one its page in focus shows,
+/// where that page is of the `surface` kind and the drawer is open and shows
+/// no list — its topic, the surface's identifier.
+#[must_use]
+pub fn surface_shown(shell: &Shell) -> Option<String> {
+    if shell.drawer.collapsed || shell.asking.is_some() {
+        return None;
+    }
+    let page = shell.pages.get(&shell.drawer.focused?)?;
+    (page.kind == Kind::Surface)
+        .then(|| page.topic.clone())
+        .flatten()
 }
 
 /// The drawer's markup for `view`: its region, whole.
@@ -630,6 +649,7 @@ pub fn TheDrawer(view: View) -> Element {
         list,
         rail,
         tabs,
+        surface,
     } = view;
     let share = share.to_string();
     let panels: Vec<(String, bool)> = tabs
@@ -656,12 +676,12 @@ pub fn TheDrawer(view: View) -> Element {
                     }
                     div { tabindex: stop, role, "aria-label": named,
                         if panels.is_empty() {
-                            Shown { list }
+                            Shown { list, surface }
                         } else {
                             for (value, selected) in panels {
                                 TabPanel { name: TABS, value,
                                     if selected {
-                                        Shown { list: list.clone() }
+                                        Shown { list: list.clone(), surface: surface.clone() }
                                     }
                                 }
                             }
@@ -688,10 +708,15 @@ pub fn TheDrawer(view: View) -> Element {
     }
 }
 
-/// What the drawer shows: the list, where it shows one.
+/// What the drawer shows: the list, where it shows one, and otherwise the
+/// surface its page in focus shows, where it shows one.
 #[component]
-fn Shown(list: Option<(List, String, Vec<Row>)>) -> Element {
+fn Shown(list: Option<(List, String, Vec<Row>)>, surface: Option<crate::surface::View>) -> Element {
+    let drawn = surface.filter(|_| list.is_none());
     rsx! {
+        if let Some(view) = drawn {
+            crate::surface::TheSurface { view }
+        }
         if let Some((list, label, rows)) = list {
             OptionList {
                 name: list.name(),
@@ -1288,6 +1313,42 @@ pub(crate) mod tests {
             shell.drawer.focused = Some(id);
         }
         shell
+    }
+
+    /// The drawer shows the surface its page in focus shows, where that page
+    /// is of the `surface` kind and the drawer is open and shows no list —
+    /// none of a page of another kind with a topic of its own, none while it
+    /// is collapsed, and none while the prompt's list is what it shows — and
+    /// draws it in place of a list.
+    #[test]
+    pub(crate) fn the_drawer_shows_the_surface_its_page_in_focus_shows() {
+        let surface = holding(&[
+            (Kind::Settings, Some("mcp")),
+            (Kind::Surface, Some("surface-4")),
+        ]);
+        assert_eq!(super::surface_shown(&surface), Some("surface-4".to_owned()));
+        let mut behind = surface.clone();
+        behind.drawer.focused = Some(3);
+        assert_eq!(
+            super::surface_shown(&behind),
+            None,
+            "a page of another kind"
+        );
+        let mut collapsed = surface.clone();
+        collapsed.drawer.collapsed = true;
+        assert_eq!(super::surface_shown(&collapsed), None, "collapsed");
+        let mut asking = surface.clone();
+        asking.asking = Some(Asking::Commands);
+        assert_eq!(super::surface_shown(&asking), None, "the prompt's list");
+        let mut shown = of(&surface, Locale::En);
+        assert!(shown.list.is_none());
+        let drawn = crate::surface::View::read("surface-4", "Notes", None).expect("read");
+        shown.surface = Some(drawn.clone());
+        assert!(
+            markup(&shown).contains(&crate::surface::markup(&drawn)),
+            "{}",
+            markup(&shown)
+        );
     }
 
     /// What the drawer shows of `shell` in `locale`, with nothing typed.

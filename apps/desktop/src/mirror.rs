@@ -19,14 +19,19 @@
 //!
 //! **What moves at the rate a window draws is said, not asked** (`§12.1`):
 //! the prompt's draft, where a seat's keyboard is, what its pointer hovers or
-//! its keyboard selects, and how far a page is scrolled reach the daemon as a
-//! note, each fact the arguments of the command that makes the same change —
-//! `prompt.set`, `shell.focus`, `shell.hover` and `page.scroll`. A fact this
-//! window said is shown at once ([`Mirror::said`]), over the daemon's state,
-//! until the daemon has taken the note that told it ([`Mirror::told`]) and
-//! answered a watch past the revision it held then: the state from then on
-//! holds the fact, or a later change of someone else's, which is shown
-//! instead. A note the daemon refused takes every fact it told back.
+//! its keyboard selects, how far a page is scrolled, and the size and the
+//! place the system's own gesture gave a window reach the daemon as a note,
+//! each fact the arguments of the command that makes the same change —
+//! `prompt.set`, `shell.focus`, `shell.hover`, `page.scroll`, `window.resize`
+//! and `window.move`. A fact this window said is shown at once
+//! ([`Mirror::said`]), over the daemon's state, until the daemon has taken the
+//! note that told it ([`Mirror::told`]) and answered a watch past the revision
+//! it held then: the state from then on holds the fact, or a later change of
+//! someone else's, which is shown instead. A note the daemon refused takes
+//! every fact it told back. **One note is in flight at a time, and a fact
+//! replaces any said before about the same**, so a drag of the system's,
+//! which moves a window's size and place at the rate it draws, tells the
+//! daemon the last of them whatever the number of steps between two answers.
 //!
 //! **A revision is one daemon's** (`nc_ipc::client`): a new connection begins
 //! having seen nothing, and [`Mirror::reconnected`] forgets the revision held
@@ -780,9 +785,10 @@ impl Shell {
 /// text; and `leader`, what came of the daemon's asking for the Leader —
 /// held, or refused with a code and a sentence; `keys`, how many times a
 /// shortcut setting wrote the keybinding configuration, a whole number above
-/// zero read by [`watched_keys`]; and `confirmations`, the serials of the
-/// calls the kernel holds for the person's confirmation, read by
-/// [`held_in`] — and no other field.
+/// zero read by [`watched_keys`]; `confirmations`, the serials of the calls
+/// the kernel holds for the person's confirmation, read by [`held_in`]; and
+/// `surfaces`, how many times what the surfaces show has moved, read by
+/// [`surfaces_in`] — and no other field.
 ///
 /// # Errors
 ///
@@ -792,6 +798,9 @@ pub fn watched_shell(value: &Value) -> Result<Option<Shell>, Unread> {
     let mut top = Fields::of("what a watch answered", value)?;
     if let Some(held) = top.optional("confirmations") {
         serials(held)?;
+    }
+    if let Some(count) = top.optional("surfaces") {
+        moves_counted(count)?;
     }
     if let Some(display) = top.optional("display") {
         let Value::Object(variables) = display else {
@@ -898,6 +907,36 @@ pub fn held_in(value: &Value) -> Result<Vec<u64>, Unread> {
     }
 }
 
+/// The count `count` is: a whole number above zero — a daemon writes none
+/// until something a surface shows has moved.
+fn moves_counted(count: &Value) -> Result<u64, Unread> {
+    match count {
+        Value::Integer(count) if *count > 0 => u64::try_from(*count)
+            .map_err(|_| Unread("how many times the surfaces moved is not a count".to_owned())),
+        _ => Err(Unread(
+            "how many times the surfaces moved, as a watch answered it, is not a whole number \
+             above zero"
+                .to_owned(),
+        )),
+    }
+}
+
+/// How many times what the surfaces show has moved, as the object a watch is
+/// answered with counts it under `surfaces`; none where it holds no such
+/// field, which a daemon writes only once one moved. **Compared only for
+/// being another count**, as a revision is: the kernel's turns back after the
+/// last whole number the wire writes.
+///
+/// # Errors
+///
+/// [`Unread`] for a count of another shape.
+pub fn surfaces_in(value: &Value) -> Result<Option<u64>, Unread> {
+    match value {
+        Value::Object(fields) => fields.get("surfaces").map(moves_counted).transpose(),
+        _ => Ok(None),
+    }
+}
+
 /// A fact this window says at the rate it draws, as the arguments of the
 /// command that makes the same change (`NOCTUA.md §12.1`).
 ///
@@ -932,6 +971,22 @@ pub enum Fact {
         /// How far.
         to: u32,
     },
+    /// The size a window's page is, in CSS pixels, as its system's own
+    /// gesture left it: `window.resize`.
+    Size {
+        /// The window.
+        window: u64,
+        /// Its width and its height.
+        size: (i64, i64),
+    },
+    /// Where a window's corner is, in the system's logical pixels, as its
+    /// system's own gesture left it: `window.move`.
+    Place {
+        /// The window.
+        window: u64,
+        /// Across and down.
+        at: (i64, i64),
+    },
 }
 
 /// What a fact is about, so a later one about the same replaces it.
@@ -945,6 +1000,10 @@ enum About {
     Hover(u64, Hand),
     /// A page's scroll.
     Scroll(u64),
+    /// A window's size.
+    Size(u64),
+    /// A window's place.
+    Place(u64),
 }
 
 /// Which of a seat's two hands a hover fact is about: [`By`], ordered, for a
@@ -966,6 +1025,8 @@ impl Fact {
             Self::Focus { .. } => "focus",
             Self::Hover { .. } => "hover",
             Self::Scroll { .. } => "scroll",
+            Self::Size { .. } => "size",
+            Self::Place { .. } => "place",
         }
     }
 
@@ -990,6 +1051,19 @@ impl Fact {
             Self::Scroll { page, to } => {
                 Value::object([("page", id(*page)), ("to", Value::Integer(i64::from(*to)))])
             }
+            Self::Size {
+                window,
+                size: (width, height),
+            } => Value::object([
+                ("window", id(*window)),
+                ("width", Value::Integer(*width)),
+                ("height", Value::Integer(*height)),
+            ]),
+            Self::Place { window, at: (x, y) } => Value::object([
+                ("window", id(*window)),
+                ("x", Value::Integer(*x)),
+                ("y", Value::Integer(*y)),
+            ]),
         }
     }
 
@@ -1006,6 +1080,8 @@ impl Fact {
                 },
             ),
             Self::Scroll { page, .. } => About::Scroll(*page),
+            Self::Size { window, .. } => About::Size(*window),
+            Self::Place { window, .. } => About::Place(*window),
         }
     }
 }
@@ -1041,11 +1117,16 @@ pub struct Mirror {
     /// The serials of the calls held for the person's confirmation at that
     /// revision.
     held: Vec<u64>,
+    /// How many times what the surfaces show had moved at that revision,
+    /// once one had.
+    surfaces: Option<u64>,
     /// The facts said, each by what it is about, with where it is.
     said: BTreeMap<About, (Fact, Stage)>,
     /// How many times the daemon said the keybinding configuration was
     /// written, as the last state read said it.
     keys: u64,
+    /// Whether a note is in flight: told, and not answered yet.
+    flying: bool,
 }
 
 impl Mirror {
@@ -1084,6 +1165,15 @@ impl Mirror {
         &self.held
     }
 
+    /// How many times what the surfaces show had moved, as the last watch
+    /// answered it; none before one moved, or since a daemon was reached
+    /// anew. A window reads what it draws of a surface again whenever this
+    /// is another count.
+    #[must_use]
+    pub const fn surfaces(&self) -> Option<u64> {
+        self.surfaces
+    }
+
     /// Takes what a watch answered.
     ///
     /// An answer holding a state replaces the one held — once it is read, as
@@ -1102,6 +1192,7 @@ impl Mirror {
         };
         let shell = watched_shell(&state)?;
         self.held = held_in(&state)?;
+        self.surfaces = surfaces_in(&state)?;
         self.keys = watched_keys(&state);
         self.revision = Some(changed.revision);
         if let Some(shell) = shell {
@@ -1115,7 +1206,9 @@ impl Mirror {
     }
 
     /// Takes `fact`, which this window says: shown at once, over the state,
-    /// in place of anything said before about the same.
+    /// in place of anything said before about the same — one in the note in
+    /// flight among them, which the daemon's answer to that note then does
+    /// not retire, since the fact shown is a later one, told by the next.
     pub fn said(&mut self, fact: Fact) {
         self.said.insert(fact.about(), (fact, Stage::Said));
     }
@@ -1124,14 +1217,15 @@ impl Mirror {
     /// note carries — marked told, as the one note that tells them.
     ///
     /// **Nothing while a note is unanswered**, so one note is in flight at a
-    /// time and the daemon's answer to it says which facts it took.
+    /// time and the daemon's answer to it says which facts it took — a fact
+    /// said meanwhile, about the same as one in it or not, waits for the next.
     ///
     /// # Errors
     ///
     /// The note's own refusal, for facts whose arguments are past
     /// `ipc_note_max_bytes`; every fact in it is then taken back.
     pub fn to_tell(&mut self) -> Option<Result<nc_ipc::Note, nc_ipc::IpcError>> {
-        if self.said.values().any(|(_, stage)| *stage == Stage::Told) {
+        if self.flying {
             return None;
         }
         let mut names: Vec<&'static str> = Vec::new();
@@ -1146,6 +1240,7 @@ impl Mirror {
         if detail.is_empty() {
             return None;
         }
+        self.flying = true;
         let note = nc_ipc::Note::new(Value::object(detail));
         if note.is_err() {
             self.told(false);
@@ -1154,9 +1249,12 @@ impl Mirror {
     }
 
     /// Takes the daemon's answer to the note in flight: `taken`, and every
-    /// fact it told is held over the state until a watch answers past the
-    /// revision held now; refused, and every one of them is taken back.
+    /// fact it told and not said again since is held over the state until a
+    /// watch answers past the revision held now; refused, and every one of
+    /// them is taken back. A fact said after the note was told is no fact of
+    /// it, and waits for the next.
     pub fn told(&mut self, taken: bool) {
+        self.flying = false;
         let held = self.revision;
         self.said
             .retain(|_, (_, stage)| *stage != Stage::Told || taken);
@@ -1174,7 +1272,9 @@ impl Mirror {
     pub fn reconnected(&mut self) {
         self.revision = None;
         self.held.clear();
+        self.surfaces = None;
         self.said.clear();
+        self.flying = false;
     }
 
     /// What the prompt holds: the draft this window said, or the state's.
@@ -1212,6 +1312,34 @@ impl Mirror {
                 .and_then(|shell| shell.seats.get(&seat))
                 .and_then(|seat| seat.focus),
         }
+    }
+
+    /// The size `window`'s page is, in CSS pixels: as this window said, or as
+    /// the state holds it; nothing for a window neither names a size of.
+    #[must_use]
+    pub fn size(&self, window: u64) -> Option<(i64, i64)> {
+        match self.said.get(&About::Size(window)) {
+            Some((Fact::Size { size, .. }, _)) => Some(*size),
+            _ => self.window(window).and_then(|window| window.size),
+        }
+    }
+
+    /// Where `window`'s corner is, in the system's logical pixels: as this
+    /// window said, or as the state holds it; nothing for a window neither
+    /// names a place of.
+    #[must_use]
+    pub fn place(&self, window: u64) -> Option<(i64, i64)> {
+        match self.said.get(&About::Place(window)) {
+            Some((Fact::Place { at, .. }, _)) => Some(*at),
+            _ => self.window(window).and_then(|window| window.place),
+        }
+    }
+
+    /// The window `id` as the state holds it.
+    fn window(&self, id: u64) -> Option<&Window> {
+        self.shell
+            .as_ref()
+            .and_then(|shell| shell.windows.iter().find(|window| window.id == id))
     }
 
     /// What `seat`'s pointer hovers, or its keyboard selects, by `by`: as
@@ -2007,6 +2135,22 @@ pub(crate) mod tests {
                 "scroll",
                 r#"{"page":7,"to":900}"#,
             ),
+            (
+                Fact::Size {
+                    window: 2,
+                    size: (640, 480),
+                },
+                "size",
+                r#"{"height":480,"width":640,"window":2}"#,
+            ),
+            (
+                Fact::Place {
+                    window: 2,
+                    at: (-12, 34),
+                },
+                "place",
+                r#"{"window":2,"x":-12,"y":34}"#,
+            ),
         ] {
             assert_eq!(fact.name(), name);
             assert_eq!(fact.arguments().to_canonical(), arguments, "{name}");
@@ -2052,6 +2196,81 @@ pub(crate) mod tests {
             Some("typed more"),
             "the later said replaces"
         );
+        // **A window's size and place**: the state's, each window its own,
+        // until this window says another — a later one replacing it, as a
+        // drag's last step replaces every step before it.
+        assert_eq!(
+            (mirror.size(1), mirror.place(1)),
+            (Some((800, 600)), Some((-20, 40)))
+        );
+        assert_eq!((mirror.size(2), mirror.place(2)), (None, None));
+        assert_eq!((mirror.size(9), mirror.place(9)), (None, None));
+        for (width, x) in [(700, 5), (720, 6)] {
+            mirror.said(Fact::Size {
+                window: 1,
+                size: (width, 500),
+            });
+            mirror.said(Fact::Place {
+                window: 1,
+                at: (x, 7),
+            });
+        }
+        assert_eq!(
+            (mirror.size(1), mirror.place(1)),
+            (Some((720, 500)), Some((6, 7)))
+        );
+        assert_eq!((mirror.size(2), mirror.place(2)), (None, None));
+    }
+
+    /// How many times what the surfaces show has moved is read beside the
+    /// state, a whole number above zero and nothing else, and forgotten with
+    /// a daemon.
+    #[test]
+    fn what_the_surfaces_show_is_counted_beside_the_state() {
+        let counted = |count: Value| Value::object([("shell", first_run()), ("surfaces", count)]);
+        assert_eq!(super::surfaces_in(&counted(Value::Integer(3))), Ok(Some(3)));
+        assert_eq!(
+            super::surfaces_in(&Value::object([("shell", first_run())])),
+            Ok(None)
+        );
+        assert_eq!(
+            super::watched_shell(&counted(Value::Integer(3))),
+            Ok(Some(read(&first_run())))
+        );
+        for refused in [
+            Value::Integer(0),
+            Value::Integer(-1),
+            Value::text("3"),
+            Value::Null,
+        ] {
+            let answered = counted(refused);
+            assert!(super::surfaces_in(&answered).is_err(), "{answered:?}");
+            assert!(super::watched_shell(&answered).is_err(), "{answered:?}");
+        }
+        let mut mirror = Mirror::new();
+        assert_eq!(mirror.surfaces(), None);
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(counted(Value::Integer(4))),
+            })
+            .expect("read");
+        assert_eq!(mirror.surfaces(), Some(4));
+        mirror.watched(changed(1, None)).expect("unchanged");
+        assert_eq!(mirror.surfaces(), Some(4), "a wait that moved nothing");
+        mirror
+            .watched(Changed {
+                revision: 2,
+                state: Some(counted(Value::Integer(1))),
+            })
+            .expect("read");
+        assert_eq!(
+            mirror.surfaces(),
+            Some(1),
+            "another count, not a larger one"
+        );
+        mirror.reconnected();
+        assert_eq!(mirror.surfaces(), None, "another daemon counts its own");
     }
 
     /// One note tells one fact of each name, and none is told while a note
@@ -2119,6 +2338,51 @@ pub(crate) mod tests {
             mirror.draft(),
             Some("said"),
             "a fact not told is not retired"
+        );
+    }
+
+    /// A fact said while the note telling one about the same is in flight
+    /// stays shown, and is told by the next note: the answer to the first
+    /// takes nothing of it, so a state holding the first fact — the daemon's
+    /// answer to that note — never shows in place of the later one, as a
+    /// drag's earlier step would in place of its last.
+    #[test]
+    fn a_fact_said_while_its_note_flies_is_told_by_the_next_and_shown_meanwhile() {
+        let mut mirror = Mirror::new();
+        mirror.watched(changed(1, Some(first_run()))).expect("read");
+        let at = |x: i64| Fact::Place {
+            window: 1,
+            at: (x, 0),
+        };
+        mirror.said(at(80));
+        let first = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            first.detail().to_canonical(),
+            r#"{"place":{"window":1,"x":80,"y":0}}"#
+        );
+        mirror.said(at(110));
+        assert!(mirror.to_tell().is_none(), "a note is in flight");
+        assert_eq!(mirror.place(1), Some((110, 0)));
+        mirror.told(true);
+        let past = with(&first_run(), &["windows", "0"], "x", Value::Integer(80));
+        let past = with(&past, &["windows", "0"], "y", Value::Integer(0));
+        mirror.watched(changed(2, Some(past))).expect("read");
+        assert_eq!(
+            mirror.place(1),
+            Some((110, 0)),
+            "the answer to the first note retired the later fact"
+        );
+        let second = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            second.detail().to_canonical(),
+            r#"{"place":{"window":1,"x":110,"y":0}}"#
+        );
+        mirror.said(at(120));
+        mirror.told(false);
+        assert_eq!(
+            mirror.place(1),
+            Some((120, 0)),
+            "a refusal of a note takes back no fact said after it"
         );
     }
 
