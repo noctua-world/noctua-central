@@ -14,7 +14,9 @@
 //! `pnpm install --frozen-lockfile --ignore-scripts` installs them
 //! ([`install_arguments`]) — no package's install script runs, nothing the
 //! lockfile does not name is fetched, and `node_modules` never sits in a tree
-//! the gates walk.
+//! the gates walk — into a `node_modules` made anew at every build
+//! ([`installed`]), so nothing an earlier build or a cache left there stands
+//! in for a package the lockfile names.
 //!
 //! **What it is handed is closed** ([`entry`]): Tailwind's utilities alone —
 //! no preflight, none of its theme, so its default palette and spacing emit
@@ -49,10 +51,11 @@
 //! An arbitrary value — a colour or a size written out — a custom property, a
 //! colour mixed by an opacity modifier past the design system's tokens
 //! (`§8.8`) and an important flag, each in the markup or in the sheet; and a
-//! package's install script running in the gate, or a package the lockfile
-//! does not name fetched. **What it does not answer:** what the packages the
-//! lockfile names do when they run, which their integrity hashes hold to what
-//! was locked and nothing more; and a size a utility takes as a bare value,
+//! package's install script running in the gate, a package the lockfile
+//! does not name fetched, or a tree left under `target/` run in place of the
+//! install, a link in it taking nothing outside it away. **What it does not
+//! answer:** what the packages the lockfile names do when they run, which
+//! their integrity hashes hold to what was locked and nothing more; and a size a utility takes as a bare value,
 //! which Tailwind writes as a length of its own without its spacing scale —
 //! `border-8` as eight pixels, `w-px`, `h-screen`, `scale-150` — no token
 //! being asked for it.
@@ -364,6 +367,45 @@ pub(crate) fn install_arguments(offline: bool) -> Vec<&'static str> {
         .collect()
 }
 
+/// Installs Tailwind under `out` into a `node_modules` made anew.
+///
+/// What an earlier build left there is taken away first, and `run`, handed
+/// pnpm's flags, installs into nothing, so every package Tailwind runs with
+/// is one this install put there, from the lockfile and pnpm's store.
+///
+/// **Not what pnpm would make of a tree it finds.** CI's Rust cache keeps
+/// `target/`, and of a directory there that is none of cargo's it keeps the
+/// directories and the links and drops every file, pnpm's own record of the
+/// install among them. On Windows, pnpm installing over the tree such a cache
+/// restored left Tailwind's command line unable to find a package it imports,
+/// `picocolors`, while the same commit installed into nothing built the sheet.
+/// The tree is taken away without following a link it holds, so a link that
+/// points out of it takes nothing with it. Offline, pnpm's store has to hold
+/// every package the lockfile names, as it does where the gate once ran
+/// online.
+///
+/// # Errors
+///
+/// A `node_modules` that could not be taken away, and what `run`
+/// refuses.
+fn installed(
+    out: &Path,
+    offline: bool,
+    run: impl FnOnce(&Path, &[&str]) -> Result<String, String>,
+) -> Result<(), String> {
+    let modules = out.join("node_modules");
+    match std::fs::remove_dir_all(&modules) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "{} could not be taken away before Tailwind is installed anew: {error}",
+                modules.display()
+            ));
+        }
+        _ => {}
+    }
+    run(out, &install_arguments(offline)).map(drop)
+}
+
 /// The generated file for the markup under `root`, built in memory: Tailwind
 /// installed under `target/` and run there, `offline` asking pnpm to fetch
 /// nothing.
@@ -395,7 +437,7 @@ pub(crate) fn built(root: &Path, offline: bool) -> Result<(String, usize), Strin
         })?;
     written_if_changed(&out.join("bridge.css"), bridge.as_bytes())?;
     written_if_changed(&out.join("entry.css"), entry(&classes).as_bytes())?;
-    pnpm(&out, &install_arguments(offline))?;
+    installed(&out, offline, pnpm)?;
     let _ = std::fs::remove_file(out.join("sheet.css"));
     pnpm(
         &out,
@@ -473,7 +515,7 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{as_rust, entry, install_arguments, judged, what_it_lacks, written};
+    use super::{as_rust, entry, install_arguments, installed, judged, what_it_lacks, written};
 
     /// A class written as a literal after `class:` is read, each word one
     /// class, with its line; one written any other way is refused at its
@@ -622,6 +664,46 @@ mod tests {
                 "--offline"
             ]
         );
+    }
+
+    /// Tailwind is installed into a `node_modules` made anew.
+    ///
+    /// The tree a cache of `target/` restores, its directories and links kept
+    /// and its files dropped, is gone before pnpm runs, and a link in it is
+    /// taken away without what it points at, a junction on Windows as pnpm
+    /// makes one there; the install's other files are left, and a directory
+    /// with no `node_modules` is no failure.
+    #[test]
+    fn tailwind_is_installed_into_a_node_modules_made_anew() {
+        let held = crate::check::LeavesNothingBehind::new("tailwind-anew");
+        let out = held.root.join("tailwind");
+        let beyond = held.root.join("beyond");
+        let restored = out.join("node_modules/.pnpm/@tailwindcss+cli@4.3.5/node_modules");
+        std::fs::create_dir_all(restored.join("picocolors")).expect("writable");
+        std::fs::create_dir_all(&beyond).expect("writable");
+        std::fs::write(beyond.join("kept"), "").expect("writable");
+        std::fs::write(out.join("package.json"), "{}").expect("writable");
+        nc_platform::testing::link_directory(&beyond, &restored.join("mri")).expect("a link");
+        let mut ran = Vec::new();
+        installed(&out, true, |directory, args| {
+            ran.push((directory.join("node_modules").exists(), args.join(" ")));
+            Ok(String::new())
+        })
+        .expect("installed");
+        assert_eq!(
+            ran,
+            [(
+                false,
+                "install --frozen-lockfile --ignore-scripts --offline".to_owned()
+            )],
+            "pnpm ran over the tree an earlier install left"
+        );
+        assert!(
+            beyond.join("kept").exists(),
+            "a link in the old tree took what it points at with it"
+        );
+        assert!(out.join("package.json").exists());
+        installed(&out, false, |_, _| Ok(String::new())).expect("nothing to take away");
     }
 
     /// The generated file is the sheet as one string literal under its

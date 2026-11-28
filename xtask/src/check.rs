@@ -8146,7 +8146,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1107] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1108] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -8203,6 +8203,7 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1107] = [
     "{relative}:{line} — a `class:` that is not a string literal, whose classes the sheet cannot be built for: write each class out, as `class: \"flex\"`",
     "{relative}:{line} — {why}",
     "{} could not be made: {error}",
+    "{} could not be taken away before Tailwind is installed anew: {error}",
     "{} could not be written: {error}",
     "the CLI is `{}`",
     "`noctua-dev`, `{}`, is removed: no development checkout remains",
@@ -20324,7 +20325,7 @@ mod the_frozen_path_rule {
         ("xtask/sections.rs", 38, 10),
         ("xtask/sha256.rs", 13, 1),
         ("xtask/store.rs", 29, 4),
-        ("xtask/tailwind.rs", 28, 1),
+        ("xtask/tailwind.rs", 30, 1),
         ("xtask/the_pages_reach_the_catalog.rs", 63, 20),
         ("xtask/the_registry_reaches_the_code.rs", 50, 22),
         ("xtask/the_stack_enforces_the_declared_bounds.rs", 32, 6),
@@ -23113,8 +23114,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 961 scratches this tree
-    /// builds, 873 of the 961 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 962 scratches this tree
+    /// builds, 874 of the 962 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23180,7 +23181,7 @@ mod the_frozen_path_rule {
     /// uncancellable — a guarded test deleted and an unguarded one written in
     /// its place moves the second while the first does not.
     #[cfg(test)]
-    const BUILDS_A_SCRATCH: [(&str, usize, usize); 77] = [
+    const BUILDS_A_SCRATCH: [(&str, usize, usize); 78] = [
         ("cli/checkouts.rs", 6, 6),
         ("cli/chosen.rs", 6, 6),
         ("cli/client.rs", 1, 1),
@@ -23267,6 +23268,7 @@ mod the_frozen_path_rule {
         ("xtask/references.rs", 4, 1),
         ("xtask/release.rs", 8, 5),
         ("xtask/sections.rs", 9, 1),
+        ("xtask/tailwind.rs", 1, 1),
         ("xtask/ui.rs", 1, 0),
         ("xtask/wall.rs", 3, 2),
         ("xtask/workflow.rs", 31, 13),
@@ -26290,7 +26292,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 25871;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 25878;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26360,7 +26362,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 33626;
+    const THE_REARRANGEMENTS_JUDGED: usize = 33636;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26414,7 +26416,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **863 of 33,626 are accepted by the first-line
+    /// rules the gates apply: **863 of 33,636 are accepted by the first-line
     /// rule alone, and 579 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -38931,7 +38933,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3709] = [
+    static OPERATORS: [(&str, &str, &str); 3710] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54361,6 +54363,11 @@ Options:
             "tailwind",
             "install_arguments",
             "an offline build fetches nothing",
+        ),
+        (
+            "tailwind",
+            "installed",
+            "Tailwind is installed into a node_modules made anew",
         ),
         (
             "workflow",

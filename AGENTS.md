@@ -396,11 +396,16 @@ sources run that suite whole.
 WebKitGTK, so building it needs `pkg-config` and the `-dev` packages of WebKitGTK 4.1, GTK 3
 and libsoup 3 (Debian's and Ubuntu's `libwebkit2gtk-4.1-dev` brings all three), and the gate
 builds the desktop's sheet with Tailwind, through `pnpm` (`xtask/src/tailwind.rs`), at the
-version `xtask/tailwind/package.json` was locked with. Its suite opens a window on a display
-the test is handed (`nc_platform::testing::Display`): on Linux an `Xvfb` of its own, the same
-`Xvfb` the Leader's suite needs, so no window reaches the person's session and no wrapper is
-needed; on macOS and Windows the session's own. On NixOS, which installs none of these
-system-wide, this is the gate, with every library a build or a run needs on one line:
+version `xtask/tailwind/package.json` was locked with, installed into a `node_modules`
+under `target/tailwind/` made anew at every build: CI's Rust cache keeps that directory's
+folders and links and drops its files, and pnpm installing over what it restored ran
+Tailwind on Windows without a package it imports. So `--offline` needs pnpm's store to hold
+every package the lockfile names, as it does where the gate once ran online. Its suite
+opens a window on a display the test is handed (`nc_platform::testing::Display`): on Linux
+an `Xvfb` of its own, the same `Xvfb` the Leader's suite needs, so no window reaches the
+person's session and no wrapper is needed; on macOS and Windows the session's own. On
+NixOS, which installs none of these system-wide, this is the gate, with every library a
+build or a run needs on one line:
 
 ```bash
 nix-shell -p pkg-config gtk3 webkitgtk_4_1 libsoup_3 xvfb nodejs pnpm \
