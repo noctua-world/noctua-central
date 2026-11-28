@@ -46,6 +46,16 @@
 //! asked once more, runs that request twice: the window cannot tell that
 //! from a request never taken.
 //!
+//! **And it is lent to a command that may wait** ([`Asker::lend`]): a call the
+//! daemon holds for the person waits for an answer the window itself gives,
+//! so the window runs each command on the connection it lends it, attached as
+//! it stands, and asks what must not wait behind it — the read of a held call
+//! and the answer to one (`crate::host::lets_run_aside`) — on a connection made
+//! again and attached again; a command that ran hands its connection back
+//! ([`Asker::take_back`]). One lent holds no secret, so a command asked once
+//! more where its connection was found dead goes on one of its own, which
+//! attaches nothing.
+//!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
 //! Whatever `nc_ipc::client` checks before anything is sent — the endpoint's
@@ -280,6 +290,38 @@ impl Asker {
         }
     }
 
+    /// The connection held lent to a request that may wait for the person —
+    /// a command, which the daemon holds while it waits for a confirmation:
+    /// an asker of the same daemon holding it as it stands to its daemon, and
+    /// no secret, so it attaches nothing and never retires, while this one
+    /// holds none — still what it was to its daemon until it asks again, when
+    /// it makes another, attached again where a secret is held. **So what
+    /// waits on the lent one never waits on this one**
+    /// ([`crate::host::lets_run_aside`]).
+    #[must_use]
+    pub fn lend(&mut self) -> Self {
+        Self {
+            found: self.found.clone(),
+            connection: self.connection.take(),
+            secret: None,
+            standing: self.standing,
+            environment: None,
+        }
+    }
+
+    /// Takes back what `lent` holds once the request it was lent to ran:
+    /// its connection, as it stands to its daemon then, where this asker
+    /// made none meanwhile; one made meanwhile is kept, and the lent one let
+    /// go.
+    pub fn take_back(&mut self, lent: Self) {
+        if self.connection.is_none() {
+            self.connection = lent.connection;
+            if self.standing != Standing::Retired {
+                self.standing = lent.standing;
+            }
+        }
+    }
+
     /// What the connection held is to its daemon.
     #[must_use]
     pub const fn standing(&self) -> Standing {
@@ -292,6 +334,11 @@ impl Asker {
     /// it refused an attach on, so another is made, an ordinary client's.
     async fn connection(&mut self) -> Result<&mut Connection, Unasked> {
         if self.connection.is_none() {
+            // A connection made anew proves nothing yet: the one this asker
+            // was attached on was lent away ([`Self::lend`]).
+            if self.standing == Standing::Attached {
+                self.standing = Standing::Plain;
+            }
             self.connection = Some(nc_ipc::client::connect(&self.found).await?);
         }
         if self.standing == Standing::Plain

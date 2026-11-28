@@ -20122,24 +20122,24 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/client.rs", 29, 1),
+        ("desktop/client.rs", 31, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 65, 4),
-        ("desktop/following_the_daemon.rs", 10, 2),
+        ("desktop/following_the_daemon.rs", 11, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 187, 15),
+        ("desktop/host.rs", 196, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 16),
         ("desktop/main.rs", 24, 6),
-        ("desktop/mirror.rs", 113, 22),
-        ("desktop/over.rs", 38, 2),
+        ("desktop/mirror.rs", 114, 22),
+        ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_what_waits.rs", 39, 3),
+        ("desktop/the_window_answers_what_waits.rs", 41, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -23146,8 +23146,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 965 scratches this tree
-    /// builds, 877 of the 965 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 966 scratches this tree
+    /// builds, 878 of the 966 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23242,7 +23242,7 @@ mod the_frozen_path_rule {
         ("daemon/the_binary_prepares_a_profile.rs", 2, 2),
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 2, 1),
-        ("desktop/following_the_daemon.rs", 6, 6),
+        ("desktop/following_the_daemon.rs", 7, 7),
         ("desktop/host.rs", 2, 2),
         ("desktop/main.rs", 2, 2),
         ("desktop/the_window_opens_hidden.rs", 2, 2),
@@ -26324,7 +26324,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26256;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26286;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26343,7 +26343,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8582;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8592;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26360,7 +26360,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2940;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2943;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26377,7 +26377,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [371, 49, 78, 80, 122];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [386, 49, 78, 80, 123];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26394,7 +26394,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34393;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34475;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26412,7 +26412,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 987;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1003;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26448,8 +26448,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **987 of 34,393 are accepted by the first-line
-    /// rule alone, and 700 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1003 of 34,475 are accepted by the first-line
+    /// rule alone, and 716 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26470,8 +26470,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **371 ascending sorts, 49 descending, 78
-    /// swaps, 80 rotations and 122 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **386 ascending sorts, 49 descending, 78
+    /// swaps, 80 rotations and 123 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **2940 of
+    /// this tree offers, **2943 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -38986,7 +38986,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3826] = [
+    static OPERATORS: [(&str, &str, &str); 3844] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -56217,6 +56217,96 @@ Options:
             "daemon_server",
             "watch",
             "a move of what the surfaces show answers a watch",
+        ),
+        (
+            "desktop_host",
+            "lets_run_aside",
+            "an answer to a held call lets a command run on alone",
+        ),
+        (
+            "desktop_host",
+            "lets_run_aside",
+            "the read of a held call lets a command run on alone",
+        ),
+        (
+            "desktop_host",
+            "lets_run_aside",
+            "nothing else lets a command run on alone",
+        ),
+        (
+            "desktop_host",
+            "witnessed_line",
+            "a test's install is told whether the question is the window's own",
+        ),
+        (
+            "desktop_over",
+            "here",
+            "an agent's call is never the window's own",
+        ),
+        (
+            "desktop_over",
+            "here",
+            "the window's own call names the command it waits on",
+        ),
+        (
+            "desktop_over",
+            "here",
+            "the window's own call holds the arguments it waits on",
+        ),
+        (
+            "desktop_over",
+            "question",
+            "a call made in the window is said to be asked there",
+        ),
+        (
+            "desktop_over",
+            "read",
+            "a call read is nobody's own until the window finds it among its own",
+        ),
+        (
+            "desktop_over",
+            "TheOver",
+            "every text of a question breaks where it must",
+        ),
+        (
+            "desktop_client",
+            "connection",
+            "a connection made anew is attached again",
+        ),
+        (
+            "desktop_client",
+            "take_back",
+            "a connection lent is handed back",
+        ),
+        (
+            "desktop_client",
+            "lend",
+            "the connection lent is the one held",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "the workspace area holding a surface is its own element",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a keyboard put on a workspace area holding a surface goes onto it",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a question cutting off what it draws sideways does not fit",
+        ),
+        (
+            "desktop_surface",
+            "TheWorkspace",
+            "a workspace area holding a surface is a region",
+        ),
+        (
+            "desktop_surface",
+            "TheWorkspace",
+            "a workspace area holding a surface is named by its own text",
         ),
     ];
 

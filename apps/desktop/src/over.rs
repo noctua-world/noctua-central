@@ -6,7 +6,8 @@
 //! **A held call is drawn as the question it is** ([`Pending`], [`view`]):
 //! the command by its display name, the command's name and its arguments as
 //! the kernel holds them, who asks — an agent, by its identifier, or the
-//! person's own call from outside this window — and, for a command declared
+//! person's own call, from outside this window or in it ([`here`]) — and, for
+//! a command declared
 //! irreversible, the mark that says so in words beside a glyph. A held switch
 //! of MCP to on is drawn the same way, without that mark, since undo takes it
 //! back. Declining is where the keyboard starts, and Escape declines: both
@@ -96,6 +97,10 @@ pub struct Pending {
     pub irreversible: bool,
     /// Its arguments, in their canonical form.
     pub args: String,
+    /// Whether it is this window's own call ([`here`]): the kernel says
+    /// nothing of where a call came from, so a call read is none until the
+    /// window finds it among its own.
+    pub here: bool,
 }
 
 impl Pending {
@@ -140,8 +145,25 @@ impl Pending {
             agent,
             irreversible,
             args,
+            here: false,
         })
     }
+}
+
+/// `pending`, told whether it is this window's own call: the person's — no
+/// agent's — naming a command the window runs and still waits on, of those
+/// `called`, each by its name and its arguments' canonical text, with the very
+/// arguments the kernel holds. **What the kernel holds says nothing of where
+/// a call came from**, so a call from outside the window naming the same
+/// command with the same arguments while the window's own waits is taken for
+/// the window's too.
+#[must_use]
+pub fn here(mut pending: Pending, called: &[(String, String)]) -> Pending {
+    pending.here = pending.agent.is_none()
+        && called
+            .iter()
+            .any(|(command, args)| *command == pending.command && *args == pending.args);
+    pending
 }
 
 /// What the next undo takes back, as `kernel.history` answers it, said for
@@ -247,10 +269,11 @@ pub fn question(
         name: format!("{ASKS}{}", pending.serial),
         heading: title.unwrap_or(pending.command.as_str()).to_owned(),
         description: format!("{} {}", pending.command, pending.args),
-        requester: pending.agent.as_ref().map_or_else(
-            || said(Text::ConfirmAskedByYou, locale),
-            |agent| said_with(Text::ConfirmAskedByAgent, locale, &[("agent", agent)]),
-        ),
+        requester: match (&pending.agent, pending.here) {
+            (Some(agent), _) => said_with(Text::ConfirmAskedByAgent, locale, &[("agent", agent)]),
+            (None, true) => said(Text::ConfirmAskedHere, locale),
+            (None, false) => said(Text::ConfirmAskedByYou, locale),
+        },
         irreversible: pending
             .irreversible
             .then(|| said(Text::ConfirmIrreversible, locale)),
@@ -431,7 +454,14 @@ pub fn markup(view: &View) -> String {
 /// question, a modal dialog the engine draws over everything.
 ///
 /// **Its region is no box of its own** (`contents`), so the line stands in
-/// the window's own column.
+/// the window's own column. **And every text of the question breaks where it
+/// must** (`wrap-anywhere`, on the dialog's root, which every text in it
+/// inherits): the design system's dialog breaks a line at a space alone, and
+/// a call's arguments are canonical JSON, which writes none, so an argument
+/// of one long word — a hash, an identifier, a path — would run past the
+/// dialog's edge, cut off where the window is small and scrolled sideways,
+/// where no keyboard reaches, where it is not; broken anywhere, every
+/// argument is read whole at every window size (`NOCTUA.md §11.1`, §12.19).
 #[component]
 pub fn TheOver(view: View) -> Element {
     let View { question, alert } = view;
@@ -454,6 +484,7 @@ pub fn TheOver(view: View) -> Element {
             }
             if let Some(question) = question {
                 Dialog {
+                    class: "wrap-anywhere",
                     name: question.name,
                     heading: question.heading,
                     description: question.description,
@@ -529,6 +560,7 @@ pub(crate) mod tests {
                 agent: Some("agent-1".to_owned()),
                 irreversible: true,
                 args: r#"{"what":"<b>all</b>"}"#.to_owned(),
+                here: false,
             }
         );
         for (word, marked) in [
@@ -573,7 +605,8 @@ pub(crate) mod tests {
     }
 
     /// The question names its call by its serial, says who asks — the agent
-    /// by its identifier, or the person — which call it is and how many more
+    /// by its identifier, or the person, from outside this window or in it,
+    /// an agent's call never said to be the window's — which call it is and how many more
     /// wait behind it, where any does, and carries the mark only for a call
     /// that cannot be taken back, each in the words the registry gives the
     /// locale.
@@ -581,7 +614,7 @@ pub(crate) mod tests {
     fn a_question_says_who_asks_what_and_whether_it_can_be_taken_back() {
         let agents = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
         let own = Pending::read(&held(None, "write")).expect("read");
-        for (locale, by_the_agent, more, mark, answers, alone, by_you) in [
+        for (locale, by_the_agent, more, mark, answers, alone, (by_you, by_here)) in [
             (
                 Locale::En,
                 "Asked by the agent agent-1",
@@ -589,7 +622,10 @@ pub(crate) mod tests {
                 "This cannot be undone",
                 ("Confirm", "Decline"),
                 "Call 7",
-                "Asked by you, from outside this window",
+                (
+                    "Asked by you, from outside this window",
+                    "Asked by you, in this window",
+                ),
             ),
             (
                 Locale::PtBR,
@@ -598,7 +634,10 @@ pub(crate) mod tests {
                 "Isto não pode ser desfeito",
                 ("Confirmar", "Recusar"),
                 "Chamada 7",
-                "Pedido por você, de fora desta janela",
+                (
+                    "Pedido por você, de fora desta janela",
+                    "Pedido por você, nesta janela",
+                ),
             ),
         ] {
             let asked = question(&agents, Some("Wipe"), 2, locale);
@@ -614,7 +653,52 @@ pub(crate) mod tests {
             assert_eq!(asked.heading, "reference.wipe");
             assert_eq!(asked.requester, by_you);
             assert_eq!(asked.irreversible, None);
+            let made_here = Pending {
+                here: true,
+                ..own.clone()
+            };
+            assert_eq!(question(&made_here, None, 0, locale).requester, by_here);
+            let agents_here = Pending {
+                here: true,
+                ..agents.clone()
+            };
+            assert_eq!(
+                question(&agents_here, None, 0, locale).requester,
+                by_the_agent
+            );
         }
+    }
+
+    /// A call held is the window's own where it is the person's and names a
+    /// command the window still waits on with the very arguments the kernel
+    /// holds: never an agent's, whatever it names, and never a call naming
+    /// another command, or the same command with other arguments; and a
+    /// call read is none until the window finds it among its own.
+    #[test]
+    fn a_call_held_is_the_windows_own_where_it_names_what_the_window_waits_on() {
+        let own = Pending::read(&held(None, "write")).expect("read");
+        assert!(!own.here, "a call read is nobody's yet");
+        let args = r#"{"what":"<b>all</b>"}"#;
+        let waiting = |command: &str, args: &str| vec![(command.to_owned(), args.to_owned())];
+        assert!(super::here(own.clone(), &waiting("reference.wipe", args)).here);
+        let among = vec![
+            ("settings.mcp.set".to_owned(), r#"{"on":true}"#.to_owned()),
+            ("reference.wipe".to_owned(), args.to_owned()),
+        ];
+        assert!(super::here(own.clone(), &among).here);
+        for (command, other) in [
+            ("reference.wipe", r#"{"what":"<b>some</b>"}"#),
+            ("reference.wipe", "{}"),
+            ("reference.keep", args),
+        ] {
+            assert!(
+                !super::here(own.clone(), &waiting(command, other)).here,
+                "{command} {other}"
+            );
+        }
+        assert!(!super::here(own, &[]).here);
+        let agents = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
+        assert!(!super::here(agents, &waiting("reference.wipe", args)).here);
     }
 
     /// The line's countdown is the design system's two forms, each the
@@ -870,6 +954,15 @@ pub(crate) mod tests {
             None,
             Locale::En,
         ));
+        assert!(
+            drawn.contains(r#"<div class="nd-dialog wrap-anywhere" data-nd-dialog="confirm-7""#),
+            "the question's every text breaks where it must, an argument of one long word \
+             among them: {drawn}"
+        );
+        assert!(
+            crate::sheet::SHEET.contains(".wrap-anywhere{overflow-wrap:anywhere}"),
+            "the question breaks its texts by a utility the sheet holds"
+        );
         for part in [
             r#"data-nd-dialog="confirm-7""#,
             r#"data-nd-shown="true""#,

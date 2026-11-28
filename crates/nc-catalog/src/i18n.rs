@@ -4975,6 +4975,13 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ],
     ),
     (
+        "interface.confirm.asked-here",
+        [
+            "Asked by you, in this window",
+            "Pedido por você, nesta janela",
+        ],
+    ),
+    (
         "interface.confirm.call-alone",
         ["Call {serial}", "Chamada {serial}"],
     ),
@@ -5026,6 +5033,10 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Info line", "Linha de informações"],
     ),
     ("interface.part.sidebar", ["Sidebar", "Barra lateral"]),
+    (
+        "interface.part.workspace",
+        ["Workspace", "Área de trabalho"],
+    ),
     (
         "interface.prompt.nothing-handles",
         [
@@ -5938,6 +5949,7 @@ pub const KEYS: &[&str] = &[
     "interface.channel.staging",
     "interface.confirm.asked-by-agent",
     "interface.confirm.asked-by-you",
+    "interface.confirm.asked-here",
     "interface.confirm.call-alone",
     "interface.confirm.call-with-more",
     "interface.confirm.confirm",
@@ -5954,6 +5966,7 @@ pub const KEYS: &[&str] = &[
     "interface.part.footer",
     "interface.part.info-line",
     "interface.part.sidebar",
+    "interface.part.workspace",
     "interface.prompt.nothing-handles",
     "interface.prompt.send",
     "interface.seat.numbered",

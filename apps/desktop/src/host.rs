@@ -86,8 +86,12 @@
 //! page's word for the person's own press there ([`Said::Answer`]) is sent as
 //! a confirm or a decline for the call being asked about and no other, from a
 //! question that has stood to be read ([`crate::over::answered`]) — which no
-//! command, key, list, control or surface reaches. A window whose secret a
-//! daemon refuses was another daemon's: it announces where it runs and ends.
+//! command, key, list, control or surface reaches. **A call the window makes
+//! itself is asked in it too** ([`lets_run_aside`]): a command waits on the
+//! connection it was lent, and the read that draws a held call's question
+//! and the answer to one never wait behind it, nor does what the window asks
+//! after them. A window whose secret a daemon refuses was another daemon's:
+//! it announces where it runs and ends.
 //! **Before an undo, the info line says what it takes back**
 //! ([`SHOWN_BEFORE`], `crate::client::Asker::run`): `kernel.history`'s next
 //! step, and the agent that made it.
@@ -252,7 +256,12 @@ pub struct Witnessed {
     /// Its width and height in CSS pixels.
     pub page: (u32, u32),
     /// Whether every element drawn stands inside the window, or inside
-    /// something that clips it, each way.
+    /// something that clips it, each way — **and whether every element of the
+    /// question open holds all of what it draws across its own width**, none
+    /// cutting off or scrolling sideways what it says, since what a question
+    /// asks about is read whole or confirmed unread (`NOCTUA.md §11.1`): a box
+    /// that clips sideways holds what it cuts off inside it, so the first
+    /// half alone would count a call's arguments cut off as fitting.
     pub fits: bool,
     /// Whether every line of the footer stands wholly inside the window and
     /// inside every box that clips it: the footer's lines stay (§12.19).
@@ -421,8 +430,14 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         .flatten()
 }
 
-/// What the system says of a window, as a test's install prints it.
+/// What the system says of a window, and what the window knows of the
+/// question it draws, as a test's install prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "facts a test's install is told of a window, each independent of the others: \
+              there is no state they move through, so no machine to write"
+)]
 pub struct Windowed {
     /// Whether it is shown.
     pub shown: bool,
@@ -433,6 +448,9 @@ pub struct Windowed {
     pub at: Option<(i64, i64)>,
     /// Whether it is attached as the desktop its daemon started.
     pub attached: bool,
+    /// Whether the question it draws asks about a call of its own
+    /// (`crate::over::here`), and so says it was asked in this window.
+    pub here: bool,
 }
 
 /// The line a test's install prints of what its window and its page show:
@@ -467,12 +485,13 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
             .join(";")
     };
     format!(
-        "witnessed shown={} decorated={} attached={} at={at} drawn={drawn:016x} page={}x{} \
-         fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
+        "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
+         page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
          pressable={pressable} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
+        bit(window.here),
         seen.page.0,
         seen.page.1,
         bit(seen.fits),
@@ -1452,6 +1471,7 @@ fn probed_question(locale: nc_catalog::Locale) -> String {
         agent: None,
         irreversible: false,
         args: r#"{"on":true}"#.to_owned(),
+        here: false,
     };
     crate::footer::draw(&crate::over::markup(&crate::over::view(
         Some((&pending, None, 0)),
@@ -2121,111 +2141,248 @@ fn following(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<()
         .map(drop)
 }
 
+/// Where the loop sends what it asks the daemon: the asking thread, which
+/// outlives it.
+pub type Asks = tokio::sync::mpsc::UnboundedSender<Ask>;
+
+/// Whether `ask`, sent while a command the window runs is still unanswered,
+/// lets that command run on alone: **an answer to a held call, and the read
+/// that draws the question for one**, which never wait behind a command the
+/// daemon may be holding for that very answer — the window's own call to what
+/// cannot be undone, or to switch MCP on (`NOCTUA.md §11.1`). Anything else
+/// waits for the command before it, so what the person does reaches the
+/// daemon in the order it was done.
+#[must_use]
+pub const fn lets_run_aside(ask: &Ask) -> bool {
+    matches!(ask, Ask::Held(_) | Ask::Settle { .. })
+}
+
+/// A command the window runs that was let run on alone, on the connection it
+/// was lent: what it was called with — its name and its arguments'
+/// canonical text — and its run, until it ends.
+struct Aside {
+    /// The command, and its arguments' canonical text.
+    called: (String, String),
+    /// Its run, which hands back the asker it was lent.
+    running: tokio::task::JoinHandle<Box<Asker>>,
+}
+
+/// What woke the asking thread while a command ran: the command's end, with
+/// the asker it was lent, or the next thing the loop asks — none once the
+/// loop has ended.
+enum Woke {
+    /// The command ran.
+    Ran(Result<Box<Asker>, tokio::task::JoinError>),
+    /// The loop asked this.
+    Asked(Option<Ask>),
+}
+
+/// What the asking thread holds while a command it lent its connection to
+/// runs: the queue the loop asks through, what was asked behind the command,
+/// and the commands let run on alone.
+struct Waiting<'held> {
+    /// What the loop asks.
+    asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
+    /// What was asked behind a command and is still to be asked.
+    next: &'held mut std::collections::VecDeque<Ask>,
+    /// The commands let run on alone.
+    aside: &'held mut Vec<Aside>,
+}
+
+/// A command run on the connection lent it, and what is asked meanwhile.
+impl Waiting<'_> {
+    /// Runs the command `dispatch` names on the connection `asker` lends it —
+    /// the attached one, made first where none is held, so a call it makes is
+    /// held where the daemon holds one — taking what the loop asks meanwhile
+    /// into the queue, until it ran, when its connection is taken back, or
+    /// until [`lets_run_aside`] lets it run on alone, what let it go asked
+    /// first; false once the loop has ended.
+    async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
+        let Ask::Dispatch {
+            command,
+            arguments,
+            clear,
+            locale,
+        } = dispatch
+        else {
+            return true;
+        };
+        let _ = asker.attached().await;
+        let called = (command.clone(), arguments.to_canonical());
+        let mut lent = Box::new(asker.lend());
+        let mut running = tokio::spawn(async move {
+            lent.run((&command, arguments), clear, locale).await;
+            lent
+        });
+        loop {
+            let woke = tokio::select! {
+                ran = &mut running => Woke::Ran(ran),
+                more = self.asks.recv() => Woke::Asked(more),
+            };
+            match woke {
+                Woke::Ran(ran) => {
+                    if let Ok(lent) = ran {
+                        asker.take_back(*lent);
+                    }
+                    return true;
+                }
+                Woke::Asked(Some(more)) if lets_run_aside(&more) => {
+                    self.next.push_front(more);
+                    self.aside.push(Aside { called, running });
+                    return true;
+                }
+                Woke::Asked(Some(more)) => self.next.push_back(more),
+                Woke::Asked(None) => return false,
+            }
+        }
+    }
+}
+
 /// Starts the thread that asks the daemon of `found` what the loop sends it,
-/// one request at a time, until the loop has ended; whether a note was
-/// taken reaches the loop through `proxy`.
+/// in the order it is sent, until the loop has ended; what came of it reaches
+/// the loop through `proxy`.
 fn asking(
     found: Found,
     proxy: EventLoopProxy<Arrived>,
     secrets: std::sync::mpsc::Receiver<nc_ipc::Secret>,
-) -> std::io::Result<std::sync::mpsc::Sender<Ask>> {
+) -> std::io::Result<Asks> {
     let runtime = runtime_that_keeps_alive()?;
-    let (sender, asks) = std::sync::mpsc::channel::<Ask>();
+    let (sender, asks) = tokio::sync::mpsc::unbounded_channel::<Ask>();
     std::thread::Builder::new()
         .name("noctua-asking".to_owned())
-        .spawn(move || {
-            let mut asker = Asker::new(found);
-            // What a window whose secret is refused announces, so the daemon
-            // answering starts its own desktop where this one ran.
-            asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
-            let mut standing = asker.standing();
-            while let Ok(ask) = asks.recv() {
-                if let Ok(secret) = secrets.try_recv() {
-                    asker.hand(secret);
-                }
-                match ask {
-                    Ask::Renew => {
-                        asker.renew();
-                        let _ = runtime.block_on(asker.attached());
-                    }
-                    Ask::Attach => {
-                        // A daemon that is not there is attached to by the
-                        // next request that reaches one.
-                        let _ = runtime.block_on(asker.attached());
-                    }
-                    Ask::Held(serial) => {
-                        let held = Ask::Held(serial);
-                        if let (Some(command), Some(args)) = (held.command(), held.arguments())
-                            && let Ok(read) = runtime.block_on(asker.dispatch(command, args))
-                        {
-                            let pending = read.ok().as_ref().and_then(Pending::read);
-                            let _ = proxy.send_event(Arrived::Held(serial, pending));
-                        }
-                    }
-                    Ask::Surface(surface) => {
-                        let read = Ask::Surface(surface.clone());
-                        let surfaced = match (read.command(), read.arguments()) {
-                            (Some(command), Some(args)) => {
-                                match runtime.block_on(asker.dispatch(command, args)) {
-                                    Ok(Ok(answer)) => Surfaced::Answered(answer),
-                                    Ok(Err(_)) => Surfaced::Refused,
-                                    Err(_) => Surfaced::Unasked,
-                                }
-                            }
-                            _ => Surfaced::Unasked,
-                        };
-                        let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
-                    }
-                    Ask::Settle { pending, confirmed } => {
-                        // A call no longer held was answered by its wait's
-                        // end, which the state then says; an answer the
-                        // daemon did not take is asked for again.
-                        let taken = runtime.block_on(asker.settle(pending, confirmed)).is_ok();
-                        let _ = proxy.send_event(Arrived::Settled(pending, taken));
-                    }
-                    Ask::Note(note) => {
-                        let taken = runtime.block_on(asker.note(note)).is_ok();
-                        // A loop that has ended has no use for the answer.
-                        let _ = proxy.send_event(Arrived::Told(taken));
-                    }
-                    Ask::Registry => {
-                        let listings: Option<Vec<_>> = nc_catalog::Locale::ALL
-                            .iter()
-                            .map(|locale| runtime.block_on(asker.registry(*locale)).ok())
-                            .collect();
-                        if let Some(listings) = listings {
-                            let _ = proxy
-                                .send_event(Arrived::Registry(Commands::from_registry(&listings)));
-                        }
-                    }
-                    Ask::Dispatch {
-                        command,
-                        arguments,
-                        clear,
-                        locale,
-                    } => {
-                        runtime.block_on(asker.run((&command, arguments), clear, locale));
-                    }
-                    other @ Ask::Close(_) => {
-                        if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
-                            // What the daemon answers reaches the window
-                            // through the state it then holds.
-                            let _ = runtime.block_on(asker.dispatch(command, args));
-                        }
-                    }
-                }
-                if asker.standing() != standing {
-                    standing = asker.standing();
-                    let _ = proxy.send_event(Arrived::Standing(standing));
+        .spawn(move || runtime.block_on(asks_in_turn(found, &proxy, asks, &secrets)))?;
+    Ok(sender)
+}
+
+/// What the asking thread does: each thing the loop asks, asked of the daemon
+/// of `found` in the order it was sent, and what came of it sent to the loop
+/// through `proxy`, until the loop has ended.
+///
+/// **A command runs on the connection it is lent** ([`Asker::lend`]), the
+/// attached one, while this waits for it — and takes nothing else meanwhile
+/// unless [`lets_run_aside`] says so: then the command goes on alone, on that
+/// connection, and what was asked behind it goes on a connection made anew,
+/// the answer and the read first. So a call the daemon holds for the person —
+/// the window's own among them — waits on its own connection, and the read
+/// that draws its question, the person's answer to it, and everything the
+/// window asks meanwhile go on; and a command that ran is handed its
+/// connection back ([`Asker::take_back`]). **A call held is the window's own**
+/// where it is the person's and names a command this window let run on alone,
+/// with the same arguments, which has not ended (`crate::over::here`).
+async fn asks_in_turn(
+    found: Found,
+    proxy: &EventLoopProxy<Arrived>,
+    mut asks: tokio::sync::mpsc::UnboundedReceiver<Ask>,
+    secrets: &std::sync::mpsc::Receiver<nc_ipc::Secret>,
+) {
+    let mut asker = Asker::new(found);
+    // What a window whose secret is refused announces, so the daemon
+    // answering starts its own desktop where this one ran.
+    asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
+    let mut standing = asker.standing();
+    let mut next = std::collections::VecDeque::new();
+    let mut aside: Vec<Aside> = Vec::new();
+    loop {
+        let ask = match next.pop_front() {
+            Some(ask) => ask,
+            None => match asks.recv().await {
+                Some(ask) => ask,
+                None => return,
+            },
+        };
+        if let Ok(secret) = secrets.try_recv() {
+            asker.hand(secret);
+        }
+        aside.retain(|one| !one.running.is_finished());
+        match ask {
+            Ask::Renew => {
+                asker.renew();
+                let _ = asker.attached().await;
+            }
+            Ask::Attach => {
+                // A daemon that is not there is attached to by the next
+                // request that reaches one.
+                let _ = asker.attached().await;
+            }
+            Ask::Held(serial) => {
+                let held = Ask::Held(serial);
+                if let (Some(command), Some(args)) = (held.command(), held.arguments())
+                    && let Ok(read) = asker.dispatch(command, args).await
+                {
+                    let called: Vec<(String, String)> =
+                        aside.iter().map(|one| one.called.clone()).collect();
+                    let pending = read
+                        .ok()
+                        .as_ref()
+                        .and_then(Pending::read)
+                        .map(|pending| crate::over::here(pending, &called));
+                    let _ = proxy.send_event(Arrived::Held(serial, pending));
                 }
             }
-        })?;
-    Ok(sender)
+            Ask::Surface(surface) => {
+                let read = Ask::Surface(surface.clone());
+                let surfaced = match (read.command(), read.arguments()) {
+                    (Some(command), Some(args)) => match asker.dispatch(command, args).await {
+                        Ok(Ok(answer)) => Surfaced::Answered(answer),
+                        Ok(Err(_)) => Surfaced::Refused,
+                        Err(_) => Surfaced::Unasked,
+                    },
+                    _ => Surfaced::Unasked,
+                };
+                let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
+            }
+            Ask::Settle { pending, confirmed } => {
+                // A call no longer held was answered by its wait's end, which
+                // the state then says; an answer the daemon did not take is
+                // asked for again.
+                let taken = asker.settle(pending, confirmed).await.is_ok();
+                let _ = proxy.send_event(Arrived::Settled(pending, taken));
+            }
+            Ask::Note(note) => {
+                let taken = asker.note(note).await.is_ok();
+                // A loop that has ended has no use for the answer.
+                let _ = proxy.send_event(Arrived::Told(taken));
+            }
+            Ask::Registry => {
+                let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
+                for locale in nc_catalog::Locale::ALL {
+                    match asker.registry(*locale).await {
+                        Ok(listed) => listings.push(listed),
+                        Err(_) => break,
+                    }
+                }
+                if listings.len() == nc_catalog::Locale::ALL.len() {
+                    let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
+                }
+            }
+            dispatch @ Ask::Dispatch { .. } => {
+                let mut waiting = Waiting {
+                    asks: &mut asks,
+                    next: &mut next,
+                    aside: &mut aside,
+                };
+                if !waiting.ran(&mut asker, dispatch).await {
+                    return;
+                }
+            }
+            other @ Ask::Close(_) => {
+                if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
+                    // What the daemon answers reaches the window through the
+                    // state it then holds.
+                    let _ = asker.dispatch(command, args).await;
+                }
+            }
+        }
+        if asker.standing() != standing {
+            standing = asker.standing();
+            let _ = proxy.send_event(Arrived::Standing(standing));
+        }
+    }
 }
 
 /// Sends the daemon the note of what this window said and has not told it,
 /// where there is one and none is in flight.
-fn tell(mirror: &mut Mirror, asks: &std::sync::mpsc::Sender<Ask>) {
+fn tell(mirror: &mut Mirror, asks: &Asks) {
     // A note past its bound took its facts back, and says nothing.
     if let Some(Ok(note)) = mirror.to_tell()
         && asks.send(Ask::Note(note)).is_err()
@@ -2733,7 +2890,7 @@ struct Running<'said> {
     /// were read at (`Mirror::keys`).
     keys_read: u64,
     /// The asking thread.
-    asks: std::sync::mpsc::Sender<Ask>,
+    asks: Asks,
     /// The size the state asked last that the window applied, or the one it
     /// said its system gave it.
     sized: Option<(i64, i64)>,
@@ -2945,6 +3102,8 @@ impl Running<'_> {
                 decorated: opened.window.is_decorated(),
                 at: corner(&opened.window),
                 attached: self.standing == Standing::Attached,
+                here: self.question.is_some()
+                    && self.pending.as_ref().is_some_and(|pending| pending.here),
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
         }
@@ -2989,7 +3148,7 @@ impl Running<'_> {
             crate::drawer::markup(&drawer),
             (
                 crate::sidebar::markup(&sidebar),
-                crate::surface::workspace_markup(workspace),
+                crate::surface::workspace_markup(workspace.map(|view| (view, self.context.locale))),
             ),
         );
         let told = match (shell, window) {
@@ -3115,8 +3274,9 @@ impl Running<'_> {
     /// loaded and been drawn — a place put before then would be lost with
     /// the page that could not take it — and only when the state moved it
     /// from where the window last put it or the page last said it went: on a
-    /// part's own element, or given up to nothing for the workspace area,
-    /// which holds nothing a keyboard is on yet. A part that cannot take it —
+    /// part's own element — the workspace area's own while it holds a surface,
+    /// a stop of the keyboard then — or given up to nothing for a workspace
+    /// area that holds none. A part that cannot take it —
     /// not drawn, hidden or inert — the page answers with where the keyboard
     /// is, which this window then says as the seat's focus, so the state
     /// follows the page ([`crate::page::SCRIPT`]).
@@ -3591,7 +3751,7 @@ fn flow_of(standing: Standing, lost: bool) -> ControlFlow {
 /// it, an ordinary client.
 fn reading_the_secret(
     handed: std::sync::mpsc::Sender<nc_ipc::Secret>,
-    asks: std::sync::mpsc::Sender<Ask>,
+    asks: Asks,
 ) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("noctua-secret".to_owned())
@@ -3789,6 +3949,46 @@ pub(crate) mod tests {
         assert!(!showing.shows(), "loaded, and not asked");
         showing.want(false);
         assert!(!showing.shows(), "loaded, and asked to hide");
+    }
+
+    /// What lets a command the window runs go on alone is the read that draws
+    /// a held call's question and the answer to one, and nothing else: every
+    /// other ask — a note, a command, a close, a surface read, the registry,
+    /// an attach — waits for the command before it, so the person's acts keep
+    /// their order.
+    #[test]
+    pub(crate) fn only_a_held_calls_read_and_its_answer_let_a_command_run_on_alone() {
+        let locale = nc_catalog::Locale::En;
+        for ask in [
+            Ask::Held(7),
+            Ask::Settle {
+                pending: 7,
+                confirmed: true,
+            },
+            Ask::Settle {
+                pending: 7,
+                confirmed: false,
+            },
+        ] {
+            assert!(super::lets_run_aside(&ask), "{ask:?}");
+        }
+        let note = nc_ipc::Note::new(Value::object([(
+            "draft",
+            Value::object([("text", Value::text("a"))]),
+        )]))
+        .expect("a note");
+        for ask in [
+            Ask::bare("kernel.undo", locale),
+            Ask::bare("settings.mcp.set", locale),
+            Ask::Note(note),
+            Ask::Close(1),
+            Ask::Surface("surface-1".to_owned()),
+            Ask::Registry,
+            Ask::Attach,
+            Ask::Renew,
+        ] {
+            assert!(!super::lets_run_aside(&ask), "{ask:?}");
+        }
     }
 
     /// An answer to a held call is no command: it dispatches nothing, as an
@@ -4214,10 +4414,11 @@ pub(crate) mod tests {
             decorated: false,
             at: Some((-4, 60)),
             attached: true,
+            here: false,
         };
         assert_eq!(
             witnessed_line(window, 0xab, &seen),
-            "witnessed shown=1 decorated=0 attached=1 at=-4,60 drawn=00000000000000ab \
+            "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
              shows=footer,drawer asked=9!@440,253 \
              pressable=surface-3#/children/0@20,30;surface-3#/@5,6 \
@@ -4240,10 +4441,12 @@ pub(crate) mod tests {
             decorated: true,
             at: None,
             attached: false,
+            here: true,
         };
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
-            "witnessed shown=0 decorated=1 attached=0 at=- drawn=ffffffffffffffff page=320x240 \
+            "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
+             page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
              seats=-"
         );

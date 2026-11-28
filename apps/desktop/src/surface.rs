@@ -72,7 +72,8 @@ use std::collections::BTreeMap;
 
 use dioxus::prelude::*;
 use nc_canon::Value;
-use nc_catalog::KERNEL;
+use nc_catalog::interface::Text;
+use nc_catalog::{KERNEL, Locale};
 use noctua_design::{
     Button, Divider, Heading, HeadingLevel, HeadingSize, Input, List, ListItem, NumberInput,
     Paragraph, ParagraphTone, Switch, Textarea,
@@ -562,12 +563,13 @@ pub fn answered(id: &str, answer: &Value) -> Option<View> {
 /// by.
 pub const WORKSPACE: &str = "noctua-workspace";
 
-/// The workspace area's markup, holding `view` where the page in front of the
-/// window's workspace area is a surface the window read: its region, whole.
+/// The workspace area's markup, holding the surface of `shown` where the page
+/// in front of the window's workspace area is a surface the window read, and
+/// named in its locale: its region, whole.
 #[must_use]
-pub fn workspace_markup(view: Option<&View>) -> String {
+pub fn workspace_markup(shown: Option<(&View, Locale)>) -> String {
     dioxus_ssr::render_element(rsx! {
-        TheWorkspace { view: view.cloned() }
+        TheWorkspace { shown: shown.map(|(view, locale)| (view.clone(), locale)) }
     })
 }
 
@@ -576,15 +578,25 @@ pub fn workspace_markup(view: Option<&View>) -> String {
 ///
 /// **A surface it holds is a stop of the keyboard**, since the area scrolls
 /// what is taller than it and the system's webview gives a box that scrolls
-/// no stop of its own, so a keyboard alone reaches all of it (§12.19); an
-/// area that holds nothing is no stop, and the keyboard given up to it is on
+/// no stop of its own, so a keyboard alone reaches all of it (§12.19) — **a
+/// region named by the interface's own text for it**, in the window's locale,
+/// so a screen reader says what the stop it reaches is, as it does of the
+/// expanded info line's box and the drawer's content; an area that holds
+/// nothing is no stop and no region, and the keyboard given up to it is on
 /// nothing in the page.
 #[component]
-pub fn TheWorkspace(view: Option<View>) -> Element {
-    let stop = view.as_ref().map(|_| "0");
+pub fn TheWorkspace(shown: Option<(View, Locale)>) -> Element {
+    let (stop, region, named) = shown.as_ref().map_or((None, None, None), |(_, locale)| {
+        (
+            Some("0"),
+            Some("region"),
+            Some(crate::text::said(Text::PartWorkspace, *locale)),
+        )
+    });
     rsx! {
-        div { id: WORKSPACE, class: "flex-1 overflow-y-auto", tabindex: stop,
-            if let Some(view) = view {
+        div { id: WORKSPACE, class: "flex-1 overflow-y-auto", tabindex: stop, role: region,
+            "aria-label": named,
+            if let Some((view, _)) = shown {
                 TheSurface { view }
             }
         }
@@ -1775,7 +1787,8 @@ pub(crate) mod tests {
 
     /// The workspace area holds the surface the page in front of it shows,
     /// and is then a stop of the keyboard, since it scrolls what is taller
-    /// than it; holding nothing, it is no stop.
+    /// than it — a region named by the interface's own text for it, in the
+    /// window's locale; holding nothing, it is no stop and no region.
     #[test]
     pub(crate) fn the_workspace_area_holds_its_surface_and_is_then_a_stop() {
         assert_eq!(
@@ -1783,14 +1796,19 @@ pub(crate) mod tests {
             "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>"
         );
         let view = shown(SHOWN);
-        let written = super::workspace_markup(Some(&view));
-        assert!(
-            written.starts_with(
-                "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" tabindex=\"0\">"
-            ),
-            "{written}"
-        );
-        assert!(written.contains(&markup(&view)), "{written}");
+        for locale in nc_catalog::Locale::ALL.iter().copied() {
+            let named = crate::text::said(nc_catalog::interface::Text::PartWorkspace, locale);
+            assert!(!named.is_empty() && !named.starts_with("part."), "{named}");
+            let written = super::workspace_markup(Some((&view, locale)));
+            assert!(
+                written.starts_with(&format!(
+                    "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" \
+                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+                )),
+                "{written}"
+            );
+            assert!(written.contains(&markup(&view)), "{written}");
+        }
         assert!(
             crate::sheet::SHEET.contains(".overflow-y-auto{"),
             "the area scrolls by a utility the sheet holds"

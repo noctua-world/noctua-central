@@ -85,6 +85,12 @@ params = []
 shown = "The confirmation surface, under a call the person made from the command line."
 
 [[text]]
+id = "confirm.asked-here"
+text = "interface.confirm.asked-here"
+params = []
+shown = "The confirmation surface, under a call the person made in the Noctua window itself."
+
+[[text]]
 id = "confirm.call-alone"
 text = "interface.confirm.call-alone"
 params = ["serial"]
@@ -191,6 +197,12 @@ id = "part.info-line"
 text = "interface.part.info-line"
 params = []
 shown = "The info line's name, for a screen reader, on the box it scrolls in while it is expanded."
+
+[[text]]
+id = "part.workspace"
+text = "interface.part.workspace"
+params = []
+shown = "The workspace area's name, for a screen reader, while it holds a plugin's surface and is a stop of the keyboard."
 
 [[text]]
 id = "settings.language.system"

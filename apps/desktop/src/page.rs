@@ -186,11 +186,15 @@ pub const DRAFT: &str = "draft";
 /// anything in the workspace area or given up to nothing in the page — a press
 /// on nothing, outside a draw — as the workspace area; a window that loses the
 /// keyboard to another keeps its place and says nothing. `focus` puts it on a
-/// part's own element, and gives it up to nothing for the workspace area.
+/// part's own element — the workspace area's own while the area holds a
+/// surface, and is a stop of the keyboard then (`crate::surface`), unless the
+/// keyboard is on something in it already — and gives it up to nothing for a
+/// workspace area that holds none.
 ///
 /// **A draw never leaves the keyboard on nothing behind the state's back**:
 /// one that takes away the element the keyboard is on — the leader menu's
-/// list, closed in a drawer that still shows a page — or leaves it unable to
+/// list, closed in a drawer that still shows a page, or a surface's control
+/// the plugin rendered the surface anew without — or leaves it unable to
 /// take it — the expanded info line's box, no stop once the line collapses,
 /// or the leader menu's list become the command list, which the prompt
 /// walks — puts it on the own element of the part it was in, where that part
@@ -406,7 +410,8 @@ pub const SCRIPT: &str = r"(() => {
         || document.querySelector('#noctua-' + where + ' [role=toolbar] button')
       : where === 'modeline' ? document.querySelector('footer .nd-footer-line[data-nd-kind=modeline] button')
         : where === 'info' ? document.querySelector('footer .nd-footer-line[data-nd-kind=info] .nd-footer-line-toggle')
-          : null;
+          : where === 'workspace' ? document.querySelector('#noctua-workspace[tabindex]')
+            : null;
   const takes = (element) => element !== null && !element.closest('[inert], [hidden]');
   const TAKERS = '[tabindex], a[href], button:enabled, input:enabled, select:enabled, textarea:enabled';
   const keeps = (element) => takes(element) && element.matches(TAKERS) && element.getClientRects().length > 0;
@@ -416,11 +421,13 @@ pub const SCRIPT: &str = r"(() => {
   };
   const place = (where) => {
     const active = document.activeElement;
+    const element = partOf(where);
     if (where === 'workspace') {
-      if (active && active !== document.body && !active.closest('#noctua-workspace')) active.blur();
+      if (active && active !== document.body && active.closest('#noctua-workspace') && keeps(active)) return;
+      if (keeps(element)) element.focus();
+      else if (active && active !== document.body) active.blur();
       return;
     }
-    const element = partOf(where);
     if (!takes(element)) {
       say('focus ' + keyboardAt());
       return;
@@ -628,6 +635,10 @@ pub const SCRIPT: &str = r"(() => {
         if ((box.left < -0.5 || box.right > width + 0.5) && !clipped(element, true)) fits = false;
         if ((box.top < -0.5 || box.bottom > height + 0.5) && !clipped(element, false)) fits = false;
       }
+      const asking = document.querySelector('#noctua-over dialog[open]');
+      for (const element of asking ? [asking, ...asking.querySelectorAll('*')] : []) {
+        if (rendered(element) && element.scrollWidth - element.clientWidth > 1) fits = false;
+      }
       const inside = (box, outer) => box.left >= outer.left - 0.5 && box.top >= outer.top - 0.5
         && box.right <= outer.right + 0.5 && box.bottom <= outer.bottom + 0.5;
       const whole = (element) => {
@@ -797,7 +808,7 @@ fn Document(sheets: Vec<&'static str>, footer: View) -> Element {
             main { id: "noctua", class: "flex h-full w-full flex-col",
                 div { class: "flex flex-1 overflow-hidden",
                     TheSidebar { view: crate::sidebar::View::hidden() }
-                    TheWorkspace { view: None }
+                    TheWorkspace { shown: None }
                 }
                 TheFooter { view: footer }
                 TheDrawer { view: crate::drawer::View::hidden() }
@@ -1120,10 +1131,6 @@ pub(crate) mod tests {
              : element.closest('footer .nd-footer-line[data-nd-kind=modeline]') ? 'modeline'\n            \
              : element.closest('#noctua-workspace') ? 'workspace' : null;"
                 .to_owned(),
-            "if (where === 'workspace') {\n      \
-             if (active && active !== document.body && !active.closest('#noctua-workspace')) \
-             active.blur();"
-                .to_owned(),
             "const flags = (event) => [event.ctrlKey, event.altKey, event.shiftKey, \
              event.metaKey || superDown];"
                 .to_owned(),
@@ -1306,9 +1313,12 @@ pub(crate) mod tests {
     /// draw that replaces the alert line's control under the keyboard puts it
     /// on the control as drawn, and one that takes the line or a question
     /// away, or a question closing, puts it where the window put it last; the
-    /// question keeps it while it is open; and the witness says a keyboard on
-    /// an element that cannot take it as on nothing, and holds every box that
-    /// scrolls to being a stop of the keyboard or holding one. What each does
+    /// question keeps it while it is open; the workspace area holding a
+    /// surface takes it on its own element, unless it is on something in the
+    /// area already; and the witness says a keyboard on an element that
+    /// cannot take it as on nothing, holds every box that scrolls to being a
+    /// stop of the keyboard or holding one, and counts a question that cuts
+    /// off or scrolls sideways anything it draws as not fitting. What each does
     /// in the system's webview is held by
     /// `apps/desktop/tests/the_window_follows_its_daemon.rs`, the window
     /// suite, and by `--probe`'s exercise (`crate::host::Exercised::lined`
@@ -1346,6 +1356,15 @@ pub(crate) mod tests {
              'workspace';",
             "if (scrolls && !stops(element)) reachable = false;",
             "one.tabIndex >= 0 && rendered(one)",
+            "if (where === 'workspace') {\n      \
+             if (active && active !== document.body && active.closest('#noctua-workspace') && \
+             keeps(active)) return;\n      \
+             if (keeps(element)) element.focus();\n      \
+             else if (active && active !== document.body) active.blur();",
+            ": where === 'workspace' ? document.querySelector('#noctua-workspace[tabindex]')",
+            "const asking = document.querySelector('#noctua-over dialog[open]');\n      \
+             for (const element of asking ? [asking, ...asking.querySelectorAll('*')] : []) {\n        \
+             if (rendered(element) && element.scrollWidth - element.clientWidth > 1) fits = false;",
         ] {
             assert!(SCRIPT.contains(written), "{written} is not in {SCRIPT}");
         }

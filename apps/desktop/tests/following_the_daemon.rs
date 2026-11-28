@@ -512,6 +512,81 @@ fn a_request_whose_connection_was_found_dead_is_asked_once_more() {
     }
 }
 
+/// A connection lent to a command is the attached one, which the command asks
+/// over as it stands and hands back once it ran, attached still, so the next
+/// request goes over it with no attach again; and while it is lent, the asker
+/// lending it is what it was to its daemon until it asks again — then, with
+/// the lent one let go, on a connection made anew and attached again.
+#[test]
+fn a_connection_lent_is_handed_back_attached_or_made_again_attached() {
+    let installed = Scratch::new("lend");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![
+                // The attach, the lent command, the next request once it was
+                // handed back, and a second lent command, let go.
+                vec![
+                    Answer::Attached,
+                    Answer::Result(Value::Integer(1)),
+                    Answer::Result(Value::Integer(2)),
+                    Answer::Result(Value::Integer(3)),
+                ],
+                // Made anew by the next request: attached, and answered.
+                vec![Answer::Attached, Answer::Result(Value::Integer(4))],
+            ],
+        },
+    );
+    let none = || Value::object(Vec::<(&str, Value)>::new());
+    runtime().block_on(async {
+        let mut asker = Asker::new(installed.found.clone());
+        asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
+        assert_eq!(
+            asker.attached().await.expect("attached"),
+            Standing::Attached
+        );
+        let mut lent = asker.lend();
+        assert_eq!(
+            (asker.standing(), lent.standing()),
+            (Standing::Attached, Standing::Attached),
+            "lent, the connection is still the attached one"
+        );
+        let first = lent.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(first, Ok(Value::Integer(1)));
+        asker.take_back(lent);
+        let second = asker.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(second, Ok(Value::Integer(2)));
+        assert_eq!(asker.standing(), Standing::Attached);
+        let mut gone = asker.lend();
+        let third = gone.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(third, Ok(Value::Integer(3)));
+        drop(gone);
+        assert_eq!(asker.standing(), Standing::Attached, "nothing asked yet");
+        let fourth = asker.dispatch("shell.read", none()).await.expect("asked");
+        assert_eq!(fourth, Ok(Value::Integer(4)));
+        assert_eq!(asker.standing(), Standing::Attached, "attached again");
+    });
+    let shape: Vec<&str> = daemon
+        .heard()
+        .iter()
+        .map(|request| match request {
+            Request::Dispatch { .. } => "dispatch",
+            Request::AttachDesktop { .. } => "attach",
+            _ => "another",
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            "attach", "dispatch", "dispatch", "dispatch", "attach", "dispatch"
+        ]
+    );
+}
+
 /// What the window runs for the person is run as the person: before an
 /// undo, what `kernel.history` names as the step it takes back, and the
 /// agent that made it, is said on the info line, and only then is the undo

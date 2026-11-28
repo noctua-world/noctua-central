@@ -107,6 +107,16 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.confirm.asked-by-you` | Asked by you, from outside this window | Pedido por você, de fora desta janela |
 
+## `confirm.asked-here`
+
+The confirmation surface, under a call the person made in the Noctua window itself.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.confirm.asked-here` | Asked by you, in this window | Pedido por você, nesta janela |
+
 ## `confirm.call-alone`
 
 The confirmation surface, naming the call it asks about by its serial while no other call waits behind it.
@@ -266,6 +276,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.part.sidebar` | Sidebar | Barra lateral |
+
+## `part.workspace`
+
+The workspace area's name, for a screen reader, while it holds a plugin's surface and is a stop of the keyboard.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.part.workspace` | Workspace | Área de trabalho |
 
 ## `prompt.nothing-handles`
 

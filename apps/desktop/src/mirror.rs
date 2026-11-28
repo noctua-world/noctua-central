@@ -1916,11 +1916,13 @@ pub(crate) mod tests {
     }
 
     /// The object a watch is answered with holds the interface's state as
-    /// its `shell`, beside the graphical environment a connection announced
-    /// and what came of asking for the Leader, each read strictly and
-    /// optional; an object holding no state keeps the one held, and one
-    /// holding anything else is refused whole — as the daemon writes it
-    /// (`Watched::state` in `apps/daemon/src/server.rs`).
+    /// its `shell`, beside the graphical environment a connection announced,
+    /// what came of asking for the Leader, the count of the keybinding
+    /// configuration's writes, the calls held and the count of what the
+    /// surfaces show moved, each read strictly and optional; an object holding
+    /// no state keeps the one held, and one holding anything else is refused
+    /// whole — as the daemon writes it (`Watched::state` in
+    /// `apps/daemon/src/server.rs`).
     #[test]
     fn a_watch_is_answered_with_the_state_beside_the_environment_and_the_leader() {
         let environment = Value::object([
@@ -1943,10 +1945,24 @@ pub(crate) mod tests {
                 ("display", environment.clone()),
                 ("shell", first_run()),
                 ("leader", leader),
+                ("keys", Value::Integer(2)),
+                (
+                    "confirmations",
+                    Value::Array(vec![Value::Integer(3), Value::Integer(5)]),
+                ),
+                ("surfaces", Value::Integer(4)),
             ]);
             assert_eq!(
                 super::watched_shell(&answered),
                 Ok(Some(read(&first_run())))
+            );
+            assert_eq!(
+                (
+                    super::watched_keys(&answered),
+                    super::held_in(&answered),
+                    super::surfaces_in(&answered)
+                ),
+                (2, Ok(vec![3, 5]), Ok(Some(4)))
             );
         }
         assert_eq!(
@@ -1967,6 +1983,15 @@ pub(crate) mod tests {
             Some(&read(&first_run())),
             "the state held is kept"
         );
+    }
+
+    /// An object a watch is answered with holding anything this build does
+    /// not read — the state itself, unwrapped, a part it does not know, a
+    /// variable the protocol does not announce or one that is no text, an
+    /// environment that is no object, or what came of asking for the Leader
+    /// in another shape — is refused whole.
+    #[test]
+    fn a_watch_holding_what_this_build_does_not_read_is_refused_whole() {
         for (answered, said) in [
             (first_run(), "holds `drawer`"),
             (

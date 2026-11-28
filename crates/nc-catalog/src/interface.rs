@@ -32,6 +32,8 @@ pub enum Text {
     ConfirmAskedByAgent,
     /// The text `confirm.asked-by-you`.
     ConfirmAskedByYou,
+    /// The text `confirm.asked-here`.
+    ConfirmAskedHere,
     /// The text `confirm.call-alone`.
     ConfirmCallAlone,
     /// The text `confirm.call-with-more`.
@@ -64,6 +66,8 @@ pub enum Text {
     PartInfoLine,
     /// The text `part.sidebar`.
     PartSidebar,
+    /// The text `part.workspace`.
+    PartWorkspace,
     /// The text `prompt.nothing-handles`.
     PromptNothingHandles,
     /// The text `prompt.send`.
@@ -97,6 +101,7 @@ impl Text {
         Self::ChannelStaging,
         Self::ConfirmAskedByAgent,
         Self::ConfirmAskedByYou,
+        Self::ConfirmAskedHere,
         Self::ConfirmCallAlone,
         Self::ConfirmCallWithMore,
         Self::ConfirmConfirm,
@@ -113,6 +118,7 @@ impl Text {
         Self::PartFooter,
         Self::PartInfoLine,
         Self::PartSidebar,
+        Self::PartWorkspace,
         Self::PromptNothingHandles,
         Self::PromptSend,
         Self::SeatNumbered,
@@ -138,6 +144,7 @@ impl Text {
             Self::ChannelStaging => "channel.staging",
             Self::ConfirmAskedByAgent => "confirm.asked-by-agent",
             Self::ConfirmAskedByYou => "confirm.asked-by-you",
+            Self::ConfirmAskedHere => "confirm.asked-here",
             Self::ConfirmCallAlone => "confirm.call-alone",
             Self::ConfirmCallWithMore => "confirm.call-with-more",
             Self::ConfirmConfirm => "confirm.confirm",
@@ -154,6 +161,7 @@ impl Text {
             Self::PartFooter => "part.footer",
             Self::PartInfoLine => "part.info-line",
             Self::PartSidebar => "part.sidebar",
+            Self::PartWorkspace => "part.workspace",
             Self::PromptNothingHandles => "prompt.nothing-handles",
             Self::PromptSend => "prompt.send",
             Self::SeatNumbered => "seat.numbered",
@@ -180,6 +188,7 @@ impl Text {
             Self::ChannelStaging => "interface.channel.staging",
             Self::ConfirmAskedByAgent => "interface.confirm.asked-by-agent",
             Self::ConfirmAskedByYou => "interface.confirm.asked-by-you",
+            Self::ConfirmAskedHere => "interface.confirm.asked-here",
             Self::ConfirmCallAlone => "interface.confirm.call-alone",
             Self::ConfirmCallWithMore => "interface.confirm.call-with-more",
             Self::ConfirmConfirm => "interface.confirm.confirm",
@@ -196,6 +205,7 @@ impl Text {
             Self::PartFooter => "interface.part.footer",
             Self::PartInfoLine => "interface.part.info-line",
             Self::PartSidebar => "interface.part.sidebar",
+            Self::PartWorkspace => "interface.part.workspace",
             Self::PromptNothingHandles => "interface.prompt.nothing-handles",
             Self::PromptSend => "interface.prompt.send",
             Self::SeatNumbered => "interface.seat.numbered",
@@ -222,6 +232,7 @@ impl Text {
             Self::ChannelStaging => &[],
             Self::ConfirmAskedByAgent => &["agent"],
             Self::ConfirmAskedByYou => &[],
+            Self::ConfirmAskedHere => &[],
             Self::ConfirmCallAlone => &["serial"],
             Self::ConfirmCallWithMore => &["serial", "count"],
             Self::ConfirmConfirm => &[],
@@ -238,6 +249,7 @@ impl Text {
             Self::PartFooter => &[],
             Self::PartInfoLine => &[],
             Self::PartSidebar => &[],
+            Self::PartWorkspace => &[],
             Self::PromptNothingHandles => &[],
             Self::PromptSend => &[],
             Self::SeatNumbered => &["seat"],
@@ -277,6 +289,9 @@ impl Text {
             }
             Self::ConfirmAskedByYou => {
                 "The confirmation surface, under a call the person made from the command line."
+            }
+            Self::ConfirmAskedHere => {
+                "The confirmation surface, under a call the person made in the Noctua window itself."
             }
             Self::ConfirmCallAlone => {
                 "The confirmation surface, naming the call it asks about by its serial while no other call waits behind it."
@@ -322,6 +337,9 @@ impl Text {
                 "The info line's name, for a screen reader, on the box it scrolls in while it is expanded."
             }
             Self::PartSidebar => "The sidebar's name, for a screen reader.",
+            Self::PartWorkspace => {
+                "The workspace area's name, for a screen reader, while it holds a plugin's surface and is a stop of the keyboard."
+            }
             Self::PromptNothingHandles => {
                 "The info line, after text was sent from a prompt that nothing was reading."
             }

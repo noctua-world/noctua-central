@@ -4,9 +4,11 @@
 //! the keyboard on the question whatever the state says meanwhile and back
 //! where the state says once it is answered, sends the person's own press as
 //! a confirm or a decline once the question has stood to be read — and never
-//! the second press of a double press as the next question's answer — draws
-//! a plugin's surface where a page shows it and again as the plugin renders
-//! it anew, sends a press of its control as `surfaces.activate` and says a
+//! the second press of a double press as the next question's answer — asks
+//! a call made in the window itself there as its own, the window going on
+//! with what it asks while that call waits, draws a question's every argument
+//! whole, draws a plugin's surface where a page shows it and again as the
+//! plugin renders it anew, the keyboard kept in the workspace area holding it, sends a press of its control as `surfaces.activate` and says a
 //! refusal of one on its info line, says to the state the size and the place
 //! the system's own gesture gives its window, closes as the system asks it
 //! to, says its daemon is lost, counts down and restores it, and retires once
@@ -61,7 +63,11 @@
 //!
 //! **The daemon restored is this binary too**: the install's daemon, where
 //! the alert line's countdown starts it, is a script that runs this suite's
-//! binary told to restore, as `noctua-daemon --restored` does.
+//! binary told to restore, as `noctua-daemon --restored` does — **with no
+//! display of its own**, the variables that name one taken away, as a daemon
+//! a service manager restores outside the graphical session has none: the
+//! desktop it starts is started only where the window it retired announced
+//! it runs.
 //!
 //! **It stands aside where a test may press no key** — on macOS and Windows
 //! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
@@ -105,6 +111,53 @@ const FORM: &str = r#"{"node":"column","children":[{"node":"heading","text":"Not
 /// The same surface rendered anew: its input and the one button writing the
 /// note.
 const FORM_AGAIN: &str = r#"{"node":"column","children":[{"node":"input","name":"text","label":"Text","value":"again"},{"node":"button","label":"Save","command":"reference.note.put","args":{"note":"photo"},"bind":["text"]}]}"#;
+
+/// A note named by one long word, a hash's 64 hexadecimal digits: an argument
+/// wider than the question that asks about a call naming it, with no place a
+/// line may break.
+const LONG_NOTE: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+/// The world of `layout`'s profile written again with [`LONG_NOTE`] beside
+/// the photo, shared as the photo is, so a call naming it is decided as one
+/// naming the photo: the world a test's install is given holds no note whose
+/// name is wider than a question.
+fn with_the_long_note(layout: &nc_channel::Layout) {
+    use std::io::Write as _;
+    let text = std::fs::read_to_string(&layout.world).expect("the profile's world");
+    let world = nc_canon::parse(&text).expect("a world");
+    let Value::Object(fields) = &world else {
+        panic!("the profile's world is no object: {text}");
+    };
+    let mut fields = fields.clone();
+    let Some(Value::Array(entities)) = fields.get_mut("world") else {
+        panic!("the profile's world holds no entities: {text}");
+    };
+    let named = |entity: &Value| {
+        field(entity, "uid")
+            .and_then(|uid| field(uid, "id"))
+            .cloned()
+    };
+    let Some(Value::Object(photo)) = entities
+        .iter()
+        .find(|entity| named(entity) == Some(Value::text("photo")))
+    else {
+        panic!("the profile's world holds no photo: {text}");
+    };
+    let mut long = photo.clone();
+    long.insert(
+        "uid".to_owned(),
+        Value::object([
+            ("type", Value::text("Content")),
+            ("id", Value::text(LONG_NOTE)),
+        ]),
+    );
+    entities.push(Value::Object(long));
+    std::fs::remove_file(&layout.world).expect("the world is removed");
+    nc_platform::create_private(&layout.world)
+        .expect("the world is made again")
+        .write_all(Value::Object(fields).to_canonical().as_bytes())
+        .expect("the world is written again");
+}
 
 /// How long a window prints nothing before it is taken to have settled: two
 /// orders of magnitude above a round trip of the channel, and as many below
@@ -492,7 +545,7 @@ fn switching_mcp_on(
 /// The daemon starts the desktop, which attaches, hidden. The CLI's call to
 /// a command that cannot be undone, held, shows the window and is asked in
 /// it bearing that mark, the keyboard on the question, at the least size as
-/// at any; the state moving the keyboard meanwhile leaves it on the
+/// at any, its argument of one long word drawn whole; the state moving the keyboard meanwhile leaves it on the
 /// question; declined by Enter where the keyboard starts, the CLI ends as
 /// declined and the keyboard is then where the state put it. Of three calls
 /// switching MCP on the oldest is asked first and confirmed by the pointer,
@@ -501,16 +554,23 @@ fn switching_mcp_on(
 /// answering it, ends by its wait, its question taken away, the desktop
 /// attached all the while; the CLI's next call that cannot be undone is
 /// held, read for longer than a silent connection lasts, confirmed by Tab
-/// and Enter, and run. A surface the plugin shows is drawn where a page
-/// shows it, a press of its button runs what the button names with the text
-/// its input holds, a press the kernel refuses is said on the info line, and
-/// the surface rendered anew is drawn anew. Moved and resized by a request
+/// and Enter, and run. MCP switched on from the window's own prompt is asked
+/// in the window as its own, a size the system gives the window taken while
+/// it waits, and declined by Escape; a call to what cannot be undone made
+/// there is asked as its own too, a surface the plugin shows read and drawn
+/// where a page shows it while it waits, and confirmed by Tab and Enter, and
+/// run. A press of the surface's button runs what the button names with the
+/// text its input holds, a press the kernel refuses is said on the info line,
+/// the workspace area holding the surface takes the keyboard where the state
+/// puts it there, and the surface rendered anew is drawn anew, the keyboard
+/// on its input rendered away kept in the area. Moved and resized by a request
 /// of the system's, the window says its place and its page's size to the
 /// state, and a drag's many steps end with the state at the last of them and
 /// the window staying there; asked by the system to close, it is hidden as
 /// the state then says. The daemon killed is said lost, counted down and
-/// restored by the window; and the window the first daemon started retires
-/// once the second starts its own, which attaches in its turn.
+/// restored by the window, with no display of its own; and the window the
+/// first daemon started announces where it runs and retires, and the second
+/// starts its own there, which attaches in its turn.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -544,6 +604,7 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         &nc_kernel::component_for_tests("reference"),
     );
     let layout = &installed.layout;
+    with_the_long_note(layout);
     let built = Path::new(env!("CARGO_BIN_EXE_noctua-desktop"));
     let desktop = layout.install.join(format!(
         "{}{}",
@@ -554,7 +615,7 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
     }
     // **The install's daemon, as the alert line's countdown starts it**: this
-    // binary, told to restore.
+    // binary, told to restore, naming no display.
     let restorer = nc_ipc::alert::Run::restorer(layout);
     {
         use std::io::Write as _;
@@ -562,7 +623,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
             nc_platform::create_private_executable(&restorer.program).expect("the restorer");
         write!(
             script,
-            "#!/bin/sh\n{RESTORES}=1 exec '{}' --exact {NAME} --nocapture --test-threads=1\n",
+            "#!/bin/sh\nunset DISPLAY WAYLAND_DISPLAY XAUTHORITY\n{RESTORES}=1 exec '{}' --exact \
+             {NAME} --nocapture --test-threads=1\n",
             this.display()
         )
         .expect("the restorer is written");
@@ -619,8 +681,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // **A call held while the window is hidden shows the window**, which
     // nothing here asked for: the CLI's call to a command that cannot be
     // undone is asked where a person sees it, the keyboard on it, the
-    // question bearing the mark that says so.
-    let held_first = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
+    // question bearing the mark that says so — **and its arguments drawn
+    // whole**, though the note it names is one word wider than the question:
+    // nothing of the question cut off or scrolled sideways (`fits`).
+    let held_first = cli(&found, &["reference.irreversible.do", "--note", LONG_NOTE]);
     let question = printed.until("its window shown for the call held", |line| {
         says(line, "shown=1") && shows(line, "question") && !word(line, "page").starts_with("0x")
     });
@@ -633,13 +697,18 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         marked(&question),
         "a call that cannot be undone is asked without its mark: {question}"
     );
+    assert_eq!(
+        word(&question, "fits"),
+        "1",
+        "the question cuts off what it asks about: {question}"
+    );
     let usual = word(&question, "page").to_owned();
 
-    // **At the least size**, the question and the footer inside the window
-    // and every control a touch can reach — and back at its usual size
-    // before any key is pressed: with no window manager on the display, a key
-    // goes to the window the pointer is in, and the pointer is not in the
-    // smallest one.
+    // **At the least size**, the question — its long argument drawn whole —
+    // and the footer inside the window and every control a touch and the
+    // keyboard can reach — and back at its usual size before any key is
+    // pressed: with no window manager on the display, a key goes to the
+    // window the pointer is in, and the pointer is not in the smallest one.
     let (least_width, least_height) = (
         nc_catalog::KERNEL.shell_window_min_width,
         nc_catalog::KERNEL.shell_window_min_height,
@@ -666,9 +735,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
             height.parse().expect("a height"),
         ),
     );
-    printed.until("the question at its usual size again", |line| {
+    let resized = printed.until("the question at its usual size again", |line| {
         word(line, "page") == usual && shows(line, "question")
     });
+    assert_eq!(word(&resized, "fits"), "1", "{resized}");
 
     // **The state moves the keyboard while the question stands**, to nothing
     // and then to the prompt line, as another client may: the question keeps
@@ -827,6 +897,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         "a call made once the desktop had asked nothing for a while was not held: {question}"
     );
     assert!(marked(&question), "{question}");
+    assert!(
+        says(&question, "here=0"),
+        "the CLI's call is asked as the window's own: {question}"
+    );
     std::thread::sleep(Duration::from_millis(
         nc_catalog::DAEMON.ipc_silent_after_ms + 2_000,
     ));
@@ -842,9 +916,103 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     assert!(confirmed.stdout.contains(r#""done":true"#), "{confirmed:?}");
     printed.until("the question taken away", answered);
 
-    // **A surface the plugin shows, drawn where a page shows it**: the
+    // **A call the person makes in the window itself is asked in it, as its
+    // own, and the window waits on nothing for it**: MCP switched off — which
+    // never waits — and then on from the window's own prompt, the prompt
+    // asking for the command's parameter, `true` written into it and Enter
+    // pressed on it. The call is held, and its question drawn in this window
+    // saying it was asked here; while it stands, the size the system gives
+    // the window is said to the state, which takes it; and Escape declines
+    // it, the window saying the refusal on its info line, MCP left off.
+    run(
+        "settings.mcp.set",
+        Value::object([("on", Value::Bool(false))]),
+    );
+    assert!(mcp_is(&mut run).contains(r#""on":false"#), "MCP is off");
+    let window = display
+        .window_titled(nc_desktop::host::TITLE)
+        .expect("the display answers")
+        .expect("the window is on the display");
+    let asking = |command: &str| Value::object([("command", Value::text(command))]);
+    let draft = |text: &str| Value::object([("text", Value::text(text))]);
+    run("prompt.ask", asking("settings.mcp.set"));
+    printed.fresh();
+    run("prompt.set", draft("true"));
+    printed.until("the prompt asking for MCP's switch, holding it", |line| {
+        says(line, "keyboard=prompt") && !shows(line, "question")
+    });
+    display.press(&[Display::ENTER]).expect("Enter is pressed");
+    let own = printed.until("the window's own call asked in it", |line| {
+        shows(line, "question")
+    });
+    assert!(
+        says(&own, "here=1"),
+        "a call made in the window is not asked as its own: {own}"
+    );
+    assert!(!marked(&own), "{own}");
+    assert_eq!(held(&run("confirmations.list", none())).len(), 1);
+    let corner = pair(word(&own, "at")).expect("the window's corner");
+    let before = page_of(&own);
+    display
+        .arrange(window, corner, (520, 420))
+        .expect("the window is resized");
+    let resized = printed.until("the window resized while its own call waits", |line| {
+        shows(line, "question") && page_of(line) != before
+    });
+    let page = page_of(&resized);
+    let deadline = Instant::now() + PATIENCE;
+    while window_of(&run("shell.read", none())).1 != Some(page) {
+        assert!(
+            Instant::now() < deadline,
+            "the size given the window while its own call waits never reached the state: {:?}",
+            window_of(&run("shell.read", none()))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(
+        held(&run("confirmations.list", none())).len(),
+        1,
+        "the window's own call stopped waiting before it was answered"
+    );
+    std::thread::sleep(stands());
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape is pressed");
+    let declined = nc_catalog::ErrorCode::KernelMcpDeclined.code();
+    let deadline = Instant::now() + PATIENCE;
+    while !message_of(&run("shell.read", none())).contains(declined) {
+        assert!(
+            Instant::now() < deadline,
+            "the window's own call, declined, was not said refused on its info line: {:?}",
+            message_of(&run("shell.read", none()))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert!(
+        mcp_is(&mut run).contains(r#""on":false"#),
+        "declined, MCP is off"
+    );
+    printed.until("the window's own question taken away", answered);
+
+    // **And a call to what cannot be undone, made in the window and
+    // confirmed in it**: the reference plugin's, the photo written into the
+    // prompt. While its question stands, a surface the plugin shows — the
     // workspace area's page in front, its heading, its input and its two
-    // buttons, each control found by its node and never by what it runs.
+    // buttons, each control found by its node and never by what it runs — is
+    // read by the window's own `surfaces.read` and drawn under the question;
+    // then Tab and Enter confirm the call and run it, and the prompt it was
+    // made from is cleared once it ran.
+    run("prompt.ask", asking("reference.irreversible.do"));
+    printed.fresh();
+    run("prompt.set", draft("photo"));
+    printed.until("the prompt asking for the note, holding it", |line| {
+        says(line, "keyboard=prompt") && !shows(line, "question")
+    });
+    display.press(&[Display::ENTER]).expect("Enter is pressed");
+    let own = printed.until("the window's own call to what cannot be undone", |line| {
+        shows(line, "question")
+    });
+    assert!(says(&own, "here=1") && marked(&own), "{own}");
     let shown_surface = run(
         "reference.ui.show",
         Value::object([
@@ -869,8 +1037,44 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         format!("{surface}#/children/2"),
         format!("{surface}#/children/3"),
     );
+    printed.until(
+        "the surface read and drawn while the window's own call waits",
+        |line| {
+            shows(line, "question")
+                && shows(line, "workspace")
+                && pressable(line) == [save.as_str(), done.as_str()]
+        },
+    );
+    assert_eq!(
+        held(&run("confirmations.list", none())).len(),
+        1,
+        "the window's own call stopped waiting before it was answered"
+    );
+    std::thread::sleep(stands());
+    display
+        .press(&[Display::TAB, Display::ENTER])
+        .expect("Tab and Enter are pressed");
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let read = run("shell.read", none());
+        let holds = field(&read, "shell")
+            .and_then(|shell| field(shell, "prompt"))
+            .and_then(|prompt| field(prompt, "draft"))
+            .cloned();
+        if holds == Some(Value::text("")) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window's own call, confirmed, did not run and clear its prompt: {read:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(held(&run("confirmations.list", none())), [0_u64; 0]);
     let drawn = printed.until("the surface in its workspace area", |line| {
-        shows(line, "workspace") && pressable(line) == [save.as_str(), done.as_str()]
+        !shows(line, "question")
+            && shows(line, "workspace")
+            && pressable(line) == [save.as_str(), done.as_str()]
     });
 
     // **A press of its button runs what the button names**, with the text
@@ -907,9 +1111,32 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     }
     assert_eq!(held(&run("confirmations.list", none())), [0_u64; 0]);
 
+    // **The workspace area holding a surface takes the keyboard where the
+    // state puts it there**, on its own element — a stop of the keyboard
+    // while it holds one — never on nothing; and Tab goes on into the
+    // surface, to its input, the first stop inside the area.
+    let focus = |region: &str| Value::object([("region", Value::text(region))]);
+    run("shell.focus", focus("prompt"));
+    printed.until("the keyboard on the prompt line", |line| {
+        says(line, "keyboard=prompt")
+    });
+    printed.fresh();
+    run("shell.focus", focus("workspace"));
+    printed.until(
+        "the keyboard on the workspace area holding a surface, where the state put it — \
+         not on nothing",
+        |line| says(line, "keyboard=workspace") && shows(line, "workspace"),
+    );
+    // Inside the area, where the keyboard is in the part the state names
+    // already, so nothing moves the state and no line is printed for it.
+    display.press(&[Display::TAB]).expect("Tab is pressed");
+    std::thread::sleep(QUIET);
+
     // **The surface rendered anew is drawn anew**: nothing of the
     // interface's state moved, only what the surface shows, which the
-    // daemon counts in what it answers a watch with.
+    // daemon counts in what it answers a watch with — **and the keyboard,
+    // on its input the plugin rendered away, stays in the workspace area**,
+    // on the area's own element, never on nothing.
     run(
         "reference.ui.show",
         Value::object([
@@ -919,17 +1146,17 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         ]),
     );
     let again = format!("{surface}#/children/1");
-    printed.until("the surface drawn anew", |line| {
+    let anew = printed.until("the surface drawn anew", |line| {
         shows(line, "workspace") && pressable(line) == [again.as_str()]
     });
+    assert!(
+        says(&anew, "keyboard=workspace"),
+        "the surface rendered anew left the keyboard on nothing: {anew}"
+    );
 
     // **Moved and resized as a gesture of the system's moves and resizes
     // it**: the window says the place of its corner and the size its page
     // then is to the state, which holds them.
-    let window = display
-        .window_titled(nc_desktop::host::TITLE)
-        .expect("the display answers")
-        .expect("the window is on the display");
     let before = page_of(&drawn);
     display
         .arrange(window, (50, 70), (500, 400))
@@ -1022,8 +1249,9 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.until("its alert line", |line| shows(line, "alert"));
 
     // **Counted down and restored by the window**, as a restorer starts the
-    // daemon; the daemon restored starts a desktop of its own, which
-    // attaches, and the first daemon's window, its secret refused, retires.
+    // daemon; the first daemon's window, its secret refused, announces the
+    // display it runs in and retires, and the daemon restored — naming no
+    // display of its own — starts a desktop of its own there, which attaches.
     let retired = Printed::at(&layout.desktop_err).path.clone();
     let mut old = std::fs::File::open(&retired).expect("the first desktop's standard error");
     printed.until("the second daemon's desktop attached", |line| {
