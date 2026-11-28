@@ -32,6 +32,10 @@ pub enum Text {
     ConfirmAskedByAgent,
     /// The text `confirm.asked-by-you`.
     ConfirmAskedByYou,
+    /// The text `confirm.call-alone`.
+    ConfirmCallAlone,
+    /// The text `confirm.call-with-more`.
+    ConfirmCallWithMore,
     /// The text `confirm.confirm`.
     ConfirmConfirm,
     /// The text `confirm.decline`.
@@ -50,8 +54,16 @@ pub enum Text {
     HistoryUndoTakesBack,
     /// The text `leader.bind`.
     LeaderBind,
+    /// The text `list.nothing-matches`.
+    ListNothingMatches,
+    /// The text `part.drawer`.
+    PartDrawer,
     /// The text `part.footer`.
     PartFooter,
+    /// The text `part.info-line`.
+    PartInfoLine,
+    /// The text `part.sidebar`.
+    PartSidebar,
     /// The text `prompt.nothing-handles`.
     PromptNothingHandles,
     /// The text `prompt.send`.
@@ -85,6 +97,8 @@ impl Text {
         Self::ChannelStaging,
         Self::ConfirmAskedByAgent,
         Self::ConfirmAskedByYou,
+        Self::ConfirmCallAlone,
+        Self::ConfirmCallWithMore,
         Self::ConfirmConfirm,
         Self::ConfirmDecline,
         Self::ConfirmIrreversible,
@@ -94,7 +108,11 @@ impl Text {
         Self::HistoryUndoOfAnAgent,
         Self::HistoryUndoTakesBack,
         Self::LeaderBind,
+        Self::ListNothingMatches,
+        Self::PartDrawer,
         Self::PartFooter,
+        Self::PartInfoLine,
+        Self::PartSidebar,
         Self::PromptNothingHandles,
         Self::PromptSend,
         Self::SeatNumbered,
@@ -120,6 +138,8 @@ impl Text {
             Self::ChannelStaging => "channel.staging",
             Self::ConfirmAskedByAgent => "confirm.asked-by-agent",
             Self::ConfirmAskedByYou => "confirm.asked-by-you",
+            Self::ConfirmCallAlone => "confirm.call-alone",
+            Self::ConfirmCallWithMore => "confirm.call-with-more",
             Self::ConfirmConfirm => "confirm.confirm",
             Self::ConfirmDecline => "confirm.decline",
             Self::ConfirmIrreversible => "confirm.irreversible",
@@ -129,7 +149,11 @@ impl Text {
             Self::HistoryUndoOfAnAgent => "history.undo-of-an-agent",
             Self::HistoryUndoTakesBack => "history.undo-takes-back",
             Self::LeaderBind => "leader.bind",
+            Self::ListNothingMatches => "list.nothing-matches",
+            Self::PartDrawer => "part.drawer",
             Self::PartFooter => "part.footer",
+            Self::PartInfoLine => "part.info-line",
+            Self::PartSidebar => "part.sidebar",
             Self::PromptNothingHandles => "prompt.nothing-handles",
             Self::PromptSend => "prompt.send",
             Self::SeatNumbered => "seat.numbered",
@@ -156,6 +180,8 @@ impl Text {
             Self::ChannelStaging => "interface.channel.staging",
             Self::ConfirmAskedByAgent => "interface.confirm.asked-by-agent",
             Self::ConfirmAskedByYou => "interface.confirm.asked-by-you",
+            Self::ConfirmCallAlone => "interface.confirm.call-alone",
+            Self::ConfirmCallWithMore => "interface.confirm.call-with-more",
             Self::ConfirmConfirm => "interface.confirm.confirm",
             Self::ConfirmDecline => "interface.confirm.decline",
             Self::ConfirmIrreversible => "interface.confirm.irreversible",
@@ -165,7 +191,11 @@ impl Text {
             Self::HistoryUndoOfAnAgent => "interface.history.undo-of-an-agent",
             Self::HistoryUndoTakesBack => "interface.history.undo-takes-back",
             Self::LeaderBind => "interface.leader.bind",
+            Self::ListNothingMatches => "interface.list.nothing-matches",
+            Self::PartDrawer => "interface.part.drawer",
             Self::PartFooter => "interface.part.footer",
+            Self::PartInfoLine => "interface.part.info-line",
+            Self::PartSidebar => "interface.part.sidebar",
             Self::PromptNothingHandles => "interface.prompt.nothing-handles",
             Self::PromptSend => "interface.prompt.send",
             Self::SeatNumbered => "interface.seat.numbered",
@@ -192,6 +222,8 @@ impl Text {
             Self::ChannelStaging => &[],
             Self::ConfirmAskedByAgent => &["agent"],
             Self::ConfirmAskedByYou => &[],
+            Self::ConfirmCallAlone => &["serial"],
+            Self::ConfirmCallWithMore => &["serial", "count"],
             Self::ConfirmConfirm => &[],
             Self::ConfirmDecline => &[],
             Self::ConfirmIrreversible => &[],
@@ -201,7 +233,11 @@ impl Text {
             Self::HistoryUndoOfAnAgent => &["step", "agent"],
             Self::HistoryUndoTakesBack => &["step"],
             Self::LeaderBind => &["chord", "command"],
+            Self::ListNothingMatches => &[],
+            Self::PartDrawer => &[],
             Self::PartFooter => &[],
+            Self::PartInfoLine => &[],
+            Self::PartSidebar => &[],
             Self::PromptNothingHandles => &[],
             Self::PromptSend => &[],
             Self::SeatNumbered => &["seat"],
@@ -242,6 +278,12 @@ impl Text {
             Self::ConfirmAskedByYou => {
                 "The confirmation surface, under a call the person made from the command line."
             }
+            Self::ConfirmCallAlone => {
+                "The confirmation surface, naming the call it asks about by its serial while no other call waits behind it."
+            }
+            Self::ConfirmCallWithMore => {
+                "The confirmation surface, naming the call it asks about by its serial and how many more calls wait behind it."
+            }
             Self::ConfirmConfirm => {
                 "The confirmation surface's control that confirms the call it asks about."
             }
@@ -269,7 +311,17 @@ impl Text {
             Self::LeaderBind => {
                 "The info line, where a Wayland compositor's own binding delivers the Leader."
             }
+            Self::ListNothingMatches => {
+                "The command list in the drawer, while nothing matches what the prompt filters it by."
+            }
+            Self::PartDrawer => {
+                "The drawer's name, for a screen reader, and its controls rail's while it shows nothing named."
+            }
             Self::PartFooter => "The footer's name, for a screen reader.",
+            Self::PartInfoLine => {
+                "The info line's name, for a screen reader, on the box it scrolls in while it is expanded."
+            }
+            Self::PartSidebar => "The sidebar's name, for a screen reader.",
             Self::PromptNothingHandles => {
                 "The info line, after text was sent from a prompt that nothing was reading."
             }

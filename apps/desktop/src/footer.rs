@@ -15,14 +15,18 @@
 //! |---|---|---|
 //! | modeline | the glyph that opens the sidebar, the focused page's glyph and title as the page declares them, then the channel where it is not production, the connection state and the drawer indicator (§12.5) | `sidebar.show`, `drawer.expand` |
 //! | info line | the info glyph, then the message said on it, or what a seat's pointer or keyboard is on; expanded, the message and every hover, each on a line of its own (§12.6) | `info.expand`, `info.collapse` |
-//! | prompt line | the design system's `Prompt` — its chevron, a real text area with a block cursor drawn by the design system's own script, no placeholder (§12.7) | `prompt.set`, said as a note |
+//! | prompt line | the design system's `Prompt` — its chevron, a real text area with a block cursor drawn by the design system's own script, no placeholder, and its send control at its end (§12.7) | `prompt.set`, said as a note; the send control sends as Enter does |
 //!
 //! **Every control runs a command, named by its command's display name**
 //! ([`Action`]): the control's `data-nd-action` is the command's name, the
 //! page says it back when the control is activated, and the window runs it as
 //! the person — so the CLI does all the footer does (§2.8). A control's name
 //! is the display name the catalog gives its command in the window's locale,
-//! and the prompt's is `prompt.set`'s, the command its typing is.
+//! and the prompt's is `prompt.set`'s, the command its typing is. **The one
+//! control that runs no command is the prompt's send control**, the design
+//! system's own, which writes no `data-nd-action`: its script says a press
+//! of it as it says Enter, and the window does what Enter does
+//! (`crate::host::sent_asks`).
 //!
 //! **What is typed is said, not asked** (§12.1): each change of the prompt's
 //! text is a draft the window says as a note, `prompt.set`'s arguments, held
@@ -53,11 +57,11 @@
 //! **Not drawn yet**, and why: the realm and the person, since no realm
 //! exists before Stage 22 — the modeline shows the connection as offline,
 //! the only state there is without one; the focused page's identity, since no
-//! page declares one until pages are drawn; the prompt's send control, and
-//! what typing `;`, `:` and `/` and sending do, which arrive with the command
-//! list. **Its own words are the interface's texts** ([`crate::text`]): the
-//! footer's name for a screen reader and the channel's word are said in the
-//! window's locale from `catalog/interface.toml`. **Its visibility is the
+//! page declares one until pages are drawn. **Its own words are the
+//! interface's texts** ([`crate::text`]): the footer's name and the info
+//! line's for a screen reader, the channel's and the connection's words, a
+//! seat's word and the send control's name are said in the window's locale
+//! from `catalog/interface.toml`. **Its visibility is the
 //! footer's setting** (`settings.footer`, §12.15), read from the state: always
 //! shown, or the design system's folding footer, shown as the state says.
 
@@ -254,6 +258,9 @@ pub struct View {
     pub info: Info,
     /// `prompt.set`'s display name, the prompt's.
     pub prompt: String,
+    /// The name of the prompt's send control, in the window's locale: the
+    /// control at its end that sends it as Enter does (§12.7).
+    pub send: String,
     /// The list the prompt filters, which it names in `aria-controls`: the
     /// command list's, while the drawer shows it.
     pub controls: Option<String>,
@@ -349,9 +356,10 @@ pub fn view(shell: Option<&Shell>, context: Context) -> View {
             rows: shell.map(|shell| rows(shell, locale)).unwrap_or_default(),
             expand: title_of(Action::ExpandInfo.command(), locale),
             collapse: title_of(Action::CollapseInfo.command(), locale),
-            named: crate::drawer::part_named(Action::ExpandInfo.command(), locale),
+            named: crate::text::said(Worded::PartInfoLine, locale),
         },
         prompt: title_of("prompt.set", locale),
+        send: crate::text::said(Worded::PromptSend, locale),
         controls: None,
     }
 }
@@ -387,6 +395,7 @@ pub fn TheFooter(view: View) -> Element {
         drawer,
         info,
         prompt,
+        send,
         controls,
     } = view;
     rsx! {
@@ -430,7 +439,7 @@ pub fn TheFooter(view: View) -> Element {
             }
             InfoLine { info }
             FooterLine { kind: FooterLineKind::Prompt,
-                Prompt { name: PROMPT, label: prompt, controls }
+                Prompt { name: PROMPT, label: prompt, send_label: send, controls }
             }
             FooterCorner { side: FooterCornerSide::End }
         }
@@ -1340,8 +1349,8 @@ mod tests {
     #[test]
     fn the_info_line_expanded_is_a_stop_of_the_keyboard_named_by_the_line() {
         for (locale, named) in [
-            (Locale::En, "info line"),
-            (Locale::PtBR, "linha de informações"),
+            (Locale::En, "Info line"),
+            (Locale::PtBR, "Linha de informações"),
         ] {
             for expanded in [true, false] {
                 let mut shell = first_run();
@@ -1579,22 +1588,32 @@ mod tests {
     /// chevron, is a real text area named by `prompt.set`'s display name, and
     /// shows no placeholder.
     #[test]
-    fn the_prompt_opens_with_its_glyph_and_has_no_placeholder() {
-        for locale in Locale::ALL {
-            let written = drawn(&first_run(), production(*locale));
+    fn the_prompt_opens_with_its_glyph_ends_in_its_send_control_and_has_no_placeholder() {
+        for (locale, send) in [(Locale::En, "Send"), (Locale::PtBR, "Enviar")] {
+            let written = drawn(&first_run(), production(locale));
             let prompt = line(&written, "prompt");
-            assert_eq!(glyphs(prompt), ["chevron-right"], "{prompt}");
+            assert_eq!(glyphs(prompt), ["chevron-right", "send"], "{prompt}");
             assert_eq!(values(prompt, "data-nd-prompt"), [super::PROMPT]);
             let area = element(prompt, "<textarea");
             assert_eq!(
                 values(area, "aria-label"),
-                [title_of("prompt.set", *locale).as_str()]
+                [title_of("prompt.set", locale).as_str()]
             );
             assert!(!prompt.contains("placeholder"), "{prompt}");
             assert!(
                 prompt.find("chevron-right") < prompt.find("<textarea"),
                 "{prompt}"
             );
+            // The send control, named in the locale, after the text: the
+            // design system's own, which sends as Enter does, and runs no
+            // command of its own — the page reads it only as a send.
+            let control = element(
+                &prompt[prompt.find("</textarea>").expect("a text area")..],
+                "<button",
+            );
+            assert_eq!(values(control, "aria-label"), [send], "{control}");
+            assert!(control.contains("nd-prompt-send"), "{control}");
+            assert!(!control.contains("data-nd-action"), "{control}");
         }
     }
 
@@ -1933,10 +1952,7 @@ mod tests {
         (
             "12.7",
             "It starts with a prompt glyph, a",
-            Held::Partly(
-                the_prompt_opens_with_its_glyph_and_has_no_placeholder,
-                "the send control, with the command list and the interface's texts",
-            ),
+            Held::By(the_prompt_opens_with_its_glyph_ends_in_its_send_control_and_has_no_placeholder),
         ),
         (
             "12.7",
@@ -1988,9 +2004,12 @@ mod tests {
             "12.7",
             "Send (the control, or Enter) act",
             Held::Partly(
-                crate::host::tests::the_prompts_list_chooses_completes_and_runs,
-                "the send control, and the info line's sentence for a prompt nothing handles, \
-                 with the interface's texts",
+                crate::host::tests::a_text_nothing_handles_is_said_on_the_info_line,
+                "opening the item chosen on a list, with the pages that are lists; a send on the \
+                 command list or a command's parameters is held by \
+                 `the_prompts_list_chooses_completes_and_runs`, and the send control sending as \
+                 Enter does by the design system's `prompt.js`, which says `nd-prompt-send` for \
+                 both",
             ),
         ),
         (
@@ -2125,8 +2144,8 @@ mod tests {
             "What follows the `;` filters it ",
             Held::Partly(
                 crate::host::tests::the_prompts_list_chooses_completes_and_runs,
-                "the arrows' walk is the design system's `option-list.js`; the send control \
-                 arrives with the interface's texts",
+                "the arrows' walk is the design system's `option-list.js`, and the send control \
+                 sends as Enter does by its `prompt.js`",
             ),
         ),
         (
@@ -2847,9 +2866,10 @@ mod tests {
                     rows: Vec::new(),
                     expand: title_of("info.expand", Locale::PtBR),
                     collapse: title_of("info.collapse", Locale::PtBR),
-                    named: "linha de informações".to_owned(),
+                    named: "Linha de informações".to_owned(),
                 },
                 prompt: title_of("prompt.set", Locale::PtBR),
+                send: "Enviar".to_owned(),
                 controls: None,
             }
         );

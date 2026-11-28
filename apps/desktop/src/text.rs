@@ -3,11 +3,14 @@
 //!
 //! **Every word the window says that is no command's and no error's comes
 //! from one registry**, `catalog/interface.toml`, by its generated handle
-//! (`nc_catalog::interface::Text`): the footer's name, the channel's word,
-//! the line that names a compositor's binding. A text written where it is
-//! drawn would exist in one language and in no page of the documentation; a
-//! handle exists in every locale or the catalog does not compile, and a text
-//! taken out of the registry stops this crate compiling.
+//! (`nc_catalog::interface::Text`): the names of the window's parts, the
+//! channel's and the connection's words, the line that names a compositor's
+//! binding, the prompt's send control and what it says when nothing handles
+//! a text, the question for a held call, the alert line and the undo notice.
+//! A text written where it is drawn would exist in one language and in no
+//! page of the documentation; a handle exists in every locale or the catalog
+//! does not compile, and a text taken out of the registry stops this crate
+//! compiling.
 //!
 //! A control is still named by its command's display name
 //! (`crate::commands::title_of`) and a refusal said by its code's message
@@ -16,7 +19,10 @@
 use nc_catalog::Locale;
 use nc_catalog::interface::Text;
 
-/// What `text` says in `locale`, a text that interpolates nothing.
+/// What `text` says in `locale`, as the registry writes it: a text that
+/// interpolates nothing, or one whose placeholders a reader fills itself —
+/// the alert line's countdown, whose seconds the design system's script
+/// writes into its `{count}` (`crate::over::countdown`).
 ///
 /// The catalog holds every text in every locale, so the fallback — the
 /// text's id — is what a build made past its own gate would show.

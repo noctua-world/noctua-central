@@ -4974,6 +4974,17 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
             "Pedido por você, de fora desta janela",
         ],
     ),
+    (
+        "interface.confirm.call-alone",
+        ["Call {serial}", "Chamada {serial}"],
+    ),
+    (
+        "interface.confirm.call-with-more",
+        [
+            "Call {serial}, {count} more waiting",
+            "Chamada {serial}, {count} a mais aguardando",
+        ],
+    ),
     ("interface.confirm.confirm", ["Confirm", "Confirmar"]),
     ("interface.confirm.decline", ["Decline", "Recusar"]),
     (
@@ -5004,7 +5015,17 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
             "Associe {chord} no seu compositor para executar: {command}",
         ],
     ),
+    (
+        "interface.list.nothing-matches",
+        ["Nothing matches", "Nada corresponde"],
+    ),
+    ("interface.part.drawer", ["Drawer", "Gaveta"]),
     ("interface.part.footer", ["Footer", "Rodapé"]),
+    (
+        "interface.part.info-line",
+        ["Info line", "Linha de informações"],
+    ),
+    ("interface.part.sidebar", ["Sidebar", "Barra lateral"]),
     (
         "interface.prompt.nothing-handles",
         [
@@ -5917,6 +5938,8 @@ pub const KEYS: &[&str] = &[
     "interface.channel.staging",
     "interface.confirm.asked-by-agent",
     "interface.confirm.asked-by-you",
+    "interface.confirm.call-alone",
+    "interface.confirm.call-with-more",
     "interface.confirm.confirm",
     "interface.confirm.decline",
     "interface.confirm.irreversible",
@@ -5926,7 +5949,11 @@ pub const KEYS: &[&str] = &[
     "interface.history.undo-of-an-agent",
     "interface.history.undo-takes-back",
     "interface.leader.bind",
+    "interface.list.nothing-matches",
+    "interface.part.drawer",
     "interface.part.footer",
+    "interface.part.info-line",
+    "interface.part.sidebar",
     "interface.prompt.nothing-handles",
     "interface.prompt.send",
     "interface.seat.numbered",

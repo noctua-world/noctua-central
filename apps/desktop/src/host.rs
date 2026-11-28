@@ -2442,7 +2442,11 @@ pub fn picked(
 /// What the window asks once the prompt is sent with no option chosen,
 /// asking for `asking` and holding `draft`: the command it asks the
 /// parameters of, run with what the draft gives it and the prompt cleared
-/// once it ran; nothing while it asks for anything else.
+/// once it ran; **and where the prompt asks for nothing, the info line saying
+/// so** (`NOCTUA.md §12.7`) — a text sent where nothing reads it, in the
+/// window's locale, the text kept for the person to change — since no list
+/// is focused before the pages and no AI exists; nothing while it asks for
+/// anything else, or for an empty text, which sends nothing.
 #[must_use]
 pub fn sent_asks(
     asking: Option<&crate::mirror::Asking>,
@@ -2450,7 +2454,18 @@ pub fn sent_asks(
     commands: &Commands,
     locale: nc_catalog::Locale,
 ) -> Option<Ask> {
-    let Some(crate::mirror::Asking::Parameters { command, .. }) = asking else {
+    let Some(asking) = asking else {
+        return (!draft.trim().is_empty()).then(|| Ask::Dispatch {
+            command: "info.say".to_owned(),
+            arguments: say_on_the_info_line(&crate::text::said(
+                nc_catalog::interface::Text::PromptNothingHandles,
+                locale,
+            )),
+            clear: false,
+            locale,
+        });
+    };
+    let crate::mirror::Asking::Parameters { command, .. } = asking else {
         return None;
     };
     let command = commands.named(command)?;
@@ -4864,7 +4879,6 @@ pub(crate) mod tests {
             super::sent_asks(Some(&Asking::Commands), ";x", &commands, en),
             None
         );
-        assert_eq!(super::sent_asks(None, "x", &commands, en), None);
         assert_eq!(super::escaped(true), "prompt.clear");
         assert_eq!(super::escaped(false), "drawer.back");
         for target in ["page.help", "parameter:kind", "value:help"] {
@@ -4872,6 +4886,43 @@ pub(crate) mod tests {
         }
         for other in ["", "value:two words", &"a".repeat(65), "é"] {
             assert!(!super::is_target(other), "{other}");
+        }
+    }
+
+    /// A prompt that asks for nothing, sent with a text, makes the info line
+    /// say that nothing handles it, in the window's locale, the text kept;
+    /// an empty one sends nothing, and the command list sent with no row
+    /// chosen runs nothing either.
+    #[test]
+    pub(crate) fn a_text_nothing_handles_is_said_on_the_info_line() {
+        use crate::mirror::Asking;
+        let commands = crate::commands::Commands::from_catalog();
+        for (locale, sentence) in [
+            (
+                nc_catalog::Locale::En,
+                "Nothing handles this text here. Press the Leader to list what you can do.",
+            ),
+            (
+                nc_catalog::Locale::PtBR,
+                "Nada trata este texto aqui. Pressione a tecla Leader para listar o que você \
+                 pode fazer.",
+            ),
+        ] {
+            assert_eq!(
+                super::sent_asks(None, "what is this", &commands, locale),
+                Some(Ask::Dispatch {
+                    command: "info.say".to_owned(),
+                    arguments: Value::object([("text", Value::text(sentence))]),
+                    clear: false,
+                    locale,
+                })
+            );
+            assert_eq!(super::sent_asks(None, "", &commands, locale), None);
+            assert_eq!(super::sent_asks(None, " \n", &commands, locale), None);
+            assert_eq!(
+                super::sent_asks(Some(&Asking::Commands), ";x", &commands, locale),
+                None
+            );
         }
     }
 

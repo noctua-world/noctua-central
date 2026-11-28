@@ -42,19 +42,19 @@
 //! **Decided here, where `NOCTUA.md` is silent**: a page in a tab is named by
 //! the display name of the command that opens its kind, and its topic after
 //! it, with a glyph for its kind, until pages declare their titles; the
-//! drawer is named by the word the catalog files every command of its own
-//! under, its first tag in the window's locale ([`part_named`]) — `drawer`,
-//! `gaveta` — the controls rail by what the drawer shows, the list's name or
-//! the page in focus's, a tabs rail by `page.focus`'s display name, a list by
-//! the display name of the command that opens it, until the interface's own
-//! texts exist in both locales; and **the content is a tab panel of each tab**
-//! while the tabs rail is there — the design system's `TabPanel`, the page in
-//! focus's holding what the drawer shows and every other's nothing — so every
-//! tab names a panel the page holds.
+//! drawer is named by the interface's own text for it, in the window's locale
+//! (`part.drawer`, `crate::text`); the controls rail by what the drawer
+//! shows, the list's name or the page in focus's, and by the drawer's own
+//! name while it shows neither; a tabs rail by `page.focus`'s display name; a
+//! list by the display name of the command that opens it, and the command
+//! list, which the prompt filters, says that nothing matches where nothing
+//! does (`list.nothing-matches`); and **the content is a tab panel of each
+//! tab** while the tabs rail is there — the design system's `TabPanel`, the
+//! page in focus's holding what the drawer shows and every other's nothing —
+//! so every tab names a panel the page holds.
 //!
 //! **Not drawn yet**, and why: what a page other than a list shows in the
-//! drawer, which arrives with the pages; the sentence an empty list says,
-//! which arrives with the interface's own texts.
+//! drawer, which arrives with the pages.
 //!
 //! **It is as tall as the state says** (`drawer.resize`): the share the state
 //! holds is the design system's `Drawer`'s `share`, a whole percentage of the
@@ -68,6 +68,7 @@
 use dioxus::prelude::*;
 use nc_canon::Value;
 use nc_catalog::Locale;
+use nc_catalog::interface::Text;
 use noctua_design::{
     Button, ButtonSize, ButtonTone, ButtonVariant, Drawer, DrawerRail, DrawerRailSide, DrawerSide,
     IconDrawing, OptionItem, OptionList, OptionListLayout, Tab, TabPanel, Tabs, TabsAppearance,
@@ -85,22 +86,6 @@ pub const ID: &str = "noctua-drawer";
 /// The name of the tabs rail's strip, which its tabs repeat and the page says
 /// a tab chosen by.
 pub const TABS: &str = "pages";
-
-/// A command of the drawer's own, whose first tag is the word the drawer is
-/// named by ([`part_named`]).
-const ID_COMMAND: &str = "drawer.expand";
-
-/// The name a part of the window is given for a screen reader, of `command`,
-/// one of that part's own: the first of its tags in `locale` — the word the
-/// catalog files every command of the part under, `drawer` and `gaveta`,
-/// `sidebar` and `barra lateral` — and its display name where it has none.
-#[must_use]
-pub fn part_named(command: &str, locale: Locale) -> String {
-    nc_catalog::command(command)
-        .and_then(|entry| nc_catalog::tags(entry.tags_key, locale))
-        .and_then(|tags| tags.first())
-        .map_or_else(|| title_of(command, locale), |tag| (*tag).to_owned())
-}
 
 /// The window's own actions, which the `w` list holds (§12.2, §12.9).
 pub const ACTIONS: [&str; 4] = [
@@ -158,8 +143,8 @@ impl List {
         Self::ALL.into_iter().find(|list| list.name() == word)
     }
 
-    /// The command whose display name names it, until the interface's own
-    /// texts exist.
+    /// The command whose display name names it: the one that opens it, or,
+    /// for the tabs rail, the one choosing a tab runs.
     #[must_use]
     pub const fn named_by(self) -> &'static str {
         match self {
@@ -391,8 +376,11 @@ pub struct View {
     pub collapsed: bool,
     /// Its share of the height it shares with the workspace area, in percent.
     pub share: u32,
-    /// Its name ([`part_named`]).
+    /// Its name, the interface's own text for it (`part.drawer`).
     pub label: String,
+    /// What the command list says where nothing matches what the prompt
+    /// filters it by.
+    pub empty: String,
     /// The list it shows, its name, and its rows.
     pub list: Option<(List, String, Vec<Row>)>,
     /// The controls rail, whenever the drawer is there.
@@ -414,6 +402,7 @@ impl View {
             collapsed: false,
             share: 0,
             label: String::new(),
+            empty: String::new(),
             list: None,
             rail: None,
             tabs: None,
@@ -576,7 +565,7 @@ pub fn view(
                 .focused
                 .and_then(|id| shell.pages.get(&id))
                 .map_or_else(
-                    || part_named(ID_COMMAND, locale),
+                    || crate::text::said(Text::PartDrawer, locale),
                     |page| page_title(page, locale),
                 )
         }),
@@ -603,7 +592,8 @@ pub fn view(
         shown,
         collapsed: shell.drawer.collapsed && shell.asking.is_none(),
         share: shell.drawer.share,
-        label: part_named(ID_COMMAND, locale),
+        label: crate::text::said(Text::PartDrawer, locale),
+        empty: crate::text::said(Text::ListNothingMatches, locale),
         list: list.zip(named).map(|(list, named)| (list, named, rows)),
         rail,
         tabs: (tabs.len() > 1).then(|| (title_of(List::Tabs.named_by(), locale), tabs)),
@@ -646,6 +636,7 @@ pub fn TheDrawer(view: View) -> Element {
         collapsed,
         share,
         label,
+        empty,
         list,
         rail,
         tabs,
@@ -676,12 +667,16 @@ pub fn TheDrawer(view: View) -> Element {
                     }
                     div { tabindex: stop, role, "aria-label": named,
                         if panels.is_empty() {
-                            Shown { list, surface }
+                            Shown { list, surface, empty }
                         } else {
                             for (value, selected) in panels {
                                 TabPanel { name: TABS, value,
                                     if selected {
-                                        Shown { list: list.clone(), surface: surface.clone() }
+                                        Shown {
+                                            list: list.clone(),
+                                            surface: surface.clone(),
+                                            empty: empty.clone(),
+                                        }
                                     }
                                 }
                             }
@@ -708,10 +703,15 @@ pub fn TheDrawer(view: View) -> Element {
     }
 }
 
-/// What the drawer shows: the list, where it shows one, and otherwise the
-/// surface its page in focus shows, where it shows one.
+/// What the drawer shows: the list, where it shows one — the command list,
+/// which the prompt filters, saying `empty` where nothing matches — and
+/// otherwise the surface its page in focus shows, where it shows one.
 #[component]
-fn Shown(list: Option<(List, String, Vec<Row>)>, surface: Option<crate::surface::View>) -> Element {
+fn Shown(
+    list: Option<(List, String, Vec<Row>)>,
+    surface: Option<crate::surface::View>,
+    empty: String,
+) -> Element {
     let drawn = surface.filter(|_| list.is_none());
     rsx! {
         if let Some(view) = drawn {
@@ -723,6 +723,7 @@ fn Shown(list: Option<(List, String, Vec<Row>)>, surface: Option<crate::surface:
                 label,
                 layout: if list == List::Menu { OptionListLayout::Columns } else { OptionListLayout::Rows },
                 focusable: list != List::Commands,
+                empty_label: (list == List::Commands).then_some(empty),
                 for row in rows {
                     OptionItem {
                         value: row.value,
@@ -796,6 +797,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use nc_catalog::Locale;
+    use nc_catalog::interface::Text;
     use nc_schema::keys::{Binding, Chord, Leader, LeaderPart, Modifier};
 
     use nc_canon::Value;
@@ -993,6 +995,43 @@ pub(crate) mod tests {
             )),
             "{written}"
         );
+    }
+
+    /// The command list says that nothing matches, in the window's locale,
+    /// where the text after the `;` finds nothing; no other list says it.
+    #[test]
+    pub(crate) fn the_command_list_says_where_nothing_matches() {
+        let commands = Commands::from_catalog();
+        for (locale, sentence) in [
+            (Locale::En, "Nothing matches"),
+            (Locale::PtBR, "Nada corresponde"),
+        ] {
+            let mut shell = with(Kind::Commands);
+            shell.asking = Some(Asking::Commands);
+            let shown = view(
+                Some(&shell),
+                ";qqqqqqqq",
+                None,
+                (&keymap(), &commands),
+                locale,
+            );
+            let (list, _, rows) = shown.list.clone().expect("a list");
+            assert_eq!((list, rows.len()), (List::Commands, 0));
+            let empty = format!("<span class=\"nd-option-list-empty\">{sentence}</span>");
+            assert!(markup(&shown).contains(&empty), "{}", markup(&shown));
+            let menu = view(
+                Some(&with(Kind::Leader)),
+                "",
+                None,
+                (&keymap(), &commands),
+                locale,
+            );
+            assert!(
+                !markup(&menu).contains("nd-option-list-empty"),
+                "{}",
+                markup(&menu)
+            );
+        }
     }
 
     /// A row's name is coloured per word, by the positions each word matched
@@ -1657,27 +1696,14 @@ pub(crate) mod tests {
     }
 
     /// The drawer and its controls rail are named apart from each other and
-    /// from the footer: the drawer by the word the catalog files every
-    /// command of its own under — the first tag of each, the same word in
-    /// each locale — and the rail by what the drawer shows, the list's name
-    /// or the page in focus's.
+    /// from the footer: the drawer by the interface's own text for it, in
+    /// each locale, and the rail by what the drawer shows, the list's name or
+    /// the page in focus's.
     #[test]
     pub(crate) fn the_drawer_and_its_rail_are_named_apart_from_the_footer() {
-        for locale in Locale::ALL {
-            let noun = super::part_named("drawer.expand", *locale);
-            for command in nc_catalog::COMMANDS
-                .iter()
-                .filter(|command| command.name.starts_with("drawer."))
-            {
-                assert_eq!(
-                    nc_catalog::tags(command.tags_key, *locale)
-                        .and_then(|tags| tags.first())
-                        .copied(),
-                    Some(noun.as_str()),
-                    "{} is filed under the drawer's word",
-                    command.name
-                );
-            }
+        for (locale, named) in [(&Locale::En, "Drawer"), (&Locale::PtBR, "Gaveta")] {
+            let noun = crate::text::said(Text::PartDrawer, *locale);
+            assert_eq!(noun, named);
             for (kind, rail) in [
                 (Kind::Leader, title_of(List::Menu.named_by(), *locale)),
                 (Kind::Settings, title_of("page.settings", *locale)),

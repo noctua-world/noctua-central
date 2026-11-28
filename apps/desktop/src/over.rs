@@ -55,21 +55,24 @@
 //! line counts down to and acts on nothing. The window keeps the timer and
 //! runs what the line decides ([`crate::host`]).
 //!
-//! **Decided here, where `NOCTUA.md` is silent**: the texts of both — the
-//! dialog's two answers, its mark, who asks and which call it is, and the
-//! line's two sentences, its two offers and its countdown — are this module's
-//! own table ([`Text`]), in both locales, until the interface's text registry
-//! exists in the catalog, when each row moves there; and what the next undo
-//! takes back is said on the info line as the step's label, and the agent
-//! whose call kept it where one did ([`step_said`]).
+//! **Every word of both is the interface's own text** (`catalog/interface.toml`,
+//! said by `crate::text`), in the window's locale: the dialog's two answers,
+//! its mark, who asks and which call it is, and the line's two sentences, its
+//! two offers and its countdown ([`countdown`]). **Decided here, where
+//! `NOCTUA.md` is silent**: what the next undo takes back is said on the info
+//! line as the step's label, and the agent whose call kept it where one did
+//! ([`step_said`]).
 
 use core::time::Duration;
 
 use dioxus::prelude::*;
 use nc_canon::Value;
 use nc_catalog::Locale;
+use nc_catalog::interface::Text;
 use nc_ipc::alert::{Line, Offer, Said};
 use noctua_design::{Dialog, DialogSize, MessageBar, MessageBarPresentation};
+
+use crate::text::{said, said_with};
 
 /// The region's id in the document, which a draw brings it by.
 pub const ID: &str = "noctua-over";
@@ -78,101 +81,6 @@ pub const ID: &str = "noctua-over";
 /// serial, so the page reads which call an answer is for off the dialog
 /// itself.
 pub const ASKS: &str = "confirm-";
-
-/// A text of this module's own, until the interface's text registry holds
-/// it: each row moves to the catalog then.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Text {
-    /// The dialog's control that confirms.
-    Confirm,
-    /// The dialog's control that declines.
-    Decline,
-    /// The mark of a call that cannot be taken back.
-    Irreversible,
-    /// Who asks, an agent: its identifier follows.
-    AskedByAgent,
-    /// Who asks, the person's own call from outside this window.
-    AskedByPerson,
-    /// Which call it is: its serial follows.
-    Call,
-    /// How many more calls wait behind it: the count comes before.
-    MoreWaiting,
-    /// The line: the local server is not running.
-    NotRunning,
-    /// The line: the local server is stopped.
-    Stopped,
-    /// The line's offer: restore now.
-    RestoreNow,
-    /// The line's offer: start.
-    Start,
-    /// The line's countdown, in the design system's two forms.
-    Countdown,
-    /// What the next undo takes back: the step's label follows.
-    UndoTakesBack,
-    /// The step was kept by an agent: its identifier follows.
-    KeptByAgent,
-    /// There is no step to undo.
-    NothingToUndo,
-}
-
-impl Text {
-    /// Every text, in the order declared.
-    pub const ALL: [Self; 15] = [
-        Self::Confirm,
-        Self::Decline,
-        Self::Irreversible,
-        Self::AskedByAgent,
-        Self::AskedByPerson,
-        Self::Call,
-        Self::MoreWaiting,
-        Self::NotRunning,
-        Self::Stopped,
-        Self::RestoreNow,
-        Self::Start,
-        Self::Countdown,
-        Self::UndoTakesBack,
-        Self::KeptByAgent,
-        Self::NothingToUndo,
-    ];
-
-    /// The text in `locale`.
-    #[must_use]
-    pub fn said(self, locale: Locale) -> String {
-        let (english, portuguese) = match self {
-            Self::Confirm => ("Confirm", "Confirmar"),
-            Self::Decline => ("Decline", "Recusar"),
-            Self::Irreversible => ("This cannot be undone", "Isto não pode ser desfeito"),
-            Self::AskedByAgent => ("Asked by the agent", "Pedido pelo agente"),
-            Self::AskedByPerson => (
-                "Asked by you, from outside this window",
-                "Pedido por você, de fora desta janela",
-            ),
-            Self::Call => ("Call", "Chamada"),
-            Self::MoreWaiting => ("more waiting", "a mais aguardando"),
-            Self::NotRunning => (
-                "The local server is not running",
-                "O servidor local não está em execução",
-            ),
-            Self::Stopped => (
-                "The local server is stopped",
-                "O servidor local está parado",
-            ),
-            Self::RestoreNow => ("Restore now", "Restaurar agora"),
-            Self::Start => ("Start", "Iniciar"),
-            Self::Countdown => (
-                "one:Restoring in {count} second|other:Restoring in {count} seconds",
-                "one:Restaurando em {count} segundo|other:Restaurando em {count} segundos",
-            ),
-            Self::UndoTakesBack => ("Undo takes back", "Desfazer reverte"),
-            Self::KeptByAgent => ("made by the agent", "feito pelo agente"),
-            Self::NothingToUndo => ("There is nothing to undo", "Não há nada para desfazer"),
-        };
-        match locale {
-            Locale::En => english.to_owned(),
-            Locale::PtBR => portuguese.to_owned(),
-        }
-    }
-}
 
 /// A call the kernel holds for the person's confirmation, as
 /// `confirmations.read` answers it.
@@ -246,17 +154,21 @@ pub fn step_said(answered: &Value, locale: Locale) -> Option<String> {
         return None;
     };
     match fields.get("undo")? {
-        Value::Null => Some(Text::NothingToUndo.said(locale)),
+        Value::Null => Some(said(Text::HistoryNothingToUndo, locale)),
         Value::Object(step) => {
             let Value::Text(label) = step.get("label")? else {
                 return None;
             };
-            let takes = format!("{}: {label}", Text::UndoTakesBack.said(locale));
             match step.get("agent")? {
-                Value::Null => Some(takes),
-                Value::Text(agent) => Some(format!(
-                    "{takes} ({} {agent})",
-                    Text::KeptByAgent.said(locale)
+                Value::Null => Some(said_with(
+                    Text::HistoryUndoTakesBack,
+                    locale,
+                    &[("step", label)],
+                )),
+                Value::Text(agent) => Some(said_with(
+                    Text::HistoryUndoOfAnAgent,
+                    locale,
+                    &[("step", label), ("agent", agent)],
                 )),
                 _ => None,
             }
@@ -321,46 +233,63 @@ pub fn question(
     waiting: usize,
     locale: Locale,
 ) -> Question {
-    let call = format!("{} {}", Text::Call.said(locale), pending.serial);
+    let serial = pending.serial.to_string();
     Question {
         call: if waiting == 0 {
-            call
+            said_with(Text::ConfirmCallAlone, locale, &[("serial", &serial)])
         } else {
-            format!("{call}, {waiting} {}", Text::MoreWaiting.said(locale))
+            said_with(
+                Text::ConfirmCallWithMore,
+                locale,
+                &[("serial", &serial), ("count", &waiting.to_string())],
+            )
         },
         name: format!("{ASKS}{}", pending.serial),
         heading: title.unwrap_or(pending.command.as_str()).to_owned(),
         description: format!("{} {}", pending.command, pending.args),
         requester: pending.agent.as_ref().map_or_else(
-            || Text::AskedByPerson.said(locale),
-            |agent| format!("{} {agent}", Text::AskedByAgent.said(locale)),
+            || said(Text::ConfirmAskedByYou, locale),
+            |agent| said_with(Text::ConfirmAskedByAgent, locale, &[("agent", agent)]),
         ),
         irreversible: pending
             .irreversible
-            .then(|| Text::Irreversible.said(locale)),
-        confirm: Text::Confirm.said(locale),
-        decline: Text::Decline.said(locale),
+            .then(|| said(Text::ConfirmIrreversible, locale)),
+        confirm: said(Text::ConfirmConfirm, locale),
+        decline: said(Text::ConfirmDecline, locale),
     }
 }
 
 /// The alert line `line` is drawn as in `locale`.
 #[must_use]
 pub fn line(line: Line, locale: Locale) -> Alert {
+    let said_of = match line.said {
+        Said::NotRunning => Text::AlertNotRunning,
+        Said::Stopped => Text::AlertStopped,
+    };
+    let offered = match line.offer {
+        Offer::RestoreNow => Text::AlertRestoreNow,
+        Offer::Start => Text::AlertStart,
+    };
     Alert {
-        said: match line.said {
-            Said::NotRunning => Text::NotRunning,
-            Said::Stopped => Text::Stopped,
-        }
-        .said(locale),
-        offer: match line.offer {
-            Offer::RestoreNow => Text::RestoreNow,
-            Offer::Start => Text::Start,
-        }
-        .said(locale),
+        said: said(said_of, locale),
+        offer: said(offered, locale),
         action: line.offer.word().to_owned(),
         deadline: line.deadline_ms.map(|deadline| deadline.to_string()),
-        countdown: line.deadline_ms.map(|_| Text::Countdown.said(locale)),
+        countdown: line.deadline_ms.map(|_| countdown(locale)),
     }
+}
+
+/// What the line says of the time left in `locale`, in the design system's
+/// two forms — `one:` the sentence for one second, `|other:` the sentence for
+/// any other number — each the registry's sentence with its `{count}` left as
+/// written, for the line's script to fill as it counts down.
+#[must_use]
+pub fn countdown(locale: Locale) -> String {
+    format!(
+        "one:{}|other:{}",
+        said(Text::AlertCountdownOne, locale),
+        said(Text::AlertCountdownOther, locale)
+    )
 }
 
 /// What stands over the interface: the question for `pending` — the call,
@@ -550,9 +479,13 @@ pub(crate) mod tests {
 
     use core::time::Duration;
 
+    use nc_catalog::interface::Text;
+
+    use crate::text::said;
+
     use super::{
-        ANSWER_AFTER, ASKS, Pending, Text, View, answered, asked, kept, line, markup, offer_of,
-        question, raises, settled, step_said, stood, view, waiting,
+        ANSWER_AFTER, ASKS, Pending, View, answered, asked, countdown, kept, line, markup,
+        offer_of, question, raises, settled, step_said, stood, view, waiting,
     };
 
     /// What `confirmations.read` answers for a held call.
@@ -642,60 +575,69 @@ pub(crate) mod tests {
     /// The question names its call by its serial, says who asks — the agent
     /// by its identifier, or the person — which call it is and how many more
     /// wait behind it, where any does, and carries the mark only for a call
-    /// that cannot be taken back, in each locale.
+    /// that cannot be taken back, each in the words the registry gives the
+    /// locale.
     #[test]
     fn a_question_says_who_asks_what_and_whether_it_can_be_taken_back() {
-        for locale in Locale::ALL.iter().copied() {
-            let agents = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
+        let agents = Pending::read(&held(Some("agent-1"), "irreversible")).expect("read");
+        let own = Pending::read(&held(None, "write")).expect("read");
+        for (locale, by_the_agent, more, mark, answers, alone, by_you) in [
+            (
+                Locale::En,
+                "Asked by the agent agent-1",
+                "Call 7, 2 more waiting",
+                "This cannot be undone",
+                ("Confirm", "Decline"),
+                "Call 7",
+                "Asked by you, from outside this window",
+            ),
+            (
+                Locale::PtBR,
+                "Pedido pelo agente agent-1",
+                "Chamada 7, 2 a mais aguardando",
+                "Isto não pode ser desfeito",
+                ("Confirmar", "Recusar"),
+                "Chamada 7",
+                "Pedido por você, de fora desta janela",
+            ),
+        ] {
             let asked = question(&agents, Some("Wipe"), 2, locale);
             assert_eq!(asked.name, format!("{ASKS}7"));
             assert_eq!(asked.heading, "Wipe");
             assert_eq!(asked.description, r#"reference.wipe {"what":"<b>all</b>"}"#);
-            assert_eq!(
-                asked.requester,
-                format!("{} agent-1", Text::AskedByAgent.said(locale))
-            );
-            assert_eq!(
-                asked.call,
-                format!(
-                    "{} 7, 2 {}",
-                    Text::Call.said(locale),
-                    Text::MoreWaiting.said(locale)
-                )
-            );
-            assert_eq!(asked.irreversible, Some(Text::Irreversible.said(locale)));
-            assert_eq!(
-                (asked.confirm, asked.decline),
-                (Text::Confirm.said(locale), Text::Decline.said(locale))
-            );
-            let own = Pending::read(&held(None, "write")).expect("read");
+            assert_eq!(asked.requester, by_the_agent);
+            assert_eq!(asked.call, more);
+            assert_eq!(asked.irreversible.as_deref(), Some(mark));
+            assert_eq!((asked.confirm.as_str(), asked.decline.as_str()), answers);
             let asked = question(&own, None, 0, locale);
-            assert_eq!(asked.call, format!("{} 7", Text::Call.said(locale)));
+            assert_eq!(asked.call, alone);
             assert_eq!(asked.heading, "reference.wipe");
-            assert_eq!(asked.requester, Text::AskedByPerson.said(locale));
+            assert_eq!(asked.requester, by_you);
             assert_eq!(asked.irreversible, None);
         }
     }
 
-    /// Every text is written in both locales, differently, and none is
-    /// empty.
+    /// The line's countdown is the design system's two forms, each the
+    /// registry's sentence with its `{count}` left for the line's script to
+    /// fill, in every locale.
     #[test]
-    fn every_text_exists_in_both_locales() {
-        for text in Text::ALL {
-            let (english, portuguese) = (text.said(Locale::En), text.said(Locale::PtBR));
-            assert!(!english.is_empty() && !portuguese.is_empty(), "{text:?}");
-            assert_ne!(english, portuguese, "{text:?}");
-        }
-        for form in Locale::ALL
-            .iter()
-            .map(|locale| Text::Countdown.said(*locale))
-        {
+    fn the_countdown_is_the_two_forms_the_line_counts_down_by() {
+        for locale in Locale::ALL.iter().copied() {
+            let form = countdown(locale);
             assert!(
                 form.starts_with("one:") && form.contains("|other:"),
                 "{form}"
             );
             assert_eq!(form.matches("{count}").count(), 2, "{form}");
         }
+        assert_eq!(
+            countdown(Locale::En),
+            "one:Restoring in {count} second|other:Restoring in {count} seconds"
+        );
+        assert_eq!(
+            countdown(Locale::PtBR),
+            "one:Restaurando em {count} segundo|other:Restaurando em {count} segundos"
+        );
     }
 
     /// A question is drawn only by a window attached, for a call not
@@ -857,11 +799,11 @@ pub(crate) mod tests {
                 },
                 locale,
             );
-            assert_eq!(counting.said, Text::NotRunning.said(locale));
-            assert_eq!(counting.offer, Text::RestoreNow.said(locale));
+            assert_eq!(counting.said, said(Text::AlertNotRunning, locale));
+            assert_eq!(counting.offer, said(Text::AlertRestoreNow, locale));
             assert_eq!(counting.action, "restore");
             assert_eq!(counting.deadline.as_deref(), Some("1234"));
-            assert_eq!(counting.countdown, Some(Text::Countdown.said(locale)));
+            assert_eq!(counting.countdown, Some(countdown(locale)));
             let stopped = line(
                 Line {
                     said: Said::Stopped,
@@ -870,8 +812,8 @@ pub(crate) mod tests {
                 },
                 locale,
             );
-            assert_eq!(stopped.said, Text::Stopped.said(locale));
-            assert_eq!(stopped.offer, Text::Start.said(locale));
+            assert_eq!(stopped.said, said(Text::AlertStopped, locale));
+            assert_eq!(stopped.offer, said(Text::AlertStart, locale));
             assert_eq!(stopped.action, "start");
             assert_eq!((stopped.deadline, stopped.countdown), (None, None));
         }
@@ -980,7 +922,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             step_said(&Value::object([("undo", Value::Null)]), Locale::PtBR),
-            Some(Text::NothingToUndo.said(Locale::PtBR))
+            Some("Não há nada para desfazer".to_owned())
         );
         assert_eq!(step_said(&step(Value::Bool(true)), Locale::En), None);
         assert_eq!(

@@ -24,26 +24,26 @@
 //! the order they were opened, the one in front marked as the list's answer;
 //! a page is named and drawn as a tab of the drawer names and draws it
 //! ([`crate::drawer::page_title`]); the drawer's pages are its tabs rail's
-//! and not the sidebar's; the sidebar is named by the word the catalog files
-//! every command of its own under, its first tag in the window's locale
-//! (`crate::drawer::part_named`) — `sidebar`, `barra lateral` — and its list
-//! by `sidebar.show`'s display name, the command that opens it, until the
-//! interface's own texts exist in both locales; and the
+//! and not the sidebar's; the sidebar is named by the interface's own text
+//! for it, in the window's locale (`part.sidebar`, `crate::text`), and its
+//! list by `sidebar.show`'s display name, the command that opens it; and the
 //! keyboard walking the list is said as the seat's selection on the page's
 //! number, which the info line shows as it was said until pages declare their
 //! titles.
 //!
 //! **Not drawn yet**, and why: the prompt line filtering the list while the
-//! sidebar has focus, which arrives with the pages that are lists (§12.7);
-//! more than one workspace, and groups (Stage 17); and the sentence an empty
-//! list says, which arrives with the interface's own texts.
+//! sidebar has focus, which arrives with the pages that are lists (§12.7),
+//! and with it the sentence the list says where nothing matches, which the
+//! design system asks of a list a prompt filters; more than one workspace,
+//! and groups (Stage 17).
 
 use dioxus::prelude::*;
 use nc_canon::Value;
 use nc_catalog::Locale;
+use nc_catalog::interface::Text;
 use noctua_design::{Drawer, DrawerSide, IconDrawing, OptionGroup, OptionItem, OptionList};
 
-use crate::drawer::{List, focused, glyph_of, identifier, page_title, part_named};
+use crate::drawer::{List, focused, glyph_of, identifier, page_title};
 use crate::footer::title_of;
 use crate::mirror::{Place, Shell};
 
@@ -126,7 +126,7 @@ pub fn view(
     View {
         drawn: true,
         shown: shell.sidebar,
-        label: part_named(List::Sidebar.named_by(), locale),
+        label: crate::text::said(Text::PartSidebar, locale),
         list: title_of(List::Sidebar.named_by(), locale),
         workspaces: vec![(1, entries)],
     }
@@ -268,7 +268,8 @@ pub(crate) mod tests {
     /// by its number — and in it the pages of the window's workspace area,
     /// in the order opened, each named and drawn by its kind, the one in
     /// front the list's answer and the keyboard's where the seat's selection
-    /// names it; the drawer's pages are not listed.
+    /// names it; the drawer's pages are not listed; and the sidebar is named
+    /// by the interface's own text for it.
     #[test]
     pub(crate) fn the_sidebar_lists_the_workspace_and_its_pages() {
         for locale in Locale::ALL {
@@ -278,8 +279,8 @@ pub(crate) mod tests {
             assert_eq!(shown.list, title_of("sidebar.show", *locale));
             assert_eq!(
                 shown.label,
-                nc_catalog::tags("command.sidebar.show.tags", *locale).expect("tags")[0],
-                "the sidebar is named by the word its commands are filed under"
+                crate::text::said(nc_catalog::interface::Text::PartSidebar, *locale),
+                "the sidebar is named by the interface's own text for it"
             );
             let [(number, entries)] = shown.workspaces.as_slice() else {
                 panic!("one workspace: {shown:?}");

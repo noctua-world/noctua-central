@@ -107,6 +107,26 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.confirm.asked-by-you` | Asked by you, from outside this window | Pedido por você, de fora desta janela |
 
+## `confirm.call-alone`
+
+The confirmation surface, naming the call it asks about by its serial while no other call waits behind it.
+
+Parameters: `{serial}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.confirm.call-alone` | Call {serial} | Chamada {serial} |
+
+## `confirm.call-with-more`
+
+The confirmation surface, naming the call it asks about by its serial and how many more calls wait behind it.
+
+Parameters: `{serial}`, `{count}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.confirm.call-with-more` | Call {serial}, {count} more waiting | Chamada {serial}, {count} a mais aguardando |
+
 ## `confirm.confirm`
 
 The confirmation surface's control that confirms the call it asks about.
@@ -197,6 +217,26 @@ Parameters: `{chord}`, `{command}`
 |---|---|---|---|
 | Text | `interface.leader.bind` | Bind {chord} in your compositor to run: {command} | Associe {chord} no seu compositor para executar: {command} |
 
+## `list.nothing-matches`
+
+The command list in the drawer, while nothing matches what the prompt filters it by.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.list.nothing-matches` | Nothing matches | Nada corresponde |
+
+## `part.drawer`
+
+The drawer's name, for a screen reader, and its controls rail's while it shows nothing named.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.part.drawer` | Drawer | Gaveta |
+
 ## `part.footer`
 
 The footer's name, for a screen reader.
@@ -206,6 +246,26 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.part.footer` | Footer | Rodapé |
+
+## `part.info-line`
+
+The info line's name, for a screen reader, on the box it scrolls in while it is expanded.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.part.info-line` | Info line | Linha de informações |
+
+## `part.sidebar`
+
+The sidebar's name, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.part.sidebar` | Sidebar | Barra lateral |
 
 ## `prompt.nothing-handles`
 

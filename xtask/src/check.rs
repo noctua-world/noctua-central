@@ -20124,15 +20124,15 @@ mod the_frozen_path_rule {
         ("desktop/assets.rs", 21, 3),
         ("desktop/client.rs", 29, 1),
         ("desktop/commands.rs", 35, 6),
-        ("desktop/drawer.rs", 66, 4),
+        ("desktop/drawer.rs", 65, 4),
         ("desktop/following_the_daemon.rs", 10, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 186, 15),
+        ("desktop/host.rs", 187, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 16),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 113, 22),
-        ("desktop/over.rs", 40, 3),
+        ("desktop/over.rs", 38, 2),
         ("desktop/page.rs", 22, 1),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
@@ -26324,7 +26324,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26265;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26256;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26343,7 +26343,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8584;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8582;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26360,7 +26360,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2941;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2940;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26377,7 +26377,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [368, 49, 78, 80, 123];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [371, 49, 78, 80, 122];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26394,7 +26394,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34380;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34393;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26412,7 +26412,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 985;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 987;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26448,8 +26448,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **985 of 34,380 are accepted by the first-line
-    /// rule alone, and 698 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **987 of 34,393 are accepted by the first-line
+    /// rule alone, and 700 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26470,8 +26470,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **368 ascending sorts, 49 descending, 78
-    /// swaps, 80 rotations and 123 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **371 ascending sorts, 49 descending, 78
+    /// swaps, 80 rotations and 122 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **2941 of
+    /// this tree offers, **2940 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -38986,7 +38986,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3818] = [
+    static OPERATORS: [(&str, &str, &str); 3826] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54847,14 +54847,50 @@ Options:
         ),
         (
             "desktop_drawer",
-            "part_named",
-            "a part is named by the word its commands are filed under",
+            "view",
+            "the drawer is named by its own text",
+        ),
+        (
+            "desktop_drawer",
+            "Shown",
+            "only the command list says that nothing matches",
         ),
         (
             "desktop_sidebar",
             "view",
-            "the sidebar is named by the word its commands are filed under",
+            "the sidebar is named by its own text",
         ),
+        (
+            "desktop_footer",
+            "view",
+            "the prompt's send control is named by its own text",
+        ),
+        (
+            "desktop_footer",
+            "view",
+            "the info line is named by its own text",
+        ),
+        (
+            "desktop_footer",
+            "TheFooter",
+            "the prompt ends in its send control",
+        ),
+        (
+            "desktop_over",
+            "question",
+            "a question with calls behind it says how many wait",
+        ),
+        (
+            "desktop_over",
+            "countdown",
+            "the countdown's first form is the one for one second",
+        ),
+        (
+            "desktop_host",
+            "sent_asks",
+            "a text nothing handles is said on the info line",
+        ),
+        ("desktop_host", "sent_asks", "an empty text sends nothing"),
         (
             "desktop_host",
             "said",
