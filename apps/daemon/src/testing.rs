@@ -102,9 +102,18 @@ pub const EPOCH: i64 = 7;
 /// policy case is about.
 #[must_use]
 pub fn a_world() -> String {
+    a_world_for("ana")
+}
+
+/// A world file as [`a_world`] writes one, naming `person` instead of
+/// `ana`: another of the world's people — `bruno` and `carla`, of the realm
+/// and no guardian, or `dora`, whose account is suspended — holding the same
+/// grant.
+#[must_use]
+pub fn a_world_for(person: &str) -> String {
     let mut fields = std::collections::BTreeMap::new();
     fields.insert("realm".to_owned(), nc_canon::Value::text("home"));
-    fields.insert("person".to_owned(), nc_canon::Value::text("ana"));
+    fields.insert("person".to_owned(), nc_canon::Value::text(person));
     fields.insert("grant".to_owned(), nc_canon::Value::text(GRANT));
     fields.insert("epoch".to_owned(), nc_canon::Value::Integer(EPOCH));
     fields.insert(
@@ -125,7 +134,18 @@ impl Installed {
     /// made: a suite cannot run without them.
     #[must_use]
     pub fn new(binary: &Path) -> Self {
-        install_at(binary)
+        install_at(binary, "ana")
+    }
+
+    /// An install as [`Installed::new`] makes one, its profile's person
+    /// `person` ([`a_world_for`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Installed::new`] does.
+    #[must_use]
+    pub fn for_person(binary: &Path, person: &str) -> Self {
+        install_at(binary, person)
     }
 
     /// Rewrites the install's manifest to name no central log, so the
@@ -259,8 +279,9 @@ impl Installed {
 }
 
 /// A staging install of `binary` under a scratch root of its own, initialized
-/// as the installer initializes one: what [`Installed::new`] hands out.
-fn install_at(binary: &Path) -> Installed {
+/// as the installer initializes one for `person`: what [`Installed::new`]
+/// hands out.
+fn install_at(binary: &Path, person: &str) -> Installed {
     let made = MADE.fetch_add(1, Ordering::SeqCst);
     let namespace = namespace_of(std::process::id(), made);
     let root = Scratch::new(&namespace);
@@ -292,7 +313,7 @@ fn install_at(binary: &Path) -> Installed {
     }
     written(&layout.manifest, &install.to_canonical());
     let world = root.0.join("world.json");
-    written(&world, &a_world());
+    written(&world, &a_world_for(person));
     crate::initialize(&executable, Some(&world)).expect("the profile is initialized");
     Installed {
         root,

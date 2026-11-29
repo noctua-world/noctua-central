@@ -250,6 +250,10 @@ nc-fuzzy = { path = "crates/nc-fuzzy" }
 # depends on nothing, of this workspace or outside it, which was Stage 16's
 # decision over a parser taken as a dependency (`§2.3`).
 nc-markdown = { path = "crates/nc-markdown" }
+# The pages an install carries (`NOCTUA.md §12.16`): every page `cargo xtask
+# docs` generates and the changelog, compiled in as the build wrote them, which
+# the desktop's help and dev pages draw — what carries them into an install.
+nc-pages = { path = "crates/nc-pages" }
 # The local kernel (`NOCTUA.md §11`), taken by the daemon that runs it and by
 # nothing else shipped: its `LogSink` is the one sink the daemon's own events and
 # the kernel's are written to.

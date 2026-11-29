@@ -195,7 +195,7 @@ pub(crate) const fn the_parts_not_applicable(stack: Stack) -> &'static [&'static
 /// a refusal on the system that stood it aside. On Linux the list is empty,
 /// which `the_suites_a_system_stands_aside_are_the_ones_written_down_for_it`
 /// and `nothing_is_not_applicable_on_linux` hold.
-fn what_does_not_apply(stack: Stack, has: [bool; 7]) -> Vec<String> {
+fn what_does_not_apply(stack: Stack, has: [bool; 8]) -> Vec<String> {
     let mut parts: Vec<String> = the_parts_not_applicable(stack)
         .iter()
         .map(|part| (*part).to_owned())
@@ -5826,7 +5826,7 @@ const ANNOUNCES_NO_DATABASE: [(&str, &str, &str, usize); 6] = [
 /// [`THE_SUITES_A_SYSTEM_STANDS_ASIDE`]. On Linux none of these does, which
 /// `linux_lacks_nothing_a_suite_stands_aside_for` holds in `nc-platform`,
 /// since the Linux job is the one that runs them.
-const ANNOUNCES_WHAT_THE_SYSTEM_LACKS: [(&str, &str, &str, usize); 7] = [
+const ANNOUNCES_WHAT_THE_SYSTEM_LACKS: [(&str, &str, &str, usize); 8] = [
     // A directory listed in the order its entries were made, without which the
     // suite about the order on disk has two layouts in one order.
     (
@@ -5887,6 +5887,15 @@ const ANNOUNCES_WHAT_THE_SYSTEM_LACKS: [(&str, &str, &str, usize); 7] = [
         "skipped, not applicable on",
         1,
     ),
+    // The same key, which the suite about the desktop interface drawing its
+    // pages reads: a setting is chosen on its page by a press, and a Leader
+    // recorded by real keys.
+    (
+        "apps/desktop/tests/the_window_draws_its_pages.rs",
+        "!nc_platform::system::A_TEST_PRESSES_A_KEY",
+        "skipped, not applicable on",
+        1,
+    ),
 ];
 
 /// Every suite a system stands aside where it lacks what the suite needs, by
@@ -5906,7 +5915,7 @@ const ANNOUNCES_WHAT_THE_SYSTEM_LACKS: [(&str, &str, &str, usize); 7] = [
 /// chooses it, in [`the_suites_the_system_stands_aside`], and
 /// `every_suite_a_system_stands_aside_says_so` drives that and holds what it
 /// prints to this list.
-pub(crate) const THE_SUITES_A_SYSTEM_STANDS_ASIDE: [&str; 7] = [
+pub(crate) const THE_SUITES_A_SYSTEM_STANDS_ASIDE: [&str; 8] = [
     "running the suite about the order on disk, which needs a directory that lists its entries in the order they were made",
     "running the checkout script's guards, which need a POSIX shell of the system's own",
     "running the suite about leaving a session, which needs sessions of the POSIX kind",
@@ -5914,6 +5923,7 @@ pub(crate) const THE_SUITES_A_SYSTEM_STANDS_ASIDE: [&str; 7] = [
     "running the suite about the link a name in the bin directory reaches its program by, which needs symbolic links a user may make",
     "running the part of the Leader's suite that presses a registered hotkey, which needs a press a test may send",
     "running the suite about the desktop interface answering what waits for the person, which needs a key a test may press in a window on a display of its own",
+    "running the suite about the desktop interface drawing its settings, help and dev pages, which needs a key a test may press in a window on a display of its own",
 ];
 
 /// What this system has of what each suite of
@@ -5923,7 +5933,7 @@ pub(crate) const THE_SUITES_A_SYSTEM_STANDS_ASIDE: [&str; 7] = [
 /// is the one place a system is asked what it has (`NOCTUA.md §2.7`), fixed
 /// when it is built, and each suite's guard asks the same constant, so the
 /// gate and a guard cannot disagree about which suite stood aside.
-const WHAT_THIS_SYSTEM_HAS: [bool; 7] = [
+const WHAT_THIS_SYSTEM_HAS: [bool; 8] = [
     nc_platform::system::LISTED_AS_MADE.is_some(),
     nc_platform::system::A_POSIX_SHELL,
     nc_platform::system::POSIX_SESSIONS,
@@ -5931,11 +5941,12 @@ const WHAT_THIS_SYSTEM_HAS: [bool; 7] = [
     nc_platform::system::NAMES_REACH_BY_LINKS,
     nc_platform::system::A_TEST_PRESSES_A_HOTKEY,
     nc_platform::system::A_TEST_PRESSES_A_KEY,
+    nc_platform::system::A_TEST_PRESSES_A_KEY,
 ];
 
 /// The suites a system that has `has` stands aside, in order: each one whose
 /// need it lacks. Owned, for the reason [`what_does_not_apply`] gives.
-fn the_suites_not_applicable(has: [bool; 7]) -> Vec<String> {
+fn the_suites_not_applicable(has: [bool; 8]) -> Vec<String> {
     THE_SUITES_A_SYSTEM_STANDS_ASIDE
         .into_iter()
         .zip(has)
@@ -5952,7 +5963,7 @@ fn the_suites_not_applicable(has: [bool; 7]) -> Vec<String> {
 /// short. Its own function so a test can hand it each answer: each suite
 /// writes its sentence here, beside the answer that chooses it, and
 /// [`THE_SUITES_A_SYSTEM_STANDS_ASIDE`] writes it again for the verdict.
-fn the_suites_the_system_stands_aside(has: [bool; 7]) {
+fn the_suites_the_system_stands_aside(has: [bool; 8]) {
     let [
         listed_as_made,
         a_posix_shell,
@@ -5961,6 +5972,7 @@ fn the_suites_the_system_stands_aside(has: [bool; 7]) {
         names_reach_by_links,
         a_test_presses_a_hotkey,
         a_test_presses_a_key,
+        a_page_takes_a_key,
     ] = has;
     if !listed_as_made {
         ui::not_applicable(
@@ -5997,6 +6009,11 @@ fn the_suites_the_system_stands_aside(has: [bool; 7]) {
             "running the suite about the desktop interface answering what waits for the person, which needs a key a test may press in a window on a display of its own",
         );
     }
+    if !a_page_takes_a_key {
+        ui::not_applicable(
+            "running the suite about the desktop interface drawing its settings, help and dev pages, which needs a key a test may press in a window on a display of its own",
+        );
+    }
 }
 
 /// What the count of tests leaves out, one clause each, for a run with
@@ -6025,7 +6042,7 @@ fn the_suites_the_system_stands_aside(has: [bool; 7]) {
 /// The names are written down in `STANDS_ASIDE_WITHOUT_A_WORKSPACE` and read
 /// out of the sources, as the database half of this same clause has its census
 /// and its reader.
-fn what_the_count_leaves_out(stack: Stack, a_workspace_above: bool, has: [bool; 7]) -> Vec<String> {
+fn what_the_count_leaves_out(stack: Stack, a_workspace_above: bool, has: [bool; 8]) -> Vec<String> {
     let mut caveats = Vec::new();
     if !stack.asked() {
         caveats.push("the ones that need a database".to_owned());
@@ -7926,7 +7943,7 @@ fn ends_in_a_backslash(path: &str) -> bool {
 /// failure is silent.
 ///
 /// Each is a crate and the file cargo announces as `Running tests/<name>`.
-const SUITES: [(&str, &str); 60] = [
+const SUITES: [(&str, &str); 61] = [
     ("nc-authz", "the_embedded_pack_decides.rs"),
     ("nc-canon", "properties.rs"),
     ("nc-catalog", "the_generated_surface.rs"),
@@ -7982,6 +7999,10 @@ const SUITES: [(&str, &str); 60] = [
     // asked in its window and answered by real keys, the daemon killed,
     // counted down and restored by it, and the first daemon's window retired.
     ("nc-desktop", "the_window_answers_what_waits.rs"),
+    // The desktop's binary over a real daemon whose person is no guardian:
+    // its settings, help and dev pages drawn, a setting chosen and the Leader
+    // recorded by real presses, and a dev page's denial drawn.
+    ("nc-desktop", "the_window_draws_its_pages.rs"),
     // The fuzzy core's laws over generated items and queries, and its corpus
     // replayed row by row: neither touches a disk or spawns anything.
     ("nc-fuzzy", "properties.rs"),
@@ -8167,7 +8188,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1109] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1110] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -8418,6 +8439,7 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1109] = [
     "running the suite about the link a name in the bin directory reaches its program by, which needs symbolic links a user may make",
     "running the part of the Leader's suite that presses a registered hotkey, which needs a press a test may send",
     "running the suite about the desktop interface answering what waits for the person, which needs a key a test may press in a window on a display of its own",
+    "running the suite about the desktop interface drawing its settings, help and dev pages, which needs a key a test may press in a window on a display of its own",
     "the container stack, which this verb brings up and takes down",
     "not applicable here: {part}",
     "not run: {skip}",
@@ -16772,8 +16794,10 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
             ANNOUNCES_WHAT_THE_SYSTEM_LACKS, THE_SUITES_A_SYSTEM_STANDS_ASIDE as ASIDE,
             WHAT_THIS_SYSTEM_HAS, the_suites_not_applicable,
         };
-        let on_a_mac = [ASIDE[0], ASIDE[5], ASIDE[6]];
-        let on_windows = [ASIDE[0], ASIDE[1], ASIDE[2], ASIDE[3], ASIDE[4], ASIDE[6]];
+        let on_a_mac = [ASIDE[0], ASIDE[5], ASIDE[6], ASIDE[7]];
+        let on_windows = [
+            ASIDE[0], ASIDE[1], ASIDE[2], ASIDE[3], ASIDE[4], ASIDE[6], ASIDE[7],
+        ];
         let written: &[&str] = if cfg!(target_os = "linux") {
             &[]
         } else if cfg!(windows) {
@@ -16787,16 +16811,41 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
             "the suites this system stands aside are not the ones written down for it"
         );
         for (has, aside) in [
-            ([true, true, true, true, true, true, true], &[][..]),
-            ([false, true, true, true, true, true, true], &ASIDE[..1]),
-            ([true, false, true, true, true, true, true], &ASIDE[1..2]),
-            ([true, true, false, true, true, true, true], &ASIDE[2..3]),
-            ([true, true, true, false, true, true, true], &ASIDE[3..4]),
-            ([true, true, true, true, false, true, true], &ASIDE[4..5]),
-            ([true, true, true, true, true, false, true], &ASIDE[5..6]),
-            ([true, true, true, true, true, true, false], &ASIDE[6..]),
+            ([true, true, true, true, true, true, true, true], &[][..]),
             (
-                [false, false, false, false, false, false, false],
+                [false, true, true, true, true, true, true, true],
+                &ASIDE[..1],
+            ),
+            (
+                [true, false, true, true, true, true, true, true],
+                &ASIDE[1..2],
+            ),
+            (
+                [true, true, false, true, true, true, true, true],
+                &ASIDE[2..3],
+            ),
+            (
+                [true, true, true, false, true, true, true, true],
+                &ASIDE[3..4],
+            ),
+            (
+                [true, true, true, true, false, true, true, true],
+                &ASIDE[4..5],
+            ),
+            (
+                [true, true, true, true, true, false, true, true],
+                &ASIDE[5..6],
+            ),
+            (
+                [true, true, true, true, true, true, false, false],
+                &ASIDE[6..],
+            ),
+            (
+                [true, true, true, true, true, true, true, false],
+                &ASIDE[7..],
+            ),
+            (
+                [false, false, false, false, false, false, false, false],
                 &ASIDE[..],
             ),
         ] {
@@ -16831,17 +16880,18 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
         };
         let _printing = crate::ui::printing();
         for has in [
-            [true, true, true, true, true, true, true],
-            [false, true, true, true, true, true, true],
-            [true, false, true, true, true, true, true],
-            [true, true, false, true, true, true, true],
-            [true, true, true, false, true, true, true],
-            [true, true, true, true, false, true, true],
-            [true, true, true, true, true, false, true],
-            [true, true, true, true, true, true, false],
-            [false, true, false, false, false, true, false],
-            [false, true, true, true, true, false, false],
-            [false, false, false, false, false, false, false],
+            [true, true, true, true, true, true, true, true],
+            [true, true, true, true, true, true, true, false],
+            [false, true, true, true, true, true, true, true],
+            [true, false, true, true, true, true, true, true],
+            [true, true, false, true, true, true, true, true],
+            [true, true, true, false, true, true, true, true],
+            [true, true, true, true, false, true, true, true],
+            [true, true, true, true, true, false, true, true],
+            [true, true, true, true, true, true, false, false],
+            [false, true, false, false, false, true, false, false],
+            [false, true, true, true, true, false, false, false],
+            [false, false, false, false, false, false, false, false],
         ] {
             let aside = the_suites_not_applicable(has);
             ui::forget_counts();
@@ -16898,26 +16948,27 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
     fn the_count_line_names_what_it_leaves_out() {
         use super::{Stack, in_one_clause, what_the_count_leaves_out};
         assert!(
-            what_the_count_leaves_out(Stack::Asked, true, [true; 7]).is_empty(),
+            what_the_count_leaves_out(Stack::Asked, true, [true; 8]).is_empty(),
             "a run that left nothing out says it did"
         );
         assert_eq!(
-            what_the_count_leaves_out(Stack::Offline, true, [true; 7]),
+            what_the_count_leaves_out(Stack::Offline, true, [true; 8]),
             ["the ones that need a database"]
         );
         assert_eq!(
-            what_the_count_leaves_out(Stack::Asked, false, [true; 7]),
+            what_the_count_leaves_out(Stack::Asked, false, [true; 8]),
             ["the ones that need the workspace above this repository"]
         );
         for has in [
-            [false, true, true, true, true, true, true],
-            [true, false, true, true, true, true, true],
-            [true, true, false, true, true, true, true],
-            [true, true, true, false, true, true, true],
-            [true, true, true, true, false, true, true],
-            [true, true, true, true, true, false, true],
-            [true, true, true, true, true, true, false],
-            [false, false, false, false, false, false, false],
+            [false, true, true, true, true, true, true, true],
+            [true, false, true, true, true, true, true, true],
+            [true, true, false, true, true, true, true, true],
+            [true, true, true, false, true, true, true, true],
+            [true, true, true, true, false, true, true, true],
+            [true, true, true, true, true, false, true, true],
+            [true, true, true, true, true, true, false, true],
+            [true, true, true, true, true, true, true, false],
+            [false, false, false, false, false, false, false, false],
         ] {
             assert_eq!(
                 what_the_count_leaves_out(Stack::Asked, true, has),
@@ -16926,7 +16977,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
                  does not say so"
             );
         }
-        let every = what_the_count_leaves_out(Stack::NotApplicable, false, [false; 7]);
+        let every = what_the_count_leaves_out(Stack::NotApplicable, false, [false; 8]);
         assert_eq!(
             in_one_clause(&every),
             "the ones that need a database, the ones that need the workspace above this \
@@ -18015,7 +18066,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
         ("nc-channel", 3),
         ("nc-cli", 5),
         ("nc-daemon", 12),
-        ("nc-desktop", 6),
+        ("nc-desktop", 7),
         ("nc-fuzzy", 3),
         ("nc-guest", 1),
         ("nc-ids", 3),
@@ -20073,7 +20124,7 @@ mod the_frozen_path_rule {
     }
 
     /// Every file: the doc blocks that sit on an item, and the items with none.
-    const DOCUMENTED: [(&str, usize, usize); 278] = [
+    const DOCUMENTED: [(&str, usize, usize); 280] = [
         ("cli/args.rs", 53, 10),
         ("cli/arguments_from_schemas.rs", 10, 0),
         ("cli/checkouts.rs", 22, 14),
@@ -20117,29 +20168,31 @@ mod the_frozen_path_rule {
         ("daemon/schedule.rs", 18, 2),
         ("daemon/server.rs", 177, 34),
         ("daemon/serves_its_kernel.rs", 28, 3),
-        ("daemon/testing.rs", 45, 8),
+        ("daemon/testing.rs", 47, 8),
         ("daemon/the_binary_prepares_a_profile.rs", 7, 4),
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
         ("desktop/client.rs", 31, 1),
         ("desktop/commands.rs", 35, 6),
-        ("desktop/drawer.rs", 65, 4),
+        ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 11, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 196, 15),
+        ("desktop/host.rs", 223, 15),
         ("desktop/keys.rs", 29, 3),
-        ("desktop/lib.rs", 0, 16),
+        ("desktop/lib.rs", 0, 17),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
+        ("desktop/pages.rs", 113, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
+        ("desktop/the_window_draws_its_pages.rs", 19, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -20309,7 +20362,7 @@ mod the_frozen_path_rule {
         ("nc-platform/macos.rs", 16, 10),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
-        ("nc-platform/testing.rs", 51, 7),
+        ("nc-platform/testing.rs", 52, 7),
         ("nc-platform/unix.rs", 107, 4),
         ("nc-platform/webview.rs", 6, 4),
         ("nc-platform/windows.rs", 155, 15),
@@ -26324,7 +26377,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26287;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26598;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26343,7 +26396,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8593;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8824;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26360,7 +26413,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 2944;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3023;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26377,7 +26430,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [386, 49, 78, 80, 123];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [424, 54, 86, 89, 128];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26394,7 +26447,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34478;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34813;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26412,7 +26465,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1003;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1070;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26448,8 +26501,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1003 of 34,478 are accepted by the first-line
-    /// rule alone, and 716 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1070 of 34,813 are accepted by the first-line
+    /// rule alone, and 781 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26470,8 +26523,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **386 ascending sorts, 49 descending, 78
-    /// swaps, 80 rotations and 123 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **424 ascending sorts, 54 descending, 86
+    /// swaps, 89 rotations and 128 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26481,7 +26534,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **2944 of
+    /// this tree offers, **3023 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -29252,7 +29305,7 @@ mod the_frozen_path_rule {
     /// verdicts that agree for that long are one row, and — because a prefix
     /// matches nothing the two censuses hold — every row is a shipped literal
     /// accounted for nowhere. Written out, each row is its own accounting.
-    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 527] = [
+    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 528] = [
         ("—", "compiled catalog/"),
         (
             "—",
@@ -30059,6 +30112,10 @@ mod the_frozen_path_rule {
         (
             "if !a_test_presses_a_key",
             "running the suite about the desktop interface answering what waits for the person, which needs a key a test may press in a window on a display of its own",
+        ),
+        (
+            "if !a_page_takes_a_key",
+            "running the suite about the desktop interface drawing its settings, help and dev pages, which needs a key a test may press in a window on a display of its own",
         ),
         (
             "let Ok(text) = std::fs::read_to_string(root.join(named)) else",
@@ -35285,7 +35342,7 @@ mod the_meta_gate {
     /// own doc: a module directory may be called anything. Every row here is a
     /// prefix of a workspace-relative path, anchored at its start, so what it
     /// excuses is what it names.
-    const NOT_MUTATED: [(&str, &str); 73] = [
+    const NOT_MUTATED: [(&str, &str); 74] = [
         (
             "crates/nc-platform/src/windows.rs",
             "another system's: the Windows half of what makes a path private, \
@@ -35509,6 +35566,17 @@ mod the_meta_gate {
              question drawn and by whom, the answer taken, the secret read and \
              proven, the line drawn — is decided by those modules' unit tests and \
              the client's suite, which the runner's commands for them run",
+        ),
+        (
+            "apps/desktop/tests/the_window_draws_its_pages.rs",
+            "a suite: the desktop's binary opened over a real daemon, a child of the \
+             suite's own binary told to serve an install whose person is no guardian, \
+             its settings, help and dev pages drawn, a setting chosen and the Leader \
+             recorded by real presses. It spawns a process, so no mutation command \
+             runs it: what it drives in `pages.rs`, `host.rs` and `page.rs` — a \
+             page's read and its drawing, the words a page says and what they run, \
+             the settings followed — is decided by those modules' unit tests, which \
+             the runner's commands for them run",
         ),
         (
             "apps/desktop/src/lib.rs",
@@ -36532,7 +36600,7 @@ mod the_meta_gate {
     ///
     /// A row added here with a phrase its excuse does not contain cannot be
     /// written truthfully, and a row whose excuse stops saying it fails.
-    const NOT_PRESSURE_BUT_PROVENANCE: [(&str, &str); 20] = [
+    const NOT_PRESSURE_BUT_PROVENANCE: [(&str, &str); 21] = [
         (
             "crates/nc-catalog/tests/the_generated_surface.rs",
             "reads the generated crate on disk",
@@ -36609,6 +36677,10 @@ mod the_meta_gate {
         ),
         (
             "apps/desktop/tests/the_window_answers_what_waits.rs",
+            SPAWNS_A_PROCESS,
+        ),
+        (
+            "apps/desktop/tests/the_window_draws_its_pages.rs",
             SPAWNS_A_PROCESS,
         ),
     ];
@@ -38946,7 +39018,7 @@ Options:
         // `the_documented_items_are_the_ones_written_down` anyway, so the cost
         // is one already being paid.
         assert_eq!(
-            walked, 292,
+            walked, 294,
             "{walked} Rust source(s) were walked, and another number is written down. A filter \
              inside this walk removes files from the census without removing them from \
              the tree, which is how a file in neither list stops being one"
@@ -38986,7 +39058,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3844] = [
+    static OPERATORS: [(&str, &str, &str); 3897] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -56307,6 +56379,259 @@ Options:
             "desktop_surface",
             "TheWorkspace",
             "a workspace area holding a surface is named by its own text",
+        ),
+        (
+            "desktop_pages",
+            "settings_of",
+            "a setting is a set whose read the registry holds",
+        ),
+        (
+            "desktop_pages",
+            "is_under",
+            "a setting is listed under the categories its set carries",
+        ),
+        (
+            "desktop_pages",
+            "topic_of",
+            "a paged read starts where its page went into last",
+        ),
+        (
+            "desktop_pages",
+            "is_paged",
+            "a read that takes `from` is paged",
+        ),
+        ("desktop_pages", "is_followed", "the live log is followed"),
+        (
+            "desktop_pages",
+            "followed_from",
+            "a followed read goes on from where its last answer ended",
+        ),
+        (
+            "desktop_pages",
+            "followed",
+            "a followed page keeps its newest rows alone",
+        ),
+        (
+            "desktop_pages",
+            "followed",
+            "a followed page keeps the rows each answer brings",
+        ),
+        (
+            "desktop_pages",
+            "next",
+            "a read in flight is not asked again",
+        ),
+        (
+            "desktop_pages",
+            "next",
+            "a followed read is due once its interval has passed",
+        ),
+        (
+            "desktop_pages",
+            "next",
+            "a stale read asked is stale no longer",
+        ),
+        (
+            "desktop_pages",
+            "answered",
+            "a read no daemon answered is asked again",
+        ),
+        (
+            "desktop_pages",
+            "answered",
+            "a read of another page is not kept",
+        ),
+        (
+            "desktop_pages",
+            "word_said",
+            "a locale's tag is said by its own name",
+        ),
+        (
+            "desktop_pages",
+            "drawn_as",
+            "a toggle is on where its read says yes",
+        ),
+        (
+            "desktop_pages",
+            "drawn_as",
+            "a choice holds the word in force",
+        ),
+        (
+            "desktop_pages",
+            "drawn_as",
+            "a key of the grammar is recorded by a key capture",
+        ),
+        (
+            "desktop_pages",
+            "drawn_as",
+            "a key capture takes away only a row",
+        ),
+        (
+            "desktop_pages",
+            "drawn_as",
+            "the chord modifier is a choice among the grammar's modifiers",
+        ),
+        (
+            "desktop_pages",
+            "rows_of",
+            "a row's command is shown and never changed",
+        ),
+        (
+            "desktop_pages",
+            "view",
+            "a page of rows offers the next only where it filled",
+        ),
+        (
+            "desktop_pages",
+            "filled",
+            "a next start is past where the page started",
+        ),
+        (
+            "desktop_pages",
+            "view",
+            "a page offers to go back only once it went into a page of rows",
+        ),
+        (
+            "desktop_pages",
+            "settings_shown",
+            "a category gone into is chosen only where the list holds it",
+        ),
+        (
+            "desktop_pages",
+            "settings_shown",
+            "the category chosen is the list's answer",
+        ),
+        (
+            "desktop_pages",
+            "help_shown",
+            "the help list holds the pages help lists",
+        ),
+        (
+            "desktop_pages",
+            "dev_shown",
+            "the dev list holds every generated page",
+        ),
+        (
+            "desktop_pages",
+            "read_topic_of",
+            "a dev page is a read of `dev.`",
+        ),
+        (
+            "desktop_pages",
+            "listed",
+            "a field's list is named by a path alone",
+        ),
+        (
+            "desktop_pages",
+            "is_a_path",
+            "a path opens with a property's name",
+        ),
+        (
+            "desktop_pages",
+            "pressed_of",
+            "a link's control opens only a page an install carries",
+        ),
+        (
+            "desktop_pages",
+            "captured_of",
+            "a key capture is named by a path alone",
+        ),
+        ("desktop_pages", "is_a_chord", "a chord holds no space"),
+        (
+            "desktop_pages",
+            "removed",
+            "a row is taken away only where the list holds it",
+        ),
+        (
+            "desktop_pages",
+            "runs",
+            "a category chosen is one the list holds",
+        ),
+        (
+            "desktop_pages",
+            "runs",
+            "a page chosen is one the list holds",
+        ),
+        (
+            "desktop_pages",
+            "runs",
+            "a link opens only a page its page links",
+        ),
+        (
+            "desktop_pages",
+            "changed",
+            "a word chosen is one of its field's",
+        ),
+        (
+            "desktop_pages",
+            "changed",
+            "a toggle pressed is turned over",
+        ),
+        (
+            "desktop_pages",
+            "opened_by",
+            "a link to a wiki text opens it",
+        ),
+        (
+            "desktop_pages",
+            "slug_of",
+            "a space is a heading's anchor's hyphen",
+        ),
+        (
+            "desktop_pages",
+            "anchored",
+            "the first heading of a slug takes it bare",
+        ),
+        (
+            "desktop_pages",
+            "shown_as",
+            "a page says its read was refused",
+        ),
+        (
+            "desktop_host",
+            "captured",
+            "a chord a capture says is read only in a chord's shape",
+        ),
+        (
+            "desktop_host",
+            "locale_of",
+            "an environment's variable set to nothing is passed over",
+        ),
+        (
+            "desktop_host",
+            "locale_of",
+            "every language that opens with `pt` is Portuguese",
+        ),
+        ("desktop_host", "mode_of", "a mode chosen light is light"),
+        (
+            "desktop_host",
+            "flow_of",
+            "the loop wakes for a followed page",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a key capture listening hears every key itself",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a chord a key capture recorded is said",
+        ),
+        (
+            "desktop_pages",
+            "identity",
+            "a page declares its kind's glyph",
+        ),
+        (
+            "desktop_host",
+            "rebind",
+            "a Leader that did not change is asked nothing",
+        ),
+        (
+            "desktop_host",
+            "rebind",
+            "a changed Leader is asked for before the old one is let go",
         ),
     ];
 

@@ -58,6 +58,18 @@
 //! is first shown and again each time the watch counts what the surfaces
 //! show moved ([`to_read`]), and a press of one of its controls is
 //! `surfaces.activate`, its refusal said on the info line as any command's.
+//! **A settings, a help or a dev page is drawn where a page shows it**
+//! ([`front_page`], [`crate::pages`]): the read it shows asked when it is
+//! first shown, and again once a command the window ran has ended, the keys
+//! were written or the interface's settings moved — the live log every
+//! [`crate::pages::FOLLOWS_EVERY`] from where its last answer ended — and what
+//! a person does on it run as the command it names on the page as drawn, its
+//! refusal said on the info line. **And the window follows the interface's
+//! settings** ([`locale_of`], [`mode_of`]): it speaks the language the setting
+//! says — the environment's, as the CLI reads it, where the person left it to
+//! the system — and is drawn in the mode it says, the system's as it preferred
+//! when the window opened where left to it, the window, the webview and the
+//! document's root told it when it moves.
 //! **What the system's own pointer is over is said, and every other seat
 //! drawn**
 //! ([`hover_said`], [`crate::seat`]): the system's own pointer as seat 1's
@@ -229,6 +241,12 @@ pub enum Said {
     /// `action <word>`: the alert line's control was activated, the
     /// [`Offer`] its word names.
     Offer(Offer),
+    /// `choose <page list> <value>`, `active <page list> <value>`,
+    /// `action page:<place>:<press>` or `capture <name> [<chord>]`: a person
+    /// chose in a list of a settings, a help or a dev page, walked to an
+    /// entry of one, pressed one of its controls, or recorded a chord in one
+    /// of its key captures (`crate::pages`).
+    Page(crate::pages::Word),
     /// `activate <hook> <name>=<text>…`: a control of a plugin's surface was
     /// pressed — the surface and the pointer to its node its hook names
     /// ([`crate::surface::hook_of`]) — with the text each field of that
@@ -295,6 +313,18 @@ pub struct Witnessed {
     /// ([`crate::surface::hook`]), and its middle in CSS pixels from the
     /// page's corner — where a test's own pointer presses it.
     pub pressable: Vec<(String, (u32, u32))>,
+    /// The document root's language and mode, as `<lang>/<mode>`: what the
+    /// language and the appearance settings made it (`NOCTUA.md §12.15`).
+    pub root: String,
+    /// Every settings, help or dev page drawn, as `<place>:<what>`: the
+    /// place's letter, `w` or `d`, and what the page says it shows
+    /// (`crate::pages`).
+    pub paged: Vec<String>,
+    /// Every control of those pages, by what it is found by — an option as
+    /// `<list>=<value>`, a `*` after it where it is the list's answer; a
+    /// button by its action; a key capture as `capture=<name>` — and its
+    /// middle in CSS pixels from the page's corner.
+    pub pageable: Vec<(String, (u32, u32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -355,6 +385,64 @@ fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
     (u32::try_from(pressable.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes).then_some(pressable)
 }
 
+/// The document root's language and mode, as a witness writes them, where
+/// they are a locale's tag and `light` or `dark`.
+fn root_of(written: &str) -> Option<String> {
+    let (lang, mode) = written.split_once('/')?;
+    (nc_catalog::Locale::ALL
+        .iter()
+        .any(|locale| locale.tag() == lang)
+        && ["light", "dark"].contains(&mode))
+    .then(|| written.to_owned())
+}
+
+/// Whether `word` is what a page's control is found by, as a witness writes
+/// it: letters, digits and `._:/=*+-`, of at most 160.
+fn is_pageable(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 160
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:/=*+-".contains(&byte))
+}
+
+/// The most controls of the pages a witness says the page draws.
+const PAGEABLE_MAX: usize = 1024;
+
+/// The pages a witness says the page draws, and the controls of them, each
+/// by what it is found by and its middle.
+type Paged = (Vec<String>, Vec<(String, (u32, u32))>);
+
+/// The pages a witness says the page draws, written `<place>:<what>` and
+/// joined by `,`, or `-` for none, and the controls of them, written
+/// `<found by>@<across>,<down>` and joined by `;`, or `-`.
+fn paged_of(paged: &str, pageable: &str) -> Option<Paged> {
+    let paged: Vec<String> = if paged == "-" {
+        Vec::new()
+    } else {
+        paged
+            .split(',')
+            .map(|one| {
+                let (place, what) = one.split_once(':')?;
+                (["w", "d"].contains(&place) && is_target(what)).then(|| one.to_owned())
+            })
+            .collect::<Option<Vec<_>>>()?
+    };
+    let pageable: Vec<(String, (u32, u32))> = if pageable == "-" {
+        Vec::new()
+    } else {
+        pageable
+            .split(';')
+            .map(|one| {
+                let (found, middle) = one.rsplit_once('@')?;
+                is_pageable(found).then_some(())?;
+                Some((found.to_owned(), middle_of(middle)?))
+            })
+            .collect::<Option<Vec<_>>>()?
+    };
+    (paged.len() <= 2 && pageable.len() <= PAGEABLE_MAX).then_some((paged, pageable))
+}
+
 /// What a witness's words say, where they are what one says: its size, four
 /// bits, the keyboard, the parts, the question open — its serial and the
 /// middle of its confirming control — or `-`, the controls of the surfaces
@@ -372,11 +460,16 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         shows,
         asked,
         pressable,
+        root,
+        paged,
+        pageable,
         seats @ ..,
     ] = words
     else {
         return None;
     };
+    let root = root_of(root)?;
+    let (paged, pageable) = paged_of(paged, pageable)?;
     let (asked, marked) = if *asked == "-" {
         (None, false)
     } else {
@@ -424,6 +517,9 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 asked,
                 marked,
                 pressable,
+                root,
+                paged,
+                pageable,
                 seats,
             })
         })
@@ -475,19 +571,23 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         || "-".to_owned(),
         |(serial, (x, y))| format!("{serial}{mark}@{x},{y}"),
     );
-    let pressable = if seen.pressable.is_empty() {
-        "-".to_owned()
-    } else {
-        seen.pressable
-            .iter()
-            .map(|(hook, (x, y))| format!("{hook}@{x},{y}"))
-            .collect::<Vec<_>>()
-            .join(";")
+    let placed = |controls: &[(String, (u32, u32))]| {
+        if controls.is_empty() {
+            "-".to_owned()
+        } else {
+            controls
+                .iter()
+                .map(|(found, (x, y))| format!("{found}@{x},{y}"))
+                .collect::<Vec<_>>()
+                .join(";")
+        }
     };
+    let pressable = placed(&seen.pressable);
+    let pageable = placed(&seen.pageable);
     format!(
         "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
          page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
-         pressable={pressable} seats={}",
+         pressable={pressable} root={} paged={} pageable={pageable} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -500,6 +600,8 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         bit(seen.styled),
         seen.keyboard,
         listed(&seen.shows),
+        seen.root,
+        listed(&seen.paged),
         listed(&seen.seats),
     )
 }
@@ -519,6 +621,29 @@ fn value(rest: &str) -> Option<String> {
 fn option(rest: &str) -> Option<(List, String)> {
     let (list, rest) = rest.split_once(' ')?;
     Some((List::of(list)?, value(rest)?))
+}
+
+/// The list of a page `rest` names first — its place and its part — and the
+/// entry's value after one space.
+fn page_option(rest: &str) -> Option<(crate::mirror::Place, crate::pages::Part, String)> {
+    let (list, rest) = rest.split_once(' ')?;
+    let (place, part) = crate::pages::listed(list)?;
+    Some((place, part, value(rest)?))
+}
+
+/// What `capture`'s words after it, `rest`, say: the name of a key capture a
+/// setting's page drew, and the chord it recorded after one space — none, for
+/// one emptied; nothing for words of any other shape.
+fn captured(rest: &str) -> Option<Said> {
+    let (name, chord) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (place, path) = crate::pages::captured_of(name)?;
+    crate::pages::is_a_chord(chord).then(|| {
+        Said::Page(crate::pages::Word::Captured {
+            place,
+            path,
+            chord: chord.to_owned(),
+        })
+    })
 }
 
 /// A number written in ASCII digits alone, of at most ten.
@@ -623,10 +748,23 @@ pub fn said(message: &str) -> Option<Said> {
         return activated(rest);
     }
     if let Some(rest) = message.strip_prefix("choose ") {
+        if let Some((place, part, value)) = page_option(rest) {
+            return Some(Said::Page(crate::pages::Word::Picked {
+                place,
+                part,
+                value,
+            }));
+        }
         return option(rest).map(|(list, value)| Said::Choose(list, value));
     }
     if let Some(rest) = message.strip_prefix("active ") {
+        if let Some((_, _, value)) = page_option(rest) {
+            return Some(Said::Page(crate::pages::Word::Walked(value)));
+        }
         return option(rest).map(|(list, value)| Said::Active(list, value));
+    }
+    if let Some(rest) = message.strip_prefix("capture ") {
+        return captured(rest);
     }
     if let Some(rest) = message.strip_prefix("send ") {
         return value(rest).map(|value| Said::Send(Some(value)));
@@ -636,7 +774,11 @@ pub fn said(message: &str) -> Option<Said> {
         [action, command] if *action == crate::page::ACTION => Action::of(command)
             .map(Said::Action)
             .or_else(|| Control::of(command).map(Said::Control))
-            .or_else(|| crate::over::offer_of(command).map(Said::Offer)),
+            .or_else(|| crate::over::offer_of(command).map(Said::Offer))
+            .or_else(|| {
+                crate::pages::pressed_of(command)
+                    .map(|(place, press)| Said::Page(crate::pages::Word::Pressed { place, press }))
+            }),
         ["answer", serial, "confirm"] => number(serial).map(|serial| Said::Answer(serial, true)),
         ["answer", serial, "decline"] => number(serial).map(|serial| Said::Answer(serial, false)),
         [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),
@@ -720,6 +862,22 @@ pub enum Arrived {
     Settled(u64, bool),
     /// What `surfaces.read` came to for the surface it names.
     Surface(String, Surfaced),
+    /// What a read a settings or a dev page shows came to, for the page of
+    /// that identifier drawn in that place: answered, refused, or none where
+    /// no daemon answered.
+    Read {
+        /// Where the page is drawn.
+        place: crate::mirror::Place,
+        /// The page.
+        page: u64,
+        /// The read.
+        command: String,
+        /// What it came to.
+        read: Option<Result<nc_canon::Value, nc_ipc::Refusal>>,
+    },
+    /// A command the window ran has ended, whatever came of it: what a page
+    /// shows may have moved.
+    Ran,
 }
 
 /// What `surfaces.read` came to for one surface.
@@ -816,8 +974,11 @@ pub struct Opened {
     /// What the webview keeps of its own (`nc_platform::webview::Kept`),
     /// held as long as the webview and dropped after it.
     kept: nc_platform::webview::Kept,
-    /// The theme it was opened in.
+    /// The theme it is drawn in.
     pub theme: Theme,
+    /// Whether the system preferred the dark mode when the window opened,
+    /// which a mode left to the system resolves to.
+    system_dark: bool,
     /// The least the window is, in logical pixels: the catalog's least,
     /// fitted to the page's scale once the page has said it ([`fitted`]).
     least: LogicalSize<f64>,
@@ -890,6 +1051,30 @@ impl Opened {
     pub fn place_at(&self, place: LogicalPosition<f64>) {
         self.window.set_outer_position(place);
     }
+
+    /// The window drawn in `mode`, the system's resolved to the mode the
+    /// system preferred when it opened: the window told it, and the webview
+    /// painting the page's colour in it — whether the theme moved, so the
+    /// caller stamps it on the document's root.
+    pub fn retheme(&mut self, mode: Mode) -> bool {
+        let theme = Theme::chosen(mode, self.theme.palette(), self.system_dark);
+        if theme == self.theme {
+            return false;
+        }
+        self.theme = theme;
+        self.window.set_theme(Some(if theme.is_dark() {
+            tao::window::Theme::Dark
+        } else {
+            tao::window::Theme::Light
+        }));
+        if let Some([red, green, blue]) = theme.backdrop() {
+            // A webview that cannot be painted keeps the colour it had.
+            let _ = self
+                .webview
+                .set_background_color((red, green, blue, u8::MAX));
+        }
+        true
+    }
 }
 
 /// What the interface's state asks of a window that the window has not
@@ -909,6 +1094,7 @@ impl core::fmt::Debug for Opened {
             .field("webview", &self.webview.id())
             .field("kept", &self.kept)
             .field("theme", &self.theme)
+            .field("system_dark", &self.system_dark)
             .field("least", &self.least)
             .field("thousandths", &self.thousandths)
             .field("asked", &self.asked)
@@ -974,11 +1160,8 @@ pub fn open(
         .with_min_inner_size(least())
         .build(target)
         .map_err(Unopened::Window)?;
-    let theme = Theme::chosen(
-        mode,
-        noctua_design::model::Palette::DEFAULT,
-        window.theme() == tao::window::Theme::Dark,
-    );
+    let system_dark = window.theme() == tao::window::Theme::Dark;
+    let theme = Theme::chosen(mode, noctua_design::model::Palette::DEFAULT, system_dark);
     window.set_theme(Some(if theme.is_dark() {
         tao::window::Theme::Dark
     } else {
@@ -1024,6 +1207,7 @@ pub fn open(
         webview,
         kept,
         theme,
+        system_dark,
         least: least(),
         thousandths: None,
         asked: None,
@@ -1735,6 +1919,7 @@ impl Watched {
             | Said::Escape
             | Said::Offer(_)
             | Said::Activate { .. }
+            | Said::Page(_)
             | Said::Seen(_) => {}
             Said::Answer(..) => self.answered = true,
         }
@@ -1925,6 +2110,18 @@ pub enum Ask {
     /// `surfaces.read` for the surface of this identifier, which a page the
     /// window draws shows.
     Surface(String),
+    /// The read a settings or a dev page shows, for the page of that
+    /// identifier drawn in that place (`crate::pages::read_of`).
+    Read {
+        /// Where the page is drawn.
+        place: crate::mirror::Place,
+        /// The page.
+        page: u64,
+        /// The read.
+        command: String,
+        /// Its arguments.
+        arguments: nc_canon::Value,
+    },
 }
 
 impl Ask {
@@ -1937,7 +2134,7 @@ impl Ask {
             Self::Close(_) => Some("window.close"),
             Self::Held(_) => Some(HELD_READ),
             Self::Surface(_) => Some(SURFACE_READ),
-            Self::Dispatch { command, .. } => Some(command),
+            Self::Dispatch { command, .. } | Self::Read { command, .. } => Some(command),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
             }
@@ -1961,7 +2158,9 @@ impl Ask {
                 "surface",
                 nc_canon::Value::text(surface.as_str()),
             )])),
-            Self::Dispatch { arguments, .. } => Some(arguments.clone()),
+            Self::Dispatch { arguments, .. } | Self::Read { arguments, .. } => {
+                Some(arguments.clone())
+            }
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
             }
@@ -2181,6 +2380,8 @@ enum Woke {
 /// runs: the queue the loop asks through, what was asked behind the command,
 /// and the commands let run on alone.
 struct Waiting<'held> {
+    /// What the loop is told a command ran through.
+    proxy: &'held EventLoopProxy<Arrived>,
     /// What the loop asks.
     asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
     /// What was asked behind a command and is still to be asked.
@@ -2210,8 +2411,11 @@ impl Waiting<'_> {
         let _ = asker.attached().await;
         let called = (command.clone(), arguments.to_canonical());
         let mut lent = Box::new(asker.lend());
+        let told = self.proxy.clone();
         let mut running = tokio::spawn(async move {
             lent.run((&command, arguments), clear, locale).await;
+            // A loop that has ended has no page to read again.
+            let _ = told.send_event(Arrived::Ran);
             lent
         });
         loop {
@@ -2331,6 +2535,20 @@ async fn asks_in_turn(
                 };
                 let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
             }
+            Ask::Read {
+                place,
+                page,
+                command,
+                arguments,
+            } => {
+                let read = asker.dispatch(&command, arguments).await.ok();
+                let _ = proxy.send_event(Arrived::Read {
+                    place,
+                    page,
+                    command,
+                    read,
+                });
+            }
             Ask::Settle { pending, confirmed } => {
                 // A call no longer held was answered by its wait's end, which
                 // the state then says; an answer the daemon did not take is
@@ -2343,20 +2561,10 @@ async fn asks_in_turn(
                 // A loop that has ended has no use for the answer.
                 let _ = proxy.send_event(Arrived::Told(taken));
             }
-            Ask::Registry => {
-                let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
-                for locale in nc_catalog::Locale::ALL {
-                    match asker.registry(*locale).await {
-                        Ok(listed) => listings.push(listed),
-                        Err(_) => break,
-                    }
-                }
-                if listings.len() == nc_catalog::Locale::ALL.len() {
-                    let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
-                }
-            }
+            Ask::Registry => registry_asked(&mut asker, proxy).await,
             dispatch @ Ask::Dispatch { .. } => {
                 let mut waiting = Waiting {
+                    proxy,
                     asks: &mut asks,
                     next: &mut next,
                     aside: &mut aside,
@@ -2377,6 +2585,21 @@ async fn asks_in_turn(
             standing = asker.standing();
             let _ = proxy.send_event(Arrived::Standing(standing));
         }
+    }
+}
+
+/// The registry, asked of the daemon `asker` reaches in each locale, sent to
+/// the loop through `proxy` once every locale answered.
+async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
+    let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
+    for locale in nc_catalog::Locale::ALL {
+        match asker.registry(*locale).await {
+            Ok(listed) => listings.push(listed),
+            Err(_) => break,
+        }
+    }
+    if listings.len() == nc_catalog::Locale::ALL.len() {
+        let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
     }
 }
 
@@ -2407,6 +2630,25 @@ pub const fn asks(relocated: bool, listener: nc_ipc::leader::Listener) -> bool {
 #[must_use]
 pub const fn reads_the_keys_again(read: u64, said: u64) -> bool {
     read != said
+}
+
+/// The Leader `to` asked of the system where it is not the one held, `from`:
+/// **the new chord asked for first, and the old one let go only once it
+/// was**, so a press between the two is never unheard — the registration
+/// `held` holds replaced by what asking came to, `ask` — and what the info
+/// line is then to say of it; nothing, and nothing asked, where the Leader is
+/// the same (`NOCTUA.md §12.15`).
+pub fn rebind<H>(
+    held: &mut Option<H>,
+    (from, to): (nc_schema::keys::Leader, nc_schema::keys::Leader),
+    ask: impl FnOnce() -> (Option<H>, Option<String>),
+) -> Option<Option<String>> {
+    if from == to {
+        return None;
+    }
+    let (asked, unheard) = ask();
+    drop(core::mem::replace(held, asked));
+    Some(unheard)
 }
 
 /// What the info line says where a compositor's binding delivers the Leader:
@@ -2702,6 +2944,61 @@ pub fn front_surface(shell: &Shell, window: u64) -> Option<String> {
         .and_then(|page| page.topic.clone())
 }
 
+/// The page in front of the workspace area of the window `window` of `shell`,
+/// where it is a settings, a help or a dev page (`crate::pages`).
+#[must_use]
+pub fn front_page(shell: &Shell, window: u64) -> Option<&crate::mirror::Page> {
+    shell
+        .windows
+        .iter()
+        .find(|held| held.id == window)
+        .and_then(|held| held.focused)
+        .and_then(|page| shell.pages.get(&page))
+        .filter(|page| {
+            matches!(
+                page.kind,
+                crate::mirror::Kind::Settings
+                    | crate::mirror::Kind::Help
+                    | crate::mirror::Kind::Dev
+            )
+        })
+}
+
+/// The slot a place's page is kept in: the workspace area's first, the
+/// drawer's second.
+const fn slot(place: crate::mirror::Place) -> usize {
+    match place {
+        crate::mirror::Place::Workspace => 0,
+        crate::mirror::Place::Drawer => 1,
+    }
+}
+
+/// The language the environment names, as the window resolves a language the
+/// person leaves to the system: of `LC_ALL`, `LC_MESSAGES` and `LANG`, in
+/// that order, the first set and not empty — Brazilian Portuguese where it
+/// opens with `pt`, English otherwise, as the CLI reads it.
+#[must_use]
+pub fn locale_of(variable: &dyn Fn(&str) -> Option<String>) -> nc_catalog::Locale {
+    match ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| variable(name))
+        .find(|value| !value.is_empty())
+    {
+        Some(value) if value.starts_with("pt") => nc_catalog::Locale::PtBR,
+        _ => nc_catalog::Locale::En,
+    }
+}
+
+/// The mode the appearance setting `appearance` asks for.
+#[must_use]
+pub const fn mode_of(appearance: crate::mirror::Appearance) -> Mode {
+    match appearance {
+        crate::mirror::Appearance::System => Mode::System,
+        crate::mirror::Appearance::Light => Mode::Light,
+        crate::mirror::Appearance::Dark => Mode::Dark,
+    }
+}
+
 /// The surfaces the window `window` of `shell` shows: the one the page in
 /// front of its workspace area shows, where that page is of the `surface`
 /// kind, and the one the drawer's page in focus shows
@@ -2938,7 +3235,28 @@ struct Running<'said> {
     looked: Option<Instant>,
     /// What the alert line started, kept until it ended.
     restoring: Vec<nc_platform::process::Detached>,
+    /// The language the environment names, which a language the person
+    /// leaves to the system is.
+    system_locale: nc_catalog::Locale,
+    /// What the settings, help or dev page each place shows read: the
+    /// workspace area's, then the drawer's ([`slot`]).
+    pages: [crate::pages::Kept; 2],
+    /// What each place drew last of a settings, a help or a dev page, which a
+    /// word the page says of one is read against.
+    paged: [Option<crate::pages::View>; 2],
+    /// The workspace area's markup, beside what it was drawn from.
+    workspace_drawn: Option<(WorkspaceDrawn, String)>,
+    /// The drawer's markup, beside what it was drawn from.
+    drawer_drawn: Option<(crate::drawer::View, String)>,
 }
+
+/// What the workspace area is drawn from: the surface or the page in front of
+/// it, and the locale — so a page that did not move is not rendered again.
+type WorkspaceDrawn = (
+    Option<crate::surface::View>,
+    Option<crate::pages::View>,
+    nc_catalog::Locale,
+);
 
 impl Running<'_> {
     /// Sends `ask` to the asking thread, which outlives the loop.
@@ -3037,6 +3355,120 @@ impl Running<'_> {
         self.witness(opened);
     }
 
+    /// The read each place's settings or dev page shows asked, where it is
+    /// first shown, stale, or a followed read is due ([`crate::pages::Kept`]),
+    /// and what a place no longer shows forgotten.
+    fn read_pages(&mut self) {
+        let now = Instant::now();
+        let window = self.window();
+        let shell = self.mirror.shell();
+        let shown = [
+            shell
+                .zip(window)
+                .and_then(|(shell, window)| front_page(shell, window)),
+            shell.and_then(crate::drawer::page_shown),
+        ];
+        let places = [
+            crate::mirror::Place::Workspace,
+            crate::mirror::Place::Drawer,
+        ];
+        let mut asked = Vec::new();
+        for (place, page) in places.into_iter().zip(shown) {
+            let wanted = page
+                .and_then(|page| crate::pages::topic_of(page, &self.commands))
+                .and_then(|topic| crate::pages::read_of(&topic, &self.commands));
+            let id = page.map(|page| page.id);
+            if let (Some(page), Some((command, arguments))) =
+                (id, self.pages[slot(place)].next(id, wanted, now))
+            {
+                asked.push(Ask::Read {
+                    place,
+                    page,
+                    command,
+                    arguments,
+                });
+            }
+        }
+        for ask in asked {
+            self.ask(ask);
+        }
+    }
+
+    /// What the read of `command` for the page drawn in `place` came to,
+    /// `read`: kept for it, its refusal said in the window's locale, and the
+    /// page drawn again where it is the read the page holds.
+    fn read_came(
+        &mut self,
+        (place, page): (crate::mirror::Place, u64),
+        command: &str,
+        read: Option<Result<nc_canon::Value, nc_ipc::Refusal>>,
+        opened: &mut Opened,
+    ) {
+        let locale = self.context.locale;
+        let answer = read.map(|read| match read {
+            Ok(value) => crate::pages::Answer::Answered(value),
+            Err(refusal) => crate::pages::Answer::Refused(refused_said(&refusal, locale)),
+        });
+        if self.pages[slot(place)].answered(page, command, answer) {
+            self.redraw(opened);
+            self.witness(opened);
+        }
+    }
+
+    /// Whether a page shown follows its read, so the loop wakes for it.
+    fn follows(&self) -> bool {
+        self.paged
+            .iter()
+            .flatten()
+            .any(|view| matches!(view.shows, crate::pages::Shows::Read { follows: true, .. }))
+    }
+
+    /// What the page said a person did on a settings, a help or a dev page:
+    /// run as the command it names on the page drawn where it was said
+    /// (`crate::pages::runs`), and a walk said as seat 1's selection.
+    fn page_word(&mut self, word: &crate::pages::Word) {
+        use crate::pages::Word;
+        let place = match word {
+            Word::Walked(value) => {
+                if let Some(fact) = selection_said(value.clone()) {
+                    self.said(fact);
+                }
+                return;
+            }
+            Word::Picked { place, .. }
+            | Word::Pressed { place, .. }
+            | Word::Captured { place, .. } => *place,
+        };
+        let at = slot(place);
+        let ran = self.paged[at]
+            .as_ref()
+            .and_then(|view| crate::pages::runs(view, self.pages[at].answer(), word));
+        if let Some((command, arguments)) = ran {
+            self.run(&command, arguments, false);
+        }
+    }
+
+    /// The window speaking the language and drawn in the mode the
+    /// interface's settings say (`NOCTUA.md §12.15`): a language left to the
+    /// system the environment's, and a mode left to it the one the system
+    /// preferred when the window opened — the document's root, the window and
+    /// the webview told a mode that changed, and the page its language.
+    fn follow_the_settings(&mut self, opened: &mut Opened) {
+        let Some(settings) = self.mirror.shell().map(|shell| shell.settings) else {
+            return;
+        };
+        let locale = settings.language.chosen().unwrap_or(self.system_locale);
+        let rethemed = opened.retheme(mode_of(settings.appearance));
+        if locale != self.context.locale || rethemed {
+            self.context.locale = locale;
+            opened.send(vec![format!(
+                "window.noctua.root('{}', '{}');",
+                locale.tag(),
+                opened.theme.mode().as_str()
+            )]);
+        }
+    }
+
     /// Each surface a page of the window shows read by `surfaces.read` where
     /// the window has not read it since what the surfaces show last moved
     /// ([`to_read`]), and every one no page shows any longer forgotten.
@@ -3116,6 +3548,7 @@ impl Running<'_> {
     /// and seat 1's keyboard put where the state says.
     fn redraw(&mut self, opened: &mut Opened) {
         self.read_surfaces();
+        self.read_pages();
         let draft = self.mirror.draft().unwrap_or_default().to_owned();
         let selected = self
             .mirror
@@ -3137,19 +3570,63 @@ impl Running<'_> {
                 .zip(window)
                 .and_then(|(shell, window)| front_surface(shell, window)),
         );
+        let locale = self.context.locale;
+        let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
+            let page = page?;
+            let topic = crate::pages::topic_of(page, &self.commands)?;
+            Some(crate::pages::view(
+                (page, &topic),
+                place,
+                &self.commands,
+                self.pages[slot(place)].answer(),
+                locale,
+            ))
+        };
+        let paged = [
+            page_of(
+                crate::mirror::Place::Workspace,
+                shell
+                    .zip(window)
+                    .and_then(|(shell, window)| front_page(shell, window)),
+            ),
+            page_of(
+                crate::mirror::Place::Drawer,
+                shell.and_then(crate::drawer::page_shown),
+            ),
+        ];
+        drawer.page.clone_from(&paged[1]);
+        let workspace_key: WorkspaceDrawn = (workspace.cloned(), paged[0].clone(), locale);
+        let workspace_markup = match &self.workspace_drawn {
+            Some((key, markup)) if *key == workspace_key => markup.clone(),
+            _ => {
+                let markup = crate::surface::workspace_markup(
+                    workspace_key.0.as_ref().map(|view| (view, locale)),
+                    workspace_key.1.as_ref().map(|view| (view, locale)),
+                );
+                self.workspace_drawn = Some((workspace_key, markup.clone()));
+                markup
+            }
+        };
+        let drawer_markup = match &self.drawer_drawn {
+            Some((key, markup)) if *key == drawer => markup.clone(),
+            _ => {
+                let markup = crate::drawer::markup(&drawer);
+                self.drawer_drawn = Some((drawer.clone(), markup.clone()));
+                markup
+            }
+        };
+        self.paged = paged;
         let sidebar = crate::sidebar::view(shell, window, selected.as_deref(), self.context.locale);
         let footer = shell.map(|shell| {
             let mut footer = crate::footer::view(Some(shell), self.context);
             footer.controls = drawer.controls();
+            footer.page = self.paged[0].as_ref().and_then(crate::pages::identity);
             (crate::footer::markup(&footer), shell.draft.as_str())
         });
         let mut scripts = opened.drawing.parts(
             footer,
-            crate::drawer::markup(&drawer),
-            (
-                crate::sidebar::markup(&sidebar),
-                crate::surface::workspace_markup(workspace.map(|view| (view, self.context.locale))),
-            ),
+            drawer_markup,
+            (crate::sidebar::markup(&sidebar), workspace_markup),
         );
         let told = match (shell, window) {
             (Some(shell), Some(window)) => crate::seat::script(&crate::seat::told(shell, window)),
@@ -3573,6 +4050,7 @@ impl Running<'_> {
             }
             Said::Answer(serial, confirmed) => self.answer(opened, serial, confirmed),
             Said::Offer(offer) => self.offered(offer),
+            Said::Page(word) => self.page_word(&word),
             Said::Activate {
                 surface,
                 node,
@@ -3598,9 +4076,12 @@ impl Running<'_> {
     /// of asking said on the info line as it is when the window opens.
     fn rebound(&mut self, opened: &mut Opened) {
         let keymap = Keymap::of(&nc_channel::keys::effective(&self.found));
-        if keymap.part().leader != self.keymap.part().leader {
-            let (held, unheard) = listened(&self.found, &keymap, &self.proxy, self.context.locale);
-            drop(std::mem::replace(&mut self.held, held));
+        let (found, proxy, locale) = (&self.found, &self.proxy, self.context.locale);
+        if let Some(unheard) = rebind(
+            &mut self.held,
+            (self.keymap.part().leader, keymap.part().leader),
+            || listened(found, &keymap, proxy, locale),
+        ) {
             if let Some(said) = &unheard {
                 self.run("info.say", say_on_the_info_line(said), false);
             }
@@ -3617,12 +4098,19 @@ impl Running<'_> {
     /// a setting wrote them, and everything drawn from it drawn again. **A
     /// state this build does not read leaves the one held drawn.**
     fn changed(&mut self, opened: &mut Opened, changed: nc_ipc::client::Changed) {
+        let settings = self.mirror.shell().map(|shell| shell.settings);
         if self.mirror.watched(changed).is_err() {
             return;
         }
+        let moved = settings != self.mirror.shell().map(|shell| shell.settings);
         if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
             self.keys_read = self.mirror.keys();
             self.rebound(opened);
+            self.pages.iter_mut().for_each(crate::pages::Kept::stale);
+        }
+        if moved {
+            self.pages.iter_mut().for_each(crate::pages::Kept::stale);
+            self.follow_the_settings(opened);
         }
         self.redraw(opened);
         self.over(opened);
@@ -3672,6 +4160,16 @@ impl Running<'_> {
             },
             Event::UserEvent(Arrived::Surface(surface, surfaced)) => {
                 self.surfaced(opened, surface, surfaced);
+            }
+            Event::UserEvent(Arrived::Read {
+                place,
+                page,
+                command,
+                read,
+            }) => self.read_came((place, page), &command, read, opened),
+            Event::UserEvent(Arrived::Ran) => {
+                self.pages.iter_mut().for_each(crate::pages::Kept::stale);
+                self.read_pages();
             }
             Event::UserEvent(Arrived::Told(taken)) => {
                 self.mirror.told(taken);
@@ -3736,11 +4234,12 @@ pub const RETIRED: &str = "retired";
 /// What the event loop does next: it ends for a window that retired, wakes
 /// at the next look at the alert line while the daemon is `lost`, and waits
 /// for an event otherwise.
-fn flow_of(standing: Standing, lost: bool) -> ControlFlow {
-    match (standing, lost) {
-        (Standing::Retired, _) => ControlFlow::Exit,
-        (_, true) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
-        (_, false) => ControlFlow::Wait,
+fn flow_of(standing: Standing, lost: bool, follows: bool) -> ControlFlow {
+    match (standing, lost, follows) {
+        (Standing::Retired, ..) => ControlFlow::Exit,
+        (_, true, _) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
+        (_, false, true) => ControlFlow::WaitUntil(Instant::now() + crate::pages::FOLLOWS_EVERY),
+        (_, false, false) => ControlFlow::Wait,
     }
 }
 
@@ -3790,8 +4289,9 @@ fn reading_the_secret(
 /// [`Unopened`], as [`open`] refuses, and for a thread not started.
 pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
     let mut event_loop = EventLoopBuilder::<Arrived>::with_user_event().build();
+    let system_locale = locale_of(&|name| std::env::var(name).ok());
     let context = Context {
-        locale: nc_catalog::Locale::En,
+        locale: system_locale,
         channel: found.install.channel,
     };
     let keymap = Keymap::of(&nc_channel::keys::effective(&found));
@@ -3846,12 +4346,24 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         surfaces: std::collections::BTreeMap::new(),
         surfaces_read: std::collections::BTreeMap::new(),
         witness,
+        system_locale,
+        pages: Default::default(),
+        paged: [None, None],
+        workspace_drawn: None,
+        drawer_drawn: None,
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| {
         running.on(&mut opened, event);
         running.look(&mut opened);
-        *flow = flow_of(running.standing, running.absence.is_some());
+        if running.follows() {
+            running.read_pages();
+        }
+        *flow = flow_of(
+            running.standing,
+            running.absence.is_some(),
+            running.follows(),
+        );
     });
     if running.standing == Standing::Retired
         && let Some(witness) = running.witness.as_mut()
@@ -4084,13 +4596,16 @@ pub(crate) mod tests {
         use crate::client::Standing;
         use tao::event_loop::ControlFlow;
         for lost in [false, true] {
-            assert_eq!(super::flow_of(Standing::Retired, lost), ControlFlow::Exit);
+            assert_eq!(
+                super::flow_of(Standing::Retired, lost, false),
+                ControlFlow::Exit
+            );
         }
         for standing in [Standing::Plain, Standing::Attached] {
-            assert_eq!(super::flow_of(standing, false), ControlFlow::Wait);
+            assert_eq!(super::flow_of(standing, false, false), ControlFlow::Wait);
             assert!(
                 matches!(
-                    super::flow_of(standing, true),
+                    super::flow_of(standing, true, false),
                     ControlFlow::WaitUntil(at)
                         if at > std::time::Instant::now()
                             && at <= std::time::Instant::now() + super::LOOKS_EVERY
@@ -4220,6 +4735,189 @@ pub(crate) mod tests {
         }
     }
 
+    /// What a person does on a settings, a help or a dev page is read in
+    /// one shape each (`crate::pages`): an entry chosen in, or walked to
+    /// in, a list a page draws, by the list's name; a press of a page's
+    /// control by its action; and a chord a key capture recorded, by its
+    /// name and the chord — none for one emptied — and nothing else is read
+    /// as any of them.
+    #[test]
+    pub(crate) fn a_word_of_a_page_is_read_in_one_shape() {
+        use crate::mirror::Place;
+        use crate::pages::{Part, Press, Word};
+        assert_eq!(
+            said("choose noctua-w-field-mode dark"),
+            Some(Said::Page(Word::Picked {
+                place: Place::Workspace,
+                part: Part::Field("mode".to_owned()),
+                value: "dark".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("choose noctua-d-categories noctua.settings"),
+            Some(Said::Page(Word::Picked {
+                place: Place::Drawer,
+                part: Part::Categories,
+                value: "noctua.settings".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("active noctua-w-pages errors"),
+            Some(Said::Page(Word::Walked("errors".to_owned())))
+        );
+        assert_eq!(
+            said("action page:d:next"),
+            Some(Said::Page(Word::Pressed {
+                place: Place::Drawer,
+                press: Press::Next
+            }))
+        );
+        assert_eq!(
+            said("capture w.leader Control+Alt+KeyK"),
+            Some(Said::Page(Word::Captured {
+                place: Place::Workspace,
+                path: "leader".to_owned(),
+                chord: "Control+Alt+KeyK".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("capture d.keys.3.key"),
+            Some(Said::Page(Word::Captured {
+                place: Place::Drawer,
+                path: "keys.3.key".to_owned(),
+                chord: String::new()
+            }))
+        );
+        assert_eq!(
+            said("choose leader page.settings"),
+            Some(Said::Choose(List::Menu, "page.settings".to_owned()))
+        );
+        for other in [
+            "choose noctua-w-field-mode",
+            "choose noctua-x-pages errors",
+            "choose noctua-w-field-Mode dark",
+            "active noctua-w-pages ",
+            "action page:w:toggle:",
+            "action page:w:open:nowhere",
+            "capture",
+            "capture x.leader KeyK",
+            "capture w.leader Control Alt",
+            "capture w.leader Control+Alt+KeyK ",
+            "Capture w.leader KeyK",
+        ] {
+            assert_eq!(said(other), None, "{other:?}");
+        }
+    }
+
+    /// A language left to the system is the environment's, read as the CLI
+    /// reads it — the first of `LC_ALL`, `LC_MESSAGES` and `LANG` set and not
+    /// empty, Brazilian Portuguese where it opens with `pt` — so the window and
+    /// the CLI never speak two languages in one environment; and a mode is the
+    /// appearance setting's.
+    #[test]
+    pub(crate) fn the_systems_language_is_the_environments_as_the_cli_reads_it() {
+        for set in [
+            &[][..],
+            &[("LANG", "pt_BR.UTF-8")],
+            &[("LANG", "pt_PT")],
+            &[("LANG", "en_GB.UTF-8")],
+            &[("LC_ALL", ""), ("LANG", "pt_BR.UTF-8")],
+            &[("LC_ALL", "en_US.UTF-8"), ("LANG", "pt_BR.UTF-8")],
+            &[("LC_MESSAGES", "pt_BR"), ("LANG", "en_US")],
+            &[("LC_ALL", "C"), ("LC_MESSAGES", "pt_BR")],
+        ] {
+            let variable = |name: &str| {
+                set.iter()
+                    .find(|(named, _)| *named == name)
+                    .map(|(_, value)| (*value).to_owned())
+            };
+            assert_eq!(
+                super::locale_of(&variable),
+                nc_cli::render::Env::of(variable).locale(),
+                "{set:?}"
+            );
+        }
+        assert_eq!(
+            super::locale_of(&|name| (name == "LANG").then(|| "pt_BR.UTF-8".to_owned())),
+            nc_catalog::Locale::PtBR
+        );
+        for (appearance, mode) in [
+            (crate::mirror::Appearance::System, super::Mode::System),
+            (crate::mirror::Appearance::Light, super::Mode::Light),
+            (crate::mirror::Appearance::Dark, super::Mode::Dark),
+        ] {
+            assert_eq!(super::mode_of(appearance), mode);
+        }
+    }
+
+    /// A Leader that changed is asked of the system before the one held is
+    /// let go, the registration then the new one, and what asking said
+    /// handed back; one that did not is asked nothing (§12.15).
+    #[test]
+    pub(crate) fn a_changed_leader_is_asked_for_before_the_old_one_is_let_go() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        /// A registration that says when it is let go.
+        struct Noted(Rc<RefCell<Vec<String>>>, &'static str);
+        /// Says it was let go, by its name.
+        impl Drop for Noted {
+            /// Writes down that it was let go.
+            fn drop(&mut self) {
+                self.0.borrow_mut().push(format!("let go {}", self.1));
+            }
+        }
+        let leader = |chord: &str| {
+            nc_schema::keys::Leader::of(nc_schema::keys::Chord::parse(chord).expect("a chord"))
+                .expect("a Leader")
+        };
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let mut held = Some(Noted(Rc::clone(&said), "old"));
+        let asked = super::rebind(
+            &mut held,
+            (leader("Control+Alt+Space"), leader("Control+Alt+KeyK")),
+            || {
+                said.borrow_mut().push("asked new".to_owned());
+                (
+                    Some(Noted(Rc::clone(&said), "new")),
+                    Some("unheard".to_owned()),
+                )
+            },
+        );
+        assert_eq!(asked, Some(Some("unheard".to_owned())));
+        assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+        assert_eq!(held.as_ref().map(|noted| noted.1), Some("new"));
+        let same = super::rebind(
+            &mut held,
+            (leader("Control+Alt+KeyK"), leader("Control+Alt+KeyK")),
+            || {
+                said.borrow_mut().push("asked again".to_owned());
+                (None, None)
+            },
+        );
+        assert_eq!(same, None);
+        assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+    }
+
+    /// The loop wakes for a followed page as it wakes for the alert line:
+    /// at the next read of it, while no daemon is lost.
+    #[test]
+    fn the_loop_wakes_for_a_followed_page() {
+        use crate::client::Standing;
+        use tao::event_loop::ControlFlow;
+        assert!(matches!(
+            super::flow_of(Standing::Plain, false, true),
+            ControlFlow::WaitUntil(_)
+        ));
+        assert_eq!(
+            super::flow_of(Standing::Plain, false, false),
+            ControlFlow::Wait
+        );
+        assert_eq!(
+            super::flow_of(Standing::Retired, false, true),
+            ControlFlow::Exit
+        );
+    }
+
     /// What a probe's exercise found is read as its ten bits, in their
     /// order, each `1` or `0`, and nothing else is.
     #[test]
@@ -4263,6 +4961,10 @@ pub(crate) mod tests {
     /// a number, a state and a target, and no more of them than the seats the
     /// kernel allows can be in.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of the shapes a witness is read in and refused in, each a row"
+    )]
     pub(crate) fn the_pointer_and_the_witness_are_read_in_one_shape() {
         assert_eq!(said("hover"), Some(Said::Hover(None)));
         assert_eq!(
@@ -4272,8 +4974,9 @@ pub(crate) mod tests {
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
             "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
-             surface-2#/children/1@40,50;surface-2#/@3,4 2:hover:info.expand \
-             2:focus:prompt 12:drag:a:b 3:option:page.help",
+             surface-2#/children/1@40,50;surface-2#/@3,4 pt-BR/dark w:read:refused,d:text:commands \
+             noctua-w-field-mode=dark*@10,20;page:w:next@3,4;capture=w.keys.0.key@5,6 \
+             2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -4295,6 +4998,13 @@ pub(crate) mod tests {
                     ("surface-2#/children/1".to_owned(), (40, 50)),
                     ("surface-2#/".to_owned(), (3, 4)),
                 ],
+                root: "pt-BR/dark".to_owned(),
+                paged: vec!["w:read:refused".to_owned(), "d:text:commands".to_owned()],
+                pageable: vec![
+                    ("noctua-w-field-mode=dark*".to_owned(), (10, 20)),
+                    ("page:w:next".to_owned(), (3, 4)),
+                    ("capture=w.keys.0.key".to_owned(), (5, 6)),
+                ],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -4304,7 +5014,7 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - - - -"),
+            said("seen 800 600 0 1 1 0 - - - - en/light - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -4316,12 +5026,21 @@ pub(crate) mod tests {
                 asked: None,
                 marked: false,
                 pressable: Vec::new(),
+                root: "en/light".to_owned(),
+                paged: Vec::new(),
+                pageable: Vec::new(),
                 seats: Vec::new(),
             }))
         );
         let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
-        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most))).is_some());
+        assert!(
+            said(&format!(
+                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                seats(most)
+            ))
+            .is_some()
+        );
 
         for other in [
             "hover ".to_owned(),
@@ -4351,12 +5070,22 @@ pub(crate) mod tests {
             "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer - -".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most + 1)),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - - en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - fr/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/system - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2".to_owned(),
+            format!(
+                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                seats(most + 1)
+            ),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -4369,18 +5098,24 @@ pub(crate) mod tests {
     fn the_controls_of_a_surface_are_read_in_the_witness_by_their_hook() {
         let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
         let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
-        let seen = said(&format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes)));
+        let seen = said(&format!(
+            "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+            pressable(nodes)
+        ));
         assert!(
             matches!(&seen, Some(Said::Seen(seen)) if seen.pressable.len() == nodes),
             "{seen:?}"
         );
         for other in [
-            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2;".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes + 1)),
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - -".to_owned(),
+            format!(
+                "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+                pressable(nodes + 1)
+            ),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -4404,6 +5139,9 @@ pub(crate) mod tests {
                 ("surface-3#/children/0".to_owned(), (20, 30)),
                 ("surface-3#/".to_owned(), (5, 6)),
             ],
+            root: "pt-BR/dark".to_owned(),
+            paged: vec!["w:setting:answered".to_owned()],
+            pageable: vec![("noctua-w-field-mode=dark*".to_owned(), (7, 8))],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -4421,7 +5159,8 @@ pub(crate) mod tests {
             "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
              shows=footer,drawer asked=9!@440,253 \
-             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 \
+             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 root=pt-BR/dark \
+             paged=w:setting:answered pageable=noctua-w-field-mode=dark*@7,8 \
              seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
@@ -4433,6 +5172,8 @@ pub(crate) mod tests {
             asked: None,
             marked: false,
             pressable: Vec::new(),
+            paged: Vec::new(),
+            pageable: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -4448,7 +5189,7 @@ pub(crate) mod tests {
             "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
              page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
-             seats=-"
+             root=pt-BR/dark paged=- pageable=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);

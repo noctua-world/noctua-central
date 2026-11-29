@@ -164,8 +164,22 @@ pub const DRAFT: &str = "draft";
 /// it is on; which parts draw anything; which call an open question asks
 /// about, whether it bears the mark of a call that cannot be undone, and
 /// where the middle of its control that confirms is; every control
-/// of a surface drawn, by its hook and the middle of it; and every seat's
-/// state, by the element it is on.
+/// of a surface drawn, by its hook and the middle of it; the document's
+/// language and mode; every settings, help or dev page drawn, by what it says
+/// it shows, and every control of them, by what it is found by and the middle
+/// of it; and every seat's state, by the element it is on.
+///
+/// **What a person does on a settings, a help or a dev page is said as what
+/// it chose** (`crate::pages`): an option of a page's list as any list's is,
+/// `choose` and `active` with the list's name; a page's control by its
+/// action, `page:` and the place it is drawn in; and a chord a key capture
+/// recorded — the design system's `nd-key-capture-change` — as `capture`, the
+/// capture's name and the chord, or the name alone for one emptied. **And a
+/// key capture listening hears every key itself**: while one listens, the
+/// window's own hearing below takes no key, so the Leader's chord itself is
+/// recorded and taps nothing. `root` stamps the document's root with the
+/// language and the mode the interface's settings say, which the window
+/// calls when either moves.
 ///
 /// **The keys are heard before anything else hears them**, on the window in
 /// its capture phase: the Leader's chord going down, which is said and kept
@@ -357,6 +371,10 @@ pub const SCRIPT: &str = r"(() => {
     const active = activeOf(area ? area.getAttribute('aria-controls') : null);
     say(active === null ? 'send' : 'send ' + active);
   });
+  document.addEventListener('nd-key-capture-change', (event) => {
+    const { name, value } = event.detail;
+    if (typeof name === 'string' && typeof value === 'string') say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);
+  });
   document.addEventListener('nd-option-choose', (event) => {
     if (event.detail.value !== null) say('choose ' + event.detail.name + ' ' + event.detail.value);
   });
@@ -463,10 +481,11 @@ pub const SCRIPT: &str = r"(() => {
   const modifier = (code) => ['Control', 'Alt', 'Shift', 'Meta', 'OS'].some((name) => code.startsWith(name));
   const holds = () => keys.mods.every((on, at) => !on || downs[at]);
   const release = () => { if (held) { held = false; say('leader up'); } };
+  const listening = (event) => event.target instanceof Element && event.target.closest('[data-nd-key-capture][data-nd-listening]') !== null;
   window.addEventListener('keydown', (event) => {
     if (SUPER.includes(event.code)) superDown = true;
     downs = flags(event);
-    if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code)) return;
+    if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code) || listening(event)) return;
     if (event.code === keys.code && holds()) {
       event.preventDefault();
       if (!held && !event.repeat && downs.every((on, at) => on === keys.mods[at])) { held = true; say('leader down'); }
@@ -565,6 +584,10 @@ pub const SCRIPT: &str = r"(() => {
       }
     },
     shown() { since = performance.now(); },
+    root(lang, mode) {
+      document.documentElement.setAttribute('lang', lang);
+      document.documentElement.setAttribute('data-theme', mode);
+    },
     asks() { reask(); },
     draft(text) {
       const area = document.querySelector('footer .nd-prompt-input');
@@ -719,8 +742,27 @@ pub const SCRIPT: &str = r"(() => {
         const box = one.getBoundingClientRect();
         return hookOf(one) + '@' + Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
       });
+      const middleOf = (one) => {
+        const box = one.getBoundingClientRect();
+        return Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
+      };
+      const PAGES = 'section[data-noctua-page]';
+      const paged = Array.from(root.querySelectorAll(PAGES)).filter(rendered)
+        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page'));
+      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], .nd-key-capture-control)'))
+        .filter(rendered).map((one) => {
+          const list = one.closest('[role=listbox]');
+          const capture = one.closest('[data-nd-key-capture]');
+          const found = one.matches('[role=option]')
+            ? (list ? list.id : '') + '=' + one.getAttribute('data-nd-value') + (one.getAttribute('aria-selected') === 'true' ? '*' : '')
+            : one.matches('.nd-key-capture-control') && capture ? 'capture=' + capture.getAttribute('data-nd-key-capture') + '=' + capture.getAttribute('data-nd-value')
+              : one.getAttribute('data-nd-action');
+          return found + '@' + middleOf(one);
+        });
+      const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
-        shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', ...seen].join(' '));
+        shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', rooted,
+        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -753,8 +795,10 @@ import { enhanceRoving } from "./dist/roving.js";
 import { seatHover, seatFocus, seatDrag, seatOption, clearSeat } from "./dist/seats.js";
 import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
-window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); };
-window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); };
+import { enhanceKeyCaptures, releaseKeyCaptures } from "./dist/key-capture.js";
+enhanceKeyCaptures();
+window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); };
+window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
 /// The document, in `locale` and `theme`, its footer `footer`, as the
@@ -960,7 +1004,8 @@ pub(crate) mod tests {
                     "./dist/roving.js",
                     "./dist/seats.js",
                     "./dist/dialog.js",
-                    "./dist/message-bar.js"
+                    "./dist/message-bar.js",
+                    "./dist/key-capture.js",
                 ],
                 "{written}"
             );
@@ -1085,8 +1130,15 @@ pub(crate) mod tests {
             "const PRESSED = '[data-nd-action*=\\x22#\\x22], \
              [role=switch][data-nd-group*=\\x22#\\x22]';",
             "const marked = open && open.querySelector('.nd-dialog-mark') ? '!' : '';",
+            "if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code) || \
+             listening(event)) return;",
+            "event.target.closest('[data-nd-key-capture][data-nd-listening]') !== null;",
+            "say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);",
+            "document.documentElement.setAttribute('lang', lang);",
+            "document.documentElement.setAttribute('data-theme', mode);",
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
-             pressable.join(';') : '-', ...seen].join(' '));",
+             pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
+             pageable.length ? pageable.join(';') : '-', ...seen].join(' '));",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }
@@ -1170,14 +1222,17 @@ pub(crate) mod tests {
             "enhanceOptionLists();",
             "enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); \
              enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
-             enhanceDialogs(root); };",
+             enhanceDialogs(root); enhanceKeyCaptures(root); };",
             "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
-             releaseDialogs(root); releaseMessageBars(root); };",
+             releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };",
+            "enhanceKeyCaptures();",
         ] {
             assert!(ENHANCES.contains(handed), "{handed} is not in {ENHANCES}");
         }
         for (shipped, exported) in [
             ("drawer.js", "export function enhanceDrawers("),
+            ("key-capture.js", "export function enhanceKeyCaptures("),
+            ("key-capture.js", "export function releaseKeyCaptures("),
             ("tabs.js", "export function enhanceTabs("),
             ("tabs.js", "export function releaseTabs("),
             ("roving.js", "export function enhanceRoving("),

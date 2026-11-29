@@ -1,0 +1,448 @@
+//! The shipped window draws its settings, help and dev pages over a real
+//! daemon: a help page from the one reader's tree, whole inside the smallest
+//! window; a dev page over a read of the machine, and the denial of one for a
+//! person who may not read the realm; a setting written by a press on its
+//! page and read back, the window then drawn in the mode and speaking the
+//! language it chose; and the Leader recorded by the key capture — a choice
+//! the kernel refuses writing nothing and said on the info line — and heard
+//! in the window once it changed (`NOCTUA.md §12.15`, §12.16; acceptance
+//! criteria 10 and 11).
+//!
+//! **A real daemon and the real binary**, as the window's other suites run
+//! them: the daemon a child of this suite's own binary told to serve a
+//! scratch install (`nc_daemon::testing`) whose person is `carla` — a person
+//! of the realm and no guardian, who may read how the machine stands and not
+//! its records — and the built `noctua-desktop` linked beside that install's
+//! manifest and started on a display of the test's own
+//! (`nc_platform::testing::Display`). The suite changes the interface's state
+//! only as the CLI does, by commands through the one client the window asks
+//! with (`nc_desktop::client::Asker`), and **presses real keys and a real
+//! pointer's button** on the display (`Display::press`, `chord`, `click`),
+//! which reach the window as a hand's would.
+//!
+//! **What the window shows is read from what it says**: the install is a
+//! test's, so the window prints a line of what its page shows each time it
+//! drew (`nc_desktop::host::witnessed_line`) — among it, each settings, help
+//! or dev page it draws by what the page says it shows, every control of them
+//! by what it is found by and its middle, and the document's language and
+//! mode.
+//!
+//! **It stands aside where a test may press no key** — on macOS and Windows
+//! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
+//! name; the Linux job runs it.
+//!
+//! It spawns a process, so no mutation command runs it.
+
+use std::io::BufRead as _;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use nc_canon::Value;
+use nc_daemon::testing::{Installed, PATIENCE};
+use nc_platform::testing::Display;
+
+/// What tells a child of this binary to serve the install it names.
+const SERVES: &str = "NC_DESKTOP_PAGES_SERVES";
+
+/// The one test, by the name the harness filters it with.
+const NAME: &str = "the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting";
+
+/// The keys a keyboard's left Control, Alt and Shift are, and its `K`, as an
+/// X server numbers them: the Linux kernel's codes for the keys, plus 8.
+const CONTROL: u8 = 37;
+/// The left Alt.
+const ALT: u8 = 64;
+/// The left Shift.
+const SHIFT: u8 = 50;
+/// `K`.
+const KEY_K: u8 = 45;
+
+/// How often the daemon is asked again while the suite waits for what it
+/// holds to move.
+const READ_EVERY: Duration = Duration::from_millis(50);
+
+/// The desktop's binary running for the install, what it prints read line
+/// by line on a thread of its own; killed and waited for however the suite
+/// leaves.
+struct Desktop {
+    /// The binary, running.
+    child: Child,
+    /// Each line it prints on its standard error, as it prints it.
+    lines: mpsc::Receiver<String>,
+    /// Every line it has printed so far, for a failure to show.
+    heard: Vec<String>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Desktop {
+    /// `binary` started on `display`, its home and every base directory
+    /// under `home`, its standard error piped.
+    fn start(binary: &Path, display: &Display, home: &Path) -> Self {
+        nc_platform::process::keep_standard_handles_from_children()
+            .expect("this process's standard handles are kept from its children");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the binary under test, its standard error read by this suite, so nothing \
+                      it writes reaches the gate's output"
+        )]
+        let mut command = Command::new(binary);
+        display.handed_to(&mut command);
+        for (variable, directory) in [
+            ("HOME", ""),
+            ("XDG_DATA_HOME", "xdg_data_home"),
+            ("XDG_CACHE_HOME", "xdg_cache_home"),
+            ("XDG_CONFIG_HOME", "xdg_config_home"),
+            ("XDG_STATE_HOME", "xdg_state_home"),
+        ] {
+            let path = home.join(directory);
+            nc_platform::create_private_directory(&path).expect("a base directory");
+            command.env(variable, path);
+        }
+        command
+            .env("MESA_SHADER_CACHE_DISABLE", "true")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("the desktop starts");
+        let error = child.stderr.take().expect("its standard error");
+        let (sender, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(error).lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            lines,
+            heard: Vec::new(),
+        }
+    }
+
+    /// The first line it prints from now on of what it shows that `wanted`
+    /// holds of, within [`PATIENCE`]; the suite fails naming `what`, with
+    /// everything it printed, otherwise.
+    fn until(&mut self, what: &str, wanted: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.lines.recv_timeout(left) {
+                Ok(line) => {
+                    let witnessed = line.starts_with("noctua-desktop: witnessed ");
+                    self.heard.push(line.clone());
+                    if witnessed && wanted(&line) {
+                        return line;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                    panic!(
+                        "the window never showed {what} within {PATIENCE:?}; it printed:\n{}",
+                        self.heard.join("\n")
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// What the witnessed line `line` says of `name`, as its `name=value` word;
+/// nothing where it says none.
+fn word<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split(' ')
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or("")
+}
+
+/// Whether the witnessed line `line` says the workspace area draws a page
+/// that says it shows `what`.
+fn paged(line: &str, what: &str) -> bool {
+    word(line, "paged")
+        .split(',')
+        .any(|one| one.strip_prefix("w:") == Some(what))
+}
+
+/// Whether the witnessed line `line` says the window is shown, laid out,
+/// everything inside it and every control reachable.
+fn whole(line: &str) -> bool {
+    word(line, "shown") == "1"
+        && !word(line, "page").starts_with("0x")
+        && word(line, "fits") == "1"
+        && word(line, "lines") == "1"
+        && word(line, "reachable") == "1"
+}
+
+/// Where the middle of the control of a page found by `found` is on the
+/// screen — the window's corner and the control's place in its page, one CSS
+/// pixel being one of the screen's on a display of the test's own — where
+/// the witnessed line `line` says the page draws one: an option or a button
+/// by what it is found by, and a key capture by its name and what it holds.
+fn control_at(line: &str, found: &str) -> Option<(i16, i16)> {
+    let middle = word(line, "pageable").split(';').find_map(|one| {
+        let (named, middle) = one.rsplit_once('@')?;
+        (named.trim_end_matches('*') == found).then_some(middle)
+    })?;
+    let pair = |pair: &str| -> Option<(i16, i16)> {
+        let (across, down) = pair.split_once(',')?;
+        Some((across.parse().ok()?, down.parse().ok()?))
+    };
+    let (left, top) = pair(word(line, "at"))?;
+    let (across, down) = pair(middle)?;
+    Some((left + across, top + down))
+}
+
+/// Whether the witnessed line `line` says the option found by `found` is its
+/// list's answer.
+fn chosen(line: &str, found: &str) -> bool {
+    word(line, "pageable")
+        .split(';')
+        .any(|one| one.starts_with(&format!("{found}*@")))
+}
+
+/// An empty object: a command's arguments where it takes none.
+fn none() -> Value {
+    Value::object(Vec::<(&str, Value)>::new())
+}
+
+/// `page.open` of `kind` on `topic`, in the workspace area.
+fn opened(kind: &str, topic: &str) -> Value {
+    Value::object([
+        ("kind", Value::text(kind)),
+        ("topic", Value::text(topic)),
+        ("in", Value::text("workspace")),
+    ])
+}
+
+/// What the info line says, as `shell.read` answers it in `read`.
+fn message_of(read: &Value) -> String {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    match field(read, "shell")
+        .and_then(|shell| field(&shell, "info"))
+        .and_then(|info| field(&info, "message"))
+    {
+        Some(Value::Text(ref message)) => message.clone(),
+        _ => String::new(),
+    }
+}
+
+/// A help page drawn whole in the smallest window, a dev page's read and a
+/// denial of one drawn where its answer would be, a setting chosen by a
+/// press and read back — the window then drawn in the mode and the language
+/// chosen — and the Leader recorded by the key capture, a refused choice
+/// writing nothing and said, and the new one heard in the window.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one window's pages, in order: each step stands on the state the one before left, \
+              and splitting it would start a daemon and a webview again for each"
+)]
+fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
+    if let Some(executable) = std::env::var_os(SERVES) {
+        nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
+        return;
+    }
+    if !nc_platform::system::A_TEST_PRESSES_A_KEY {
+        println!(
+            "skipped, not applicable on {}: no test here may press a key or a pointer's button \
+             in a window on a display of its own, and a setting is chosen on its page by a \
+             press; the Linux job runs it",
+            std::env::consts::OS
+        );
+        return;
+    }
+    let this = std::env::current_exe().expect("this test binary");
+    let installed = Installed::for_person(&this, "carla");
+    let built = Path::new(env!("CARGO_BIN_EXE_noctua-desktop"));
+    let desktop = installed
+        .layout
+        .install
+        .join(built.file_name().expect("a binary's name"));
+    if std::fs::hard_link(built, &desktop).is_err() {
+        std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
+    }
+    let mut daemon = installed.spawn_as(
+        &this,
+        &["--exact", NAME, "--nocapture", "--test-threads=1"],
+        &[(SERVES, installed.executable.as_os_str())],
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    drop(runtime.block_on(daemon.connected()));
+    let found = nc_channel::found::beside(&installed.executable).expect("the install");
+    let mut asker = nc_desktop::client::Asker::new(found);
+    let mut ask = |command: &str, args: Value| {
+        runtime
+            .block_on(asker.dispatch(command, args))
+            .expect("the daemon answered")
+    };
+    let display = Display::for_a_window().expect("a display");
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"));
+    window.until("its first run, hidden", |line| word(line, "shown") == "0");
+    ask("leader.tap", none()).expect("the Leader tapped");
+    window.until("itself shown", |line| {
+        word(line, "shown") == "1" && word(line, "keyboard") == "prompt"
+    });
+    let sized = |width: i64, height: i64| {
+        Value::object([
+            ("width", Value::Integer(width)),
+            ("height", Value::Integer(height)),
+        ])
+    };
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+
+    // **A help page**, drawn from the one reader's tree through the design
+    // system's prose, whole inside the window — and inside the smallest, its
+    // every control reached by a touch and by the keyboard.
+    ask("page.open", opened("help", "keybindings")).expect("a help page opened");
+    window.until("a help page", |line| {
+        paged(line, "text:keybindings") && whole(line)
+    });
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("a help page in the smallest window", |line| {
+        paged(line, "text:keybindings") && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+
+    // **A dev page over a read** of the machine, which every person of the
+    // realm may read; **and a denial**, the live log, which is a guardian's
+    // alone: drawn where its answer would be, as the kernel refuses carla.
+    ask("page.open", opened("dev", "limits")).expect("a dev page opened");
+    window.until("a dev page answered", |line| {
+        paged(line, "read:answered") && whole(line)
+    });
+    let refused = ask("dev.logs.read", none()).expect_err("the live log is no adult's");
+    assert_eq!(
+        refused.code,
+        nc_catalog::ErrorCode::PolicyDenied,
+        "{refused:?}"
+    );
+    ask("page.open", opened("dev", "logs")).expect("the live log's page opened");
+    window.until("the live log's page refused", |line| {
+        paged(line, "read:refused") && whole(line)
+    });
+
+    // **A setting chosen by a press on its page**, written by its set and
+    // read back: the window drawn in the mode chosen.
+    ask("page.open", opened("settings", "appearance")).expect("a setting opened");
+    let drawn = window.until("the appearance's page", |line| {
+        paged(line, "setting:answered") && chosen(line, "noctua-w-field-mode=system")
+    });
+    let dark = control_at(&drawn, "noctua-w-field-mode=dark").expect("the dark mode's option");
+    display.click(dark).expect("the pointer's press");
+    let dark = window.until("the window drawn dark", |line| {
+        word(line, "root") == "en/dark" && chosen(line, "noctua-w-field-mode=dark")
+    });
+    assert!(whole(&dark), "{dark}");
+    assert_eq!(
+        ask("settings.appearance.read", none())
+            .expect("the appearance read")
+            .to_canonical(),
+        r#"{"mode":"dark"}"#
+    );
+
+    // **The language chosen**, and the window speaking it.
+    ask("page.open", opened("settings", "language")).expect("a setting opened");
+    let drawn = window.until("the language's page", |line| {
+        paged(line, "setting:answered") && chosen(line, "noctua-w-field-language=system")
+    });
+    let portuguese =
+        control_at(&drawn, "noctua-w-field-language=pt-BR").expect("Portuguese's option");
+    display.click(portuguese).expect("the pointer's press");
+    window.until("the window speaking Portuguese", |line| {
+        word(line, "root") == "pt-BR/dark" && chosen(line, "noctua-w-field-language=pt-BR")
+    });
+    assert_eq!(
+        ask("settings.language.read", none())
+            .expect("the language read")
+            .to_canonical(),
+        r#"{"language":"pt-BR"}"#
+    );
+
+    // **The Leader recorded by the key capture**: a press on it listens, the
+    // chord pressed is what it records, and the setting writes it.
+    ask("page.open", opened("settings", "leader")).expect("a setting opened");
+    let held = "capture=w.leader=Control+Alt+Space";
+    let drawn = window.until("the Leader's page", |line| {
+        paged(line, "setting:answered") && control_at(line, held).is_some()
+    });
+    let capture = control_at(&drawn, held).expect("the key capture");
+    let leader_is = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        ask("settings.leader.read", none())
+            .expect("the Leader read")
+            .to_canonical()
+    };
+    let before = leader_is(&mut ask);
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the chord pressed");
+    let deadline = Instant::now() + PATIENCE;
+    while leader_is(&mut ask) != r#"{"leader":"Control+Alt+KeyK"}"# {
+        assert!(
+            Instant::now() < deadline,
+            "the Leader recorded was never written: {}",
+            leader_is(&mut ask)
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_ne!(before, leader_is(&mut ask));
+    let recorded = "capture=w.leader=Control+Alt+KeyK";
+    let drawn = window.until("the Leader's page read again", |line| {
+        control_at(line, recorded).is_some()
+    });
+
+    // **A choice the kernel refuses writes nothing**, and is said on the
+    // info line: a Leader holding its channel's chord modifier.
+    let capture = control_at(&drawn, recorded).expect("the key capture");
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[ALT, SHIFT], KEY_K)
+        .expect("the chord pressed");
+    let deadline = Instant::now() + PATIENCE;
+    let collides = nc_catalog::ErrorCode::ChannelShortcutLeaderCollides.code();
+    while !message_of(&ask("shell.read", none()).expect("the state read")).contains(collides) {
+        assert!(
+            Instant::now() < deadline,
+            "the refused Leader was never said: {}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(
+        leader_is(&mut ask),
+        r#"{"leader":"Control+Alt+KeyK"}"#,
+        "a refused choice wrote nothing"
+    );
+
+    // **The new Leader heard in the window**: tapped there, it puts the
+    // keyboard on the prompt line, and tapped again it opens the leader menu.
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the new Leader pressed");
+    window.until("its keyboard on the prompt by the new Leader", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the new Leader pressed again");
+    window.until("the leader menu by the new Leader", |line| {
+        word(line, "keyboard") == "drawer"
+            && word(line, "shows").split(',').any(|part| part == "drawer")
+    });
+}

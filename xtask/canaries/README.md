@@ -623,7 +623,7 @@ the desktop interface's `main.rs`, `mirror.rs`, `page.rs`, its footer, `footer.r
 theme, `theme.rs`, the paths its protocol answers, `assets.rs`, `host.rs` and `client.rs`,
 its keys, `keys.rs`, its command list, `commands.rs`, its drawer, `drawer.rs`, its
 sidebar, `sidebar.rs`, the surfaces it draws, `surface.rs`, its seats, `seat.rs`, its own
-texts as it says them, `text.rs`, and
+texts as it says them, `text.rs`, its settings, help and dev pages, `pages.rs`, and
 what stands over it, the question for a held call and the alert line, `over.rs`,
 the desktop's sheet, `tailwind.rs`,
 `nc-prune`'s `sqlite.rs`,

@@ -2836,6 +2836,8 @@ dependencies = [
  "nc-fuzzy",
  "nc-ipc",
  "nc-kernel",
+ "nc-markdown",
+ "nc-pages",
  "nc-platform",
  "nc-schema",
  "noctua-design",

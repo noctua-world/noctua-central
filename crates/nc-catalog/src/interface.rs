@@ -58,6 +58,22 @@ pub enum Text {
     LeaderBind,
     /// The text `list.nothing-matches`.
     ListNothingMatches,
+    /// The text `page.categories`.
+    PageCategories,
+    /// The text `page.dev`.
+    PageDev,
+    /// The text `page.help`.
+    PageHelp,
+    /// The text `page.newest`.
+    PageNewest,
+    /// The text `page.next`.
+    PageNext,
+    /// The text `page.nothing`.
+    PageNothing,
+    /// The text `page.previous`.
+    PagePrevious,
+    /// The text `page.settings`.
+    PageSettings,
     /// The text `part.drawer`.
     PartDrawer,
     /// The text `part.footer`.
@@ -80,12 +96,20 @@ pub enum Text {
     SettingsAppearanceLight,
     /// The text `settings.appearance.system`.
     SettingsAppearanceSystem,
+    /// The text `settings.capture.listening`.
+    SettingsCaptureListening,
+    /// The text `settings.capture.none`.
+    SettingsCaptureNone,
+    /// The text `settings.capture.remove`.
+    SettingsCaptureRemove,
     /// The text `settings.footer.always`.
     SettingsFooterAlways,
     /// The text `settings.footer.hidden`.
     SettingsFooterHidden,
     /// The text `settings.language.system`.
     SettingsLanguageSystem,
+    /// The text `settings.with-chord`.
+    SettingsWithChord,
 }
 
 impl Text {
@@ -114,6 +138,14 @@ impl Text {
         Self::HistoryUndoTakesBack,
         Self::LeaderBind,
         Self::ListNothingMatches,
+        Self::PageCategories,
+        Self::PageDev,
+        Self::PageHelp,
+        Self::PageNewest,
+        Self::PageNext,
+        Self::PageNothing,
+        Self::PagePrevious,
+        Self::PageSettings,
         Self::PartDrawer,
         Self::PartFooter,
         Self::PartInfoLine,
@@ -125,9 +157,13 @@ impl Text {
         Self::SettingsAppearanceDark,
         Self::SettingsAppearanceLight,
         Self::SettingsAppearanceSystem,
+        Self::SettingsCaptureListening,
+        Self::SettingsCaptureNone,
+        Self::SettingsCaptureRemove,
         Self::SettingsFooterAlways,
         Self::SettingsFooterHidden,
         Self::SettingsLanguageSystem,
+        Self::SettingsWithChord,
     ];
 
     /// The stable id.
@@ -157,6 +193,14 @@ impl Text {
             Self::HistoryUndoTakesBack => "history.undo-takes-back",
             Self::LeaderBind => "leader.bind",
             Self::ListNothingMatches => "list.nothing-matches",
+            Self::PageCategories => "page.categories",
+            Self::PageDev => "page.dev",
+            Self::PageHelp => "page.help",
+            Self::PageNewest => "page.newest",
+            Self::PageNext => "page.next",
+            Self::PageNothing => "page.nothing",
+            Self::PagePrevious => "page.previous",
+            Self::PageSettings => "page.settings",
             Self::PartDrawer => "part.drawer",
             Self::PartFooter => "part.footer",
             Self::PartInfoLine => "part.info-line",
@@ -168,9 +212,13 @@ impl Text {
             Self::SettingsAppearanceDark => "settings.appearance.dark",
             Self::SettingsAppearanceLight => "settings.appearance.light",
             Self::SettingsAppearanceSystem => "settings.appearance.system",
+            Self::SettingsCaptureListening => "settings.capture.listening",
+            Self::SettingsCaptureNone => "settings.capture.none",
+            Self::SettingsCaptureRemove => "settings.capture.remove",
             Self::SettingsFooterAlways => "settings.footer.always",
             Self::SettingsFooterHidden => "settings.footer.hidden",
             Self::SettingsLanguageSystem => "settings.language.system",
+            Self::SettingsWithChord => "settings.with-chord",
         }
     }
 
@@ -201,6 +249,14 @@ impl Text {
             Self::HistoryUndoTakesBack => "interface.history.undo-takes-back",
             Self::LeaderBind => "interface.leader.bind",
             Self::ListNothingMatches => "interface.list.nothing-matches",
+            Self::PageCategories => "interface.page.categories",
+            Self::PageDev => "interface.page.dev",
+            Self::PageHelp => "interface.page.help",
+            Self::PageNewest => "interface.page.newest",
+            Self::PageNext => "interface.page.next",
+            Self::PageNothing => "interface.page.nothing",
+            Self::PagePrevious => "interface.page.previous",
+            Self::PageSettings => "interface.page.settings",
             Self::PartDrawer => "interface.part.drawer",
             Self::PartFooter => "interface.part.footer",
             Self::PartInfoLine => "interface.part.info-line",
@@ -212,9 +268,13 @@ impl Text {
             Self::SettingsAppearanceDark => "interface.settings.appearance.dark",
             Self::SettingsAppearanceLight => "interface.settings.appearance.light",
             Self::SettingsAppearanceSystem => "interface.settings.appearance.system",
+            Self::SettingsCaptureListening => "interface.settings.capture.listening",
+            Self::SettingsCaptureNone => "interface.settings.capture.none",
+            Self::SettingsCaptureRemove => "interface.settings.capture.remove",
             Self::SettingsFooterAlways => "interface.settings.footer.always",
             Self::SettingsFooterHidden => "interface.settings.footer.hidden",
             Self::SettingsLanguageSystem => "interface.settings.language.system",
+            Self::SettingsWithChord => "interface.settings.with-chord",
         }
     }
 
@@ -245,6 +305,14 @@ impl Text {
             Self::HistoryUndoTakesBack => &["step"],
             Self::LeaderBind => &["chord", "command"],
             Self::ListNothingMatches => &[],
+            Self::PageCategories => &[],
+            Self::PageDev => &[],
+            Self::PageHelp => &[],
+            Self::PageNewest => &[],
+            Self::PageNext => &[],
+            Self::PageNothing => &[],
+            Self::PagePrevious => &[],
+            Self::PageSettings => &[],
             Self::PartDrawer => &[],
             Self::PartFooter => &[],
             Self::PartInfoLine => &[],
@@ -256,9 +324,13 @@ impl Text {
             Self::SettingsAppearanceDark => &[],
             Self::SettingsAppearanceLight => &[],
             Self::SettingsAppearanceSystem => &[],
+            Self::SettingsCaptureListening => &[],
+            Self::SettingsCaptureNone => &[],
+            Self::SettingsCaptureRemove => &[],
             Self::SettingsFooterAlways => &[],
             Self::SettingsFooterHidden => &[],
             Self::SettingsLanguageSystem => &[],
+            Self::SettingsWithChord => &[],
         }
     }
 
@@ -329,6 +401,30 @@ impl Text {
             Self::ListNothingMatches => {
                 "The command list in the drawer, while nothing matches what the prompt filters it by."
             }
+            Self::PageCategories => {
+                "The name of the settings list's categories, on its left, for a screen reader."
+            }
+            Self::PageDev => {
+                "The dev list's heading and its list's name, above every read of this machine and every page generated from a registry."
+            }
+            Self::PageHelp => {
+                "The help list's heading and its list's name, above every page help shows."
+            }
+            Self::PageNewest => {
+                "The live log's dev page, on the control that goes to the newest line and follows the log again."
+            }
+            Self::PageNext => {
+                "A dev page read a page of rows at a time, on the control that goes on to the rows after."
+            }
+            Self::PageNothing => {
+                "A page that has nothing to show: a list or a table that holds nothing, and a topic nothing is known by."
+            }
+            Self::PagePrevious => {
+                "A dev page read a page of rows at a time, on the control that goes back to the rows before."
+            }
+            Self::PageSettings => {
+                "The settings list's heading, above its categories and the settings of the one chosen."
+            }
             Self::PartDrawer => {
                 "The drawer's name, for a screen reader, and its controls rail's while it shows nothing named."
             }
@@ -350,6 +446,15 @@ impl Text {
             Self::SettingsAppearanceSystem => {
                 "The appearance setting's page, for the choice that follows the system's light or dark mode."
             }
+            Self::SettingsCaptureListening => {
+                "A shortcut setting's page, said while a key capture waits for the keys to record."
+            }
+            Self::SettingsCaptureNone => {
+                "A shortcut setting's page, on a key capture that holds no key."
+            }
+            Self::SettingsCaptureRemove => {
+                "A shortcut setting's page, on the control that takes a binding away."
+            }
             Self::SettingsFooterAlways => {
                 "The footer setting's page, for the choice that always shows the footer."
             }
@@ -358,6 +463,9 @@ impl Text {
             }
             Self::SettingsLanguageSystem => {
                 "The language setting's page, for the choice that follows the system's language."
+            }
+            Self::SettingsWithChord => {
+                "The chords setting's page, on the toggle that says a chord is pressed with the chord modifier held as well."
             }
         }
     }

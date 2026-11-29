@@ -697,7 +697,7 @@ impl Drawing {
         let drawer = crate::drawer::markup(&crate::drawer::View::hidden());
         let sidebar = crate::sidebar::markup(&crate::sidebar::View::hidden());
         let over = crate::over::markup(&crate::over::View::default());
-        let workspace = crate::surface::workspace_markup(None);
+        let workspace = crate::surface::workspace_markup(None, None);
         Self {
             workspace_drawn: workspace.clone(),
             workspace_wanted: workspace,
@@ -1734,7 +1734,7 @@ mod tests {
             "Visibility is a setting (§12.15)",
             Held::Partly(
                 the_footers_visibility_is_its_settings,
-                "the setting's page, with the settings pages; a tap's reveal and its end once no \
+                "a tap's reveal and its end once no \
                  keyboard is on the footer or the drawer are the kernel's \
                  (`crates/nc-kernel/src/shell.rs`, \
                  a_hidden_footer_shown_by_a_tap_hides_again_once_no_keyboard_holds_it), and a \
@@ -1875,7 +1875,10 @@ mod tests {
             "Then the focused page of the wor",
             Held::Partly(
                 the_focused_page_follows_the_sidebars_glyph,
-                "what each page declares, with the pages",
+                "what a home page and a plugin's surface declare, which nothing declares yet: a \
+                 settings, help or dev page declares its kind's glyph and its title \
+                 (`crate::pages::tests::a_page_declares_its_glyph_and_its_title`), and no page \
+                 declares controls of its own",
             ),
         ),
         (
@@ -1998,14 +2001,19 @@ mod tests {
         (
             "12.7",
             "Any other text filters the focus",
-            Held::Later("a focused page that is a list, with the pages"),
+            Held::Later(
+                "the prompt filtering a focused page that is a list: the settings, help and dev \
+                 lists are walked by the keyboard and chosen in, and no step of Stage 16 has \
+                 built their filtering yet",
+            ),
         ),
         (
             "12.7",
             "Send (the control, or Enter) act",
             Held::Partly(
                 crate::host::tests::a_text_nothing_handles_is_said_on_the_info_line,
-                "opening the item chosen on a list, with the pages that are lists; a send on the \
+                "opening the item chosen on a page that is a list, with the prompt filtering one \
+                 (above); a send on the \
                  command list or a command's parameters is held by \
                  `the_prompts_list_chooses_completes_and_runs`, and the send control sending as \
                  Enter does by the design system's `prompt.js`, which says `nd-prompt-send` for \
@@ -2228,38 +2236,47 @@ mod tests {
             Held::Partly(
                 crate::sidebar::tests::choosing_an_entry_focuses_its_page,
                 "the prompt line filtering the list while the sidebar has focus, with the \
-                 pages that are lists (§12.7)",
+                 prompt filtering a focused page that is a list (§12.7)",
             ),
         ),
         (
             "12.15",
             "On the left, a list of categorie",
-            Held::Later("the settings pages, later in Stage 16"),
+            Held::By(crate::pages::tests::the_categories_are_on_the_left_each_a_word_and_never_a_button),
         ),
         (
             "12.15",
             "Choosing a category lists, in a ",
-            Held::Later("the settings pages, later in Stage 16"),
+            Held::By(crate::pages::tests::choosing_a_category_lists_its_settings_on_the_right),
         ),
         (
             "12.15",
             "Each one opens a page for exactl",
-            Held::Later("the settings pages, later in Stage 16"),
+            Held::By(crate::pages::tests::each_setting_opens_a_page_of_its_own_drawn_from_its_schema),
         ),
         (
             "12.16",
             "Live logs — every log and error ",
-            Held::Later("the help and dev pages, later in Stage 16"),
+            Held::Partly(
+                crate::pages::tests::the_live_log_is_followed_from_where_its_last_answer_ended,
+                "the central log, read from its own store where the stack exists (§15.4), which \
+                 no page reads yet: the live log is this machine's own ring",
+            ),
         ),
         (
             "12.16",
             "The registries page — documentat",
-            Held::Later("the help and dev pages, later in Stage 16"),
+            Held::Partly(
+                crate::pages::tests::the_minimum_dev_pages_are_every_read_and_every_generated_page,
+                "the entries filtered from the prompt line and the column of the selected \
+                 entry's every field, with a focused page that is a list (§12.7): every \
+                 registry's page is drawn whole today",
+            ),
         ),
         (
             "12.16",
             "The minimum §15.3 sets: every er",
-            Held::Later("the help and dev pages, later in Stage 16"),
+            Held::By(crate::pages::tests::the_minimum_dev_pages_are_every_read_and_every_generated_page),
         ),
         (
             "12.17",
@@ -2785,7 +2802,7 @@ mod tests {
         assert_ne!(drawing.digest(), held);
         let footer = drawing.digest();
         let hidden = crate::sidebar::markup(&crate::sidebar::View::hidden());
-        let empty = crate::surface::workspace_markup(None);
+        let empty = crate::surface::workspace_markup(None, None);
         drawing.parts(
             None,
             "<div id=\"noctua-drawer\">x</div>".to_owned(),

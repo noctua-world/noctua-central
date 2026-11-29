@@ -40,6 +40,12 @@ nc-schema.workspace = true
 # The one fuzzy core the command list is filtered by, as `kernel.find`
 # filters (`§12.4`): never a second matcher.
 nc-fuzzy.workspace = true
+# The one reader of Markdown, whose typed tree the help and dev pages are
+# drawn from (`§12.16`), never markup of a page's own; and the pages an
+# install carries, compiled into the binary, which the help and the dev lists
+# hold.
+nc-markdown.workspace = true
+nc-pages.workspace = true
 # **The one call that puts the webview into the window**, which each system
 # makes its own way, behind the feature only this crate turns on
 # (`nc_platform::webview`, `§2.7`).
