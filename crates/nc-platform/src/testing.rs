@@ -446,6 +446,287 @@ impl Display {
         }
         command
     }
+
+    /// The key a keyboard's Escape is, as an X server numbers it.
+    pub const ESCAPE: u8 = 9;
+    /// The key a keyboard's Tab is, as an X server numbers it.
+    pub const TAB: u8 = 23;
+    /// The key a keyboard's Enter is, as an X server numbers it.
+    pub const ENTER: u8 = 36;
+
+    /// Presses each of `keys` and lets it go, in order, on this display, as
+    /// a hand on its keyboard would: through the X server's own test
+    /// extension, `XTEST`, so the window that has the keyboard is sent real
+    /// key events, which no page tells from a person's. The server has made
+    /// of every one of them what it makes before this answers.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`] where the display is not an X server of the test's own
+    /// (`crate::system::A_TEST_PRESSES_A_KEY`), where it does not answer or has no `XTEST`,
+    /// and where a write to it or a read from it fails.
+    pub fn press(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys
+            .iter()
+            .flat_map(|key| [(2, *key, (0, 0)), (3, *key, (0, 0))])
+            .collect();
+        self.faked(&inputs)
+    }
+
+    /// Moves this display's pointer to `at`, in the screen's pixels from its
+    /// corner, and presses its first button there and lets it go, as a hand
+    /// on its mouse would: through `XTEST`, as [`Self::press`] presses a
+    /// key, so the window under it is sent a real pointer's events, which no
+    /// page tells from a person's.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn click(&self, at: (i16, i16)) -> io::Result<()> {
+        self.faked(&[(6, 0, at), (4, 1, at), (5, 1, at)])
+    }
+
+    /// The window a client of this display shows titled `title` — a child of
+    /// the screen's root, mapped and viewable, an input and output window,
+    /// whose `WM_NAME` is that title — by its X identifier; none where the
+    /// display shows no such window. **With no window manager on the display**,
+    /// which a test's own never has, a client's window is the root's own child.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn window_titled(&self, title: &str) -> io::Result<Option<u32>> {
+        use std::io::Write as _;
+        let (mut stream, root) = self.dialed()?;
+        let mut sequence: u16 = 0;
+        let mut asked = |stream: &mut crate::x11::Socket, request: &[u8]| -> io::Result<u16> {
+            stream.write_all(request)?;
+            sequence = sequence.wrapping_add(1);
+            Ok(sequence)
+        };
+        let answer = |stream: &mut crate::x11::Socket, asked: u16, what: &str| {
+            crate::x11::reply_to(stream, asked, what)
+                .map_err(|refused| io::Error::other(refused.to_string()))
+        };
+        let mut query = vec![15, 0, 2, 0];
+        query.extend(root.to_le_bytes());
+        let tree = asked(&mut stream, &query)?;
+        let tree = answer(&mut stream, tree, "the root's children")?;
+        let count = usize::from(u16::from_le_bytes([tree.head[8], tree.head[9]]));
+        let children: Vec<u32> = tree
+            .rest
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(count)
+            .map(|id| u32::from_le_bytes(*id))
+            .collect();
+        for child in children {
+            let mut attributes = vec![3, 0, 2, 0];
+            attributes.extend(child.to_le_bytes());
+            let attributes = asked(&mut stream, &attributes)?;
+            let attributes = answer(&mut stream, attributes, "a window's attributes")?;
+            let input_output = u16::from_le_bytes([attributes.head[4], attributes.head[5]]) == 1;
+            let viewable = attributes.head[18] == 2;
+            if !input_output || !viewable {
+                continue;
+            }
+            // `WM_NAME`, the atom the protocol fixes as 39, of any type, its
+            // first 64 units.
+            let mut name = vec![20, 0, 6, 0];
+            name.extend(child.to_le_bytes());
+            name.extend(39_u32.to_le_bytes());
+            name.extend([0_u8; 4]);
+            name.extend(0_u32.to_le_bytes());
+            name.extend(64_u32.to_le_bytes());
+            let name = asked(&mut stream, &name)?;
+            let name = answer(&mut stream, name, "a window's name")?;
+            let units =
+                u32::from_le_bytes([name.head[8], name.head[9], name.head[10], name.head[11]]);
+            let length = usize::try_from(units)
+                .unwrap_or(usize::MAX)
+                .saturating_mul(usize::from(name.detail / 8));
+            if name.rest.get(..length) == Some(title.as_bytes()) {
+                return Ok(Some(child));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Puts `window`'s corner at `at` and makes it `size`, in the screen's
+    /// pixels, **as a window manager does for the person's own gesture**: a
+    /// `ConfigureWindow` of another client's, which the server carries out
+    /// and tells the window's own client of, as it tells it of a move and a
+    /// resize a person made by dragging — no window manager being on the
+    /// display to redirect it. Answers once the server has made of it what
+    /// it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, and where the server
+    /// refuses the request.
+    pub fn arrange(&self, window: u32, at: (i16, i16), size: (u16, u16)) -> io::Result<()> {
+        use std::io::Write as _;
+        let (mut stream, _) = self.dialed()?;
+        // x, y, width and height: the first four bits of the value mask.
+        let mut configure = vec![12, 0, 7, 0];
+        configure.extend(window.to_le_bytes());
+        configure.extend([0x0f, 0, 0, 0]);
+        configure.extend(i32::from(at.0).to_le_bytes());
+        configure.extend(i32::from(at.1).to_le_bytes());
+        configure.extend(u32::from(size.0).to_le_bytes());
+        configure.extend(u32::from(size.1).to_le_bytes());
+        stream.write_all(&configure)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 2)
+    }
+
+    /// Asks `window`'s client to close it **as a window manager does for the
+    /// person's own gesture**, a close button's or a key's: the
+    /// `WM_DELETE_WINDOW` message of the `WM_PROTOCOLS` a window's client
+    /// takes, sent to the client that made the window. Answers once the
+    /// server has made of it what it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, and where the server
+    /// refuses a request.
+    pub fn ask_to_close(&self, window: u32) -> io::Result<()> {
+        use std::io::Write as _;
+        let (mut stream, _) = self.dialed()?;
+        let mut atoms = [0_u32; 2];
+        for ((atom, name), asked) in atoms
+            .iter_mut()
+            .zip(["WM_PROTOCOLS", "WM_DELETE_WINDOW"])
+            .zip(1_u16..)
+        {
+            let length = name.len();
+            let units = 2 + length.div_ceil(4);
+            let mut intern = vec![16, 0];
+            intern.extend(u16::try_from(units).unwrap_or(u16::MAX).to_le_bytes());
+            intern.extend(u16::try_from(length).unwrap_or(u16::MAX).to_le_bytes());
+            intern.extend([0, 0]);
+            intern.extend(name.as_bytes());
+            intern.resize(units * 4, 0);
+            stream.write_all(&intern)?;
+            let interned = crate::x11::reply_to(&mut stream, asked, name)
+                .map_err(|refused| io::Error::other(refused.to_string()))?;
+            *atom = u32::from_le_bytes([
+                interned.head[0],
+                interned.head[1],
+                interned.head[2],
+                interned.head[3],
+            ]);
+        }
+        let [protocols, delete] = atoms;
+        // `SendEvent` to the window's own client — no propagation, no mask —
+        // of a `ClientMessage` of 32-bit data: the protocol, then the time,
+        // the server's own now.
+        let mut send = vec![25, 0, 11, 0];
+        send.extend(window.to_le_bytes());
+        send.extend(0_u32.to_le_bytes());
+        let mut message = vec![33, 32, 0, 0];
+        message.extend(window.to_le_bytes());
+        message.extend(protocols.to_le_bytes());
+        message.extend(delete.to_le_bytes());
+        message.resize(32, 0);
+        send.extend(message);
+        stream.write_all(&send)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 4)
+    }
+
+    /// A connection to this display, its setup read, and its first screen's
+    /// root window.
+    fn dialed(&self) -> io::Result<(crate::x11::Socket, u32)> {
+        use std::io::Write as _;
+        let named = self
+            .environment
+            .iter()
+            .find(|(name, _)| *name == "DISPLAY")
+            .and_then(|(_, value)| value.clone())
+            .filter(|_| self.server.is_some())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "a key is pressed, and a window arranged or asked to close, only on an X \
+                     server of the test's own",
+                )
+            })?;
+        let refused = |refused: crate::leader::Refused| io::Error::other(refused.to_string());
+        let display = crate::x11::Display::parse(&named).map_err(refused)?;
+        let mut stream = crate::x11::dial(&display).map_err(refused)?;
+        stream.write_all(&crate::x11::setup_request(None))?;
+        let setup = crate::x11::read_setup(&mut stream).map_err(refused)?;
+        let root = setup
+            .roots
+            .first()
+            .copied()
+            .ok_or_else(|| io::Error::other("the X server has no screen"))?;
+        Ok((stream, root))
+    }
+
+    /// Sends each of `inputs` to this display through `XTEST`, in order —
+    /// the kind of event a core protocol's is numbered as (a key going down
+    /// 2 and up 3, a button 4 and 5, the pointer moved 6), its key or its
+    /// button, or zero for a move to a place of the screen, and that place —
+    /// and answers once the server has made of every one what it makes.
+    fn faked(&self, inputs: &[(u8, u8, (i16, i16))]) -> io::Result<()> {
+        use std::io::{Read as _, Write as _};
+        let (mut stream, _) = self.dialed()?;
+        let mut query = vec![98, 0, 4, 0, 5, 0, 0, 0];
+        query.extend(b"XTEST\0\0\0");
+        stream.write_all(&query)?;
+        let mut reply = [0_u8; 32];
+        stream.read_exact(&mut reply)?;
+        if (reply[0], reply[8]) != (1, 1) {
+            return Err(io::Error::other("the X server has no `XTEST`"));
+        }
+        for (kind, detail, (across, down)) in inputs {
+            let mut fake = vec![reply[9], 2, 9, 0, *kind, *detail];
+            fake.resize(24, 0);
+            fake.extend(across.to_le_bytes());
+            fake.extend(down.to_le_bytes());
+            fake.resize(36, 0);
+            stream.write_all(&fake)?;
+        }
+        // Answered after everything before it, so every input was taken; what
+        // the server sends every client meanwhile — a keyboard's mapping
+        // changed — is no answer, and is read past.
+        stream.write_all(&crate::x11::get_input_focus())?;
+        loop {
+            stream.read_exact(&mut reply)?;
+            match reply[0] {
+                1 => return Ok(()),
+                0 => {
+                    return Err(io::Error::other(format!(
+                        "the X server refused an input made through `XTEST`, with error {}",
+                        reply[1]
+                    )));
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Reads `stream` up to the reply to its request numbered `until`, a
+/// `GetInputFocus` sent after every request it waits on, which the server
+/// answers after it has carried out each of them: an error to any of them
+/// refuses, and what the server sends every client meanwhile — an event —
+/// is read past.
+fn carried_out(stream: &mut crate::x11::Socket, until: u16) -> io::Result<()> {
+    loop {
+        match crate::x11::packet(stream).map_err(|refused| io::Error::other(refused.to_string()))? {
+            crate::x11::Packet::Reply { sequence, .. } if sequence == until => return Ok(()),
+            crate::x11::Packet::Error { code, sequence } => {
+                return Err(io::Error::other(format!(
+                    "the X server refused request {sequence} with error {code}"
+                )));
+            }
+            crate::x11::Packet::Reply { .. } | crate::x11::Packet::Event { .. } => {}
+        }
+    }
 }
 
 impl Drop for Display {

@@ -48,22 +48,32 @@
 //! or a node placed in a 3D scene — draws its tree alike, since where a
 //! surface is placed is the pages' and the layout modes'.
 //!
-//! **Not drawn yet**, and why: a column's or a row's `gap`, since the design
-//! system's Tailwind bridge maps none of its spacing tokens, so every gap is
-//! drawn as none; a `text`'s `danger` and `success` tones, since the design
-//! system's `Paragraph` holds no such tone, so each is drawn in the default
-//! one; an image's picture, since no blob reaches the webview, so its `alt`
-//! stands in for it; and an integer input's bound, which `NumberInput` does
-//! not take — the kernel holds what is typed to it. **Nor is a surface
-//! drawn in the window yet**: asking the daemon which surfaces are open and
-//! what each shows, and a control activated as `surfaces.activate`, arrive
-//! with those commands later in Stage 16.
+//! A column's or a row's `gap` is a step of the design system's spacing
+//! scale, by the utility its Tailwind bridge maps onto it — `small` its
+//! second step, `medium` its fourth, `large` its eighth, and `none` no
+//! utility at all — and a text's four tones are `Paragraph`'s four.
+//!
+//! **A surface is drawn where a page shows it** ([`TheWorkspace`], and the
+//! drawer's content, `crate::drawer`): the page in front of the window's
+//! workspace area, and the one in focus in the drawer, where it is a page of
+//! the `surface` kind, its topic the surface it shows — read by
+//! `surfaces.read` ([`answered`]) when it is first shown and again each time
+//! the kernel says what the surfaces show moved (`crate::host`). **A press is
+//! `surfaces.activate`** ([`activation`]): the page says the control it was
+//! by its hook ([`hook_of`]) and the text of each field of its surface, and
+//! the window asks the kernel to activate that node with the inputs it binds
+//! — never the command it runs — so a refusal, the one for a tree an agent
+//! rendered among them, is said on the info line as any command's is.
+//!
+//! **Not drawn yet**, and why: an image's picture, since no blob reaches the
+//! webview, so its `alt` stands in for it.
 
 use std::collections::BTreeMap;
 
 use dioxus::prelude::*;
 use nc_canon::Value;
-use nc_catalog::KERNEL;
+use nc_catalog::interface::Text;
+use nc_catalog::{KERNEL, Locale};
 use noctua_design::{
     Button, Divider, Heading, HeadingLevel, HeadingSize, Input, List, ListItem, NumberInput,
     Paragraph, ParagraphTone, Switch, Textarea,
@@ -420,6 +430,179 @@ pub fn hook(surface: &str, at: &str) -> String {
     format!("{surface}#{at}")
 }
 
+/// The most characters the pointer to a node is written in: the kernel's own
+/// bound on the one `surfaces.activate` names (`NODE_CHARS` in
+/// `crates/nc-kernel/src/ui.rs`), which a test holds this to.
+pub const POINTER_CHARS: usize = 512;
+
+/// Whether `surface` is an identifier the kernel mints for a surface:
+/// `surface-` and a number of at most twenty digits.
+fn is_a_surface(surface: &str) -> bool {
+    surface.strip_prefix("surface-").is_some_and(|number| {
+        !number.is_empty() && number.len() <= 20 && number.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+/// Whether `at` is a pointer this window writes to a node: `/` for the root,
+/// or each list a node holds its nodes in — `children` or `items` — and an
+/// index into it, written as JSON's pointer writes one, with no leading zero.
+fn is_a_pointer(at: &str) -> bool {
+    if at == "/" {
+        return true;
+    }
+    if at.len() > POINTER_CHARS {
+        return false;
+    }
+    let Some(rest) = at.strip_prefix('/') else {
+        return false;
+    };
+    let segments: Vec<&str> = rest.split('/').collect();
+    segments.len().is_multiple_of(2)
+        && segments.chunks(2).all(|pair| {
+            let (list, index) = (pair[0], pair[1]);
+            matches!(list, "children" | "items")
+                && !index.is_empty()
+                && index.bytes().all(|byte| byte.is_ascii_digit())
+                && (index == "0" || !index.starts_with('0'))
+        })
+}
+
+/// The surface and the pointer to the node the page names a control by,
+/// where `word` is one [`hook`] writes; nothing for any other word — a
+/// command's name among them, since no hook is spelled as one.
+#[must_use]
+pub fn hook_of(word: &str) -> Option<(String, String)> {
+    let (surface, at) = word.split_once('#')?;
+    (is_a_surface(surface) && is_a_pointer(at)).then(|| (surface.to_owned(), at.to_owned()))
+}
+
+/// The control of `node` at `at` and every node beneath it: its disabled
+/// flag and the inputs it binds — a `button`, or a `toggle`, which nothing
+/// disables.
+fn control_at<'a>(node: &'a Node, at: &str) -> Option<(bool, &'a [String])> {
+    match node {
+        Node::Button {
+            disabled,
+            binds,
+            at: here,
+            ..
+        } if here == at => Some((*disabled, binds)),
+        Node::Toggle {
+            binds, at: here, ..
+        } if here == at => Some((false, binds)),
+        Node::Column { children, .. } | Node::Row { children, .. } => {
+            children.iter().find_map(|child| control_at(child, at))
+        }
+        Node::List { items, .. } => items.iter().find_map(|item| control_at(item, at)),
+        _ => None,
+    }
+}
+
+/// What a press of the control at `node` of the surface `view` draws asks of
+/// `surfaces.activate`, the page's fields of that surface holding `typed` —
+/// each field by its input's name and the text it holds: the surface, the
+/// node, and the text of each input the node binds, in the order it binds
+/// them; nothing where `view` draws no control at `node`, or a button
+/// disabled, which a person cannot press.
+///
+/// **What the node runs is never sent, nor read here**: the kernel reads its
+/// command and its arguments from the tree it kept (`NOCTUA.md §11.6`), and
+/// refuses one an agent's call tree rendered, which the window says on its
+/// info line as any refusal. An input the node does not bind is left out, as
+/// the kernel would refuse it.
+#[must_use]
+pub fn activation(view: &View, node: &str, typed: &[(String, String)]) -> Option<Value> {
+    let (disabled, binds) = control_at(view.tree.as_ref()?, node)?;
+    if disabled {
+        return None;
+    }
+    let inputs = binds
+        .iter()
+        .filter_map(|bind| {
+            typed
+                .iter()
+                .find(|(name, _)| name == bind)
+                .map(|(name, text)| {
+                    Value::object([
+                        ("name", Value::text(name.as_str())),
+                        ("value", Value::text(text.as_str())),
+                    ])
+                })
+        })
+        .collect();
+    Some(Value::object([
+        ("surface", Value::text(view.surface.as_str())),
+        ("node", Value::text(node)),
+        ("inputs", Value::Array(inputs)),
+    ]))
+}
+
+/// The surface `id` as `surfaces.read` answered it, `answer`: its title and
+/// the tree the kernel kept, read as [`View::read`] reads one; nothing for an
+/// answer naming another surface, or of another shape, or a tree the window
+/// does not read.
+#[must_use]
+pub fn answered(id: &str, answer: &Value) -> Option<View> {
+    let Value::Object(fields) = answer else {
+        return None;
+    };
+    if fields.get("id") != Some(&Value::text(id)) {
+        return None;
+    }
+    let Some(Value::Text(title)) = fields.get("title") else {
+        return None;
+    };
+    let tree = match fields.get("tree") {
+        Some(Value::Null) | None => None,
+        Some(tree) => Some(tree),
+    };
+    View::read(id, title, tree).ok()
+}
+
+/// The workspace area's region: its own id, which the page's script finds it
+/// by.
+pub const WORKSPACE: &str = "noctua-workspace";
+
+/// The workspace area's markup, holding the surface of `shown` where the page
+/// in front of the window's workspace area is a surface the window read, and
+/// named in its locale: its region, whole.
+#[must_use]
+pub fn workspace_markup(shown: Option<(&View, Locale)>) -> String {
+    dioxus_ssr::render_element(rsx! {
+        TheWorkspace { shown: shown.map(|(view, locale)| (view.clone(), locale)) }
+    })
+}
+
+/// The workspace area, beside the sidebar and above the footer: the surface
+/// the page in front of it shows, where it is one, and nothing otherwise.
+///
+/// **A surface it holds is a stop of the keyboard**, since the area scrolls
+/// what is taller than it and the system's webview gives a box that scrolls
+/// no stop of its own, so a keyboard alone reaches all of it (§12.19) — **a
+/// region named by the interface's own text for it**, in the window's locale,
+/// so a screen reader says what the stop it reaches is, as it does of the
+/// expanded info line's box and the drawer's content; an area that holds
+/// nothing is no stop and no region, and the keyboard given up to it is on
+/// nothing in the page.
+#[component]
+pub fn TheWorkspace(shown: Option<(View, Locale)>) -> Element {
+    let (stop, region, named) = shown.as_ref().map_or((None, None, None), |(_, locale)| {
+        (
+            Some("0"),
+            Some("region"),
+            Some(crate::text::said(Text::PartWorkspace, *locale)),
+        )
+    });
+    rsx! {
+        div { id: WORKSPACE, class: "flex-1 overflow-y-auto", tabindex: stop, role: region,
+            "aria-label": named,
+            if let Some((view, _)) = shown {
+                TheSurface { view }
+            }
+        }
+    }
+}
+
 /// One read of a tree: how many nodes it has met.
 struct Reading {
     nodes: u32,
@@ -655,7 +838,7 @@ fn named(fields: &Fields, at: &str) -> Result<String, Unread> {
 
 /// Whether `name` is an input's name as the kernel holds one: a lower-case
 /// letter, then letters, digits and `_`, at most 64 bytes.
-fn is_a_name(name: &str) -> bool {
+pub(crate) fn is_a_name(name: &str) -> bool {
     name.len() <= 64
         && name.starts_with(|first: char| first.is_ascii_lowercase())
         && name
@@ -688,12 +871,14 @@ pub fn TheSurface(view: View) -> Element {
     }
 }
 
-/// The design system's tone for a text of `tone`: its default for every tone
-/// but `muted`, since `Paragraph` holds no other.
+/// The design system's tone for a text of `tone`: `Paragraph`'s own of the
+/// same name, and its default for `normal`.
 const fn tone_of(tone: Tone) -> ParagraphTone {
     match tone {
+        Tone::Normal => ParagraphTone::Default,
         Tone::Muted => ParagraphTone::Muted,
-        Tone::Normal | Tone::Danger | Tone::Success => ParagraphTone::Default,
+        Tone::Danger => ParagraphTone::Danger,
+        Tone::Success => ParagraphTone::Success,
     }
 }
 
@@ -710,20 +895,50 @@ const fn size_of(level: u8) -> HeadingSize {
 #[component]
 fn Drawn(node: Node, surface: String) -> Element {
     match node {
-        Node::Column { children, .. } => rsx! {
-            div { class: "flex flex-col",
+        Node::Column { gap, children } => {
+            let children = rsx! {
                 for child in children {
                     Drawn { node: child, surface: surface.clone() }
                 }
+            };
+            // A class is a literal where it is written, so each gap is a
+            // box of its own (`cargo xtask build --sheet`).
+            match gap {
+                Gap::None => rsx! {
+                    div { class: "flex flex-col", {children} }
+                },
+                Gap::Small => rsx! {
+                    div { class: "flex flex-col gap-2", {children} }
+                },
+                Gap::Medium => rsx! {
+                    div { class: "flex flex-col gap-4", {children} }
+                },
+                Gap::Large => rsx! {
+                    div { class: "flex flex-col gap-8", {children} }
+                },
             }
-        },
-        Node::Row { children, .. } => rsx! {
-            div { class: "flex flex-row flex-wrap",
+        }
+        Node::Row { gap, children } => {
+            let children = rsx! {
                 for child in children {
                     Drawn { node: child, surface: surface.clone() }
                 }
+            };
+            match gap {
+                Gap::None => rsx! {
+                    div { class: "flex flex-row flex-wrap", {children} }
+                },
+                Gap::Small => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-2", {children} }
+                },
+                Gap::Medium => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-4", {children} }
+                },
+                Gap::Large => rsx! {
+                    div { class: "flex flex-row flex-wrap gap-8", {children} }
+                },
             }
-        },
+        }
         Node::Text { text, tone } => {
             let lines: Vec<(bool, String)> = text
                 .split('\n')
@@ -778,7 +993,7 @@ fn Drawn(node: Node, surface: String) -> Element {
                     Input { name, label, value, maxlength }
                 },
                 Field::Integer => rsx! {
-                    NumberInput { name, label, value }
+                    NumberInput { name, label, value, maxlength }
                 },
                 Field::Multiline => rsx! {
                     Textarea { name, label, value, maxlength }
@@ -1071,7 +1286,7 @@ pub(crate) mod tests {
     fn every_kind_is_drawn_by_a_design_component() {
         let written = markup(&View::read("surface-1", "Notes", Some(&every())).expect("read"));
         for (root, count) in [
-            ("<div class=\"flex flex-col\"", 1),
+            ("<div class=\"flex flex-col gap-2\"", 1),
             ("<div class=\"flex flex-row flex-wrap\"", 1),
             ("<h1 class=\"nd-heading\" data-nd-size=\"h1\"", 1),
             ("<h3 class=\"nd-heading\" data-nd-size=\"h3\"", 1),
@@ -1416,6 +1631,190 @@ pub(crate) mod tests {
         assert_eq!(hook("surface-12", "/items/3"), "surface-12#/items/3");
     }
 
+    /// A hook is read back as the surface and the pointer it was written
+    /// from, and no other word is one: a command's name, a surface the
+    /// kernel mints no identifier like, a pointer into any list but a node's
+    /// own, an index written with a leading zero, and a pointer past the
+    /// kernel's own bound on the one `surfaces.activate` names.
+    #[test]
+    pub(crate) fn a_hook_is_read_back_as_its_surface_and_its_node_and_nothing_else_is() {
+        for (surface, at) in [
+            ("surface-1", "/"),
+            ("surface-12", "/children/0"),
+            ("surface-3", "/children/10/items/2/children/0"),
+            (&format!("surface-{}", u64::MAX), "/items/0"),
+        ] {
+            assert_eq!(
+                super::hook_of(&hook(surface, at)),
+                Some((surface.to_owned(), at.to_owned())),
+                "{surface} {at}"
+            );
+        }
+        let deepest = "/children/0".repeat(super::POINTER_CHARS / "/children/0".len());
+        assert!(super::hook_of(&hook("surface-1", &deepest)).is_some());
+        let past = format!("{deepest}/children/0");
+        assert!(past.len() > super::POINTER_CHARS);
+        for word in [
+            "sidebar.show",
+            "surface-1",
+            "surface-1#",
+            "surface-#/",
+            "surface-x#/",
+            "panel-1#/",
+            "surface-1#children/0",
+            "surface-1#/children",
+            "surface-1#/children/",
+            "surface-1#/children/01",
+            "surface-1#/children/-1",
+            "surface-1#/label/0",
+            "surface-1#/children/0/",
+            "surface-1#//",
+            "surface-1#/ ",
+            &format!("surface-{}#/", "1".repeat(21)),
+            &hook("surface-1", &past),
+        ] {
+            assert_eq!(super::hook_of(word), None, "{word:?}");
+        }
+        assert!(
+            KERNEL_UI.contains(&format!(
+                "pub(crate) const NODE_CHARS: usize = {};",
+                super::POINTER_CHARS
+            )),
+            "the window's bound on a pointer is not the kernel's"
+        );
+    }
+
+    /// A press asks `surfaces.activate` for the surface and the node the
+    /// window drew, with the text of each input the node binds, in the order
+    /// it binds them, and nothing of what the node runs; and asks nothing
+    /// for a node the window drew no control at, or a button disabled.
+    #[test]
+    pub(crate) fn a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs() {
+        let view = View::read(
+            "surface-4",
+            "Notes",
+            Some(
+                &nc_canon::parse(
+                    r#"{"node":"column","children":[{"node":"input","name":"title","label":"Title"},{"node":"input","name":"body","label":"Body"},{"node":"button","label":"Save","command":"reference.note.put","args":{"note":"secret-argument"},"bind":["body","title"]},{"node":"button","label":"Off","command":"a.b","disabled":true},{"node":"list","items":[{"node":"toggle","label":"On","checked":false,"command":"a.c"}]},{"node":"text","text":"x"}]}"#,
+                )
+                .expect("a tree"),
+            ),
+        )
+        .expect("read");
+        let typed = [
+            ("title".to_owned(), "A title".to_owned()),
+            ("body".to_owned(), "line\nnext".to_owned()),
+            ("other".to_owned(), "not bound".to_owned()),
+        ];
+        let asked = super::activation(&view, "/children/2", &typed).expect("a button");
+        assert_eq!(
+            asked.to_canonical(),
+            r#"{"inputs":[{"name":"body","value":"line\nnext"},{"name":"title","value":"A title"}],"node":"/children/2","surface":"surface-4"}"#
+        );
+        assert!(!asked.to_canonical().contains("secret-argument"));
+        assert!(!asked.to_canonical().contains("reference.note.put"));
+        assert_eq!(
+            super::activation(&view, "/children/4/items/0", &typed)
+                .expect("a toggle")
+                .to_canonical(),
+            r#"{"inputs":[],"node":"/children/4/items/0","surface":"surface-4"}"#
+        );
+        assert_eq!(
+            super::activation(&view, "/children/2", &[])
+                .expect("a button with nothing typed")
+                .to_canonical(),
+            r#"{"inputs":[],"node":"/children/2","surface":"surface-4"}"#
+        );
+        for none in [
+            "/children/3",
+            "/children/5",
+            "/children/0",
+            "/",
+            "/children/9",
+        ] {
+            assert_eq!(super::activation(&view, none, &typed), None, "{none}");
+        }
+        let empty = View::read("surface-4", "Notes", None).expect("read");
+        assert_eq!(super::activation(&empty, "/", &typed), None);
+    }
+
+    /// What `surfaces.read` answers is read as the surface it names, its
+    /// title and its tree — none until one is kept — and nothing else is: an
+    /// answer naming another surface, without a title, or holding a tree the
+    /// window does not read.
+    #[test]
+    pub(crate) fn what_surfaces_read_answers_is_drawn_as_its_surface() {
+        let answer = |id: &str, title: Value, tree: Value| {
+            Value::object([
+                ("id", Value::text(id)),
+                ("kind", Value::text("panel")),
+                ("title", title),
+                ("plugin", Value::text("noctua:reference")),
+                ("rendered_by", Value::Null),
+                ("tree", tree),
+            ])
+        };
+        let tree = nc_canon::parse(SHOWN).expect("a tree");
+        let read = super::answered(
+            "surface-2",
+            &answer("surface-2", Value::text("Notes"), tree.clone()),
+        )
+        .expect("read");
+        assert_eq!(
+            read,
+            View::read("surface-2", "Notes", Some(&tree)).expect("read")
+        );
+        assert_eq!(
+            super::answered(
+                "surface-2",
+                &answer("surface-2", Value::text("Notes"), Value::Null)
+            ),
+            Some(View::read("surface-2", "Notes", None).expect("read"))
+        );
+        for refused in [
+            answer("surface-3", Value::text("Notes"), tree.clone()),
+            answer("surface-2", Value::Integer(1), tree),
+            answer(
+                "surface-2",
+                Value::text("Notes"),
+                Value::object([("node", Value::text("script"))]),
+            ),
+            Value::Array(Vec::new()),
+        ] {
+            assert_eq!(super::answered("surface-2", &refused), None, "{refused:?}");
+        }
+    }
+
+    /// The workspace area holds the surface the page in front of it shows,
+    /// and is then a stop of the keyboard, since it scrolls what is taller
+    /// than it — a region named by the interface's own text for it, in the
+    /// window's locale; holding nothing, it is no stop and no region.
+    #[test]
+    pub(crate) fn the_workspace_area_holds_its_surface_and_is_then_a_stop() {
+        assert_eq!(
+            super::workspace_markup(None),
+            "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>"
+        );
+        let view = shown(SHOWN);
+        for locale in nc_catalog::Locale::ALL.iter().copied() {
+            let named = crate::text::said(nc_catalog::interface::Text::PartWorkspace, locale);
+            assert!(!named.is_empty() && !named.starts_with("part."), "{named}");
+            let written = super::workspace_markup(Some((&view, locale)));
+            assert!(
+                written.starts_with(&format!(
+                    "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" \
+                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+                )),
+                "{written}"
+            );
+            assert!(written.contains(&markup(&view)), "{written}");
+        }
+        assert!(
+            crate::sheet::SHEET.contains(".overflow-y-auto{"),
+            "the area scrolls by a utility the sheet holds"
+        );
+    }
+
     /// Every text a plugin gives is drawn as text: a title, a node's text,
     /// label, value, empty text and alt text holding markup show that markup,
     /// escaped, and the page is handed no element of it.
@@ -1449,16 +1848,16 @@ pub(crate) mod tests {
         );
     }
 
-    /// A text keeps every line break it holds, and reads quieter where its
-    /// tone is `muted`; `danger` and `success` are drawn in the default tone,
-    /// which the design system's `Paragraph` holds beside `muted` alone.
+    /// A text keeps every line break it holds, and is drawn in its tone:
+    /// the design system's default where it is `normal`, and `muted`,
+    /// `danger` and `success` as the design system's own of that name.
     #[test]
-    fn a_text_keeps_its_line_breaks_and_a_muted_one_reads_quieter() {
+    fn a_text_keeps_its_line_breaks_and_is_drawn_in_its_tone() {
         for (tone, drawn) in [
             ("normal", "default"),
             ("muted", "muted"),
-            ("danger", "default"),
-            ("success", "default"),
+            ("danger", "danger"),
+            ("success", "success"),
         ] {
             let written = markup(&shown(&format!(
                 r#"{{"node":"text","text":"a\nb\n\nc","tone":"{tone}"}}"#
@@ -1472,6 +1871,45 @@ pub(crate) mod tests {
         }
         let plain = markup(&shown(r#"{"node":"text","text":"a"}"#));
         assert!(plain.contains("data-nd-tone=\"default\">a</p>"), "{plain}");
+    }
+
+    /// A column's and a row's children are set apart by their `gap`: a step
+    /// of the design system's spacing scale for each of `small`, `medium`
+    /// and `large`, each wider than the last, and no utility where it is
+    /// `none` or unsaid — and every step is one the design system's tokens
+    /// hold, by the rule the sheet gives its utility.
+    #[test]
+    fn a_column_and_a_row_set_their_children_apart_by_their_gap() {
+        for (node, layout) in [
+            ("column", "flex flex-col"),
+            ("row", "flex flex-row flex-wrap"),
+        ] {
+            for (gap, step) in [
+                (None, None),
+                (Some("none"), None),
+                (Some("small"), Some(2)),
+                (Some("medium"), Some(4)),
+                (Some("large"), Some(8)),
+            ] {
+                let said = gap.map_or_else(String::new, |gap| format!(r#","gap":"{gap}""#));
+                let written = markup(&shown(&format!(
+                    r#"{{"node":"{node}"{said},"children":[]}}"#
+                )));
+                let classes =
+                    step.map_or_else(|| layout.to_owned(), |step| format!("{layout} gap-{step}"));
+                assert!(
+                    written.contains(&format!("<div class=\"{classes}\">")),
+                    "{node} {gap:?}: {written}"
+                );
+                if let Some(step) = step {
+                    assert!(
+                        crate::sheet::SHEET
+                            .contains(&format!(".gap-{step}{{gap:var(--noctua-space-{step})}}")),
+                        "the sheet's `gap-{step}` is not the design system's step"
+                    );
+                }
+            }
+        }
     }
 
     /// A heading is drawn at its level, and at that level's size.
@@ -1507,10 +1945,7 @@ pub(crate) mod tests {
             r#"{"node":"input","name":"n","label":"N","value":"3","kind":"integer","max_length":4}"#,
         ));
         assert!(number.contains("class=\"nd-number-input"), "{number}");
-        assert!(
-            !number.contains("maxlength"),
-            "`NumberInput` takes no bound: {number}"
-        );
+        assert!(number.contains("maxlength=\"4\""), "{number}");
         assert!(
             number.contains("name=\"surface-1-n\"") && number.contains("value=\"3\""),
             "{number}"

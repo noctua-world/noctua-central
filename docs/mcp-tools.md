@@ -236,13 +236,13 @@ In `pt-BR`:
 In `en`:
 
 ```json
-{"name":"drawer_resize","description":"Set how much of the height the drawer takes, below half.\n\nSets how much of the height the drawer shares with the workspace area it takes, in percent. It always stays shorter than the workspace area.","inputSchema":{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":49}},"required":["share"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
+{"name":"drawer_resize","description":"Set how much of the height the drawer takes, below half.\n\nSets how much of the height the drawer shares with the workspace area it takes, in percent. It always stays shorter than the workspace area.","inputSchema":{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":40}},"required":["share"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
 ```
 
 In `pt-BR`:
 
 ```json
-{"name":"drawer_resize","description":"Definir quanto da altura a gaveta ocupa, sempre menos da metade.\n\nDefine quanto da altura que a gaveta divide com a área de trabalho ela ocupa, em porcentagem. Ela sempre fica mais baixa que a área de trabalho.","inputSchema":{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":49}},"required":["share"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
+{"name":"drawer_resize","description":"Definir quanto da altura a gaveta ocupa, sempre menos da metade.\n\nDefine quanto da altura que a gaveta divide com a área de trabalho ela ocupa, em porcentagem. Ela sempre fica mais baixa que a área de trabalho.","inputSchema":{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":40}},"required":["share"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
 ```
 
 ## `drawer.toward`

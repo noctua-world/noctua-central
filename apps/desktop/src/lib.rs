@@ -41,6 +41,13 @@
 //!   system's seat attributes, which its sheets style as the native states.
 //!   The window is sized and placed as the state asks, never smaller than its
 //!   least.
+//! - **What stands over it** ([`over`]): the call the daemon holds for the
+//!   person's confirmation, asked in the design system's alert dialog by the
+//!   window the daemon started — attached by the secret it was handed down
+//!   its standard input — and answered only by the person's own press there,
+//!   as a confirm or a decline, which is no command (`§11.1`); and, while the
+//!   daemon is lost, the alert line, which counts down and restores it
+//!   (`§12.17`).
 //!
 //! **The interface is a view** (`§12.1`): it holds no authoritative state, so
 //! killing it loses nothing, and a window opened again draws what the daemon
@@ -81,9 +88,9 @@
 //!
 //! A process running as the same user, which can read the token and answer
 //! as the daemon, drive the interface through the CLI as the person can, or
-//! inject into this process; and, in this build, the confirmation of a held
-//! call, which is not a command and which this window does not yet offer
-//! (`§11.1`).
+//! tamper with this process — read its secret, inject into it, drive it with
+//! synthetic input the system delivers as a person's — and so answer a held
+//! call as the person would (`§11.1`).
 
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 // Every doctest of this crate forbids `unsafe` as the crate does: a
@@ -98,6 +105,7 @@ pub mod footer;
 pub mod host;
 pub mod keys;
 pub mod mirror;
+pub mod over;
 pub mod page;
 pub mod seat;
 pub mod sheet;

@@ -45,11 +45,13 @@
 //! environment's variables by name; `shell`, the object `shell.read` answers
 //! as `shell`; `leader`, `{"held":true}` or the `refused` code and
 //! sentence; `confirmations`, the serials of the calls the kernel holds
-//! for the person's confirmation (`nc_kernel::Kernel::pending_moves`); and
+//! for the person's confirmation (`nc_kernel::Kernel::pending_moves`);
 //! `keys`, how many times a shortcut setting wrote the channel's keybinding
 //! configuration since this daemon started (`crate::environment::Keybindings`),
 //! which whoever holds the keys in force reads the file again for, compared
-//! only for being another number — each only once there is one. The revision is this process's
+//! only for being another number; and `surfaces`, how many times what the
+//! surfaces show has moved (`nc_kernel::Kernel::surface_moves`), a count that
+//! carries nothing a surface shows — each only once there is one. The revision is this process's
 //! alone: a daemon that starts again begins at zero, holding no environment
 //! and no Leader's outcome of the last one's, and the interface's state is
 //! the kernel's, which keeps it between starts.
@@ -622,14 +624,17 @@ impl Server {
         let mut watching = self.watched.subscribe();
         let mut moves = shown.moves();
         let mut held = shown.held();
+        let mut surfaces = shown.surfaces();
         let wait = Duration::from_millis(wait_ms.min(nc_catalog::DAEMON.ipc_watch_wait_ms));
         let until = tokio::time::Instant::now() + wait;
-        let (mut told, mut told_held) = (true, true);
+        let (mut told, mut told_held, mut told_surfaces) = (true, true, true);
         loop {
             moves.borrow_and_update();
             self.took_in(shown.now());
             let serials = held.borrow_and_update().clone();
             self.held(serials);
+            let count = *surfaces.borrow_and_update();
+            self.surfaced(count);
             let answer = tokio::select! {
                 biased;
                 another = watching.wait_for(|watched| Some(watched.revision) != seen) => {
@@ -646,6 +651,10 @@ impl Server {
                 }
                 heard = held.changed(), if told_held => {
                     told_held = heard.is_ok();
+                    continue;
+                }
+                heard = surfaces.changed(), if told_surfaces => {
+                    told_surfaces = heard.is_ok();
                     continue;
                 }
                 () = tokio::time::sleep_until(until) => None,
@@ -673,6 +682,21 @@ impl Server {
                 .is_none_or(|(taken, _)| *taken < revision);
             if another {
                 watched.shell = Some((revision, shell));
+                watched.moved();
+            }
+            another
+        });
+    }
+
+    /// Takes in how many times what the surfaces show has moved, `count`, at
+    /// a new revision — or changes nothing where it is the count taken in
+    /// last. **Another count, never a larger one**: the kernel's turns back
+    /// after the last whole number the wire writes, as a revision does.
+    fn surfaced(&self, count: u64) {
+        self.watched.send_if_modified(|watched| {
+            let another = watched.surfaces != count;
+            if another {
+                watched.surfaces = count;
                 watched.moved();
             }
             another
@@ -1208,6 +1232,9 @@ struct Watched {
     /// How many times a shortcut setting wrote the channel's keybinding
     /// configuration since this daemon started, counted as a revision is.
     keys: u64,
+    /// How many times what the surfaces show had moved when the kernel told
+    /// it last: zero, which is written as nothing, until one did.
+    surfaces: u64,
 }
 
 impl Watched {
@@ -1233,9 +1260,12 @@ impl Watched {
 
     /// What is held, as the one object a watch is answered: `display`, the
     /// environment's variables by name; `shell`, the interface's state;
-    /// `leader`, what came of asking for it; `confirmations`, the calls held;
-    /// and `keys`, how many times a setting wrote the keybinding
-    /// configuration — each only once there is one.
+    /// `leader`, what came of asking for it; `confirmations`, the serials of
+    /// the calls held; `keys`, how many times a setting wrote the keybinding
+    /// configuration; and `surfaces`, how many times what the surfaces show
+    /// has moved — a count and nothing of what they show, which an interface
+    /// reads by `surfaces.list` and `surfaces.read`, decided as any command
+    /// is — each only once there is one.
     fn state(&self) -> Value {
         let mut fields = Vec::new();
         if let Some(display) = &self.display {
@@ -1268,6 +1298,9 @@ impl Watched {
         if let Some(keys) = self.keys_said() {
             fields.push(("keys", keys));
         }
+        if let Some(count) = surfaces_written(self.surfaces) {
+            fields.push(("surfaces", count));
+        }
         Value::object(fields)
     }
 
@@ -1281,6 +1314,13 @@ impl Watched {
     }
 }
 
+/// How many times what the surfaces show has moved, `count`, as the object a
+/// watch is answered with writes it: nothing until one did, which is the
+/// count of zero.
+fn surfaces_written(count: u64) -> Option<Value> {
+    (count != 0).then(|| Value::Integer(i64::try_from(count).unwrap_or(i64::MAX)))
+}
+
 /// What a watch reads of the interface's state: the kernel's, in the daemon.
 trait Shown {
     /// Each move of the state to another revision, from now on.
@@ -1290,6 +1330,9 @@ trait Shown {
     /// The serials of the calls held for the person's confirmation, told
     /// each time one is held or let go.
     fn held(&self) -> tokio::sync::watch::Receiver<Vec<u64>>;
+    /// How many times what the surfaces show has moved, told each time it
+    /// does.
+    fn surfaces(&self) -> tokio::sync::watch::Receiver<u64>;
 }
 
 impl Shown for Kernel<Daemon> {
@@ -1303,6 +1346,10 @@ impl Shown for Kernel<Daemon> {
 
     fn held(&self) -> tokio::sync::watch::Receiver<Vec<u64>> {
         self.pending_moves()
+    }
+
+    fn surfaces(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.surface_moves()
     }
 }
 
@@ -1795,15 +1842,20 @@ mod tests {
         now: std::sync::Mutex<(u64, Value)>,
         /// The serials of the calls held, told as the kernel tells them.
         held: tokio::sync::watch::Sender<Vec<u64>>,
+        /// How many times what the surfaces show moved, told as the kernel
+        /// tells it.
+        surfaces: tokio::sync::watch::Sender<u64>,
     }
 
     impl Moving {
-        /// A state holding `draft`, at revision zero, with no call held.
+        /// A state holding `draft`, at revision zero, with no call held and
+        /// no surface moved.
         fn new(draft: &str) -> Self {
             Self {
                 moves: tokio::sync::watch::Sender::new(0),
                 now: std::sync::Mutex::new((0, shell(draft))),
                 held: tokio::sync::watch::Sender::new(Vec::new()),
+                surfaces: tokio::sync::watch::Sender::new(0),
             }
         }
 
@@ -1825,6 +1877,10 @@ mod tests {
 
         fn held(&self) -> tokio::sync::watch::Receiver<Vec<u64>> {
             self.held.subscribe()
+        }
+
+        fn surfaces(&self) -> tokio::sync::watch::Receiver<u64> {
+            self.surfaces.subscribe()
         }
     }
 
@@ -3007,6 +3063,48 @@ mod tests {
             "an older state was taken in"
         );
         assert_eq!(changed(server.watch(&moving, Some(1), 0).await), (1, None));
+    }
+
+    /// A move of what the surfaces show answers every watch that waits, as
+    /// its count and nothing else, and a count told again answers none.
+    ///
+    /// **On a paused clock**: no surface moved yet, the state holds no
+    /// `surfaces`; a watch waiting on revision 1 is answered at the moment the
+    /// kernel tells the count moved, with revision 2 and the count beside the
+    /// interface's state; the same count told again moves nothing, so a watch
+    /// naming 2 waits its whole wait; and a count that turned back — another
+    /// one, not a larger one — moves it to 3.
+    #[tokio::test(start_paused = true)]
+    async fn a_move_of_what_the_surfaces_show_answers_every_watch_as_its_count() {
+        let server = a_server(nc_channel::Channel::Staging);
+        let moving = Moving::new("a");
+        let most = nc_catalog::DAEMON.ipc_watch_wait_ms;
+        assert_eq!(
+            changed(server.watch(&moving, None, 0).await),
+            (1, Some(Value::object([("shell", shell("a"))])))
+        );
+        let counted = |count: i64| {
+            Value::object([("shell", shell("a")), ("surfaces", Value::Integer(count))])
+        };
+        let before = tokio::time::Instant::now();
+        let (watched, ()) = tokio::join!(server.watch(&moving, Some(1), most), async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            moving.surfaces.send_replace(5);
+        });
+        assert_eq!(before.elapsed(), Duration::from_millis(100));
+        assert_eq!(changed(watched), (2, Some(counted(5))));
+        moving.surfaces.send_replace(5);
+        let before = tokio::time::Instant::now();
+        assert_eq!(
+            changed(server.watch(&moving, Some(2), 300).await),
+            (2, None)
+        );
+        assert_eq!(before.elapsed(), Duration::from_millis(300));
+        moving.surfaces.send_replace(1);
+        assert_eq!(
+            changed(server.watch(&moving, Some(2), most).await),
+            (3, Some(counted(1)))
+        );
     }
 
     /// A watch that was waiting when a stop began is refused as stopping, at

@@ -11974,10 +11974,11 @@ async fn a_change_of_the_interface_the_journal_did_not_take_is_never_made() {
     assert!(shown_in(&interface(&fixture).1));
 }
 
-/// A note of the four facts an interface tells at the rate it draws: seat 2's
-/// keyboard on the prompt line and its pointer on the modeline, the draft, and
-/// the first page opened scrolled.
-const FOUR_FACTS: &str = r#"{"draft":{"text":"ab"},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"scroll":{"page":2,"to":120}}"#;
+/// A note of every fact an interface tells at the rate it draws: seat 2's
+/// keyboard on the prompt line and its pointer on the modeline, the draft,
+/// the first page opened scrolled, and the size and the place a gesture of
+/// the system's gave the window.
+const EVERY_FACT: &str = r#"{"draft":{"text":"ab"},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"place":{"x":-12,"y":34},"scroll":{"page":2,"to":120},"size":{"height":480,"width":640}}"#;
 
 /// The note `text` holds.
 fn noted(text: &str) -> Value {
@@ -11987,12 +11988,12 @@ fn noted(text: &str) -> Value {
 /// A note applies its facts as their commands would, journaled nowhere, and
 /// the move of the revision is told.
 ///
-/// **Against the commands themselves**: the state a note of all four facts
-/// leaves is the state `prompt.set`, `shell.focus`, `shell.hover` and
-/// `page.scroll` leave, dispatched with the same arguments on a kernel opened
-/// alike — at the next revision, which a receiver of the moves is told, and
-/// with no entry more in the journal. The same note again moves nothing and
-/// tells nothing.
+/// **Against the commands themselves**: the state a note of every fact leaves
+/// is the state `prompt.set`, `shell.focus`, `shell.hover`, `page.scroll`,
+/// `window.move` and `window.resize` leave, dispatched with the same
+/// arguments on a kernel opened alike — at the next revision, which a
+/// receiver of the moves is told, and with no entry more in the journal. The
+/// same note again moves nothing and tells nothing.
 #[tokio::test]
 async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere() {
     let (fixture, _) = with(&[], "").await;
@@ -12011,6 +12012,8 @@ async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere(
             r#"{"by":"pointer","seat":2,"target":"modeline"}"#,
         ),
         ("page.scroll", r#"{"page":2,"to":120}"#),
+        ("window.move", r#"{"x":-12,"y":34}"#),
+        ("window.resize", r#"{"height":480,"width":640}"#),
     ] {
         commanded
             .as_("ana", command, args)
@@ -12023,7 +12026,7 @@ async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere(
     let journaled = fixture.entries().await.len();
     fixture
         .kernel
-        .note(&ana, &noted(FOUR_FACTS))
+        .note(&ana, &noted(EVERY_FACT))
         .await
         .expect("the note is applied");
     let (revision, shell) = interface(&fixture);
@@ -12037,7 +12040,7 @@ async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere(
     assert_eq!(*moves.borrow_and_update(), 2);
     fixture
         .kernel
-        .note(&ana, &noted(FOUR_FACTS))
+        .note(&ana, &noted(EVERY_FACT))
         .await
         .expect("the same note again");
     assert_eq!(interface(&fixture), (2, shell));

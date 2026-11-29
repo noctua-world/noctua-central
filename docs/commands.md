@@ -354,7 +354,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 | Tags | drawer, resize, height, size, interface | gaveta, redimensionar, altura, tamanho, interface |
 
 ```json
-{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":49}},"required":["share"],"additionalProperties":false}
+{"type":"object","properties":{"share":{"type":"integer","minimum":1,"maximum":40}},"required":["share"],"additionalProperties":false}
 ```
 
 ## `drawer.toward`

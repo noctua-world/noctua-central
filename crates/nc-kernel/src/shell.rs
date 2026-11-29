@@ -1003,14 +1003,18 @@ const PARAMETER: &str = "parameter";
 ///
 /// **What moves at the rate an interface draws** (`NOCTUA.md §12.1`): the
 /// prompt's draft, where a seat's keyboard is, what its pointer or keyboard
-/// selection is on, and how far a page is scrolled. Each is said as the
-/// arguments its command takes, so the CLI and MCP reach the same change by
-/// that command, journaled — and an interface by a note, journaled nowhere.
-pub(crate) const FACTS: [(&str, Verb); 4] = [
+/// selection is on, how far a page is scrolled, and the size and the place a
+/// window's system gave it by its own gesture — a drag moves either at the
+/// rate the window draws. Each is said as the arguments its command takes, so
+/// the CLI and MCP reach the same change by that command, journaled — and an
+/// interface by a note, journaled nowhere.
+pub(crate) const FACTS: [(&str, Verb); 6] = [
     ("draft", Verb::PromptSet),
     ("focus", Verb::ShellFocus),
     ("hover", Verb::ShellHover),
+    ("place", Verb::WindowMove),
     ("scroll", Verb::PageScroll),
+    ("size", Verb::WindowResize),
 ];
 
 /// The facts `detail` says, each as the command it is the equivalent of and
@@ -3963,7 +3967,7 @@ mod tests {
             (Verb::WindowResize, json!({"width": 65_536, "height": 240})),
             (Verb::WindowMove, json!({"x": -32_769, "y": 0})),
             (Verb::WindowMove, json!({"x": 0, "y": 32_768})),
-            (Verb::DrawerResize, json!({"share": 50})),
+            (Verb::DrawerResize, json!({"share": 41})),
             (Verb::DrawerResize, json!({"share": 0})),
             (Verb::PageScroll, json!({"page": 1, "to": -1})),
         ] {
@@ -4202,8 +4206,8 @@ mod tests {
             !focused.drawer.collapsed,
             "focusing a page in it expands it"
         );
-        let shared = ran(&open, Verb::DrawerResize, &json!({"share": 49}));
-        assert_eq!(shared.drawer.share, 49);
+        let shared = ran(&open, Verb::DrawerResize, &json!({"share": 40}));
+        assert_eq!(shared.drawer.share, 40);
     }
 
     /// A keyboard on a drawer that comes to show nothing open goes back to
@@ -5484,32 +5488,49 @@ mod tests {
         }
     }
 
-    /// A note says the four facts of the interface's rate, each as the command
-    /// it is the equivalent of, and nothing else.
+    /// A note says the facts of the interface's rate, each as the command it
+    /// is the equivalent of, and nothing else.
     ///
     /// **One fact for each command an interface tells at the rate it draws**:
     /// the facts are in the order of their names, each one's command is a
-    /// change of the interface's state, and a note of all four is read as
-    /// them, each with its own arguments. A detail that is not an object, a
-    /// note of no fact, one naming no fact, and one naming a command where a
-    /// fact goes are refused with `[NC-VAL-0002]`, the refusal listing the
-    /// facts.
+    /// change of the interface's state, and a note of several is read as
+    /// them, each with its own arguments — a window's size and place among
+    /// them, which its system's own gesture moves as fast as a draft. A
+    /// detail that is not an object, a note of no fact, one naming no fact,
+    /// and one naming a command where a fact goes are refused with
+    /// `[NC-VAL-0002]`, the refusal listing the facts.
     #[test]
-    fn a_note_says_the_four_facts_of_the_interfaces_rate_and_nothing_else() {
+    fn a_note_says_the_facts_of_the_interfaces_rate_and_nothing_else() {
         let names: Vec<&str> = super::FACTS.iter().map(|(fact, _)| *fact).collect();
-        assert_eq!(names, ["draft", "focus", "hover", "scroll"]);
+        assert_eq!(
+            names,
+            ["draft", "focus", "hover", "place", "scroll", "size"]
+        );
         assert_eq!(
             super::FACTS.map(|(_, verb)| verb),
             [
                 Verb::PromptSet,
                 Verb::ShellFocus,
                 Verb::ShellHover,
-                Verb::PageScroll
+                Verb::WindowMove,
+                Verb::PageScroll,
+                Verb::WindowResize
             ]
         );
         let note = Value::object([
             ("scroll", Value::object([("to", Value::Integer(3))])),
             ("draft", Value::object([("text", Value::text("a"))])),
+            (
+                "size",
+                Value::object([
+                    ("width", Value::Integer(400)),
+                    ("height", Value::Integer(300)),
+                ]),
+            ),
+            (
+                "place",
+                Value::object([("x", Value::Integer(5)), ("y", Value::Integer(6))]),
+            ),
         ]);
         let read = super::facts(&note).expect("read");
         assert_eq!(
@@ -5518,7 +5539,13 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("draft", Verb::PromptSet, r#"{"text":"a"}"#.to_owned()),
+                ("place", Verb::WindowMove, r#"{"x":5,"y":6}"#.to_owned()),
                 ("scroll", Verb::PageScroll, r#"{"to":3}"#.to_owned()),
+                (
+                    "size",
+                    Verb::WindowResize,
+                    r#"{"height":300,"width":400}"#.to_owned()
+                ),
             ]
         );
         for (detail, saying) in [

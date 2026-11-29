@@ -520,7 +520,7 @@ pub const KERNEL: KernelLimits = KernelLimits {
     shell_text_bytes: 4_096,
     shell_window_min_width: 320,
     shell_window_min_height: 240,
-    shell_drawer_share_max: 49,
+    shell_drawer_share_max: 40,
     dev_page_max: 256,
 };
 
@@ -553,6 +553,8 @@ pub struct DaemonLimits {
     pub ipc_display_value_max_bytes: u64,
     /// How long the interface's alert line counts down before it restores the daemon, in milliseconds.
     pub interface_restore_countdown_ms: u64,
+    /// How long a question about a held call stands before a press answers it, in milliseconds.
+    pub interface_answer_after_ms: u64,
     /// How often the daemon fires its timers, delivers its events and prunes, in milliseconds.
     pub pump_every_ms: u64,
     /// How often the daemon sweeps the blobs no committed unit holds, in milliseconds.
@@ -582,6 +584,7 @@ pub const DAEMON: DaemonLimits = DaemonLimits {
     ipc_note_max_bytes: 8_192,
     ipc_display_value_max_bytes: 4_096,
     interface_restore_countdown_ms: 10_000,
+    interface_answer_after_ms: 750,
     pump_every_ms: 1_000,
     sweep_every_ms: 600_000,
     stop_drain_ms: 30_000,

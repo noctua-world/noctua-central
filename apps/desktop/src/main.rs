@@ -8,8 +8,9 @@
 //! whether this system can host the interface (`nc_desktop::host::probe`) —
 //! a window opened in the light and one in the dark, each hidden and
 //! undecorated, kept hidden though asked to show until its document loaded,
-//! its first frame painting the background its settled page paints — the
-//! dark one the design system's dark surface, the two differing — its page
+//! its first frame painting the background its settled page paints — each
+//! the colour the design system gives its page in that mode, which the
+//! webview was painted with before it, the two differing — its page
 //! the least size when asked for less, and its footer and its drawer doing
 //! what they are for, each closed — and answers exit
 //! code 0 when all of it held and 1 when any did not, saying which; it needs
@@ -117,7 +118,7 @@ fn answer(
 /// Each fact the exercise of a window's footer and drawer found, `footer`,
 /// with what is wrong where it did not hold.
 // allow-logging: `held_by` hands back the sentences written as literals beside each fact, never text a caller gave
-fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
+fn held_by(footer: &Exercised) -> [(bool, &'static str); 17] {
     [
         (
             footer.enhanced,
@@ -135,7 +136,8 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
         (
             footer.kept,
             "the footer drawn again did not show the new markup with the focus and the \
-         prompt's block kept",
+             prompt's block kept, or its info line collapsed under the keyboard left it on \
+             nothing",
         ),
         (
             footer.written,
@@ -148,7 +150,7 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
         (
             footer.capped,
             "the drawer, holding more than fits, did not stand below the footer inside the \
-         window with its content scrolling",
+         window with its content scrolling, shorter than the workspace area and at its share",
         ),
         (footer.tabbed, "pressing a tab said no page"),
         (
@@ -172,6 +174,21 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 14] {
         (
             footer.held,
             "a Leader holding Super, pressed as WebKitGTK reports it, was not heard held",
+        ),
+        (
+            footer.lined,
+            "the alert line's control did not keep the keyboard through the draw that takes \
+             its countdown away, or the line taken away left it on nothing",
+        ),
+        (
+            footer.stayed,
+            "a question let the window move the keyboard off it, or once taken away or closed \
+             left it where it opened rather than where the window put it last",
+        ),
+        (
+            footer.unanswered,
+            "a question was not drawn, was not asked again once a script closed it, or was \
+             answered by something a script did",
         ),
     ]
 }
@@ -231,8 +248,8 @@ fn wrong_with(mode: &str, seen: &Seen, wrong: &mut Vec<String>) {
 
 /// The exit code and the line a probe is answered with: 0 when each window
 /// opened hidden and undecorated, stayed hidden until its document loaded,
-/// painted at its first frame what its settled page paints — the dark one
-/// the design system's dark surface, the light one another colour — kept its
+/// painted at its first frame what its settled page paints — each the page
+/// colour the design system gives for its mode, the two differing — kept its
 /// page the least size when asked for less, and its footer and its drawer did
 /// what they are for when exercised: its prompt enhanced by the design
 /// system's script, a touch's pointer over a control, typing and a control
@@ -249,19 +266,23 @@ fn probed(probe: Result<Probed, Unopened>) -> (u8, String) {
     let mut wrong = Vec::new();
     wrong_with("light", &probed.light, &mut wrong);
     wrong_with("dark", &probed.dark, &mut wrong);
-    let dark = probed
-        .dark
-        .first_frame
-        .map(|[red, green, blue, alpha]| ([red, green, blue], alpha));
-    match (dark, probed.dark_backdrop) {
-        (Some((painted, u8::MAX)), Some(backdrop)) if painted == backdrop => {}
-        (_, None) => {
-            wrong
-                .push("the design system gives no dark surface for the default palette".to_owned());
+    for (mode, seen, backdrop) in [
+        ("light", &probed.light, probed.light_backdrop),
+        ("dark", &probed.dark, probed.dark_backdrop),
+    ] {
+        let painted = seen
+            .first_frame
+            .map(|[red, green, blue, alpha]| ([red, green, blue], alpha));
+        match (painted, backdrop) {
+            (Some((painted, u8::MAX)), Some(backdrop)) if painted == backdrop => {}
+            (_, None) => wrong.push(format!(
+                "the design system gives no {mode} page colour for the default palette"
+            )),
+            (painted, Some(backdrop)) => wrong.push(format!(
+                "the first frame in the {mode} painted {painted:?}, not the {mode} page colour \
+                 {backdrop:?}"
+            )),
         }
-        (painted, Some(backdrop)) => wrong.push(format!(
-            "the first frame in the dark painted {painted:?}, not the dark surface {backdrop:?}"
-        )),
     }
     if probed.light.first_frame.is_some() && probed.light.first_frame == probed.dark.first_frame {
         wrong.push("the first frame painted the same in the light and in the dark".to_owned());
@@ -271,7 +292,7 @@ fn probed(probe: Result<Probed, Unopened>) -> (u8, String) {
             0,
             "noctua-desktop: a window opened in the light and one in the dark, each hidden and \
              undecorated and kept hidden until its document loaded, each first frame painting \
-             what its settled page paints and the dark one the dark surface, each page the \
+             what its settled page paints, the page colour of its mode, each page the \
              least size when asked for less, each footer and drawer doing what they are for, \
              and each window was closed"
                 .to_owned(),
@@ -422,18 +443,26 @@ mod tests {
                 refused: true,
                 placed: true,
                 held: true,
+                lined: true,
+                stayed: true,
+                unanswered: true,
             }),
         }
     }
 
-    /// The colour the dark surface is, in the probes below.
+    /// The colour the dark page is, in the probes below.
     const DARK: [u8; 4] = [10, 20, 30, 255];
 
-    /// A probe in which everything held, painting [`DARK`] in the dark.
+    /// The colour the light page is, in the probes below.
+    const LIGHT: [u8; 4] = [250, 250, 250, 255];
+
+    /// A probe in which everything held, painting [`LIGHT`] in the light and
+    /// [`DARK`] in the dark.
     fn passing() -> Probed {
         Probed {
-            light: held([250, 250, 250, 255]),
+            light: held(LIGHT),
             dark: held(DARK),
+            light_backdrop: Some([250, 250, 250]),
             dark_backdrop: Some([10, 20, 30]),
         }
     }
@@ -530,6 +559,9 @@ mod tests {
                 (Some(11), "not refused by the document's policy"),
                 (Some(12), "was not said where it went"),
                 (Some(13), "was not heard held"),
+                (Some(14), "did not keep the keyboard through the draw"),
+                (Some(15), "rather than where the window put it last"),
+                (Some(16), "answered by something a script did"),
             ] {
                 let mut probed = passing;
                 let seen = if mode == "light" {
@@ -556,6 +588,9 @@ mod tests {
                             &mut footer.refused,
                             &mut footer.placed,
                             &mut footer.held,
+                            &mut footer.lined,
+                            &mut footer.stayed,
+                            &mut footer.unanswered,
                         ]
                         .into_iter()
                         .nth(part)
@@ -572,11 +607,11 @@ mod tests {
         }
     }
 
-    /// A probe is exit code 1 when the first frame in the dark painted
-    /// anything but the dark surface, opaque, when the design system gives
-    /// none, or when the light and the dark painted the same.
+    /// A probe is exit code 1 when the first frame in either mode painted
+    /// anything but that mode's page colour, opaque, when the design system
+    /// gives none, or when the light and the dark painted the same.
     #[test]
-    fn a_probe_passes_only_when_the_dark_is_the_dark_surface() {
+    fn a_probe_passes_only_when_each_mode_paints_its_page_colour() {
         let passing = passing();
         for (probed, said) in [
             (
@@ -584,25 +619,47 @@ mod tests {
                     dark: held([10, 20, 31, 255]),
                     ..passing
                 },
-                "not the dark surface",
+                "not the dark page colour",
             ),
             (
                 Probed {
                     dark: held([10, 20, 30, 254]),
                     ..passing
                 },
-                "not the dark surface",
+                "not the dark page colour",
             ),
             (
                 Probed {
                     dark_backdrop: None,
                     ..passing
                 },
-                "no dark surface",
+                "no dark page colour",
+            ),
+            (
+                Probed {
+                    light: held([250, 250, 251, 255]),
+                    ..passing
+                },
+                "not the light page colour",
+            ),
+            (
+                Probed {
+                    light: held([250, 250, 250, 254]),
+                    ..passing
+                },
+                "not the light page colour",
+            ),
+            (
+                Probed {
+                    light_backdrop: None,
+                    ..passing
+                },
+                "no light page colour",
             ),
             (
                 Probed {
                     light: held(DARK),
+                    light_backdrop: Some([10, 20, 30]),
                     ..passing
                 },
                 "the same in the light and in the dark",

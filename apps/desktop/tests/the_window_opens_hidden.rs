@@ -81,8 +81,8 @@ fn written(root: &Path, made: &[PathBuf]) -> Vec<PathBuf> {
 
 /// The probe opens a window in each mode, each hidden and undecorated, kept
 /// hidden until its document loaded, painting at its first frame what its
-/// settled page paints — the dark one the design system's dark surface, the
-/// two differing — and keeping its page the least size, and closes each,
+/// settled page paints — each the page colour the design system gives for
+/// its mode, the two differing — and keeping its page the least size, and closes each,
 /// answering exit code 0.
 #[test]
 fn the_window_opens_hidden_paints_its_theme_first_and_closes() {
@@ -131,7 +131,7 @@ fn the_window_opens_hidden_paints_its_theme_first_and_closes() {
         said.contains(
             "noctua-desktop: a window opened in the light and one in the dark, each hidden and \
              undecorated and kept hidden until its document loaded, each first frame painting \
-             what its settled page paints and the dark one the dark surface, each page the \
+             what its settled page paints, the page colour of its mode, each page the \
              least size when asked for less, each footer and drawer doing what they are for, \
              and each window was closed"
         ),

@@ -470,8 +470,11 @@ agent_grant_minutes_max = 43_200
 # page is built for, in CSS pixels, which `window.resize`'s schema declares as
 # its minimum; the drawer takes at most `shell_drawer_share_max` percent of the
 # height it shares with the workspace area, below half, so it is always the
-# shorter (§12.11); and the prompt's draft and the info line's message are each
-# held to `shell_text_bytes`.
+# shorter (§12.11) — the design system's own cap on a drawer's share
+# (`--noctua-shell-drawer-share-max`), so a share the state keeps is the share
+# a window draws, which a test of the desktop interface holds equal; and the
+# prompt's draft and the info line's message are each held to
+# `shell_text_bytes`.
 shell_windows_max = 4
 shell_pages_max = 64
 shell_drawer_pages_max = 16
@@ -480,7 +483,7 @@ shell_seats_max = 4
 shell_text_bytes = 4_096
 shell_window_min_width = 320
 shell_window_min_height = 240
-shell_drawer_share_max = 49
+shell_drawer_share_max = 40
 # How many rows one page of what the dev pages read may hold (`NOCTUA.md
 # §12.16`, `§15.3`): the plugins loaded, the lines of the daemon's own log and
 # the entries of the journal are each read a page at a time, `dev.plugins.read`,
@@ -580,6 +583,19 @@ ipc_display_value_max_bytes = 4_096
 # profile carries the `stopped` mark, so a daemon that ends at each start is
 # not started again each countdown.
 interface_restore_countdown_ms = 10_000
+# How long a question the interface asks about a call held for the person's
+# confirmation (§11.1) stands, drawn in a window shown, before a press in it
+# answers anything: counted again for each question, and from when its window
+# was shown, so a press is of a question the person has seen. Above the
+# longest pause any system ships as its default between the two presses of a
+# double press — 400 ms on GTK, 500 ms on Windows and macOS — so the second
+# press of one, aimed at a question just answered, lands while the next is
+# still standing and answers nothing; and below a second, the delay browsers
+# hold the buttons of a dialog that grants a permission to, so a person who
+# read the question is never kept waiting to answer it. Far below `[kernel]
+# confirmation_ttl_ms`, which the desktop interface holds it to, so a call
+# held is always answerable before its wait ends.
+interface_answer_after_ms = 750
 # How often the daemon pumps its kernel (§11.1): fires the timers due, delivers
 # the events queued and holds the local database's tables to their bounds,
 # between call trees. At most `[kernel] timer_min_interval_ms`, which the

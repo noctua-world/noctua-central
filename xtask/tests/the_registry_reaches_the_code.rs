@@ -1252,72 +1252,11 @@ fn every_interface_text_carries_its_key_its_params_and_where_it_is_shown() {
 /// off it, and one that stays on it once said fails
 /// [`every_interface_text_is_said_by_the_desktop_or_waits_for_its_part`], so
 /// a text whose part is already drawn cannot sit unused.
-const WAITING_FOR_THEIR_PART: [(&str, &str); 23] = [
-    (
-        "alert.countdown-one",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "alert.countdown-other",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "alert.not-running",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "alert.restore-now",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "alert.start",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "alert.stopped",
-        "the daemon alert line, the desktop's second chain's",
-    ),
-    (
-        "confirm.asked-by-agent",
-        "the confirmation surface, the desktop's second chain's",
-    ),
-    (
-        "confirm.asked-by-you",
-        "the confirmation surface, the desktop's second chain's",
-    ),
-    (
-        "confirm.confirm",
-        "the confirmation surface, the desktop's second chain's",
-    ),
-    (
-        "confirm.decline",
-        "the confirmation surface, the desktop's second chain's",
-    ),
-    (
-        "confirm.irreversible",
-        "the confirmation surface, the desktop's second chain's",
-    ),
+const WAITING_FOR_THEIR_PART: [(&str, &str); 7] = [
     (
         "connection.online",
         "a realm's server reached, which nothing says before Stage 22",
     ),
-    (
-        "history.nothing-to-undo",
-        "the undo notice, the desktop's second chain's",
-    ),
-    (
-        "history.undo-of-an-agent",
-        "the undo notice, the desktop's second chain's",
-    ),
-    (
-        "history.undo-takes-back",
-        "the undo notice, the desktop's second chain's",
-    ),
-    (
-        "prompt.nothing-handles",
-        "the prompt's send control and what it sends",
-    ),
-    ("prompt.send", "the prompt's send control and what it sends"),
     ("settings.appearance.dark", "the settings pages"),
     ("settings.appearance.light", "the settings pages"),
     ("settings.appearance.system", "the settings pages"),
@@ -2868,6 +2807,10 @@ fn the_daemons_limits_are_the_ones_the_registry_declares() {
         generated.interface_restore_countdown_ms,
         declared.interface_restore_countdown_ms
     );
+    assert_eq!(
+        generated.interface_answer_after_ms,
+        declared.interface_answer_after_ms
+    );
     assert_eq!(generated.pump_every_ms, declared.pump_every_ms);
     assert_eq!(generated.sweep_every_ms, declared.sweep_every_ms);
     assert_eq!(generated.stop_drain_ms, declared.stop_drain_ms);
@@ -2877,7 +2820,7 @@ fn the_daemons_limits_are_the_ones_the_registry_declares() {
     assert_eq!(generated.dev_logs_ring_lines, declared.dev_logs_ring_lines);
     assert_eq!(
         declared.each().len(),
-        18,
+        19,
         "a daemon limit was added or lost"
     );
 }

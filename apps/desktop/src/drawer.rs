@@ -42,27 +42,33 @@
 //! **Decided here, where `NOCTUA.md` is silent**: a page in a tab is named by
 //! the display name of the command that opens its kind, and its topic after
 //! it, with a glyph for its kind, until pages declare their titles; the
-//! drawer is named by the word the catalog files every command of its own
-//! under, its first tag in the window's locale ([`part_named`]) — `drawer`,
-//! `gaveta` — the controls rail by what the drawer shows, the list's name or
-//! the page in focus's, a tabs rail by `page.focus`'s display name, a list by
-//! the display name of the command that opens it, until the interface's own
-//! texts exist in both locales; and **the content is a tab panel of each tab**
-//! while the tabs rail is there — the design system's `TabPanel`, the page in
-//! focus's holding what the drawer shows and every other's nothing — so every
-//! tab names a panel the page holds.
+//! drawer is named by the interface's own text for it, in the window's locale
+//! (`part.drawer`, `crate::text`); the controls rail by what the drawer
+//! shows, the list's name or the page in focus's, and by the drawer's own
+//! name while it shows neither; a tabs rail by `page.focus`'s display name; a
+//! list by the display name of the command that opens it, and the command
+//! list, which the prompt filters, says that nothing matches where nothing
+//! does (`list.nothing-matches`); and **the content is a tab panel of each
+//! tab** while the tabs rail is there — the design system's `TabPanel`, the
+//! page in focus's holding what the drawer shows and every other's nothing —
+//! so every tab names a panel the page holds.
 //!
 //! **Not drawn yet**, and why: what a page other than a list shows in the
-//! drawer, which arrives with the pages; the sentence an empty list says,
-//! which arrives with the interface's own texts; and the share of the height
-//! the state holds for the drawer (`drawer.resize`), since the design
-//! system's `Drawer` takes none — it is as tall as what it holds, up to its
-//! token, `--noctua-shell-drawer-max` of the window, which the document
-//! measures it against by putting it straight in the window's column.
+//! drawer, which arrives with the pages.
+//!
+//! **It is as tall as the state says** (`drawer.resize`): the share the state
+//! holds is the design system's `Drawer`'s `share`, a whole percentage of the
+//! room the footer leaves in the window's column, which the document gives it
+//! by putting it straight in that column beside a workspace row that grows
+//! from nothing. The design system holds a share to its own cap,
+//! `--noctua-shell-drawer-share-max`, and the kernel's bound on the share it
+//! keeps, `shell_drawer_share_max`, is that cap, so every share the state
+//! keeps is drawn as it is.
 
 use dioxus::prelude::*;
 use nc_canon::Value;
 use nc_catalog::Locale;
+use nc_catalog::interface::Text;
 use noctua_design::{
     Button, ButtonSize, ButtonTone, ButtonVariant, Drawer, DrawerRail, DrawerRailSide, DrawerSide,
     IconDrawing, OptionItem, OptionList, OptionListLayout, Tab, TabPanel, Tabs, TabsAppearance,
@@ -80,22 +86,6 @@ pub const ID: &str = "noctua-drawer";
 /// The name of the tabs rail's strip, which its tabs repeat and the page says
 /// a tab chosen by.
 pub const TABS: &str = "pages";
-
-/// A command of the drawer's own, whose first tag is the word the drawer is
-/// named by ([`part_named`]).
-const ID_COMMAND: &str = "drawer.expand";
-
-/// The name a part of the window is given for a screen reader, of `command`,
-/// one of that part's own: the first of its tags in `locale` — the word the
-/// catalog files every command of the part under, `drawer` and `gaveta`,
-/// `sidebar` and `barra lateral` — and its display name where it has none.
-#[must_use]
-pub fn part_named(command: &str, locale: Locale) -> String {
-    nc_catalog::command(command)
-        .and_then(|entry| nc_catalog::tags(entry.tags_key, locale))
-        .and_then(|tags| tags.first())
-        .map_or_else(|| title_of(command, locale), |tag| (*tag).to_owned())
-}
 
 /// The window's own actions, which the `w` list holds (§12.2, §12.9).
 pub const ACTIONS: [&str; 4] = [
@@ -153,8 +143,8 @@ impl List {
         Self::ALL.into_iter().find(|list| list.name() == word)
     }
 
-    /// The command whose display name names it, until the interface's own
-    /// texts exist.
+    /// The command whose display name names it: the one that opens it, or,
+    /// for the tabs rail, the one choosing a tab runs.
     #[must_use]
     pub const fn named_by(self) -> &'static str {
         match self {
@@ -384,8 +374,13 @@ pub struct View {
     pub shown: bool,
     /// Whether it is collapsed.
     pub collapsed: bool,
-    /// Its name ([`part_named`]).
+    /// Its share of the height it shares with the workspace area, in percent.
+    pub share: u32,
+    /// Its name, the interface's own text for it (`part.drawer`).
     pub label: String,
+    /// What the command list says where nothing matches what the prompt
+    /// filters it by.
+    pub empty: String,
     /// The list it shows, its name, and its rows.
     pub list: Option<(List, String, Vec<Row>)>,
     /// The controls rail, whenever the drawer is there.
@@ -393,6 +388,9 @@ pub struct View {
     /// The tabs rail, its name and its tabs, while two pages or more are open
     /// in the drawer.
     pub tabs: Option<(String, Vec<PageTab>)>,
+    /// The surface the page in focus shows, where it is a surface the window
+    /// read and the drawer shows no list (`crate::surface`).
+    pub surface: Option<crate::surface::View>,
 }
 
 impl View {
@@ -402,10 +400,13 @@ impl View {
         Self {
             shown: false,
             collapsed: false,
+            share: 0,
             label: String::new(),
+            empty: String::new(),
             list: None,
             rail: None,
             tabs: None,
+            surface: None,
         }
     }
 
@@ -564,7 +565,7 @@ pub fn view(
                 .focused
                 .and_then(|id| shell.pages.get(&id))
                 .map_or_else(
-                    || part_named(ID_COMMAND, locale),
+                    || crate::text::said(Text::PartDrawer, locale),
                     |page| page_title(page, locale),
                 )
         }),
@@ -590,11 +591,28 @@ pub fn view(
     View {
         shown,
         collapsed: shell.drawer.collapsed && shell.asking.is_none(),
-        label: part_named(ID_COMMAND, locale),
+        share: shell.drawer.share,
+        label: crate::text::said(Text::PartDrawer, locale),
+        empty: crate::text::said(Text::ListNothingMatches, locale),
         list: list.zip(named).map(|(list, named)| (list, named, rows)),
         rail,
         tabs: (tabs.len() > 1).then(|| (title_of(List::Tabs.named_by(), locale), tabs)),
+        surface: None,
     }
+}
+
+/// The surface the drawer of `shell` shows: the one its page in focus shows,
+/// where that page is of the `surface` kind and the drawer is open and shows
+/// no list — its topic, the surface's identifier.
+#[must_use]
+pub fn surface_shown(shell: &Shell) -> Option<String> {
+    if shell.drawer.collapsed || shell.asking.is_some() {
+        return None;
+    }
+    let page = shell.pages.get(&shell.drawer.focused?)?;
+    (page.kind == Kind::Surface)
+        .then(|| page.topic.clone())
+        .flatten()
 }
 
 /// The drawer's markup for `view`: its region, whole.
@@ -609,38 +627,56 @@ pub fn markup(view: &View) -> String {
 /// list it shows and its tabs rail, or nothing while nothing is open in it.
 ///
 /// **Its region is no box of its own** (`contents`), so the design system's
-/// `Drawer` stands in the window's column and its cap, a share of the box
-/// around it, is a share of the window's height.
+/// `Drawer` stands in the window's column and its share is of the room the
+/// footer leaves there, the workspace row growing from nothing beside it.
 #[component]
 pub fn TheDrawer(view: View) -> Element {
     let View {
         shown,
         collapsed,
+        share,
         label,
+        empty,
         list,
         rail,
         tabs,
+        surface,
     } = view;
+    let share = share.to_string();
     let panels: Vec<(String, bool)> = tabs
         .iter()
         .flat_map(|(_, tabs)| tabs)
         .map(|tab| (tab.page.to_string(), tab.selected))
         .collect();
+    // **The box that scrolls what the drawer shows is a stop of the keyboard
+    // where nothing in it is**: the command list, which the prompt's keys
+    // walk and no keyboard stops on, alone in the drawer — in a tab panel,
+    // the panel is the stop — so a keyboard alone reaches all it holds.
+    let (stop, role, named) = match &list {
+        Some((List::Commands, named, _)) if panels.is_empty() => {
+            (Some("0"), Some("region"), Some(named.clone()))
+        }
+        _ => (None, None, None),
+    };
     rsx! {
         div { id: ID, class: "contents",
             if shown {
-                Drawer { name: ID, label, side: DrawerSide::Bottom, collapsed,
+                Drawer { name: ID, label, side: DrawerSide::Bottom, collapsed, share,
                     if let Some(rail) = rail {
                         ControlsRail { rail }
                     }
-                    div {
+                    div { tabindex: stop, role, "aria-label": named,
                         if panels.is_empty() {
-                            Shown { list }
+                            Shown { list, surface, empty }
                         } else {
                             for (value, selected) in panels {
                                 TabPanel { name: TABS, value,
                                     if selected {
-                                        Shown { list: list.clone() }
+                                        Shown {
+                                            list: list.clone(),
+                                            surface: surface.clone(),
+                                            empty: empty.clone(),
+                                        }
                                     }
                                 }
                             }
@@ -667,16 +703,27 @@ pub fn TheDrawer(view: View) -> Element {
     }
 }
 
-/// What the drawer shows: the list, where it shows one.
+/// What the drawer shows: the list, where it shows one — the command list,
+/// which the prompt filters, saying `empty` where nothing matches — and
+/// otherwise the surface its page in focus shows, where it shows one.
 #[component]
-fn Shown(list: Option<(List, String, Vec<Row>)>) -> Element {
+fn Shown(
+    list: Option<(List, String, Vec<Row>)>,
+    surface: Option<crate::surface::View>,
+    empty: String,
+) -> Element {
+    let drawn = surface.filter(|_| list.is_none());
     rsx! {
+        if let Some(view) = drawn {
+            crate::surface::TheSurface { view }
+        }
         if let Some((list, label, rows)) = list {
             OptionList {
                 name: list.name(),
                 label,
                 layout: if list == List::Menu { OptionListLayout::Columns } else { OptionListLayout::Rows },
                 focusable: list != List::Commands,
+                empty_label: (list == List::Commands).then_some(empty),
                 for row in rows {
                     OptionItem {
                         value: row.value,
@@ -750,6 +797,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use nc_catalog::Locale;
+    use nc_catalog::interface::Text;
     use nc_schema::keys::{Binding, Chord, Leader, LeaderPart, Modifier};
 
     use nc_canon::Value;
@@ -847,6 +895,10 @@ pub(crate) mod tests {
                 written.contains("tabindex=\"0\""),
                 "the menu takes the keyboard"
             );
+            assert!(
+                !written.contains("<div tabindex=\"0\" role=\"region\""),
+                "the box around a list the keyboard stops on is no stop of its own: {written}"
+            );
         }
     }
 
@@ -933,6 +985,53 @@ pub(crate) mod tests {
             commands.list().len(),
             "an empty query lists every command"
         );
+        // **The box that scrolls it is a stop of the keyboard**, since the
+        // list, which the prompt walks, is none: one stop, named as the list.
+        let (_, named, _) = shown.list.clone().expect("a list");
+        assert_eq!(written.matches("tabindex=\"0\"").count(), 1, "{written}");
+        assert!(
+            written.contains(&format!(
+                "<div tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+            )),
+            "{written}"
+        );
+    }
+
+    /// The command list says that nothing matches, in the window's locale,
+    /// where the text after the `;` finds nothing; no other list says it.
+    #[test]
+    pub(crate) fn the_command_list_says_where_nothing_matches() {
+        let commands = Commands::from_catalog();
+        for (locale, sentence) in [
+            (Locale::En, "Nothing matches"),
+            (Locale::PtBR, "Nada corresponde"),
+        ] {
+            let mut shell = with(Kind::Commands);
+            shell.asking = Some(Asking::Commands);
+            let shown = view(
+                Some(&shell),
+                ";qqqqqqqq",
+                None,
+                (&keymap(), &commands),
+                locale,
+            );
+            let (list, _, rows) = shown.list.clone().expect("a list");
+            assert_eq!((list, rows.len()), (List::Commands, 0));
+            let empty = format!("<span class=\"nd-option-list-empty\">{sentence}</span>");
+            assert!(markup(&shown).contains(&empty), "{}", markup(&shown));
+            let menu = view(
+                Some(&with(Kind::Leader)),
+                "",
+                None,
+                (&keymap(), &commands),
+                locale,
+            );
+            assert!(
+                !markup(&menu).contains("nd-option-list-empty"),
+                "{}",
+                markup(&menu)
+            );
+        }
     }
 
     /// A row's name is coloured per word, by the positions each word matched
@@ -1255,6 +1354,42 @@ pub(crate) mod tests {
         shell
     }
 
+    /// The drawer shows the surface its page in focus shows, where that page
+    /// is of the `surface` kind and the drawer is open and shows no list —
+    /// none of a page of another kind with a topic of its own, none while it
+    /// is collapsed, and none while the prompt's list is what it shows — and
+    /// draws it in place of a list.
+    #[test]
+    pub(crate) fn the_drawer_shows_the_surface_its_page_in_focus_shows() {
+        let surface = holding(&[
+            (Kind::Settings, Some("mcp")),
+            (Kind::Surface, Some("surface-4")),
+        ]);
+        assert_eq!(super::surface_shown(&surface), Some("surface-4".to_owned()));
+        let mut behind = surface.clone();
+        behind.drawer.focused = Some(3);
+        assert_eq!(
+            super::surface_shown(&behind),
+            None,
+            "a page of another kind"
+        );
+        let mut collapsed = surface.clone();
+        collapsed.drawer.collapsed = true;
+        assert_eq!(super::surface_shown(&collapsed), None, "collapsed");
+        let mut asking = surface.clone();
+        asking.asking = Some(Asking::Commands);
+        assert_eq!(super::surface_shown(&asking), None, "the prompt's list");
+        let mut shown = of(&surface, Locale::En);
+        assert!(shown.list.is_none());
+        let drawn = crate::surface::View::read("surface-4", "Notes", None).expect("read");
+        shown.surface = Some(drawn.clone());
+        assert!(
+            markup(&shown).contains(&crate::surface::markup(&drawn)),
+            "{}",
+            markup(&shown)
+        );
+    }
+
     /// What the drawer shows of `shell` in `locale`, with nothing typed.
     fn of(shell: &Shell, locale: Locale) -> super::View {
         view(
@@ -1344,6 +1479,47 @@ pub(crate) mod tests {
         assert!(shown.shown && shown.collapsed);
         assert!(shown.rail.is_some() && shown.tabs.is_some());
         assert!(markup(&shown).contains("data-nd-collapsed=\"true\""));
+    }
+
+    /// The drawer is drawn at the share of the height the state holds for
+    /// it, as the design system's own attribute, and at another when the
+    /// state holds another.
+    #[test]
+    pub(crate) fn the_drawer_is_drawn_at_the_share_the_state_holds() {
+        let mut shell = holding(&[(Kind::Settings, None)]);
+        for share in [1, 33, 40] {
+            shell.drawer.share = share;
+            let shown = of(&shell, Locale::En);
+            assert_eq!(shown.share, share);
+            let written = markup(&shown);
+            assert_eq!(written.matches("data-nd-share=").count(), 1, "{written}");
+            assert!(
+                written.contains(&format!("data-nd-share=\"{share}\"")),
+                "{share}: {written}"
+            );
+        }
+    }
+
+    /// The share the state keeps and the share a window draws are one
+    /// bound: the kernel's `shell_drawer_share_max` is the design system's
+    /// own cap on a drawer's share (`--noctua-shell-drawer-share-max`, as its
+    /// sheet of tokens declares it), so no share the state allows is drawn at
+    /// another.
+    #[test]
+    pub(crate) fn the_states_bound_on_the_share_is_the_design_systems_cap() {
+        let cap = noctua_design_dist::FILES
+            .iter()
+            .filter(|(name, _)| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("css"))
+            })
+            .find_map(|(_, sheet)| {
+                let (_, declared) = sheet.split_once("--noctua-shell-drawer-share-max:")?;
+                declared.split_once(';')?.0.trim().parse::<u32>().ok()
+            })
+            .expect("the design system caps a drawer's share");
+        assert_eq!(nc_catalog::KERNEL.shell_drawer_share_max, cap);
     }
 
     /// The controls of the page in focus follow the controls rail's first
@@ -1520,27 +1696,14 @@ pub(crate) mod tests {
     }
 
     /// The drawer and its controls rail are named apart from each other and
-    /// from the footer: the drawer by the word the catalog files every
-    /// command of its own under — the first tag of each, the same word in
-    /// each locale — and the rail by what the drawer shows, the list's name
-    /// or the page in focus's.
+    /// from the footer: the drawer by the interface's own text for it, in
+    /// each locale, and the rail by what the drawer shows, the list's name or
+    /// the page in focus's.
     #[test]
     pub(crate) fn the_drawer_and_its_rail_are_named_apart_from_the_footer() {
-        for locale in Locale::ALL {
-            let noun = super::part_named("drawer.expand", *locale);
-            for command in nc_catalog::COMMANDS
-                .iter()
-                .filter(|command| command.name.starts_with("drawer."))
-            {
-                assert_eq!(
-                    nc_catalog::tags(command.tags_key, *locale)
-                        .and_then(|tags| tags.first())
-                        .copied(),
-                    Some(noun.as_str()),
-                    "{} is filed under the drawer's word",
-                    command.name
-                );
-            }
+        for (locale, named) in [(&Locale::En, "Drawer"), (&Locale::PtBR, "Gaveta")] {
+            let noun = crate::text::said(Text::PartDrawer, *locale);
+            assert_eq!(noun, named);
             for (kind, rail) in [
                 (Kind::Leader, title_of(List::Menu.named_by(), *locale)),
                 (Kind::Settings, title_of("page.settings", *locale)),

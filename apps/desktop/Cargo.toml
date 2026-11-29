@@ -67,10 +67,12 @@ noctua-design-dist.workspace = true
 # The script Dioxus applies a virtual DOM's edits with, served beside them.
 dioxus-interpreter-js.workspace = true
 # The runtime the two connections to the daemon run on, one thread each
-# (`rt`), the endpoint's socket or pipe (`net`), and the protocol's bounds and
-# the wait between two tries (`time`). Already in the graph with each; never
-# `process` or `signal`.
-tokio = { workspace = true, features = ["rt", "net", "time"] }
+# (`rt`), the endpoint's socket or pipe (`net`), the protocol's bounds and
+# the wait between two tries (`time`), and the queue the asking thread takes
+# what the window asks from while a command it lent a connection to still
+# waits (`sync`). Already in the graph with each; never `process` or
+# `signal`.
+tokio = { workspace = true, features = ["rt", "net", "time", "sync"] }
 
 [dev-dependencies]
 # **Itself, so the documentation gate can read this crate's integration
@@ -86,6 +88,14 @@ nc-ipc = { workspace = true, features = ["test-support"] }
 # told to serve (`nc_daemon::run::serve`): never in the library or the binary,
 # which reach a kernel only through the daemon's endpoint.
 nc-daemon = { workspace = true, features = ["test-support"] }
+# The reference plugin as its sources build it today
+# (`nc_kernel::component_for_tests`), installed in that scratch install so
+# the daemon loads it: a command that cannot be undone held for the window,
+# and a surface the window draws and a press activates.
+nc-kernel = { workspace = true, features = ["test-support"] }
+# The CLI, driven in-process against that daemon, so a call held for the
+# window is the CLI's own and ends in the exit code the CLI gives it.
+nc-cli.workspace = true
 
 [lints]
 workspace = true

@@ -85,6 +85,24 @@ params = []
 shown = "The confirmation surface, under a call the person made from the command line."
 
 [[text]]
+id = "confirm.asked-here"
+text = "interface.confirm.asked-here"
+params = []
+shown = "The confirmation surface, under a call the person made in the Noctua window itself."
+
+[[text]]
+id = "confirm.call-alone"
+text = "interface.confirm.call-alone"
+params = ["serial"]
+shown = "The confirmation surface, naming the call it asks about by its serial while no other call waits behind it."
+
+[[text]]
+id = "confirm.call-with-more"
+text = "interface.confirm.call-with-more"
+params = ["serial", "count"]
+shown = "The confirmation surface, naming the call it asks about by its serial and how many more calls wait behind it."
+
+[[text]]
 id = "history.undo-takes-back"
 text = "interface.history.undo-takes-back"
 params = ["step"]
@@ -155,6 +173,36 @@ id = "part.footer"
 text = "interface.part.footer"
 params = []
 shown = "The footer's name, for a screen reader."
+
+[[text]]
+id = "list.nothing-matches"
+text = "interface.list.nothing-matches"
+params = []
+shown = "The command list in the drawer, while nothing matches what the prompt filters it by."
+
+[[text]]
+id = "part.drawer"
+text = "interface.part.drawer"
+params = []
+shown = "The drawer's name, for a screen reader, and its controls rail's while it shows nothing named."
+
+[[text]]
+id = "part.sidebar"
+text = "interface.part.sidebar"
+params = []
+shown = "The sidebar's name, for a screen reader."
+
+[[text]]
+id = "part.info-line"
+text = "interface.part.info-line"
+params = []
+shown = "The info line's name, for a screen reader, on the box it scrolls in while it is expanded."
+
+[[text]]
+id = "part.workspace"
+text = "interface.part.workspace"
+params = []
+shown = "The workspace area's name, for a screen reader, while it holds a plugin's surface and is a stop of the keyboard."
 
 [[text]]
 id = "settings.language.system"

@@ -3,8 +3,10 @@
 //! state says, draws a second seat as the design system draws the first,
 //! holds every page inside the smallest window with every control a touch
 //! can reach, and, killed, comes back drawing exactly what it drew, at the
-//! size and the place it had, from the state the daemon kept (`NOCTUA.md
-//! §12.1`, §12.2, §12.18, §12.19; acceptance criteria 2, 4 and 10).
+//! size and the place it had, from the state the daemon kept; and, its
+//! daemon killed, runs on saying so on its alert line until a daemon is
+//! reached again (`NOCTUA.md §12.1`, §12.2, §12.17, §12.18, §12.19;
+//! acceptance criteria 2, 4 and 10).
 //!
 //! **A real daemon and the real binary.** The daemon is a child of this
 //! suite's own binary told to serve a scratch install (`nc_daemon::testing`),
@@ -342,7 +344,9 @@ fn laid_out(seen: &Witnessed) -> bool {
 /// control at least the least target, moves where the state puts it, puts
 /// the keyboard on the sidebar; killed, it leaves the daemon's state as it
 /// was, and started again it draws exactly what it drew, at its size and its
-/// place; and it hides when the state says so.
+/// place; its daemon killed, it says so on its alert line, inside the
+/// smallest window, and takes the line away once a daemon is reached again;
+/// and it hides when the state says so.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -393,6 +397,9 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     // laid out at all.
     let first = window.until("its first run, hidden", |seen| seen.get("shown") == "0");
     assert_eq!(first.get("decorated"), "0", "{first:?}");
+    // **No secret, so an ordinary client**: this suite started it, not its
+    // daemon, and it attaches as nothing.
+    assert_eq!(first.get("attached"), "0", "{first:?}");
 
     // **Shown by the Leader**, the keyboard on the prompt, the footer alone
     // and nothing outside the window.
@@ -530,9 +537,15 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     let listed = window.until("the command list in its drawer", |seen| {
         seen.get("at") == "60,40"
     });
+    // Every command, more than the drawer shows: the box that scrolls them
+    // is a stop of the keyboard, the list itself being none.
     assert_eq!(
-        (listed.get("shows"), listed.get("keyboard")),
-        ("footer,drawer", "drawer"),
+        (
+            listed.get("shows"),
+            listed.get("keyboard"),
+            listed.get("reachable")
+        ),
+        ("footer,drawer", "drawer", "1"),
         "{listed:?}"
     );
     assert_eq!(keyboard_of(&run("shell.read", none())), "drawer");
@@ -571,6 +584,43 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         "a second seat is drawn as the first's states are, and moves nothing of the first's: \
          {seated:?}"
     );
+
+    // **Its place in a list**: its keyboard in the drawer and its selection
+    // on an entry of the leader menu, drawn on that option by the design
+    // system's twin of the mark a walked list moves, its keyboard on the
+    // list around it — where the system's own keyboard is, which it moves
+    // nothing of — and back on the prompt once it leaves.
+    for (region, target) in [("drawer", Some("page.shortcuts")), ("prompt", None)] {
+        run(
+            "shell.focus",
+            Value::object([("seat", Value::Integer(2)), ("region", Value::text(region))]),
+        );
+        run(
+            "shell.hover",
+            Value::object(
+                [("seat", Value::Integer(2)), ("by", Value::text("keyboard"))]
+                    .into_iter()
+                    .chain(target.map(|target| ("target", Value::text(target)))),
+            ),
+        );
+        let placed = window.until("a second seat's place in a list", |seen| {
+            seen.seats()
+                == if target.is_some() {
+                    vec![
+                        "2:hover:info.expand",
+                        "2:focus:drawer",
+                        "2:option:page.shortcuts",
+                    ]
+                } else {
+                    vec!["2:hover:info.expand", "2:focus:prompt"]
+                }
+        });
+        assert_eq!(
+            (placed.get("styled"), placed.get("keyboard")),
+            ("1", "drawer"),
+            "{placed:?}"
+        );
+    }
 
     // **The smallest window**: everything inside it, every control a target.
     run(
@@ -710,6 +760,38 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     let mut window = Desktop::start(&desktop, &display, &home);
     let drew = format!("exactly what it drew before it was killed, {kept:?}");
     window.until(&drew, |seen| *seen == kept);
+
+    // **Its daemon killed**: the window runs on, and says so on its alert
+    // line, below everything it drew — inside the smallest window too, its
+    // control a target, the footer's lines whole.
+    drop(daemon);
+    let lost = window.until("its alert line", |seen| {
+        seen.get("shows").split(',').any(|part| part == "alert")
+    });
+    assert_eq!(
+        (
+            lost.get("shows"),
+            lost.get("page"),
+            lost.get("fits"),
+            lost.get("lines"),
+            lost.get("reachable"),
+        ),
+        ("footer,drawer,sidebar,alert", least.as_str(), "1", "1", "1"),
+        "{lost:?}"
+    );
+
+    // **A daemon started again is reached again**: the line goes, and the
+    // window draws the state that daemon holds.
+    let mut daemon = installed.spawn_as(
+        &this,
+        &["--exact", NAME, "--nocapture", "--test-threads=1"],
+        &[(SERVES, installed.executable.as_os_str())],
+    );
+    drop(runtime.block_on(daemon.connected()));
+    let back = window.until("its daemon reached again", |seen| {
+        !seen.get("shows").split(',').any(|part| part == "alert")
+    });
+    assert_eq!(back.get("attached"), "0", "{back:?}");
 
     // **Hidden by the state**.
     run("window.hide", none());

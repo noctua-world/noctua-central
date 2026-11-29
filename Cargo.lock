@@ -2830,10 +2830,12 @@ dependencies = [
  "nc-canon",
  "nc-catalog",
  "nc-channel",
+ "nc-cli",
  "nc-daemon",
  "nc-desktop",
  "nc-fuzzy",
  "nc-ipc",
+ "nc-kernel",
  "nc-platform",
  "nc-schema",
  "noctua-design",
@@ -3068,9 +3070,9 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "noctua-design"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1edf5dccd66482d4d0b3619d3bf17af0a5335e9df968163ff14e1035d91eb6d0"
+checksum = "9c26615d3510116bfccc757b5696a85e35ec9d00159b78dd3341002748a87863"
 dependencies = [
  "dioxus",
  "noctua-design-grammars",
@@ -3082,39 +3084,39 @@ dependencies = [
 
 [[package]]
 name = "noctua-design-dist"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "717b45d58b3b1205437055b249d1a363ed8df748c766a60f6dbb0a166e33cb4e"
+checksum = "b930c1b3a0f10fb3d897dfac43df0e7bf2770ff37c9ffbc913507496e3fa866d"
 
 [[package]]
 name = "noctua-design-grammars"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7096167ce81e2a1b8ba61f498d91d0b5d65eef0cab4f981e129dcd21a96cf2c0"
+checksum = "e9c386ba190917a85c8b2fd9df2a255906ce7c1c3b7855c5ee552e6b33842b5f"
 
 [[package]]
 name = "noctua-design-icons"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9360a9f541e8234c647d86b265ed0357364023cf5938186b5b85fcff01f34f63"
+checksum = "6eb12f6f7cf2d5487a8d3e51bb44ce13081382332e4c2d2dd970c7cf818de593"
 
 [[package]]
 name = "noctua-design-lineage"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1bfd105c6a4f8473bf1b6ead4b558be98b0b0755d38a21db8e3ef1df2c17696"
+checksum = "697add15302ce935f04eddd79654cfaed7b0e4d39b2e222d873fae30afb2d8f1"
 
 [[package]]
 name = "noctua-design-theme"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb45c465373b4d235461a4fb351943b1db469533b8b61672f6e4786dfb9a5dee"
+checksum = "aa6091f69463343c84fb19df3f97d6ff57e7b9ea6ee349e0b6939afb417b5396"
 
 [[package]]
 name = "noctua-design-tokens"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4b9dd759281ac865a91ca1a9f60d000a78aaa97bbdbfda51eab20083a4c250"
+checksum = "d40f89d42a30f4d1975f6ae1c952ec2340905436bdceed37178347ebde69815d"
 
 [[package]]
 name = "nonempty"

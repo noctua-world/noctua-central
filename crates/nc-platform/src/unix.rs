@@ -59,6 +59,12 @@ pub(crate) const POSIX_SESSIONS: bool = true;
 /// press is the system's alone to send.
 pub(crate) const A_TEST_PRESSES_A_HOTKEY: bool = cfg!(target_os = "linux");
 
+/// Whether a test here may press a key in a window on a display of its own
+/// (`crate::system::A_TEST_PRESSES_A_KEY`): on Linux, where a test starts an
+/// X server and presses through its test extension; not on macOS, where a
+/// key posted to the session needs a permission no runner holds.
+pub(crate) const A_TEST_PRESSES_A_KEY: bool = cfg!(target_os = "linux");
+
 /// Python 3 by the name a Unix system gives it.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) const PYTHON: &str = "python3";

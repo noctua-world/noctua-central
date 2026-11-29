@@ -254,6 +254,9 @@ pub(crate) struct Shared<E: Environment> {
     pub(crate) timers: Mutex<timers::Timers>,
     /// Every surface open, and the tree each shows.
     pub(crate) surfaces: Mutex<ui::Surfaces>,
+    /// How many times what the surfaces show has moved, told each time it
+    /// does, so whoever draws them waits for no poll (`crate::ui::moved`).
+    pub(crate) surface_moves: tokio::sync::watch::Sender<u64>,
     /// The interface's own state, and the revision it is at
     /// (`crate::shell`).
     pub(crate) shell: Mutex<shell::Cell>,
@@ -382,6 +385,7 @@ impl<E: Environment> Kernel<E> {
                 events: Mutex::new(events::Queue::default()),
                 timers: Mutex::new(timers::Timers::default()),
                 surfaces: Mutex::new(ui::Surfaces::default()),
+                surface_moves: tokio::sync::watch::Sender::new(0),
                 shell: Mutex::new(shell::Cell::default()),
                 shell_moves: tokio::sync::watch::Sender::new(0),
                 shortcuts: Mutex::new(None),
@@ -829,6 +833,22 @@ impl<E: Environment> Kernel<E> {
         dispatch::lock(&self.shared.surfaces).listed()
     }
 
+    /// How many times what the surfaces show has moved, told each time it
+    /// does — a surface opened, a tree rendered into one or one closed, as
+    /// its call tree releases it, and every surface of a plugin unloaded:
+    /// what an interface that draws them waits on before it reads them again
+    /// by `surfaces.list` and `surfaces.read` (`crate::ui::moved`).
+    ///
+    /// **Told after what is shown moved, never before**, as
+    /// [`Kernel::shell_moves`] is: a receiver woken by it reads what moved or
+    /// what moved later. It counts and carries nothing of what is shown, so
+    /// no tree reaches a watcher but through the reads, decided as any
+    /// command is.
+    #[must_use]
+    pub fn surface_moves(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.shared.surface_moves.subscribe()
+    }
+
     /// Unloads the plugin in `slot`, answering whether one was loaded there.
     ///
     /// Between call trees, as a pump is: its commands leave the registry, its
@@ -858,7 +878,10 @@ impl<E: Environment> Kernel<E> {
         };
         if unloaded {
             dispatch::lock(&self.shared.timers).forget(slot);
-            dispatch::lock(&self.shared.surfaces).forget(slot);
+            let closed = dispatch::lock(&self.shared.surfaces).forget(slot);
+            if closed {
+                ui::moved(&self.shared.surface_moves);
+            }
             dispatch::lock(&self.shared.events).forget(slot);
         }
         unloaded

@@ -9,8 +9,8 @@
 //! [`crate::page`] builds, so the expensive step — making a webview — is done
 //! before anybody asks to see it (§12.10). **Its theme is decided before the
 //! webview exists** ([`crate::theme`]): the system's mode resolved, the
-//! window told it, the webview's own background the page's where the design
-//! system gives it, and the document stamped with it.
+//! window told it, the webview's own background the page's as the design
+//! system gives it for that mode, and the document stamped with it.
 //!
 //! **Everything the webview loads is the custom protocol's**
 //! ([`crate::assets`]): the document is loaded from its root, and its policy
@@ -35,7 +35,8 @@
 //! footer's markup, and the page is brought to it — once its document has
 //! loaded, and only where the markup changed. What the page says the person
 //! did is what any client could do: a control activated is its command,
-//! dispatched as the person ([`Ask::Run`]), and an edit of the prompt is a
+//! dispatched as the person, its refusal said on the info line as a key's or
+//! a list's is ([`action_asks`]), and an edit of the prompt is a
 //! draft this window says ([`Fact::Draft`]), told to the daemon as a note on
 //! the asking connection, one in flight at a time, and taken back when the
 //! daemon refuses it.
@@ -45,8 +46,20 @@
 //! its page is that many CSS pixels, through the one door that never makes
 //! it less than its least ([`Opened::size_to`]), and a place — `window.move`
 //! — puts its corner there, each once per change, so a window started again
-//! comes back at the size and the place the state holds. **What the system's
-//! own pointer is over is said, and every other seat drawn**
+//! comes back at the size and the place the state holds. **And a size or a
+//! place its system gives it is said back** ([`size_said`], [`place_said`]):
+//! the size its page says it is and the corner the system reports, said as
+//! `window.resize`'s and `window.move`'s facts in a note while the window is
+//! shown, within what each command takes, and never one the window asked for
+//! itself and has not heard reported yet ([`Echo`]), so a gesture of the
+//! person's — through a window manager or a compositor — is what the state
+//! then holds. **A plugin's surface is drawn where a page shows it**
+//! ([`surfaces_shown`], [`crate::surface`]): read by `surfaces.read` when it
+//! is first shown and again each time the watch counts what the surfaces
+//! show moved ([`to_read`]), and a press of one of its controls is
+//! `surfaces.activate`, its refusal said on the info line as any command's.
+//! **What the system's own pointer is over is said, and every other seat
+//! drawn**
 //! ([`hover_said`], [`crate::seat`]): the system's own pointer as seat 1's
 //! hover, a note told once per target it moves onto, and every other seat the
 //! state holds written onto the page after every draw as the design system's
@@ -60,6 +73,36 @@
 //! held with the Leader, an entry of the leader menu and a row of a list each
 //! run the command it names, dispatched as the person, and a refusal of one
 //! is said on the info line too.
+//!
+//! **It attaches as the desktop its daemon started, and answers what waits
+//! for the person** ([`crate::client::Standing`], [`crate::over`]): the
+//! secret its standard input holds is read on a thread of its own, since an
+//! input nobody closes never ends, and proven on the asking connection, which
+//! runs on a runtime of its own between two requests, so the protocol's ping
+//! keeps it, and the attach, alive while nothing is asked; a call the watched
+//! state lists as held is read by `confirmations.read` and asked in the
+//! design system's alert dialog, by an attached window alone, the window
+//! shown for it where the state says it is hidden ([`show_asks`]), and the
+//! page's word for the person's own press there ([`Said::Answer`]) is sent as
+//! a confirm or a decline for the call being asked about and no other, from a
+//! question that has stood to be read ([`crate::over::answered`]) — which no
+//! command, key, list, control or surface reaches. **A call the window makes
+//! itself is asked in it too** ([`lets_run_aside`]): a command waits on the
+//! connection it was lent, and the read that draws a held call's question
+//! and the answer to one never wait behind it, nor does what the window asks
+//! after them. A window whose secret a daemon refuses was another daemon's:
+//! it announces where it runs and ends.
+//! **Before an undo, the info line says what it takes back**
+//! ([`SHOWN_BEFORE`], `crate::client::Asker::run`): `kernel.history`'s next
+//! step, and the agent that made it.
+//!
+//! **It outlives its daemon, says so, and restores it** (§12.17,
+//! `nc_ipc::alert`): once following the daemon says it is lost, the window
+//! asks the client's alert at each look ([`LOOKS_EVERY`]) what the line says,
+//! draws it as the design system's line below everything, starts the
+//! install's own daemon as a restorer does when the countdown says to
+//! ([`started`]), runs the install's own CLI for the line's control, and
+//! takes the line away once a daemon is reached, drawing its state again.
 //!
 //! **The event loop is the main thread's**, as macOS requires and GTK
 //! expects, and the two connections to the daemon run on two threads of
@@ -100,12 +143,15 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWi
 use tao::platform::run_return::EventLoopExtRunReturn as _;
 use tao::window::{Window, WindowBuilder};
 
-use crate::client::{Asker, Flow, Heard};
+use nc_ipc::alert::{Absence, Line, Offer, Run};
+
+use crate::client::{Asker, Flow, Heard, Standing};
 use crate::commands::Commands;
 use crate::drawer::{Control, List};
 use crate::footer::{Action, Context, Drawing};
 use crate::keys::{Act, Keymap, key_of};
 use crate::mirror::{Fact, Mirror, Region, Shell};
+use crate::over::Pending;
 use crate::theme::Theme;
 use nc_schema::keys::Key;
 
@@ -141,9 +187,10 @@ pub enum Said {
     /// everything after the word and its one space.
     Draft(String),
     /// `exercised <enhanced> <kept> <written> <rails> <capped> <pointed>
-    /// <refused>`, each `1` or `0`: what a probe's exercise of the footer and
-    /// the drawer found (`EXERCISE`) — said by a probe's exercise alone.
-    Exercised([bool; 7]),
+    /// <refused> <lined> <stayed> <asked>`, each `1` or `0`: what a probe's
+    /// exercise of the footer, the drawer and what stands over them found
+    /// (`EXERCISE`) — said by a probe's exercise alone.
+    Exercised([bool; 10]),
     /// `leader down`: the page saw the Leader's chord go down.
     LeaderDown,
     /// `leader up`: one of the Leader's modifiers was let go while it was
@@ -175,6 +222,26 @@ pub enum Said {
     /// `seen …`: what the page shows, as its witness says it — asked of a
     /// test's install alone ([`Witnessed`]).
     Seen(Witnessed),
+    /// `answer <serial> confirm` or `answer <serial> decline`: the person's
+    /// own press answered the question asked for the call held as that
+    /// serial — confirmed where `true`.
+    Answer(u64, bool),
+    /// `action <word>`: the alert line's control was activated, the
+    /// [`Offer`] its word names.
+    Offer(Offer),
+    /// `activate <hook> <name>=<text>…`: a control of a plugin's surface was
+    /// pressed — the surface and the pointer to its node its hook names
+    /// ([`crate::surface::hook_of`]) — with the text each field of that
+    /// surface held, by its input's name, each written as
+    /// `encodeURIComponent` writes it.
+    Activate {
+        /// The surface.
+        surface: String,
+        /// The pointer to the node.
+        node: String,
+        /// Each field's input's name and its text.
+        typed: Vec<(String, String)>,
+    },
 }
 
 /// What a page says it shows when the window asks it (`window.noctua.witness`
@@ -189,7 +256,12 @@ pub struct Witnessed {
     /// Its width and height in CSS pixels.
     pub page: (u32, u32),
     /// Whether every element drawn stands inside the window, or inside
-    /// something that clips it, each way.
+    /// something that clips it, each way — **and whether every element of the
+    /// question open holds all of what it draws across its own width**, none
+    /// cutting off or scrolling sideways what it says, since what a question
+    /// asks about is read whole or confirmed unread (`NOCTUA.md §11.1`): a box
+    /// that clips sideways holds what it cuts off inside it, so the first
+    /// half alone would count a call's arguments cut off as fitting.
     pub fits: bool,
     /// Whether every line of the footer stands wholly inside the window and
     /// inside every box that clips it: the footer's lines stay (§12.19).
@@ -211,6 +283,18 @@ pub struct Witnessed {
     /// The parts that draw anything, of `footer`, `drawer`, `sidebar` and
     /// `workspace`, in that order.
     pub shows: Vec<String>,
+    /// The question open, while one is: the serial of the call it asks
+    /// about, and the middle of its control that confirms, in CSS pixels from
+    /// the page's corner — which call it is, and where a test's own pointer
+    /// presses it.
+    pub asked: Option<(u64, (u32, u32))>,
+    /// Whether the question open bears the mark of a call that cannot be
+    /// undone.
+    pub marked: bool,
+    /// Every control of a plugin's surface the page draws, by its hook
+    /// ([`crate::surface::hook`]), and its middle in CSS pixels from the
+    /// page's corner — where a test's own pointer presses it.
+    pub pressable: Vec<(String, (u32, u32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -218,26 +302,64 @@ pub struct Witnessed {
 }
 
 /// The parts of the page a witness says draw anything, in their order.
-const PARTS: [&str; 4] = ["footer", "drawer", "sidebar", "workspace"];
+const PARTS: [&str; 6] = [
+    "footer",
+    "drawer",
+    "sidebar",
+    "workspace",
+    "alert",
+    "question",
+];
 
-/// The parts the system's own keyboard may be said to be in.
-const KEYBOARDS: [&str; 8] = [
+/// The parts the system's own keyboard may be said to be in: one the state
+/// names, the question asked or the alert line's control, which stand over
+/// every part, or anywhere else, or nothing.
+const KEYBOARDS: [&str; 10] = [
     "prompt",
     "drawer",
     "sidebar",
     "info",
     "modeline",
     "workspace",
+    "question",
+    "alert",
     "elsewhere",
     "-",
 ];
 
 /// The states a seat may be said to be in.
-const STATES: [&str; 4] = ["hover", "focus", "active", "drag"];
+const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
+
+/// A middle in CSS pixels, written `<across>,<down>`.
+fn middle_of(written: &str) -> Option<(u32, u32)> {
+    let (across, down) = written.split_once(',')?;
+    Some((number(across)?, number(down)?))
+}
+
+/// The controls of the surfaces a witness says the page draws, written
+/// `<hook>@<across>,<down>` and joined by `;`, or `-` for none: each hook one
+/// [`crate::surface::hook_of`] reads, and no more of them than a tree holds
+/// nodes.
+fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
+    if written == "-" {
+        return Some(Vec::new());
+    }
+    let pressable = written
+        .split(';')
+        .map(|one| {
+            let (hook, middle) = one.split_once('@')?;
+            crate::surface::hook_of(hook)?;
+            Some((hook.to_owned(), middle_of(middle)?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (u32::try_from(pressable.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes).then_some(pressable)
+}
 
 /// What a witness's words say, where they are what one says: its size, four
-/// bits, the keyboard, the parts and at most four states of each seat the
-/// kernel allows, each word of its closed shape.
+/// bits, the keyboard, the parts, the question open — its serial and the
+/// middle of its confirming control — or `-`, the controls of the surfaces
+/// drawn, and at most five states of each seat the kernel allows, each word
+/// of its closed shape.
 fn witnessed(words: &[&str]) -> Option<Witnessed> {
     let [
         width,
@@ -248,11 +370,23 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         styled,
         keyboard,
         shows,
+        asked,
+        pressable,
         seats @ ..,
     ] = words
     else {
         return None;
     };
+    let (asked, marked) = if *asked == "-" {
+        (None, false)
+    } else {
+        let (serial, middle) = asked.split_once('@')?;
+        let (serial, marked) = serial
+            .strip_suffix('!')
+            .map_or((serial, false), |serial| (serial, true));
+        (Some((number(serial)?, middle_of(middle)?)), marked)
+    };
+    let pressable = pressable_of(pressable)?;
     let shows: Vec<String> = if *shows == "-" {
         Vec::new()
     } else {
@@ -287,14 +421,23 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 styled: bit(styled)?,
                 keyboard: (*keyboard).to_owned(),
                 shows,
+                asked,
+                marked,
+                pressable,
                 seats,
             })
         })
         .flatten()
 }
 
-/// What the system says of a window, as a test's install prints it.
+/// What the system says of a window, and what the window knows of the
+/// question it draws, as a test's install prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "facts a test's install is told of a window, each independent of the others: \
+              there is no state they move through, so no machine to write"
+)]
 pub struct Windowed {
     /// Whether it is shown.
     pub shown: bool,
@@ -303,6 +446,11 @@ pub struct Windowed {
     /// Where its corner is, in the system's logical pixels, where the system
     /// says.
     pub at: Option<(i64, i64)>,
+    /// Whether it is attached as the desktop its daemon started.
+    pub attached: bool,
+    /// Whether the question it draws asks about a call of its own
+    /// (`crate::over::here`), and so says it was asked in this window.
+    pub here: bool,
 }
 
 /// The line a test's install prints of what its window and its page show:
@@ -322,11 +470,28 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     let at = window
         .at
         .map_or_else(|| "-".to_owned(), |(x, y)| format!("{x},{y}"));
+    let mark = if seen.marked { "!" } else { "" };
+    let asked = seen.asked.map_or_else(
+        || "-".to_owned(),
+        |(serial, (x, y))| format!("{serial}{mark}@{x},{y}"),
+    );
+    let pressable = if seen.pressable.is_empty() {
+        "-".to_owned()
+    } else {
+        seen.pressable
+            .iter()
+            .map(|(hook, (x, y))| format!("{hook}@{x},{y}"))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
     format!(
-        "witnessed shown={} decorated={} at={at} drawn={drawn:016x} page={}x{} fits={} \
-         lines={} reachable={} styled={} keyboard={} shows={} seats={}",
+        "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
+         page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
+         pressable={pressable} seats={}",
         bit(window.shown),
         bit(window.decorated),
+        bit(window.attached),
+        bit(window.here),
         seen.page.0,
         seen.page.1,
         bit(seen.fits),
@@ -382,6 +547,66 @@ fn channels(words: &[&str]) -> Option<[u8; 4]> {
     }
 }
 
+/// `word` as `encodeURIComponent` wrote it, read back: each `%` and the two
+/// hexadecimal digits after it the byte they name, every other character
+/// itself, and the bytes UTF-8; nothing for a `%` without two such digits, or
+/// bytes that are no UTF-8.
+fn decoded(word: &str) -> Option<String> {
+    let bytes = word.as_bytes();
+    let mut read = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(byte) = bytes.get(at) {
+        if *byte == b'%' {
+            let pair = bytes.get(at + 1..at + 3)?;
+            if !pair.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            read.push(u8::from_str_radix(core::str::from_utf8(pair).ok()?, 16).ok()?);
+            at += 3;
+        } else {
+            read.push(*byte);
+            at += 1;
+        }
+    }
+    String::from_utf8(read).ok()
+}
+
+/// The most bytes the texts of a press's fields hold together: half of what
+/// one dispatch carries, since canonical JSON may write a byte as two.
+const TYPED_BYTES_MAX: u64 = nc_catalog::KERNEL.payload_bytes / 2;
+
+/// What `activate`'s words after it, `rest`, say: the hook of a surface's
+/// control ([`crate::surface::hook_of`]), then each field of its surface as
+/// its input's name and its text, `<name>=<text>`, each written as
+/// `encodeURIComponent` writes it — each name an input's as the kernel holds
+/// one and named once, no more of them than a tree holds nodes, and their
+/// texts within [`TYPED_BYTES_MAX`] together; nothing for words of any other
+/// shape. **A text's own length is the kernel's to judge**, against the
+/// input's bound, so a refusal of it is said on the info line rather than a
+/// press read as nothing.
+fn activated(rest: &str) -> Option<Said> {
+    let mut words = rest.split(' ');
+    let (surface, node) = crate::surface::hook_of(words.next()?)?;
+    let mut typed: Vec<(String, String)> = Vec::new();
+    let mut bytes = 0_u64;
+    for word in words {
+        let (name, text) = word.split_once('=')?;
+        let (name, text) = (decoded(name)?, decoded(text)?);
+        if !crate::surface::is_a_name(&name) || typed.iter().any(|(had, _)| *had == name) {
+            return None;
+        }
+        bytes = bytes.checked_add(u64::try_from(text.len()).ok()?)?;
+        typed.push((name, text));
+    }
+    (bytes <= TYPED_BYTES_MAX
+        && u32::try_from(typed.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes)
+        .then_some(Said::Activate {
+            surface,
+            node,
+            typed,
+        })
+}
+
 /// What `message`, from the webview's channel, says; nothing for a message
 /// of any other shape — the words are split at single spaces, and nothing
 /// else separates or surrounds them, but for a draft, whose text is the
@@ -393,6 +618,9 @@ pub fn said(message: &str) -> Option<Said> {
         .and_then(|rest| rest.strip_prefix(' '))
     {
         return Some(Said::Draft(text.to_owned()));
+    }
+    if let Some(rest) = message.strip_prefix("activate ") {
+        return activated(rest);
     }
     if let Some(rest) = message.strip_prefix("choose ") {
         return option(rest).map(|(list, value)| Said::Choose(list, value));
@@ -407,7 +635,10 @@ pub fn said(message: &str) -> Option<Said> {
     match words.as_slice() {
         [action, command] if *action == crate::page::ACTION => Action::of(command)
             .map(Said::Action)
-            .or_else(|| Control::of(command).map(Said::Control)),
+            .or_else(|| Control::of(command).map(Said::Control))
+            .or_else(|| crate::over::offer_of(command).map(Said::Offer)),
+        ["answer", serial, "confirm"] => number(serial).map(|serial| Said::Answer(serial, true)),
+        ["answer", serial, "decline"] => number(serial).map(|serial| Said::Answer(serial, false)),
         [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),
         [scale, thousandths] if *scale == crate::page::SCALE => {
             number(thousandths).map(Said::Scale)
@@ -424,6 +655,9 @@ pub fn said(message: &str) -> Option<Said> {
             capped,
             pointed,
             refused,
+            lined,
+            stayed,
+            asked,
         ] => Some(Said::Exercised([
             bit(enhanced)?,
             bit(kept)?,
@@ -432,6 +666,9 @@ pub fn said(message: &str) -> Option<Said> {
             bit(capped)?,
             bit(pointed)?,
             bit(refused)?,
+            bit(lined)?,
+            bit(stayed)?,
+            bit(asked)?,
         ])),
         ["send"] => Some(Said::Send(None)),
         ["escape"] => Some(Said::Escape),
@@ -473,6 +710,27 @@ pub enum Arrived {
     Unheard(String),
     /// The registry, asked in each locale: the commands the list shows.
     Registry(Commands),
+    /// What the asking connection is to its daemon, once that changed.
+    Standing(Standing),
+    /// The call held as this serial, as `confirmations.read` answered it;
+    /// none where the kernel holds none as it any longer.
+    Held(u64, Option<Pending>),
+    /// The answer sent for the call held as this serial: whether the daemon
+    /// took it.
+    Settled(u64, bool),
+    /// What `surfaces.read` came to for the surface it names.
+    Surface(String, Surfaced),
+}
+
+/// What `surfaces.read` came to for one surface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Surfaced {
+    /// It answered, this.
+    Answered(nc_canon::Value),
+    /// The kernel refused it: no surface of that identifier is open.
+    Refused,
+    /// No daemon answered, and the read is asked again at the next state.
+    Unasked,
 }
 
 /// Why no window was opened.
@@ -808,15 +1066,17 @@ impl Showing {
 }
 
 /// `window` shown or hidden as `showing` says, and focused when it is shown
-/// by this.
-fn apply(window: &Window, showing: Showing) {
+/// by this: whether this showed it.
+fn apply(window: &Window, showing: Showing) -> bool {
     let shows = showing.shows();
-    if window.is_visible() != shows {
+    let changed = window.is_visible() != shows;
+    if changed {
         window.set_visible(shows);
         if shows {
             window.set_focus();
         }
     }
+    changed && shows
 }
 
 /// What [`probe`] saw of one window, opened and closed.
@@ -850,7 +1110,7 @@ pub struct Seen {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "fourteen facts a probe observes, each independent of the others: there is no \
+    reason = "seventeen facts a probe observes, each independent of the others: there is no \
               state they move through, so no machine to write"
 )]
 pub struct Exercised {
@@ -866,7 +1126,8 @@ pub struct Exercised {
     pub acted: bool,
     /// The footer brought to new markup showed what the markup changed and
     /// kept the focus on the chevron and what the design system's script
-    /// added to the prompt.
+    /// added to the prompt; and the info line collapsed with the keyboard on
+    /// its expanded box put it on the chevron, never on nothing.
     pub kept: bool,
     /// A draft written into the prompt reached its text area.
     pub written: bool,
@@ -874,7 +1135,8 @@ pub struct Exercised {
     /// its tabs rail: the drawer is marked enhanced, the strip a tab list.
     pub rails: bool,
     /// The drawer, holding more than fits, stood below the footer and
-    /// inside the window, its content scrolling: its cap held.
+    /// inside the window, its content scrolling, shorter than the workspace
+    /// area and as tall as its share of the room the footer leaves.
     pub capped: bool,
     /// Pressing a tab of the tabs rail said the page it names.
     pub tabbed: bool,
@@ -895,6 +1157,21 @@ pub struct Exercised {
     /// them — Super's own key going down and up, and no Meta flag on any key
     /// — was said going down, a key pressed with it held, and going up.
     pub held: bool,
+    /// The alert line's control, the keyboard on it, kept the keyboard
+    /// through the draw that takes the countdown beside it away, and the
+    /// line taken away whole left it where the window had put it last.
+    pub lined: bool,
+    /// A question kept the keyboard on declining while the window put it on
+    /// nothing and then on the prompt line, and gave it to the prompt line,
+    /// where the window put it last, once a draw took the question away and
+    /// once a script closed it — not to the nothing it opened over.
+    pub stayed: bool,
+    /// A question drawn and left to stand took no answer from anything a
+    /// script does — a press and a key it dispatches on the confirming
+    /// control, a cancel, a submit of the question's form, the dialog closed
+    /// with the confirming answer, a draw that takes the question away — and
+    /// was asked again after each that closed it: the page said no `answer`.
+    pub unanswered: bool,
 }
 
 /// The text a probe's exercise types into the prompt.
@@ -922,17 +1199,36 @@ const PROBED_TAB: u64 = 3;
 /// is over; typing into the prompt, and activating the
 /// info line's chevron with the focus on it; the draw, after which the
 /// chevron still has the focus and says the line is expanded, the message is
-/// shown, the prompt still holds what was typed and is still enhanced; a
-/// draft written; the drawer drawn, after which the design system's scripts
+/// shown, the prompt still holds what was typed and is still enhanced; the
+/// keyboard put on the expanded line's box and the line drawn collapsed
+/// (`{collapsed}`), after which the keyboard is on the chevron, not on the
+/// box that is no stop now, and the line drawn expanded again; a draft
+/// written; the drawer drawn, after which the design system's scripts
 /// took it and its tabs rail, and it stands below the footer inside the
-/// window with its content scrolling, and every tab names a tab panel; the
+/// window with its content scrolling, shorter than the workspace area and at
+/// the share of the room the footer leaves that its markup names, and every
+/// tab names a tab panel; the
 /// prompt pointing at the list's active option; a tab and collapse pressed; a
 /// Leader holding Super pressed as `WebKitGTK` reports its keys (`{keys}`);
 /// both drawn closed, after which nothing points at an option that is gone;
-/// and the keyboard given up to nothing. It says what it found as
+/// the keyboard given up to nothing; then, the window putting the keyboard on
+/// the prompt line, the alert line drawn counting down (`{lost}`), the
+/// keyboard put on its control, the line drawn again with no countdown
+/// (`{acted}`), after which the keyboard is on the control as drawn, and the
+/// line taken away (`{none}`), after which it is on the prompt line again; a
+/// question drawn (`{asked}`) over a keyboard the window gave up to nothing,
+/// declining taking it, the window putting it on nothing and then on the
+/// prompt line while the question stands, and the question taken away, after
+/// which it is on the prompt line; and a question drawn again and left to
+/// stand as long as one takes no answer (`{stands}`), then pressed, keyed,
+/// cancelled, submitted and closed as confirmed by this script, which no
+/// engine marks a person's — the keyboard on the prompt line, where the
+/// window put it last, once the close let it go — asked again after each
+/// that closed it, and taken away by a draw. It says what it found as
 /// [`Said::Exercised`] once the policy has refused both loads, or a second
 /// has passed, after the draft, the action, the tab, the control, the keys
-/// and the keyboard's places the page's own script said.
+/// and the keyboard's places the page's own script said — and any answer it
+/// said, which is the defect the last steps look for.
 const EXERCISE: &str = "(() => {
   const refused = window.noctuaRefused || [];
   fetch('http://127.0.0.1:9/probed').catch(() => null);
@@ -951,11 +1247,18 @@ const EXERCISE: &str = "(() => {
   toggle.focus();
   toggle.click();
   {draw}
-  const kept = document.activeElement === toggle
+  const drawn = document.activeElement === toggle
     && toggle.getAttribute('aria-expanded') === 'true'
     && footer.textContent.includes('{message}')
     && area.value === '{typed}'
     && enhanced();
+  const scroller = footer.querySelector('.nd-footer-line[data-nd-kind=info] [tabindex]');
+  if (scroller) scroller.focus();
+  const boxed = scroller !== null && document.activeElement === scroller;
+  {collapsed}
+  const kept = drawn && boxed && document.activeElement === toggle
+    && toggle.getAttribute('aria-expanded') === 'false';
+  {draw}
   window.noctua.draft('{written}');
   const written = area.value === '{written}';
   {drawer}
@@ -976,9 +1279,13 @@ const EXERCISE: &str = "(() => {
   const whole = document.getElementById('noctua').getBoundingClientRect();
   const lines = footer.getBoundingClientRect();
   const box = drawer ? drawer.getBoundingClientRect() : null;
+  const work = document.getElementById('noctua-workspace').getBoundingClientRect();
+  const share = drawer ? Number(drawer.getAttribute('data-nd-share')) : 0;
   const capped = box !== null && content !== null && content.scrollHeight > content.clientHeight
     && lines.top >= whole.top - 0.5 && lines.bottom <= box.top + 0.5
-    && box.bottom <= whole.bottom + 0.5;
+    && box.bottom <= whole.bottom + 0.5
+    && share > 0 && box.height < work.height
+    && Math.abs(box.height - (whole.height - lines.height) * share / 100) <= 1;
   const other = strip ? strip.querySelector('.nd-tab[data-nd-value=\"{tab}\"]') : null;
   if (other) other.click();
   const collapse = region.querySelector('[data-nd-action=\"drawer.collapse\"]');
@@ -998,6 +1305,28 @@ const EXERCISE: &str = "(() => {
   const pointed = pointedOpen && Array.from(document.querySelectorAll('[aria-activedescendant]'))
     .every((holder) => document.getElementById(holder.getAttribute('aria-activedescendant')) !== null);
   if (document.activeElement) document.activeElement.blur();
+  const over = document.getElementById('noctua-over');
+  const offer = () => over.querySelector('.nd-message-bar [data-nd-action]');
+  const surface = () => over.querySelector('dialog');
+  const open = () => surface() !== null && surface().open;
+  const declining = () => open() && document.activeElement === over.querySelector('.nd-dialog-decline');
+  const prompted = () => document.activeElement === document.querySelector('footer .nd-prompt-input');
+  let lined = false;
+  let stayed = false;
+  let asked = false;
+  const made = (kind, type, more) => new kind(type, { bubbles: true, cancelable: true, ...more });
+  const scripted = () => {
+    const confirm = over.querySelector('.nd-dialog-confirm');
+    if (!confirm) return;
+    confirm.dispatchEvent(made(PointerEvent, 'pointerdown', {}));
+    confirm.dispatchEvent(made(MouseEvent, 'click', {}));
+    confirm.dispatchEvent(made(KeyboardEvent, 'keydown', { key: 'Enter', code: 'Enter' }));
+    confirm.click();
+    surface().dispatchEvent(made(Event, 'cancel', {}));
+    asked = asked && open();
+    const form = confirm.closest('form');
+    if (form) form.requestSubmit(confirm);
+  };
   const off = (address) => address.startsWith('http://127.0.0.1:9');
   const bit = (held) => (held ? '1' : '0');
   const finish = (left) => {
@@ -1007,9 +1336,51 @@ const EXERCISE: &str = "(() => {
     }
     const turned = refused.filter(off).length === 2 && refused.every(off);
     window.ipc.postMessage('exercised ' + bit(wasEnhanced) + ' ' + bit(kept) + ' ' + bit(written)
-      + ' ' + bit(rails) + ' ' + bit(capped) + ' ' + bit(pointed) + ' ' + bit(turned));
+      + ' ' + bit(rails) + ' ' + bit(capped) + ' ' + bit(pointed) + ' ' + bit(turned)
+      + ' ' + bit(lined) + ' ' + bit(stayed) + ' ' + bit(asked));
   };
-  setTimeout(() => finish(40), 0);
+  setTimeout(() => {
+    window.noctua.focus('prompt');
+    {lost}
+    if (offer()) offer().focus();
+    const offered = offer() !== null && document.activeElement === offer();
+    {acted}
+    const kept = offered && offer() !== null && document.activeElement === offer()
+      && over.querySelector('[data-nd-deadline]') === null;
+    {none}
+    lined = kept && offer() === null && prompted();
+    window.noctua.focus('workspace');
+    {asked}
+    stayed = declining();
+    window.noctua.focus('workspace');
+    window.noctua.focus('prompt');
+    stayed = stayed && declining();
+    {none}
+    stayed = stayed && !open() && prompted();
+    window.noctua.focus('workspace');
+    {asked}
+    asked = open();
+    setTimeout(() => {
+      scripted();
+      setTimeout(() => {
+        asked = asked && open();
+        window.noctua.focus('prompt');
+        let closed = false;
+        document.addEventListener('nd-dialog-close', () => {
+          closed = true;
+          stayed = stayed && !open() && prompted();
+        }, { once: true });
+        if (open()) surface().close('confirm');
+        setTimeout(() => {
+          stayed = stayed && closed;
+          asked = asked && open();
+          {none}
+          asked = asked && !open();
+          setTimeout(() => finish(40), 100);
+        }, 100);
+      }, 100);
+    }, {stands});
+  }, 50);
 })();";
 
 /// The drawer a probe's exercise draws: the command list over the leader
@@ -1069,9 +1440,52 @@ fn probed_drawer(locale: nc_catalog::Locale) -> crate::drawer::View {
     )
 }
 
+/// The moment the alert line a probe's exercise draws counts down to, in
+/// milliseconds since the Unix epoch: the first of the year 2100, which no
+/// probe reaches.
+const PROBED_DEADLINE: u64 = 4_102_444_800_000;
+
+/// The call that draws the alert line over a probe's page, counting down to
+/// `deadline_ms` or counting nothing.
+fn probed_line(deadline_ms: Option<u64>, locale: nc_catalog::Locale) -> String {
+    let line = Line {
+        said: nc_ipc::alert::Said::NotRunning,
+        offer: Offer::RestoreNow,
+        deadline_ms,
+    };
+    crate::footer::draw(&crate::over::markup(&crate::over::view(
+        None,
+        true,
+        None,
+        Some(line),
+        locale,
+    )))
+}
+
+/// The call that draws a question over a probe's page: a held switch of MCP
+/// to on, asked by an attached window.
+fn probed_question(locale: nc_catalog::Locale) -> String {
+    let pending = Pending {
+        serial: 1,
+        command: "settings.mcp.set".to_owned(),
+        agent: None,
+        irreversible: false,
+        args: r#"{"on":true}"#.to_owned(),
+        here: false,
+    };
+    crate::footer::draw(&crate::over::markup(&crate::over::view(
+        Some((&pending, None, 0)),
+        true,
+        None,
+        None,
+        locale,
+    )))
+}
+
 /// The exercise of the footer and the drawer a window opened for `context`
 /// is put through (`EXERCISE`).
 fn exercise(context: Context) -> String {
+    let locale = context.locale;
     let drawer = probed_drawer(context.locale);
     let mut view = crate::footer::view(None, context);
     view.info.expanded = true;
@@ -1081,12 +1495,29 @@ fn exercise(context: Context) -> String {
         ..view.clone()
     };
     view.controls = drawer.controls();
+    let mut collapsed = view.clone();
+    collapsed.info.expanded = false;
     EXERCISE
         .replace("{typed}", PROBED_DRAFT)
         .replace("{message}", PROBED_MESSAGE)
         .replace("{written}", PROBED_WRITTEN)
         .replace("{tab}", &PROBED_TAB.to_string())
         .replace("{keys}", &probed_keys().to_canonical())
+        .replace("{lost}", &probed_line(Some(PROBED_DEADLINE), locale))
+        .replace("{acted}", &probed_line(None, locale))
+        .replace("{asked}", &probed_question(locale))
+        .replace(
+            "{none}",
+            &crate::footer::draw(&crate::over::markup(&crate::over::View::default())),
+        )
+        .replace(
+            "{stands}",
+            &(crate::over::ANSWER_AFTER.as_millis() + 100).to_string(),
+        )
+        .replace(
+            "{collapsed}",
+            &crate::footer::draw(&crate::footer::markup(&collapsed)),
+        )
         .replace(
             "{draw}",
             &crate::footer::draw(&crate::footer::markup(&view)),
@@ -1134,6 +1565,8 @@ pub struct Probed {
     pub light: Seen,
     /// The window opened in the dark.
     pub dark: Seen,
+    /// What the light page is painted with, as the design system gives it.
+    pub light_backdrop: Option<[u8; 3]>,
     /// What the dark page is painted with, as the design system gives it.
     pub dark_backdrop: Option<[u8; 3]>,
 }
@@ -1155,6 +1588,9 @@ struct Watched {
     shrunk: bool,
     /// The page's size it had last said when the window was asked.
     before: Option<(u32, u32)>,
+    /// Whether its page said an answer to a held call, which nothing a
+    /// script does may make it say.
+    answered: bool,
     /// What the page's own script said while the footer and the drawer were
     /// exercised: a draft, an action, a tab, a control, the keys held and the
     /// keyboard's places.
@@ -1202,6 +1638,7 @@ impl Watched {
             shrunk: false,
             before: None,
             exercised: Exercised::default(),
+            answered: false,
             held: 0,
             placed: 0,
             context,
@@ -1251,7 +1688,20 @@ impl Watched {
             Said::Hover(ref target) => {
                 self.exercised.hovered |= target.as_deref() == Some(Action::ExpandInfo.command());
             }
-            Said::Exercised([enhanced, kept, written, rails, capped, pointed, refused]) => {
+            Said::Exercised(
+                [
+                    enhanced,
+                    kept,
+                    written,
+                    rails,
+                    capped,
+                    pointed,
+                    refused,
+                    lined,
+                    stayed,
+                    asked,
+                ],
+            ) => {
                 self.seen.footer = Some(Exercised {
                     enhanced,
                     kept,
@@ -1260,6 +1710,9 @@ impl Watched {
                     capped,
                     pointed,
                     refused,
+                    lined,
+                    stayed,
+                    unanswered: asked && !self.answered,
                     held: self.held == 3,
                     placed: self.placed == 2,
                     ..self.exercised
@@ -1280,7 +1733,10 @@ impl Watched {
             | Said::Active(..)
             | Said::Focus(_)
             | Said::Escape
+            | Said::Offer(_)
+            | Said::Activate { .. }
             | Said::Seen(_) => {}
+            Said::Answer(..) => self.answered = true,
         }
         false
     }
@@ -1404,6 +1860,8 @@ pub fn probe(within: Duration) -> Result<Probed, Unopened> {
     Ok(Probed {
         light,
         dark,
+        light_backdrop: Theme::chosen(Mode::Light, noctua_design::model::Palette::DEFAULT, true)
+            .backdrop(),
         dark_backdrop: Theme::chosen(Mode::Dark, noctua_design::model::Palette::DEFAULT, true)
             .backdrop(),
     })
@@ -1431,8 +1889,22 @@ pub fn shown(mirror: &Mirror) -> Option<bool> {
 pub enum Ask {
     /// `window.close` for this window, which the system asked to close.
     Close(u64),
-    /// The command a control of the footer runs.
-    Run(Action),
+    /// The secret this process was handed has been read: the asking
+    /// connection is attached by it.
+    Attach,
+    /// A daemon was reached anew: the asking connection is made again, and
+    /// attached where a secret is held.
+    Renew,
+    /// `confirmations.read` for the call held as this serial.
+    Held(u64),
+    /// The person's answer to the call held as `pending`: no command, sent
+    /// on the attached connection alone.
+    Settle {
+        /// The call's serial.
+        pending: u64,
+        /// Whether the person confirmed it.
+        confirmed: bool,
+    },
     /// A command a key or a list runs, with its arguments: a refusal is said
     /// on the info line in `locale`, and once it ran, the prompt is cleared
     /// where `clear`.
@@ -1450,23 +1922,30 @@ pub enum Ask {
     Note(nc_ipc::Note),
     /// The registry, in each locale: the commands the list shows.
     Registry,
+    /// `surfaces.read` for the surface of this identifier, which a page the
+    /// window draws shows.
+    Surface(String),
 }
 
 impl Ask {
-    /// The command it dispatches; nothing for a note or the registry, which
-    /// dispatch nothing.
+    /// The command it dispatches; nothing for a note, the registry, an attach
+    /// or an answer to a held call, which dispatch nothing — **an answer is
+    /// no command** (`NOCTUA.md §11.1`).
     #[must_use]
     pub fn command(&self) -> Option<&str> {
         match self {
             Self::Close(_) => Some("window.close"),
-            Self::Run(action) => Some(action.command()),
+            Self::Held(_) => Some(HELD_READ),
+            Self::Surface(_) => Some(SURFACE_READ),
             Self::Dispatch { command, .. } => Some(command),
-            Self::Note(_) | Self::Registry => None,
+            Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
+                None
+            }
         }
     }
 
-    /// The arguments it dispatches its command with; nothing for a note or
-    /// the registry.
+    /// The arguments it dispatches its command with; nothing for what
+    /// dispatches nothing.
     #[must_use]
     pub fn arguments(&self) -> Option<nc_canon::Value> {
         match self {
@@ -1474,9 +1953,18 @@ impl Ask {
                 "window",
                 nc_canon::Value::Integer(i64::try_from(*window).unwrap_or(i64::MAX)),
             )])),
-            Self::Run(action) => Some(action.arguments()),
+            Self::Held(serial) => Some(nc_canon::Value::object([(
+                "serial",
+                nc_canon::Value::Integer(i64::try_from(*serial).unwrap_or(i64::MAX)),
+            )])),
+            Self::Surface(surface) => Some(nc_canon::Value::object([(
+                "surface",
+                nc_canon::Value::text(surface.as_str()),
+            )])),
             Self::Dispatch { arguments, .. } => Some(arguments.clone()),
-            Self::Note(_) | Self::Registry => None,
+            Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
+                None
+            }
         }
     }
 
@@ -1490,6 +1978,109 @@ impl Ask {
             locale,
         }
     }
+}
+
+/// The command that reads one call held for the person's confirmation.
+pub const HELD_READ: &str = "confirmations.read";
+
+/// The command that reads one surface, with the tree it shows.
+pub const SURFACE_READ: &str = "surfaces.read";
+
+/// The command a press of a surface's control is (`crate::surface::activation`).
+pub const ACTIVATE: &str = "surfaces.activate";
+
+/// The commands the window shows something of before it runs them, each with
+/// the command it reads what it shows from: before an undo, what
+/// `kernel.history` names as the step it takes back, said on the info line
+/// with the agent that made it (`crate::over::step_said`).
+pub const SHOWN_BEFORE: [(&str, &str); 1] = [("kernel.undo", "kernel.history")];
+
+/// The command the window reads what it shows from before it runs `command`,
+/// where it shows something first ([`SHOWN_BEFORE`]).
+#[must_use]
+pub fn shown_before(command: &str) -> Option<String> {
+    SHOWN_BEFORE
+        .iter()
+        .find(|(before, _)| *before == command)
+        .map(|(_, shown)| (*shown).to_owned())
+}
+
+/// `window.show` for this window, as the window asks it for a call held
+/// while it is hidden (`crate::over::raises`).
+#[must_use]
+pub fn show_asks(window: u64, locale: nc_catalog::Locale) -> Ask {
+    Ask::Dispatch {
+        command: "window.show".to_owned(),
+        arguments: nc_canon::Value::object([(
+            "window",
+            nc_canon::Value::Integer(i64::try_from(window).unwrap_or(i64::MAX)),
+        )]),
+        clear: false,
+        locale,
+    }
+}
+
+/// How often a test's install is told what its window shows while its daemon
+/// is lost, when no state moves to tell it: every other look.
+pub const TOLD_EVERY: Duration = Duration::from_millis(500);
+
+/// What activating the footer's control `action` asks: its command, with its
+/// arguments, dispatched as the person — and **its refusal said on the info
+/// line** in `locale`, as a key's or a list's is, never dropped.
+#[must_use]
+pub fn action_asks(action: Action, locale: nc_catalog::Locale) -> Ask {
+    Ask::Dispatch {
+        command: action.command().to_owned(),
+        arguments: action.arguments(),
+        clear: false,
+        locale,
+    }
+}
+
+/// How often the window looks at its alert line while its daemon is lost:
+/// often enough that the line's restore follows its deadline within a blink,
+/// and the mark a `noctua stop` writes is read within one.
+pub const LOOKS_EVERY: Duration = Duration::from_millis(250);
+
+/// The time now, in milliseconds since the Unix epoch, as the alert line's
+/// deadline is written; zero for a clock before it.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Starts what the alert line runs, `run`, detached, as its spawner starts
+/// the daemon of `layout`'s install: its standard error the daemon's own
+/// file, made new and private, in a log directory made private where it is
+/// not there.
+///
+/// # Errors
+///
+/// [`std::io::Error`] for a file that could not be made, or a program the
+/// system did not start.
+pub fn started(
+    run: &Run,
+    layout: &nc_channel::Layout,
+) -> std::io::Result<nc_platform::process::Detached> {
+    if let Some(log) = layout.daemon_err.parent()
+        && !log.is_dir()
+    {
+        nc_platform::create_private_directory(log)?;
+    }
+    match std::fs::remove_file(&layout.daemon_err) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let standard_error = nc_platform::create_private(&layout.daemon_err)?;
+    nc_platform::process::spawn_detached(
+        &run.program,
+        run.arguments,
+        standard_error,
+        nc_platform::process::Handed::default(),
+    )
 }
 
 /// What the info line says of `refusal`, in `locale`: its code, and its
@@ -1506,13 +2097,28 @@ pub fn refused_said(refusal: &nc_ipc::Refusal, locale: nc_catalog::Locale) -> St
 }
 
 /// `info.say` with `text`, as the window runs it.
-fn say_on_the_info_line(text: &str) -> nc_canon::Value {
+#[must_use]
+pub fn say_on_the_info_line(text: &str) -> nc_canon::Value {
     nc_canon::Value::object([("text", nc_canon::Value::text(text))])
 }
 
 /// A runtime of one thread, for one connection.
 fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+}
+
+/// The asking connection's runtime, **which runs between two requests**: one
+/// worker thread of its own, so the connection's ping after each heartbeat of
+/// silence is sent while the asking thread waits for what the loop asks next
+/// — a runtime driven only while a request is asked would send none, and the
+/// daemon would drop the connection as silent, and the attach with it.
+fn runtime_that_keeps_alive() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("noctua-asking-alive")
         .enable_io()
         .enable_time()
         .build()
@@ -1535,71 +2141,248 @@ fn following(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<()
         .map(drop)
 }
 
+/// Where the loop sends what it asks the daemon: the asking thread, which
+/// outlives it.
+pub type Asks = tokio::sync::mpsc::UnboundedSender<Ask>;
+
+/// Whether `ask`, sent while a command the window runs is still unanswered,
+/// lets that command run on alone: **an answer to a held call, and the read
+/// that draws the question for one**, which never wait behind a command the
+/// daemon may be holding for that very answer — the window's own call to what
+/// cannot be undone, or to switch MCP on (`NOCTUA.md §11.1`). Anything else
+/// waits for the command before it, so what the person does reaches the
+/// daemon in the order it was done.
+#[must_use]
+pub const fn lets_run_aside(ask: &Ask) -> bool {
+    matches!(ask, Ask::Held(_) | Ask::Settle { .. })
+}
+
+/// A command the window runs that was let run on alone, on the connection it
+/// was lent: what it was called with — its name and its arguments'
+/// canonical text — and its run, until it ends.
+struct Aside {
+    /// The command, and its arguments' canonical text.
+    called: (String, String),
+    /// Its run, which hands back the asker it was lent.
+    running: tokio::task::JoinHandle<Box<Asker>>,
+}
+
+/// What woke the asking thread while a command ran: the command's end, with
+/// the asker it was lent, or the next thing the loop asks — none once the
+/// loop has ended.
+enum Woke {
+    /// The command ran.
+    Ran(Result<Box<Asker>, tokio::task::JoinError>),
+    /// The loop asked this.
+    Asked(Option<Ask>),
+}
+
+/// What the asking thread holds while a command it lent its connection to
+/// runs: the queue the loop asks through, what was asked behind the command,
+/// and the commands let run on alone.
+struct Waiting<'held> {
+    /// What the loop asks.
+    asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
+    /// What was asked behind a command and is still to be asked.
+    next: &'held mut std::collections::VecDeque<Ask>,
+    /// The commands let run on alone.
+    aside: &'held mut Vec<Aside>,
+}
+
+/// A command run on the connection lent it, and what is asked meanwhile.
+impl Waiting<'_> {
+    /// Runs the command `dispatch` names on the connection `asker` lends it —
+    /// the attached one, made first where none is held, so a call it makes is
+    /// held where the daemon holds one — taking what the loop asks meanwhile
+    /// into the queue, until it ran, when its connection is taken back, or
+    /// until [`lets_run_aside`] lets it run on alone, what let it go asked
+    /// first; false once the loop has ended.
+    async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
+        let Ask::Dispatch {
+            command,
+            arguments,
+            clear,
+            locale,
+        } = dispatch
+        else {
+            return true;
+        };
+        let _ = asker.attached().await;
+        let called = (command.clone(), arguments.to_canonical());
+        let mut lent = Box::new(asker.lend());
+        let mut running = tokio::spawn(async move {
+            lent.run((&command, arguments), clear, locale).await;
+            lent
+        });
+        loop {
+            let woke = tokio::select! {
+                ran = &mut running => Woke::Ran(ran),
+                more = self.asks.recv() => Woke::Asked(more),
+            };
+            match woke {
+                Woke::Ran(ran) => {
+                    if let Ok(lent) = ran {
+                        asker.take_back(*lent);
+                    }
+                    return true;
+                }
+                Woke::Asked(Some(more)) if lets_run_aside(&more) => {
+                    self.next.push_front(more);
+                    self.aside.push(Aside { called, running });
+                    return true;
+                }
+                Woke::Asked(Some(more)) => self.next.push_back(more),
+                Woke::Asked(None) => return false,
+            }
+        }
+    }
+}
+
 /// Starts the thread that asks the daemon of `found` what the loop sends it,
-/// one request at a time, until the loop has ended; whether a note was
-/// taken reaches the loop through `proxy`.
+/// in the order it is sent, until the loop has ended; what came of it reaches
+/// the loop through `proxy`.
 fn asking(
     found: Found,
     proxy: EventLoopProxy<Arrived>,
-) -> std::io::Result<std::sync::mpsc::Sender<Ask>> {
-    let runtime = runtime()?;
-    let (sender, asks) = std::sync::mpsc::channel::<Ask>();
+    secrets: std::sync::mpsc::Receiver<nc_ipc::Secret>,
+) -> std::io::Result<Asks> {
+    let runtime = runtime_that_keeps_alive()?;
+    let (sender, asks) = tokio::sync::mpsc::unbounded_channel::<Ask>();
     std::thread::Builder::new()
         .name("noctua-asking".to_owned())
-        .spawn(move || {
-            let mut asker = Asker::new(found);
-            while let Ok(ask) = asks.recv() {
-                match ask {
-                    Ask::Note(note) => {
-                        let taken = runtime.block_on(asker.note(note)).is_ok();
-                        // A loop that has ended has no use for the answer.
-                        let _ = proxy.send_event(Arrived::Told(taken));
-                    }
-                    Ask::Registry => {
-                        let listings: Option<Vec<_>> = nc_catalog::Locale::ALL
-                            .iter()
-                            .map(|locale| runtime.block_on(asker.registry(*locale)).ok())
-                            .collect();
-                        if let Some(listings) = listings {
-                            let _ = proxy
-                                .send_event(Arrived::Registry(Commands::from_registry(&listings)));
-                        }
-                    }
-                    Ask::Dispatch {
-                        command,
-                        arguments,
-                        clear,
-                        locale,
-                    } => match runtime.block_on(asker.dispatch(&command, arguments)) {
-                        Ok(Ok(_)) if clear => {
-                            let _ = runtime.block_on(asker.dispatch(
-                                "prompt.clear",
-                                nc_canon::Value::object(Vec::<(&str, nc_canon::Value)>::new()),
-                            ));
-                        }
-                        Ok(Err(refusal)) => {
-                            let said = refused_said(&refusal, locale);
-                            let _ = runtime
-                                .block_on(asker.dispatch("info.say", say_on_the_info_line(&said)));
-                        }
-                        _ => {}
-                    },
-                    other => {
-                        if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
-                            // What the daemon answers reaches the window
-                            // through the state it then holds.
-                            let _ = runtime.block_on(asker.dispatch(command, args));
-                        }
-                    }
+        .spawn(move || runtime.block_on(asks_in_turn(found, &proxy, asks, &secrets)))?;
+    Ok(sender)
+}
+
+/// What the asking thread does: each thing the loop asks, asked of the daemon
+/// of `found` in the order it was sent, and what came of it sent to the loop
+/// through `proxy`, until the loop has ended.
+///
+/// **A command runs on the connection it is lent** ([`Asker::lend`]), the
+/// attached one, while this waits for it — and takes nothing else meanwhile
+/// unless [`lets_run_aside`] says so: then the command goes on alone, on that
+/// connection, and what was asked behind it goes on a connection made anew,
+/// the answer and the read first. So a call the daemon holds for the person —
+/// the window's own among them — waits on its own connection, and the read
+/// that draws its question, the person's answer to it, and everything the
+/// window asks meanwhile go on; and a command that ran is handed its
+/// connection back ([`Asker::take_back`]). **A call held is the window's own**
+/// where it is the person's and names a command this window let run on alone,
+/// with the same arguments, which has not ended (`crate::over::here`).
+async fn asks_in_turn(
+    found: Found,
+    proxy: &EventLoopProxy<Arrived>,
+    mut asks: tokio::sync::mpsc::UnboundedReceiver<Ask>,
+    secrets: &std::sync::mpsc::Receiver<nc_ipc::Secret>,
+) {
+    let mut asker = Asker::new(found);
+    // What a window whose secret is refused announces, so the daemon
+    // answering starts its own desktop where this one ran.
+    asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
+    let mut standing = asker.standing();
+    let mut next = std::collections::VecDeque::new();
+    let mut aside: Vec<Aside> = Vec::new();
+    loop {
+        let ask = match next.pop_front() {
+            Some(ask) => ask,
+            None => match asks.recv().await {
+                Some(ask) => ask,
+                None => return,
+            },
+        };
+        if let Ok(secret) = secrets.try_recv() {
+            asker.hand(secret);
+        }
+        aside.retain(|one| !one.running.is_finished());
+        match ask {
+            Ask::Renew => {
+                asker.renew();
+                let _ = asker.attached().await;
+            }
+            Ask::Attach => {
+                // A daemon that is not there is attached to by the next
+                // request that reaches one.
+                let _ = asker.attached().await;
+            }
+            Ask::Held(serial) => {
+                let held = Ask::Held(serial);
+                if let (Some(command), Some(args)) = (held.command(), held.arguments())
+                    && let Ok(read) = asker.dispatch(command, args).await
+                {
+                    let called: Vec<(String, String)> =
+                        aside.iter().map(|one| one.called.clone()).collect();
+                    let pending = read
+                        .ok()
+                        .as_ref()
+                        .and_then(Pending::read)
+                        .map(|pending| crate::over::here(pending, &called));
+                    let _ = proxy.send_event(Arrived::Held(serial, pending));
                 }
             }
-        })?;
-    Ok(sender)
+            Ask::Surface(surface) => {
+                let read = Ask::Surface(surface.clone());
+                let surfaced = match (read.command(), read.arguments()) {
+                    (Some(command), Some(args)) => match asker.dispatch(command, args).await {
+                        Ok(Ok(answer)) => Surfaced::Answered(answer),
+                        Ok(Err(_)) => Surfaced::Refused,
+                        Err(_) => Surfaced::Unasked,
+                    },
+                    _ => Surfaced::Unasked,
+                };
+                let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
+            }
+            Ask::Settle { pending, confirmed } => {
+                // A call no longer held was answered by its wait's end, which
+                // the state then says; an answer the daemon did not take is
+                // asked for again.
+                let taken = asker.settle(pending, confirmed).await.is_ok();
+                let _ = proxy.send_event(Arrived::Settled(pending, taken));
+            }
+            Ask::Note(note) => {
+                let taken = asker.note(note).await.is_ok();
+                // A loop that has ended has no use for the answer.
+                let _ = proxy.send_event(Arrived::Told(taken));
+            }
+            Ask::Registry => {
+                let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
+                for locale in nc_catalog::Locale::ALL {
+                    match asker.registry(*locale).await {
+                        Ok(listed) => listings.push(listed),
+                        Err(_) => break,
+                    }
+                }
+                if listings.len() == nc_catalog::Locale::ALL.len() {
+                    let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
+                }
+            }
+            dispatch @ Ask::Dispatch { .. } => {
+                let mut waiting = Waiting {
+                    asks: &mut asks,
+                    next: &mut next,
+                    aside: &mut aside,
+                };
+                if !waiting.ran(&mut asker, dispatch).await {
+                    return;
+                }
+            }
+            other @ Ask::Close(_) => {
+                if let (Some(command), Some(args)) = (other.command(), other.arguments()) {
+                    // What the daemon answers reaches the window through the
+                    // state it then holds.
+                    let _ = asker.dispatch(command, args).await;
+                }
+            }
+        }
+        if asker.standing() != standing {
+            standing = asker.standing();
+            let _ = proxy.send_event(Arrived::Standing(standing));
+        }
+    }
 }
 
 /// Sends the daemon the note of what this window said and has not told it,
 /// where there is one and none is in flight.
-fn tell(mirror: &mut Mirror, asks: &std::sync::mpsc::Sender<Ask>) {
+fn tell(mirror: &mut Mirror, asks: &Asks) {
     // A note past its bound took its facts back, and says nothing.
     if let Some(Ok(note)) = mirror.to_tell()
         && asks.send(Ask::Note(note)).is_err()
@@ -1816,7 +2599,11 @@ pub fn picked(
 /// What the window asks once the prompt is sent with no option chosen,
 /// asking for `asking` and holding `draft`: the command it asks the
 /// parameters of, run with what the draft gives it and the prompt cleared
-/// once it ran; nothing while it asks for anything else.
+/// once it ran; **and where the prompt asks for nothing, the info line saying
+/// so** (`NOCTUA.md §12.7`) — a text sent where nothing reads it, in the
+/// window's locale, the text kept for the person to change — since no list
+/// is focused before the pages and no AI exists; nothing while it asks for
+/// anything else, or for an empty text, which sends nothing.
 #[must_use]
 pub fn sent_asks(
     asking: Option<&crate::mirror::Asking>,
@@ -1824,7 +2611,18 @@ pub fn sent_asks(
     commands: &Commands,
     locale: nc_catalog::Locale,
 ) -> Option<Ask> {
-    let Some(crate::mirror::Asking::Parameters { command, .. }) = asking else {
+    let Some(asking) = asking else {
+        return (!draft.trim().is_empty()).then(|| Ask::Dispatch {
+            command: "info.say".to_owned(),
+            arguments: say_on_the_info_line(&crate::text::said(
+                nc_catalog::interface::Text::PromptNothingHandles,
+                locale,
+            )),
+            clear: false,
+            locale,
+        });
+    };
+    let crate::mirror::Asking::Parameters { command, .. } = asking else {
         return None;
     };
     let command = commands.named(command)?;
@@ -1889,6 +2687,146 @@ pub fn selection_said(value: String) -> Option<Fact> {
     })
 }
 
+/// The surface the workspace area of the window `window` of `shell` shows:
+/// the one the page in front of its stack shows, where that page is of the
+/// `surface` kind — its topic, the surface's identifier.
+#[must_use]
+pub fn front_surface(shell: &Shell, window: u64) -> Option<String> {
+    shell
+        .windows
+        .iter()
+        .find(|held| held.id == window)
+        .and_then(|held| held.focused)
+        .and_then(|page| shell.pages.get(&page))
+        .filter(|page| page.kind == crate::mirror::Kind::Surface)
+        .and_then(|page| page.topic.clone())
+}
+
+/// The surfaces the window `window` of `shell` shows: the one the page in
+/// front of its workspace area shows, where that page is of the `surface`
+/// kind, and the one the drawer's page in focus shows
+/// (`crate::drawer::surface_shown`) — each by its identifier, the page's
+/// topic, once.
+#[must_use]
+pub fn surfaces_shown(shell: &Shell, window: u64) -> Vec<String> {
+    let mut shown: Vec<String> = Vec::new();
+    for surface in front_surface(shell, window)
+        .into_iter()
+        .chain(crate::drawer::surface_shown(shell))
+    {
+        if !shown.contains(&surface) {
+            shown.push(surface);
+        }
+    }
+    shown
+}
+
+/// Which of the surfaces `shown` the window reads by `surfaces.read` now,
+/// what the surfaces show having moved `count` times as the state says: each
+/// it has not read at that count — never read, or read before the kernel
+/// said what the surfaces show moved again — as `asked` holds the count each
+/// was read at.
+#[must_use]
+pub fn to_read(
+    shown: &[String],
+    asked: &std::collections::BTreeMap<String, Option<u64>>,
+    count: Option<u64>,
+) -> Vec<String> {
+    shown
+        .iter()
+        .filter(|surface| asked.get(*surface) != Some(&count))
+        .cloned()
+        .collect()
+}
+
+/// What the window asked its system for last, of a size or a place, and how
+/// many of the system's reports of it it has not heard yet: **a report heard
+/// while one is owed is the window's own doing, never a gesture's**, so what
+/// the window applied of the state is never said back to it as the system's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Echo<T> {
+    /// What it asked for last.
+    asked: Option<T>,
+    /// How many reports it has not heard yet.
+    owed: u32,
+}
+
+impl<T: Copy + PartialEq> Echo<T> {
+    /// The window asked its system for `value`, the window standing at `now`
+    /// as far as it knows: one report more is owed — none where it stands
+    /// there already, which the system reports nothing of.
+    pub fn asked(&mut self, value: T, now: Option<T>) {
+        if now == Some(value) {
+            return;
+        }
+        self.asked = Some(value);
+        self.owed = self.owed.saturating_add(1);
+    }
+
+    /// Whether the system's report of `value` is the window's own doing: one
+    /// heard while a report is owed — the one asked last, which settles every
+    /// report owed, since a system may report two asks as one, or another,
+    /// which settles one.
+    pub fn own(&mut self, value: T) -> bool {
+        if self.owed == 0 {
+            return false;
+        }
+        if self.asked == Some(value) {
+            self.owed = 0;
+        } else {
+            self.owed -= 1;
+        }
+        true
+    }
+}
+
+/// The most a window's page is each way in CSS pixels, as `window.resize`
+/// takes it: its schema's bound, which a test holds this to.
+pub const SIZE_MAX: i64 = 65_535;
+
+/// The nearest and the farthest a window's corner is each way in logical
+/// pixels, as `window.move` takes it: its schema's bounds, which a test holds
+/// these to.
+pub const PLACE_BOUNDS: (i64, i64) = (-32_768, 32_767);
+
+/// What the window says once its page is `size` CSS pixels, a report its
+/// system gave and not one of the window's own: that window's size, where it
+/// is `window` of the state, the window is shown — no gesture moves a window
+/// nobody sees — the size within what `window.resize` takes, and another than
+/// the one `mirror` holds; nothing otherwise, so a note never carries a fact
+/// its command would refuse and take the note's other facts back with it.
+#[must_use]
+pub fn size_said(
+    mirror: &Mirror,
+    window: Option<u64>,
+    (width, height): (i64, i64),
+    shown: bool,
+) -> Option<Fact> {
+    let window = window.filter(|_| shown)?;
+    let within = (i64::from(nc_catalog::KERNEL.shell_window_min_width)..=SIZE_MAX).contains(&width)
+        && (i64::from(nc_catalog::KERNEL.shell_window_min_height)..=SIZE_MAX).contains(&height);
+    (within && mirror.size(window) != Some((width, height))).then_some(Fact::Size {
+        window,
+        size: (width, height),
+    })
+}
+
+/// What the window says once its corner is `at` in logical pixels, a report
+/// its system gave and not one of the window's own: that window's place,
+/// held to what `window.move` takes and said as [`size_said`] says a size.
+#[must_use]
+pub fn place_said(
+    mirror: &Mirror,
+    window: Option<u64>,
+    (x, y): (i64, i64),
+    shown: bool,
+) -> Option<Fact> {
+    let window = window.filter(|_| shown)?;
+    let bounds = PLACE_BOUNDS.0..=PLACE_BOUNDS.1;
+    (bounds.contains(&x) && bounds.contains(&y) && mirror.place(window) != Some((x, y)))
+        .then_some(Fact::Place { window, at: (x, y) })
+}
+
 /// `value`, a size or a place the state holds, as the system's pixels a
 /// window is asked in: the state holds each to a bound far inside `i32`.
 fn pixels(value: i64) -> f64 {
@@ -1904,6 +2842,16 @@ fn pixels(value: i64) -> f64 {
 )]
 fn rounded(value: f64) -> i64 {
     value.round() as i64
+}
+
+/// Where `window`'s corner is, in the system's logical pixels rounded to
+/// whole ones, where the system says.
+fn corner(window: &Window) -> Option<(i64, i64)> {
+    let scale_factor = window.scale_factor();
+    window.outer_position().ok().map(|corner| {
+        let corner = corner.to_logical::<f64>(scale_factor);
+        (rounded(corner.x), rounded(corner.y))
+    })
 }
 
 /// What the event loop keeps beside the window: the state mirrored, the keys
@@ -1929,8 +2877,8 @@ struct Running<'said> {
     placed: Option<Region>,
     /// What the info line is to say of the Leader, where it is not heard.
     unheard: Option<String>,
-    /// The install whose keys these are, read again when a setting wrote
-    /// them.
+    /// The install whose daemon this window is a view of, and whose keys
+    /// these are, read again when a setting wrote them.
     found: Found,
     /// What a press of the Leader, and a registration lost, reach the loop
     /// through.
@@ -1942,14 +2890,54 @@ struct Running<'said> {
     /// were read at (`Mirror::keys`).
     keys_read: u64,
     /// The asking thread.
-    asks: std::sync::mpsc::Sender<Ask>,
-    /// The size the state asked last that the window applied.
+    asks: Asks,
+    /// The size the state asked last that the window applied, or the one it
+    /// said its system gave it.
     sized: Option<(i64, i64)>,
-    /// The place the state asked last that the window applied.
+    /// The place the state asked last that the window applied, or the one it
+    /// said its system gave it.
     moved: Option<(i64, i64)>,
+    /// What the window asked its system for of its page's size.
+    sizing: Echo<(i64, i64)>,
+    /// What the window asked its system for of its corner's place.
+    placing: Echo<(i64, i64)>,
+    /// The size the page last said it is, in CSS pixels.
+    viewport: Option<(i64, i64)>,
+    /// What each surface a page of the window shows was read as, by its
+    /// identifier.
+    surfaces: std::collections::BTreeMap<String, crate::surface::View>,
+    /// How many times what the surfaces show had moved when each surface a
+    /// page of the window shows was read, by its identifier.
+    surfaces_read: std::collections::BTreeMap<String, Option<u64>>,
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
+    /// What the asking connection is to its daemon.
+    standing: Standing,
+    /// The serial `confirmations.read` was last asked for.
+    read: Option<u64>,
+    /// The call held that the window asks the person about, once read.
+    pending: Option<Pending>,
+    /// The serial the person answered here last, which is not asked again
+    /// unless the daemon did not take the answer.
+    answered: Option<u64>,
+    /// The call whose question is drawn, while one is.
+    question: Option<u64>,
+    /// The call whose question is drawn in the window shown, and since when.
+    stood: Option<(u64, Instant)>,
+    /// The call the window was last shown for.
+    raised: Option<u64>,
+    /// When a test's install was last told what the window shows while its
+    /// daemon is lost.
+    told: Option<Instant>,
+    /// The daemon's absence, while it is lost.
+    absence: Option<Absence>,
+    /// The alert line drawn, while the daemon is lost.
+    line: Option<Line>,
+    /// When the alert line was looked at last.
+    looked: Option<Instant>,
+    /// What the alert line started, kept until it ended.
+    restoring: Vec<nc_platform::process::Detached>,
 }
 
 impl Running<'_> {
@@ -1991,20 +2979,109 @@ impl Running<'_> {
     }
 
     /// The window sized and placed as the state asks, where it asks what the
-    /// window has not applied yet.
+    /// window has not applied yet — or said itself, so a size its system gave
+    /// it is never asked of it again — each owed as a report of the window's
+    /// own doing ([`Echo`]).
     fn arranged(&mut self, opened: &mut Opened) {
-        let Some(window) = self.mirror.shell().and_then(this_window) else {
+        let Some(window) = self.window() else {
             return;
         };
-        let (size, place) = (window.size, window.place);
+        let (size, place) = (self.mirror.size(window), self.mirror.place(window));
         if let Some((width, height)) = asked_anew(size, self.sized) {
+            self.sizing.asked((width, height), self.viewport);
             opened.size_to(LogicalSize::new(pixels(width), pixels(height)));
             self.sized = Some((width, height));
         }
         if let Some((x, y)) = asked_anew(place, self.moved) {
+            self.placing.asked((x, y), corner(&opened.window));
             opened.place_at(LogicalPosition::new(pixels(x), pixels(y)));
             self.moved = Some((x, y));
         }
+    }
+
+    /// The page said it is `width` × `height` CSS pixels: a size its system
+    /// gave the window — its own gesture, a window manager's, a screen that
+    /// changed — said to the state as `window.resize`'s fact, unless the
+    /// window asked for it ([`size_said`]).
+    fn sized_by_the_system(&mut self, opened: &Opened, (width, height): (u32, u32)) {
+        let size = (i64::from(width), i64::from(height));
+        self.viewport = Some(size);
+        if self.sizing.own(size) {
+            return;
+        }
+        if let Some(fact) = size_said(
+            &self.mirror,
+            self.window(),
+            size,
+            opened.window.is_visible(),
+        ) {
+            self.sized = Some(size);
+            self.said(fact);
+        }
+    }
+
+    /// The system said the window's corner is at `position`: a place its
+    /// system gave it, in logical pixels rounded to whole ones, said to the
+    /// state as `window.move`'s fact unless the window asked for it
+    /// ([`place_said`]); and a test's install told where the window is.
+    fn placed_by_the_system(&mut self, opened: &Opened, position: tao::dpi::PhysicalPosition<i32>) {
+        let corner = position.to_logical::<f64>(opened.window.scale_factor());
+        let at = (rounded(corner.x), rounded(corner.y));
+        if !self.placing.own(at)
+            && let Some(fact) =
+                place_said(&self.mirror, self.window(), at, opened.window.is_visible())
+        {
+            self.moved = Some(at);
+            self.said(fact);
+        }
+        self.witness(opened);
+    }
+
+    /// Each surface a page of the window shows read by `surfaces.read` where
+    /// the window has not read it since what the surfaces show last moved
+    /// ([`to_read`]), and every one no page shows any longer forgotten.
+    fn read_surfaces(&mut self) {
+        let shown = match (self.mirror.shell(), self.window()) {
+            (Some(shell), Some(window)) => surfaces_shown(shell, window),
+            _ => Vec::new(),
+        };
+        self.surfaces.retain(|surface, _| shown.contains(surface));
+        self.surfaces_read
+            .retain(|surface, _| shown.contains(surface));
+        let count = self.mirror.surfaces();
+        for surface in to_read(&shown, &self.surfaces_read, count) {
+            self.surfaces_read.insert(surface.clone(), count);
+            self.ask(Ask::Surface(surface));
+        }
+    }
+
+    /// What `surfaces.read` came to for `surface`: drawn where a page still
+    /// shows it — its tree as the window reads one, or nothing for a surface
+    /// the kernel no longer holds open — and asked again at the next state
+    /// where no daemon answered, which draws nothing new.
+    fn surfaced(&mut self, opened: &mut Opened, surface: String, surfaced: Surfaced) {
+        if !self.surfaces_read.contains_key(&surface) {
+            return;
+        }
+        match surfaced {
+            Surfaced::Answered(answer) => match crate::surface::answered(&surface, &answer) {
+                Some(view) => {
+                    self.surfaces.insert(surface, view);
+                }
+                None => {
+                    self.surfaces.remove(&surface);
+                }
+            },
+            Surfaced::Refused => {
+                self.surfaces.remove(&surface);
+            }
+            Surfaced::Unasked => {
+                self.surfaces_read.remove(&surface);
+                return;
+            }
+        }
+        self.redraw(opened);
+        self.witness(opened);
     }
 
     /// The page asked what it shows, for a test's install, once its document
@@ -2020,24 +3097,25 @@ impl Running<'_> {
     /// install.
     fn witnessed(&mut self, opened: &Opened, seen: &Witnessed) {
         if let Some(witness) = self.witness.as_mut() {
-            let scale_factor = opened.window.scale_factor();
-            let at = opened.window.outer_position().ok().map(|corner| {
-                let corner = corner.to_logical::<f64>(scale_factor);
-                (rounded(corner.x), rounded(corner.y))
-            });
             let window = Windowed {
                 shown: opened.window.is_visible(),
                 decorated: opened.window.is_decorated(),
-                at,
+                at: corner(&opened.window),
+                attached: self.standing == Standing::Attached,
+                here: self.question.is_some()
+                    && self.pending.as_ref().is_some_and(|pending| pending.here),
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
         }
     }
 
-    /// The footer, the drawer and the sidebar drawn from the state and what
-    /// this window said, every seat but the system's own told to the page,
+    /// The footer, the drawer, the sidebar and the workspace area drawn from
+    /// the state and what this window said — each surface a page shows drawn
+    /// as the window last read it, and read again where what the surfaces
+    /// show moved since — every seat but the system's own told to the page,
     /// and seat 1's keyboard put where the state says.
     fn redraw(&mut self, opened: &mut Opened) {
+        self.read_surfaces();
         let draft = self.mirror.draft().unwrap_or_default().to_owned();
         let selected = self
             .mirror
@@ -2045,12 +3123,19 @@ impl Running<'_> {
             .map(str::to_owned);
         let window = self.window();
         let shell = self.mirror.shell();
-        let drawer = crate::drawer::view(
+        let drawn = |surface: Option<String>| surface.and_then(|id| self.surfaces.get(&id));
+        let mut drawer = crate::drawer::view(
             shell,
             &draft,
             selected.as_deref(),
             (&self.keymap, &self.commands),
             self.context.locale,
+        );
+        drawer.surface = drawn(shell.and_then(crate::drawer::surface_shown)).cloned();
+        let workspace = drawn(
+            shell
+                .zip(window)
+                .and_then(|(shell, window)| front_surface(shell, window)),
         );
         let sidebar = crate::sidebar::view(shell, window, selected.as_deref(), self.context.locale);
         let footer = shell.map(|shell| {
@@ -2061,7 +3146,10 @@ impl Running<'_> {
         let mut scripts = opened.drawing.parts(
             footer,
             crate::drawer::markup(&drawer),
-            crate::sidebar::markup(&sidebar),
+            (
+                crate::sidebar::markup(&sidebar),
+                crate::surface::workspace_markup(workspace.map(|view| (view, self.context.locale))),
+            ),
         );
         let told = match (shell, window) {
             (Some(shell), Some(window)) => crate::seat::script(&crate::seat::told(shell, window)),
@@ -2073,12 +3161,122 @@ impl Running<'_> {
         self.keyboard(opened);
     }
 
+    /// What stands over the interface, drawn: the question for the oldest
+    /// call held that was not answered here, asked for first where it was
+    /// not read yet, and the alert line. A call the state no longer lists is
+    /// asked about no longer. **A question drawn in a window the state says
+    /// is hidden shows the window**, as the state shows it, once for each
+    /// call (`crate::over::raises`).
+    fn over(&mut self, opened: &mut Opened) {
+        let oldest = crate::over::asked(self.mirror.held(), self.answered);
+        self.pending = crate::over::kept(self.pending.take(), oldest);
+        if oldest != self.read {
+            self.read = oldest;
+            if let Some(serial) = oldest {
+                self.ask(Ask::Held(serial));
+            }
+        }
+        let title = self
+            .pending
+            .as_ref()
+            .and_then(|pending| self.commands.named(&pending.command))
+            .and_then(|command| command.texts(self.context.locale))
+            .map(|texts| texts.title.clone());
+        let waiting = crate::over::waiting(self.mirror.held(), self.answered);
+        let view = crate::over::view(
+            self.pending
+                .as_ref()
+                .map(|pending| (pending, title.as_deref(), waiting)),
+            self.standing == Standing::Attached,
+            self.answered,
+            self.line,
+            self.context.locale,
+        );
+        let question = view.question.as_ref().and(oldest);
+        if crate::over::raises(question, shown(&self.mirror), self.raised) {
+            self.raised = question;
+            if let Some(window) = self.window() {
+                self.ask(show_asks(window, self.context.locale));
+            }
+        }
+        self.question = question;
+        let scripts = opened.drawing.over(crate::over::markup(&view));
+        opened.send(scripts);
+        self.stands(opened);
+    }
+
+    /// Since when the question drawn has stood in the window shown, as it is
+    /// now (`crate::over::stood`).
+    fn stands(&mut self, opened: &Opened) {
+        self.stood = crate::over::stood(
+            self.stood,
+            self.question,
+            opened.window.is_visible(),
+            Instant::now(),
+        );
+    }
+
+    /// The window shown or hidden as the state and its document say; one
+    /// shown by this tells its page, and a question in it stands from now —
+    /// none takes an answer for having stood in a window nobody saw.
+    fn shows(&mut self, opened: &Opened) {
+        if apply(&opened.window, self.showing) {
+            self.stood = None;
+            opened.send(vec!["window.noctua.shown();".to_owned()]);
+        }
+        self.stands(opened);
+    }
+
+    /// The alert line looked at, while the daemon is lost and
+    /// [`LOOKS_EVERY`] has passed since the last look: what the client's
+    /// alert says at this moment, with the mark as it reads now, drawn where
+    /// it changed, and the daemon restored where it says to.
+    fn look(&mut self, opened: &mut Opened) {
+        let Some(absence) = self.absence.as_mut() else {
+            return;
+        };
+        if self
+            .looked
+            .is_some_and(|looked| looked.elapsed() < LOOKS_EVERY)
+        {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let stopped = nc_ipc::alert::stopped(&self.found.layout, &self.found.user);
+        let seen = absence.at(now_ms(), stopped);
+        if seen.restore {
+            self.start(&Run::restorer(&self.found.layout));
+        }
+        self.restoring
+            .retain_mut(|process| matches!(process.ended(), Ok(None)));
+        if self.line != Some(seen.line) {
+            self.line = Some(seen.line);
+            self.over(opened);
+            self.witness(opened);
+            self.told = Some(Instant::now());
+        } else if self.told.is_none_or(|told| told.elapsed() >= TOLD_EVERY) {
+            // No state moves while the daemon is lost, so a test's install
+            // is told what the window shows by the clock.
+            self.witness(opened);
+            self.told = Some(Instant::now());
+        }
+    }
+
+    /// Starts `run` for the alert line, kept until it ended; one the system
+    /// did not start leaves the line as it is, to be pressed again.
+    fn start(&mut self, run: &Run) {
+        if let Ok(process) = started(run, &self.found.layout) {
+            self.restoring.push(process);
+        }
+    }
+
     /// Seat 1's keyboard put where the state says, once the document has
     /// loaded and been drawn — a place put before then would be lost with
     /// the page that could not take it — and only when the state moved it
     /// from where the window last put it or the page last said it went: on a
-    /// part's own element, or given up to nothing for the workspace area,
-    /// which holds nothing a keyboard is on yet. A part that cannot take it —
+    /// part's own element — the workspace area's own while it holds a surface,
+    /// a stop of the keyboard then — or given up to nothing for a workspace
+    /// area that holds none. A part that cannot take it —
     /// not drawn, hidden or inert — the page answers with where the keyboard
     /// is, which this window then says as the seat's focus, so the state
     /// follows the page ([`crate::page::SCRIPT`]).
@@ -2174,6 +3372,128 @@ impl Running<'_> {
         }
     }
 
+    /// The person's own press answered the question for the call held as
+    /// `serial`: sent as a confirm or a decline where that is the call this
+    /// window asks about, attached, has not answered, and has drawn in the
+    /// window shown for long enough to be read (`crate::over::answered`) —
+    /// once, and the question taken away. **An answer not taken leaves the
+    /// question asked**: the page, which closed it, is told to ask it again.
+    fn answer(&mut self, opened: &mut Opened, serial: u64, confirmed: bool) {
+        let asking = self.pending.as_ref().map(|pending| pending.serial);
+        let attached = self.standing == Standing::Attached;
+        let stood = self
+            .stood
+            .filter(|(asked, _)| *asked == serial)
+            .map(|(_, since)| since.elapsed());
+        if crate::over::answered(serial, asking, attached, self.answered, stood) {
+            self.answered = Some(serial);
+            self.ask(Ask::Settle {
+                pending: serial,
+                confirmed,
+            });
+            self.over(opened);
+        } else if self.question == Some(serial) {
+            self.stood = None;
+            self.stands(opened);
+            opened.send(vec!["window.noctua.asks();".to_owned()]);
+        }
+    }
+
+    /// The page said the system's own keyboard went to `region`: where the
+    /// window put it last, as far as it knows, and said as seat 1's focus
+    /// where the state holds it elsewhere.
+    fn keyboard_went(&mut self, region: Region) {
+        self.placed = Some(region);
+        if let Some(window) = self.window() {
+            let on = crate::mirror::Focus { window, region };
+            if self.mirror.focus(1) != Some(on) {
+                self.said(Fact::Focus { seat: 1, on });
+            }
+        }
+    }
+
+    /// A control of the surface `surface` was pressed, the node at `node`,
+    /// its surface's fields holding `typed`: `surfaces.activate` asked as
+    /// the person for that node of a surface the window drew, with the inputs
+    /// it binds ([`crate::surface::activation`]), its refusal said on the
+    /// info line as any command's is — the one for a tree an agent rendered
+    /// among them — and nothing asked for a control the window did not draw.
+    fn activate(&self, surface: &str, node: &str, typed: &[(String, String)]) {
+        if let Some(arguments) = self
+            .surfaces
+            .get(surface)
+            .and_then(|view| crate::surface::activation(view, node, typed))
+        {
+            self.run(ACTIVATE, arguments, false);
+        }
+    }
+
+    /// The alert line's control was pressed for `offer`: where the line
+    /// drawn offers it, the person acted — the countdown ends — and the
+    /// install's own CLI is started.
+    fn offered(&mut self, offer: Offer) {
+        if self.line.is_some_and(|line| line.offer == offer)
+            && let Some(absence) = self.absence.as_mut()
+        {
+            absence.acted();
+            self.looked = None;
+            self.start(&Run::offered(offer, &self.found.layout));
+        }
+    }
+
+    /// Takes what following the daemon and the asking thread said of the
+    /// daemon itself: lost, reached, what this window is to it, and a held
+    /// call read.
+    fn daemon(&mut self, opened: &mut Opened, arrived: Arrived) {
+        match arrived {
+            Arrived::Heard(Heard::Lost(_)) => {
+                if self.absence.is_none() {
+                    self.absence = Some(Absence::new());
+                    self.looked = None;
+                }
+            }
+            Arrived::Standing(standing) => {
+                self.standing = standing;
+                if standing == Standing::Attached {
+                    // A call whose reading was lost with the connection is
+                    // read again on the one attached now.
+                    self.read = self.pending.as_ref().map(|pending| pending.serial);
+                }
+                self.over(opened);
+                self.witness(opened);
+            }
+            Arrived::Held(serial, pending) => {
+                if crate::over::asked(self.mirror.held(), self.answered) == Some(serial) {
+                    self.pending = pending;
+                    self.over(opened);
+                    self.witness(opened);
+                }
+            }
+            Arrived::Settled(serial, taken) => {
+                self.answered = crate::over::settled(self.answered, serial, taken);
+                self.over(opened);
+                self.witness(opened);
+            }
+            Arrived::Heard(Heard::Reached) => {
+                self.mirror.reconnected();
+                // Another daemon's surfaces, read again once it says which.
+                self.surfaces.clear();
+                self.surfaces_read.clear();
+                self.absence = None;
+                self.line = None;
+                self.read = None;
+                self.pending = None;
+                self.over(opened);
+                self.ask(Ask::Renew);
+                self.ask(Ask::Registry);
+                if let Some(said) = self.unheard.clone() {
+                    self.run("info.say", say_on_the_info_line(&said), false);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Takes what the page said of the keys, the lists and the focus.
     fn heard(&mut self, opened: &mut Opened, said: Said) {
         match said {
@@ -2238,15 +3558,7 @@ impl Running<'_> {
                     self.said(fact);
                 }
             }
-            Said::Focus(region) => {
-                self.placed = Some(region);
-                if let Some(window) = self.window() {
-                    let on = crate::mirror::Focus { window, region };
-                    if self.mirror.focus(1) != Some(on) {
-                        self.said(Fact::Focus { seat: 1, on });
-                    }
-                }
-            }
+            Said::Focus(region) => self.keyboard_went(region),
             Said::Escape => {
                 let asking = self
                     .mirror
@@ -2259,6 +3571,13 @@ impl Running<'_> {
                     self.said(fact);
                 }
             }
+            Said::Answer(serial, confirmed) => self.answer(opened, serial, confirmed),
+            Said::Offer(offer) => self.offered(offer),
+            Said::Activate {
+                surface,
+                node,
+                typed,
+            } => self.activate(&surface, &node, &typed),
             Said::Choose(List::Shortcuts, _)
             | Said::Loaded
             | Said::Scale(_)
@@ -2294,6 +3613,27 @@ impl Running<'_> {
         )]);
     }
 
+    /// Takes the state a watch answered: the keys in force read again where
+    /// a setting wrote them, and everything drawn from it drawn again. **A
+    /// state this build does not read leaves the one held drawn.**
+    fn changed(&mut self, opened: &mut Opened, changed: nc_ipc::client::Changed) {
+        if self.mirror.watched(changed).is_err() {
+            return;
+        }
+        if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
+            self.keys_read = self.mirror.keys();
+            self.rebound(opened);
+        }
+        self.redraw(opened);
+        self.over(opened);
+        self.arranged(opened);
+        if let Some(shown) = shown(&self.mirror) {
+            self.showing.want(shown);
+            self.shows(opened);
+        }
+        self.witness(opened);
+    }
+
     /// Takes what reached the event loop: the page's words, the daemon's
     /// state, a press of the Leader, the registry, and the window's own
     /// events.
@@ -2309,7 +3649,7 @@ impl Running<'_> {
                     ));
                     opened.send(scripts);
                     self.keyboard(opened);
-                    apply(&opened.window, self.showing);
+                    self.shows(opened);
                     self.witness(opened);
                 }
                 Said::Scale(thousandths) => {
@@ -2317,45 +3657,34 @@ impl Running<'_> {
                     self.witness(opened);
                 }
                 Said::Seen(seen) => self.witnessed(opened, &seen),
-                Said::Action(action) => self.ask(Ask::Run(action)),
+                Said::Action(action) => self.ask(action_asks(action, self.context.locale)),
                 Said::Draft(text) => {
                     let (draft, scripts) = opened.drawing.typed(&text);
                     opened.send(scripts);
                     self.said(Fact::Draft(draft));
                     self.redraw(opened);
                 }
-                Said::FirstFrame(_)
-                | Said::Settled(_)
-                | Said::Viewport(..)
-                | Said::Exercised(_) => {}
+                Said::Viewport(width, height) => {
+                    self.sized_by_the_system(opened, (width, height));
+                }
+                Said::FirstFrame(_) | Said::Settled(_) | Said::Exercised(_) => {}
                 other => self.heard(opened, other),
             },
+            Event::UserEvent(Arrived::Surface(surface, surfaced)) => {
+                self.surfaced(opened, surface, surfaced);
+            }
             Event::UserEvent(Arrived::Told(taken)) => {
                 self.mirror.told(taken);
                 tell(&mut self.mirror, &self.asks);
             }
-            Event::UserEvent(Arrived::Heard(Heard::Reached)) => {
-                self.mirror.reconnected();
-                self.ask(Ask::Registry);
-                if let Some(said) = self.unheard.clone() {
-                    self.run("info.say", say_on_the_info_line(&said), false);
-                }
-            }
+            Event::UserEvent(
+                arrived @ (Arrived::Heard(Heard::Lost(_) | Heard::Reached)
+                | Arrived::Standing(_)
+                | Arrived::Held(..)
+                | Arrived::Settled(..)),
+            ) => self.daemon(opened, arrived),
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
-                // A state this build does not read leaves the one held drawn.
-                if self.mirror.watched(changed).is_ok() {
-                    if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
-                        self.keys_read = self.mirror.keys();
-                        self.rebound(opened);
-                    }
-                    self.redraw(opened);
-                    self.arranged(opened);
-                    if let Some(shown) = shown(&self.mirror) {
-                        self.showing.want(shown);
-                        apply(&opened.window, self.showing);
-                    }
-                    self.witness(opened);
-                }
+                self.changed(opened, changed);
             }
             Event::UserEvent(Arrived::Pressed) => {
                 let focused = self.focused && self.showing.shows();
@@ -2384,9 +3713,9 @@ impl Running<'_> {
                 }
             }
             Event::WindowEvent {
-                event: WindowEvent::Moved(_),
+                event: WindowEvent::Moved(position),
                 ..
-            } => self.witness(opened),
+            } => self.placed_by_the_system(opened, position),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -2398,6 +3727,43 @@ impl Running<'_> {
             _ => {}
         }
     }
+}
+
+/// The line a test's install prints when its window retires: its secret was
+/// another daemon's, and the daemon answering starts a desktop of its own.
+pub const RETIRED: &str = "retired";
+
+/// What the event loop does next: it ends for a window that retired, wakes
+/// at the next look at the alert line while the daemon is `lost`, and waits
+/// for an event otherwise.
+fn flow_of(standing: Standing, lost: bool) -> ControlFlow {
+    match (standing, lost) {
+        (Standing::Retired, _) => ControlFlow::Exit,
+        (_, true) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
+        (_, false) => ControlFlow::Wait,
+    }
+}
+
+/// Starts the thread that reads the secret the daemon handed this process
+/// down its standard input, hands it to the asking thread through `handed`
+/// and tells that thread to attach. **A thread of its own**, since an input
+/// nobody closes — a terminal's — never ends, and the window runs on without
+/// it, an ordinary client.
+fn reading_the_secret(
+    handed: std::sync::mpsc::Sender<nc_ipc::Secret>,
+    asks: Asks,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("noctua-secret".to_owned())
+        .spawn(move || {
+            if let Some(secret) = crate::client::secret_from(std::io::stdin().lock())
+                && handed.send(secret).is_ok()
+            {
+                // A loop that has ended has no use for an attach.
+                let _ = asks.send(Ask::Attach);
+            }
+        })
+        .map(drop)
 }
 
 /// Runs the interface for the daemon of `found`'s install: a window opened
@@ -2413,6 +3779,11 @@ impl Running<'_> {
 /// what it shows, and
 /// [`witnessed_line`] of it is handed to `said`, which the binary prints.
 /// Nothing is handed to it for any other install.
+///
+/// **It ends when the window retires** ([`Standing::Retired`]): a window the
+/// daemon started whose secret the daemon answering refuses — the daemon that
+/// started it is gone — ends, since that daemon starts a desktop of its own,
+/// and a test's install is told [`RETIRED`].
 ///
 /// # Errors
 ///
@@ -2436,8 +3807,24 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
     let (held, unheard) = listened(&found, &keymap, &event_loop.create_proxy(), context.locale);
     let witness = found.install.namespace.is_some().then_some(said);
     following(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
-    let asks = asking(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
+    let (handed, secrets) = std::sync::mpsc::channel();
+    let asks =
+        asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
+    reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
     let mut running = Running {
+        found,
+        standing: Standing::Plain,
+        read: None,
+        pending: None,
+        answered: None,
+        question: None,
+        stood: None,
+        raised: None,
+        told: None,
+        absence: None,
+        line: None,
+        looked: None,
+        restoring: Vec::new(),
         context,
         mirror: Mirror::new(),
         showing: Showing::default(),
@@ -2447,20 +3834,30 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         focused: false,
         placed: None,
         unheard,
-        found,
         proxy: event_loop.create_proxy(),
         held,
         keys_read: 0,
         asks,
         sized: None,
         moved: None,
+        sizing: Echo::default(),
+        placing: Echo::default(),
+        viewport: None,
+        surfaces: std::collections::BTreeMap::new(),
+        surfaces_read: std::collections::BTreeMap::new(),
         witness,
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| {
-        *flow = ControlFlow::Wait;
         running.on(&mut opened, event);
+        running.look(&mut opened);
+        *flow = flow_of(running.standing, running.absence.is_some());
     });
+    if running.standing == Standing::Retired
+        && let Some(witness) = running.witness.as_mut()
+    {
+        witness(RETIRED);
+    }
     drop(opened);
     drop(running.held.take());
     Ok(())
@@ -2554,6 +3951,155 @@ pub(crate) mod tests {
         assert!(!showing.shows(), "loaded, and asked to hide");
     }
 
+    /// What lets a command the window runs go on alone is the read that draws
+    /// a held call's question and the answer to one, and nothing else: every
+    /// other ask — a note, a command, a close, a surface read, the registry,
+    /// an attach — waits for the command before it, so the person's acts keep
+    /// their order.
+    #[test]
+    pub(crate) fn only_a_held_calls_read_and_its_answer_let_a_command_run_on_alone() {
+        let locale = nc_catalog::Locale::En;
+        for ask in [
+            Ask::Held(7),
+            Ask::Settle {
+                pending: 7,
+                confirmed: true,
+            },
+            Ask::Settle {
+                pending: 7,
+                confirmed: false,
+            },
+        ] {
+            assert!(super::lets_run_aside(&ask), "{ask:?}");
+        }
+        let note = nc_ipc::Note::new(Value::object([(
+            "draft",
+            Value::object([("text", Value::text("a"))]),
+        )]))
+        .expect("a note");
+        for ask in [
+            Ask::bare("kernel.undo", locale),
+            Ask::bare("settings.mcp.set", locale),
+            Ask::Note(note),
+            Ask::Close(1),
+            Ask::Surface("surface-1".to_owned()),
+            Ask::Registry,
+            Ask::Attach,
+            Ask::Renew,
+        ] {
+            assert!(!super::lets_run_aside(&ask), "{ask:?}");
+        }
+    }
+
+    /// An answer to a held call is no command: it dispatches nothing, as an
+    /// attach does, while reading the call is `confirmations.read` naming its
+    /// serial; the page's word for an answer is read only as `answer`, a
+    /// serial and one of the two answers, and the alert line's control only
+    /// by the word of an offer; and what is shown before an undo is read by
+    /// a command the catalog declares a read.
+    #[test]
+    pub(crate) fn an_answer_to_a_held_call_is_no_command() {
+        for ask in [
+            Ask::Settle {
+                pending: 7,
+                confirmed: true,
+            },
+            Ask::Settle {
+                pending: 7,
+                confirmed: false,
+            },
+            Ask::Attach,
+            Ask::Renew,
+        ] {
+            assert_eq!((ask.command(), ask.arguments()), (None, None), "{ask:?}");
+        }
+        let read = Ask::Held(7);
+        assert_eq!(read.command(), Some("confirmations.read"));
+        assert_eq!(
+            read.arguments(),
+            Some(Value::object([("serial", Value::Integer(7))]))
+        );
+        assert_eq!(said("answer 7 confirm"), Some(Said::Answer(7, true)));
+        assert_eq!(said("answer 7 decline"), Some(Said::Answer(7, false)));
+        for other in [
+            "answer 7",
+            "answer 7 yes",
+            "answer -7 confirm",
+            "answer x confirm",
+            "answer 7 confirm now",
+            "action confirm",
+            "action settle",
+            "confirm 7",
+        ] {
+            assert_eq!(said(other), None, "{other}");
+        }
+        assert_eq!(
+            said("action restore"),
+            Some(Said::Offer(nc_ipc::alert::Offer::RestoreNow))
+        );
+        assert_eq!(
+            said("action start"),
+            Some(Said::Offer(nc_ipc::alert::Offer::Start))
+        );
+        for (command, shown) in super::SHOWN_BEFORE {
+            assert_eq!(command, "kernel.undo");
+            let declared = nc_catalog::command(shown).expect("declared");
+            assert_eq!((declared.action, declared.mutating), ("Read", false));
+            assert!(nc_catalog::command(command).is_some(), "{command}");
+        }
+        assert_eq!(
+            super::shown_before("kernel.undo").as_deref(),
+            Some("kernel.history")
+        );
+        for other in ["kernel.redo", "kernel.history", "page.help", ""] {
+            assert_eq!(super::shown_before(other), None, "{other}");
+        }
+        assert!(nc_catalog::command(super::HELD_READ).is_some());
+    }
+
+    /// A call held while the window is hidden shows it as the state shows a
+    /// window: `window.show` naming this window, a change of the interface's
+    /// state that is no step, dispatched as the person, its refusal said on
+    /// the info line in the window's locale — no flag of the window's own.
+    #[test]
+    pub(crate) fn a_held_call_shows_the_window_as_the_state_shows_it() {
+        let asked = super::show_asks(3, nc_catalog::Locale::PtBR);
+        assert_eq!(
+            asked,
+            Ask::Dispatch {
+                command: "window.show".to_owned(),
+                arguments: Value::object([("window", Value::Integer(3))]),
+                clear: false,
+                locale: nc_catalog::Locale::PtBR,
+            }
+        );
+        let declared = nc_catalog::command("window.show").expect("declared");
+        assert!(!declared.mutating, "a window shown is no step");
+    }
+
+    /// The loop ends for a window that retired, wakes for its alert line
+    /// while the daemon is lost, and waits otherwise.
+    #[test]
+    pub(crate) fn the_loop_ends_for_a_window_that_retired_and_wakes_for_its_alert_line() {
+        use crate::client::Standing;
+        use tao::event_loop::ControlFlow;
+        for lost in [false, true] {
+            assert_eq!(super::flow_of(Standing::Retired, lost), ControlFlow::Exit);
+        }
+        for standing in [Standing::Plain, Standing::Attached] {
+            assert_eq!(super::flow_of(standing, false), ControlFlow::Wait);
+            assert!(
+                matches!(
+                    super::flow_of(standing, true),
+                    ControlFlow::WaitUntil(at)
+                        if at > std::time::Instant::now()
+                            && at <= std::time::Instant::now() + super::LOOKS_EVERY
+                ),
+                "{standing:?}"
+            );
+        }
+    }
+
     /// Closing the window is `window.close`, naming it; a control's action
     /// is its command, with no argument; and a note dispatches nothing.
     #[test]
@@ -2565,12 +4111,18 @@ pub(crate) mod tests {
             Some(Value::object([("window", Value::Integer(3))]))
         );
         for action in Action::ALL {
-            let run = Ask::Run(action);
-            assert_eq!(run.command(), Some(action.command()));
-            assert_eq!(
-                run.arguments(),
-                Some(Value::object(Vec::<(&str, Value)>::new()))
-            );
+            for locale in nc_catalog::Locale::ALL.iter().copied() {
+                assert_eq!(
+                    super::action_asks(action, locale),
+                    Ask::Dispatch {
+                        command: action.command().to_owned(),
+                        arguments: Value::object(Vec::<(&str, Value)>::new()),
+                        clear: false,
+                        locale,
+                    },
+                    "a control's refusal is said on the info line, in the window's locale"
+                );
+            }
         }
         let note = nc_ipc::Note::new(Value::object([(
             "draft",
@@ -2668,20 +4220,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a probe's exercise found is read as its seven bits, in their
+    /// What a probe's exercise found is read as its ten bits, in their
     /// order, each `1` or `0`, and nothing else is.
     #[test]
-    fn an_exercise_is_read_as_its_seven_bits() {
+    fn an_exercise_is_read_as_its_ten_bits() {
         assert_eq!(
-            said("exercised 1 0 1 0 1 0 1"),
+            said("exercised 1 0 1 0 1 0 1 0 1 0"),
             Some(Said::Exercised([
-                true, false, true, false, true, false, true
+                true, false, true, false, true, false, true, false, true, false
             ]))
         );
         assert_eq!(
-            said("exercised 0 1 0 1 0 1 0"),
+            said("exercised 0 1 0 1 0 1 0 1 0 1"),
             Some(Said::Exercised([
-                false, true, false, true, false, true, false
+                false, true, false, true, false, true, false, true, false, true
             ]))
         );
         for other in [
@@ -2691,10 +4243,13 @@ pub(crate) mod tests {
             "exercised 1 1 1 1",
             "exercised 1 1 1 1 1",
             "exercised 1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1",
             "exercised 1 1 1 1 1 1 1 1",
-            "exercised 1 1 2 1 1 1 1",
-            "exercised true 1 1 1 1 1 1",
-            "exercised 1  1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1 1 1",
+            "exercised 1 1 1 1 1 1 1 1 1 1 1",
+            "exercised 1 1 2 1 1 1 1 1 1 1",
+            "exercised true 1 1 1 1 1 1 1 1 1",
+            "exercised 1  1 1 1 1 1 1 1 1 1",
         ] {
             assert_eq!(said(other), None, "{other:?}");
         }
@@ -2703,8 +4258,10 @@ pub(crate) mod tests {
     /// What the system's own pointer is over is read as a target of the
     /// shape `shell.hover` takes, or as nothing, and what a page says it shows
     /// in its one shape — every word of the closed set it is, the parts in
-    /// their order, each seat's state a number, a state and a target, and no
-    /// more of them than the seats the kernel allows can be in.
+    /// their order, each control of a surface by a hook the window writes and
+    /// its middle, no more of them than a tree holds nodes, each seat's state
+    /// a number, a state and a target, and no more of them than the seats the
+    /// kernel allows can be in.
     #[test]
     pub(crate) fn the_pointer_and_the_witness_are_read_in_one_shape() {
         assert_eq!(said("hover"), Some(Said::Hover(None)));
@@ -2714,8 +4271,9 @@ pub(crate) mod tests {
         );
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
-            "seen 320 240 1 0 0 1 drawer footer,drawer,sidebar 2:hover:info.expand \
-             2:focus:prompt 12:drag:a:b",
+            "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
+             surface-2#/children/1@40,50;surface-2#/@3,4 2:hover:info.expand \
+             2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -2725,21 +4283,28 @@ pub(crate) mod tests {
                 lines: false,
                 reachable: false,
                 styled: true,
-                keyboard: "drawer".to_owned(),
+                keyboard: "question".to_owned(),
                 shows: vec![
                     "footer".to_owned(),
                     "drawer".to_owned(),
                     "sidebar".to_owned()
                 ],
+                asked: Some((7, (12, 34))),
+                marked: true,
+                pressable: vec![
+                    ("surface-2#/children/1".to_owned(), (40, 50)),
+                    ("surface-2#/".to_owned(), (3, 4)),
+                ],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
                     "12:drag:a:b".to_owned(),
+                    "3:option:page.help".to_owned(),
                 ],
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - -"),
+            said("seen 800 600 0 1 1 0 - - - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -2748,12 +4313,16 @@ pub(crate) mod tests {
                 styled: false,
                 keyboard: "-".to_owned(),
                 shows: Vec::new(),
+                asked: None,
+                marked: false,
+                pressable: Vec::new(),
                 seats: Vec::new(),
             }))
         );
-        let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 4;
+        let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
-        assert!(said(&format!("seen 1 1 1 1 1 1 - footer {}", seats(most))).is_some());
+        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most))).is_some());
+
         for other in [
             "hover ".to_owned(),
             "hover a b".to_owned(),
@@ -2763,19 +4332,55 @@ pub(crate) mod tests {
             "seen".to_owned(),
             "seen 320 240 1 1 1 1 prompt".to_owned(),
             "seen 320 240 1 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 2 1 1 prompt footer".to_owned(),
-            "seen 320 240 1 1 1 2 prompt footer".to_owned(),
-            "seen 320 240 1 1 1 1 window footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt drawer,footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,footer".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer,page".to_owned(),
-            "seen 320 240 1 1 1 1 prompt ".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer {}", seats(most + 1)),
+            "seen 320 240 1 2 1 1 prompt footer - -".to_owned(),
+            "seen 320 240 1 1 1 2 prompt footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 window footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt drawer,footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,footer - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer,page - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt  - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 12 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34,56 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer x@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@a,b -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer -@-,- -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7@12,34@1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - -".to_owned(),
+            format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most + 1)),
+        ] {
+            assert_eq!(said(&other), None, "{other:?}");
+        }
+    }
+
+    /// The controls of the surfaces a witness says the page draws are read
+    /// each by a hook the window writes and its middle, joined by `;`, no
+    /// more of them than a tree holds nodes, and nothing else is one.
+    #[test]
+    fn the_controls_of_a_surface_are_read_in_the_witness_by_their_hook() {
+        let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
+        let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
+        let seen = said(&format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes)));
+        assert!(
+            matches!(&seen, Some(Said::Seen(seen)) if seen.pressable.len() == nodes),
+            "{seen:?}"
+        );
+        for other in [
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2;".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/".to_owned(),
+            format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes + 1)),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -2793,6 +4398,12 @@ pub(crate) mod tests {
             styled: false,
             keyboard: "prompt".to_owned(),
             shows: vec!["footer".to_owned(), "drawer".to_owned()],
+            asked: Some((9, (440, 253))),
+            marked: true,
+            pressable: vec![
+                ("surface-3#/children/0".to_owned(), (20, 30)),
+                ("surface-3#/".to_owned(), (5, 6)),
+            ],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -2802,11 +4413,15 @@ pub(crate) mod tests {
             shown: true,
             decorated: false,
             at: Some((-4, 60)),
+            attached: true,
+            here: false,
         };
         assert_eq!(
             witnessed_line(window, 0xab, &seen),
-            "witnessed shown=1 decorated=0 at=-4,60 drawn=00000000000000ab page=320x240 fits=1 \
-             lines=1 reachable=1 styled=0 keyboard=prompt shows=footer,drawer \
+            "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 drawn=00000000000000ab \
+             page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
+             shows=footer,drawer asked=9!@440,253 \
+             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 \
              seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
@@ -2815,6 +4430,9 @@ pub(crate) mod tests {
             reachable: false,
             styled: true,
             shows: Vec::new(),
+            asked: None,
+            marked: false,
+            pressable: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -2822,11 +4440,15 @@ pub(crate) mod tests {
             shown: false,
             decorated: true,
             at: None,
+            attached: false,
+            here: true,
         };
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
-            "witnessed shown=0 decorated=1 at=- drawn=ffffffffffffffff page=320x240 fits=0 \
-             lines=0 reachable=0 styled=1 keyboard=prompt shows=- seats=-"
+            "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
+             page=320x240 \
+             fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
+             seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);
@@ -2918,6 +4540,266 @@ pub(crate) mod tests {
         assert_eq!(super::pixels(-32_768), -32_768.0);
         assert_eq!(super::pixels(i64::MAX), f64::from(i32::MAX));
         assert_eq!(super::pixels(i64::MIN), f64::from(i32::MIN));
+    }
+
+    /// A state holding one window, `1`, shown where `shown`, at `size` and
+    /// `place` where they are something, read as the mirror reads one.
+    fn arranged(shown: bool, size: Option<(i64, i64)>, place: Option<(i64, i64)>) -> Mirror {
+        let mut window = vec![
+            ("id", Value::Integer(1)),
+            ("shown", Value::Bool(shown)),
+            ("pages", Value::Array(Vec::new())),
+        ];
+        if let Some((width, height)) = size {
+            window.push(("width", Value::Integer(width)));
+            window.push(("height", Value::Integer(height)));
+        }
+        if let Some((x, y)) = place {
+            window.push(("x", Value::Integer(x)));
+            window.push(("y", Value::Integer(y)));
+        }
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(crate::mirror::tests::as_watched(
+                    crate::mirror::tests::a_state_with_windows(vec![Value::object(window)]),
+                )),
+            })
+            .expect("the state is read");
+        mirror
+    }
+
+    /// A size or a place the system gave a shown window is said to the state
+    /// as its command's fact, and nothing else is: not one the state
+    /// holds already — the window's own, applied — not one of a window
+    /// nobody sees, not one of a window the state does not hold, and not one
+    /// past what `window.resize` and `window.move` take, whose refusal would
+    /// take a note's other facts back with it; the bounds are those
+    /// commands' own schemas'.
+    #[test]
+    pub(crate) fn a_size_or_a_place_the_system_gave_is_said_as_its_commands_fact() {
+        let mirror = arranged(true, Some((800, 600)), Some((10, 20)));
+        assert_eq!(
+            super::size_said(&mirror, Some(1), (640, 480), true),
+            Some(Fact::Size {
+                window: 1,
+                size: (640, 480)
+            })
+        );
+        assert_eq!(
+            super::place_said(&mirror, Some(1), (-5, 7), true),
+            Some(Fact::Place {
+                window: 1,
+                at: (-5, 7)
+            })
+        );
+        let (least_width, least_height) = (
+            i64::from(nc_catalog::KERNEL.shell_window_min_width),
+            i64::from(nc_catalog::KERNEL.shell_window_min_height),
+        );
+        for (size, said) in [
+            ((800, 600), false),
+            ((least_width, least_height), true),
+            ((least_width - 1, 600), false),
+            ((800, least_height - 1), false),
+            ((super::SIZE_MAX, super::SIZE_MAX), true),
+            ((super::SIZE_MAX + 1, 600), false),
+            ((800, super::SIZE_MAX + 1), false),
+        ] {
+            assert_eq!(
+                super::size_said(&mirror, Some(1), size, true).is_some(),
+                said,
+                "{size:?}"
+            );
+        }
+        let (nearest, farthest) = super::PLACE_BOUNDS;
+        for (at, said) in [
+            ((10, 20), false),
+            ((nearest, farthest), true),
+            ((nearest - 1, 0), false),
+            ((0, farthest + 1), false),
+        ] {
+            assert_eq!(
+                super::place_said(&mirror, Some(1), at, true).is_some(),
+                said,
+                "{at:?}"
+            );
+        }
+        assert_eq!(super::size_said(&mirror, Some(1), (640, 480), false), None);
+        assert_eq!(super::place_said(&mirror, Some(1), (-5, 7), false), None);
+        assert_eq!(super::size_said(&mirror, None, (640, 480), true), None);
+        assert_eq!(super::place_said(&mirror, None, (-5, 7), true), None);
+        let unplaced = arranged(true, None, None);
+        assert!(super::size_said(&unplaced, Some(1), (800, 600), true).is_some());
+        assert!(super::place_said(&unplaced, Some(1), (0, 0), true).is_some());
+        let mut said = arranged(true, Some((800, 600)), Some((10, 20)));
+        said.said(Fact::Size {
+            window: 1,
+            size: (640, 480),
+        });
+        assert_eq!(
+            super::size_said(&said, Some(1), (640, 480), true),
+            None,
+            "a size the window said already is not said again"
+        );
+        let schema = |command: &str| {
+            nc_catalog::command(command)
+                .expect("registered")
+                .args_schema
+                .to_owned()
+        };
+        assert!(
+            schema("window.resize").contains(&format!(
+                "\"minimum\":{least_width},\"maximum\":{}",
+                super::SIZE_MAX
+            )),
+            "the width's bounds are not `window.resize`'s"
+        );
+        assert!(
+            schema("window.move")
+                .contains(&format!("\"minimum\":{nearest},\"maximum\":{farthest}")),
+            "the place's bounds are not `window.move`'s"
+        );
+    }
+
+    /// What the window asked its system for is never said back as the
+    /// system's: each ask owes one report, none where the window stands
+    /// there already; a report heard while one is owed is the window's own —
+    /// the one asked last settling every report owed, another settling one —
+    /// and once nothing is owed, a report is the system's.
+    #[test]
+    pub(crate) fn a_report_of_what_the_window_asked_is_its_own() {
+        let mut echo = super::Echo::default();
+        assert!(!echo.own((1, 1)), "nothing asked, nothing owed");
+        echo.asked((400, 300), Some((400, 300)));
+        assert!(!echo.own((400, 300)), "standing there, nothing is reported");
+        echo.asked((400, 300), Some((800, 600)));
+        assert!(echo.own((400, 300)));
+        assert!(!echo.own((500, 300)), "settled: a gesture's");
+        echo.asked((500, 400), None);
+        echo.asked((600, 500), Some((500, 400)));
+        assert!(echo.own((500, 400)), "the first of two asks, reported");
+        assert!(echo.own((600, 500)), "the last");
+        assert!(!echo.own((600, 500)), "nothing owed");
+        echo.asked((500, 400), None);
+        echo.asked((600, 500), None);
+        assert!(echo.own((600, 500)), "two asks reported as one");
+        assert!(!echo.own((700, 500)), "settled by the last");
+    }
+
+    /// The surfaces a window shows are the one its workspace area's page in
+    /// front shows and the one the drawer's page in focus shows, each once,
+    /// and none of a page of another kind, a drawer collapsed or showing the
+    /// prompt's list, or another window; and each is read again only where
+    /// what the surfaces show moved since it was read.
+    #[test]
+    pub(crate) fn a_surface_a_page_shows_is_read_again_only_once_what_surfaces_show_moved() {
+        let shell = |front: u64, drawer: Option<u64>, collapsed: bool| {
+            let text = format!(
+                r#"{{"windows":[{{"id":1,"shown":true,"pages":[2,3],"focused":{front}}},{{"id":9,"shown":false,"pages":[5],"focused":5}}],"pages":[{{"id":2,"kind":"surface","topic":"surface-1","trail":[],"scroll":0}},{{"id":3,"kind":"settings","topic":"mcp","trail":[],"scroll":0}},{{"id":4,"kind":"surface","topic":"surface-2","trail":[],"scroll":0}},{{"id":5,"kind":"surface","topic":"surface-3","trail":[],"scroll":0}},{{"id":6,"kind":"surface","topic":"surface-1","trail":[],"scroll":0}}],"drawer":{{"pages":[4,6],{}"collapsed":{collapsed},"toward":"workspace","flipped":false,"share":33}},"sidebar":{{"shown":false}},"footer":{{"shown":true}},"info":{{"expanded":false}},"prompt":{{"draft":""}},"seats":[],"settings":{{"language":"system","mode":"system","visibility":"always"}},"next":7}}"#,
+                drawer.map_or_else(String::new, |page| format!(r#""focused":{page},"#))
+            );
+            crate::mirror::Shell::read(&nc_canon::parse(&text).expect("a state")).expect("read")
+        };
+        let shown = super::surfaces_shown(&shell(2, Some(4), false), 1);
+        assert_eq!(shown, ["surface-1", "surface-2"]);
+        assert_eq!(
+            super::surfaces_shown(&shell(2, Some(6), false), 1),
+            ["surface-1"],
+            "one surface shown twice is read once"
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(3, Some(4), true), 1),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(3, None, false), 1),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::surfaces_shown(&shell(2, Some(4), false), 9),
+            ["surface-3", "surface-2"],
+            "another window's front"
+        );
+        let mut asked = std::collections::BTreeMap::new();
+        assert_eq!(super::to_read(&shown, &asked, Some(3)), shown);
+        asked.insert("surface-1".to_owned(), Some(3));
+        assert_eq!(super::to_read(&shown, &asked, Some(3)), ["surface-2"]);
+        asked.insert("surface-2".to_owned(), Some(3));
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(3)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(4)),
+            shown,
+            "what the surfaces show moved"
+        );
+        assert_eq!(
+            super::to_read(&shown, &asked, Some(1)),
+            shown,
+            "another count, not a larger one"
+        );
+        let read = Ask::Surface("surface-2".to_owned());
+        assert_eq!(read.command(), Some("surfaces.read"));
+        assert_eq!(
+            read.arguments().map(|args| args.to_canonical()),
+            Some(r#"{"surface":"surface-2"}"#.to_owned())
+        );
+        for command in [super::SURFACE_READ, super::ACTIVATE] {
+            assert!(nc_catalog::command(command).is_some(), "{command}");
+        }
+    }
+
+    /// A press of a surface's control is read as its hook and each field of
+    /// its surface, a name and a text as `encodeURIComponent` writes them —
+    /// a space, a line break and a letter outside ASCII among them — and
+    /// nothing else is one: a hook the window writes no such, a name no input
+    /// has or one named twice, a `%` without two hexadecimal digits, bytes
+    /// that are no UTF-8, and texts past what one dispatch carries.
+    #[test]
+    pub(crate) fn a_press_of_a_surfaces_control_is_read_as_its_hook_and_its_fields() {
+        assert_eq!(
+            said("activate surface-2#/children/1 text=a%20b%0Ac%C3%A9 empty="),
+            Some(Said::Activate {
+                surface: "surface-2".to_owned(),
+                node: "/children/1".to_owned(),
+                typed: vec![
+                    ("text".to_owned(), "a b\ncé".to_owned()),
+                    ("empty".to_owned(), String::new()),
+                ],
+            })
+        );
+        assert_eq!(
+            said("activate surface-2#/"),
+            Some(Said::Activate {
+                surface: "surface-2".to_owned(),
+                node: "/".to_owned(),
+                typed: Vec::new(),
+            })
+        );
+        let long = "a".repeat(usize::try_from(super::TYPED_BYTES_MAX).expect("a size"));
+        assert!(said(&format!("activate surface-1#/ text={long}")).is_some());
+        for other in [
+            "activate".to_owned(),
+            "activate ".to_owned(),
+            "activate sidebar.show".to_owned(),
+            "activate surface-2#children".to_owned(),
+            "activate surface-2#/ text".to_owned(),
+            "activate surface-2#/ Text=a".to_owned(),
+            "activate surface-2#/ 1text=a".to_owned(),
+            "activate surface-2#/ text=a text=b".to_owned(),
+            "activate surface-2#/ text=%2".to_owned(),
+            "activate surface-2#/ text=%zz".to_owned(),
+            "activate surface-2#/ text=%+1".to_owned(),
+            "activate surface-2#/ text=%FF".to_owned(),
+            "activate surface-2#/  text=a".to_owned(),
+            format!("activate surface-1#/ text={long}a"),
+            format!("activate surface-1#/ a={long} b=c"),
+        ] {
+            assert_eq!(said(&other), None, "{other:?}");
+        }
     }
 
     /// The keys, the lists and the focus the page says are read in one
@@ -3200,7 +5082,6 @@ pub(crate) mod tests {
             super::sent_asks(Some(&Asking::Commands), ";x", &commands, en),
             None
         );
-        assert_eq!(super::sent_asks(None, "x", &commands, en), None);
         assert_eq!(super::escaped(true), "prompt.clear");
         assert_eq!(super::escaped(false), "drawer.back");
         for target in ["page.help", "parameter:kind", "value:help"] {
@@ -3208,6 +5089,43 @@ pub(crate) mod tests {
         }
         for other in ["", "value:two words", &"a".repeat(65), "é"] {
             assert!(!super::is_target(other), "{other}");
+        }
+    }
+
+    /// A prompt that asks for nothing, sent with a text, makes the info line
+    /// say that nothing handles it, in the window's locale, the text kept;
+    /// an empty one sends nothing, and the command list sent with no row
+    /// chosen runs nothing either.
+    #[test]
+    pub(crate) fn a_text_nothing_handles_is_said_on_the_info_line() {
+        use crate::mirror::Asking;
+        let commands = crate::commands::Commands::from_catalog();
+        for (locale, sentence) in [
+            (
+                nc_catalog::Locale::En,
+                "Nothing handles this text here. Press the Leader to list what you can do.",
+            ),
+            (
+                nc_catalog::Locale::PtBR,
+                "Nada trata este texto aqui. Pressione a tecla Leader para listar o que você \
+                 pode fazer.",
+            ),
+        ] {
+            assert_eq!(
+                super::sent_asks(None, "what is this", &commands, locale),
+                Some(Ask::Dispatch {
+                    command: "info.say".to_owned(),
+                    arguments: Value::object([("text", Value::text(sentence))]),
+                    clear: false,
+                    locale,
+                })
+            );
+            assert_eq!(super::sent_asks(None, "", &commands, locale), None);
+            assert_eq!(super::sent_asks(None, " \n", &commands, locale), None);
+            assert_eq!(
+                super::sent_asks(Some(&Asking::Commands), ";x", &commands, locale),
+                None
+            );
         }
     }
 

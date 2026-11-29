@@ -15,14 +15,18 @@
 //! |---|---|---|
 //! | modeline | the glyph that opens the sidebar, the focused page's glyph and title as the page declares them, then the channel where it is not production, the connection state and the drawer indicator (§12.5) | `sidebar.show`, `drawer.expand` |
 //! | info line | the info glyph, then the message said on it, or what a seat's pointer or keyboard is on; expanded, the message and every hover, each on a line of its own (§12.6) | `info.expand`, `info.collapse` |
-//! | prompt line | the design system's `Prompt` — its chevron, a real text area with a block cursor drawn by the design system's own script, no placeholder (§12.7) | `prompt.set`, said as a note |
+//! | prompt line | the design system's `Prompt` — its chevron, a real text area with a block cursor drawn by the design system's own script, no placeholder, and its send control at its end (§12.7) | `prompt.set`, said as a note; the send control sends as Enter does |
 //!
 //! **Every control runs a command, named by its command's display name**
 //! ([`Action`]): the control's `data-nd-action` is the command's name, the
 //! page says it back when the control is activated, and the window runs it as
 //! the person — so the CLI does all the footer does (§2.8). A control's name
 //! is the display name the catalog gives its command in the window's locale,
-//! and the prompt's is `prompt.set`'s, the command its typing is.
+//! and the prompt's is `prompt.set`'s, the command its typing is. **The one
+//! control that runs no command is the prompt's send control**, the design
+//! system's own, which writes no `data-nd-action`: its script says a press
+//! of it as it says Enter, and the window does what Enter does
+//! (`crate::host::sent_asks`).
 //!
 //! **What is typed is said, not asked** (§12.1): each change of the prompt's
 //! text is a draft the window says as a note, `prompt.set`'s arguments, held
@@ -53,11 +57,11 @@
 //! **Not drawn yet**, and why: the realm and the person, since no realm
 //! exists before Stage 22 — the modeline shows the connection as offline,
 //! the only state there is without one; the focused page's identity, since no
-//! page declares one until pages are drawn; the prompt's send control, and
-//! what typing `;`, `:` and `/` and sending do, which arrive with the command
-//! list. **Its own words are the interface's texts** ([`crate::text`]): the
-//! footer's name for a screen reader and the channel's word are said in the
-//! window's locale from `catalog/interface.toml`. **Its visibility is the
+//! page declares one until pages are drawn. **Its own words are the
+//! interface's texts** ([`crate::text`]): the footer's name and the info
+//! line's for a screen reader, the channel's and the connection's words, a
+//! seat's word and the send control's name are said in the window's locale
+//! from `catalog/interface.toml`. **Its visibility is the
 //! footer's setting** (`settings.footer`, §12.15), read from the state: always
 //! shown, or the design system's folding footer, shown as the state says.
 
@@ -254,6 +258,9 @@ pub struct View {
     pub info: Info,
     /// `prompt.set`'s display name, the prompt's.
     pub prompt: String,
+    /// The name of the prompt's send control, in the window's locale: the
+    /// control at its end that sends it as Enter does (§12.7).
+    pub send: String,
     /// The list the prompt filters, which it names in `aria-controls`: the
     /// command list's, while the drawer shows it.
     pub controls: Option<String>,
@@ -349,9 +356,10 @@ pub fn view(shell: Option<&Shell>, context: Context) -> View {
             rows: shell.map(|shell| rows(shell, locale)).unwrap_or_default(),
             expand: title_of(Action::ExpandInfo.command(), locale),
             collapse: title_of(Action::CollapseInfo.command(), locale),
-            named: crate::drawer::part_named(Action::ExpandInfo.command(), locale),
+            named: crate::text::said(Worded::PartInfoLine, locale),
         },
         prompt: title_of("prompt.set", locale),
+        send: crate::text::said(Worded::PromptSend, locale),
         controls: None,
     }
 }
@@ -387,6 +395,7 @@ pub fn TheFooter(view: View) -> Element {
         drawer,
         info,
         prompt,
+        send,
         controls,
     } = view;
     rsx! {
@@ -430,7 +439,7 @@ pub fn TheFooter(view: View) -> Element {
             }
             InfoLine { info }
             FooterLine { kind: FooterLineKind::Prompt,
-                Prompt { name: PROMPT, label: prompt, controls }
+                Prompt { name: PROMPT, label: prompt, send_label: send, controls }
             }
             FooterCorner { side: FooterCornerSide::End }
         }
@@ -484,15 +493,14 @@ fn InfoLine(info: Info) -> Element {
                 tabindex: stop,
                 role,
                 "aria-label": label,
-                div {
+                InfoRow { expanded,
                     Icon { icon: IconDrawing::INFO, size: IconSize::Small }
                     if let Some(row) = first {
-                        " "
                         Said { row }
                     }
                 }
                 for row in rest {
-                    div {
+                    InfoRow { expanded,
                         Said { row }
                     }
                 }
@@ -501,8 +509,27 @@ fn InfoLine(info: Info) -> Element {
     }
 }
 
+/// One row of the info line: its parts in a row, set apart by the design
+/// system's own step of space. One line tall, the row keeps to its line and
+/// what does not fit is cut at its end, as the design system's line cuts it;
+/// expanded, a part with no room left goes under the one before it.
+#[component]
+fn InfoRow(expanded: bool, children: Element) -> Element {
+    // A class is a literal where it is written (`cargo xtask build --sheet`).
+    if expanded {
+        rsx! {
+            div { class: "flex flex-wrap items-center gap-x-1", {children} }
+        }
+    } else {
+        rsx! {
+            div { class: "flex items-center gap-x-1", {children} }
+        }
+    }
+}
+
 /// One row of the info line, as it is said: a message, or a hover — its
-/// seat's name where there are several, its hand's glyph, and what it is on.
+/// seat's name where there are several, its hand's glyph, and what it is on,
+/// each a part of its row ([`InfoRow`]).
 #[component]
 fn Said(row: Row) -> Element {
     match row {
@@ -512,14 +539,11 @@ fn Said(row: Row) -> Element {
         Row::Hover(Hover { seat, by, about }) => rsx! {
             if let Some(seat) = seat {
                 Text { size: TextSize::Caption, tone: TextTone::Muted, numeric: true, "{seat}" }
-                " "
             }
             Icon { icon: glyph_of(by), size: IconSize::Small }
-            " "
             match about {
                 About::Command { title, line } => rsx! {
                     Text { size: TextSize::Caption, weight: TextWeight::Medium, "{title}" }
-                    " "
                     Text { size: TextSize::Caption, tone: TextTone::Muted, "{line}" }
                 },
                 About::Said(target) => rsx! {
@@ -647,6 +671,14 @@ pub struct Drawing {
     sidebar_drawn: String,
     /// The sidebar's markup the state shows.
     sidebar_wanted: String,
+    /// The workspace area's markup the page holds.
+    workspace_drawn: String,
+    /// The workspace area's markup the state shows.
+    workspace_wanted: String,
+    /// The markup the page holds of what stands over the interface.
+    over_drawn: String,
+    /// The markup of what stands over the interface now.
+    over_wanted: String,
     /// A draft to write into the page once it has loaded.
     waiting: Option<String>,
     /// What the page's prompt holds.
@@ -664,7 +696,13 @@ impl Drawing {
     pub fn new(markup: String) -> Self {
         let drawer = crate::drawer::markup(&crate::drawer::View::hidden());
         let sidebar = crate::sidebar::markup(&crate::sidebar::View::hidden());
+        let over = crate::over::markup(&crate::over::View::default());
+        let workspace = crate::surface::workspace_markup(None);
         Self {
+            workspace_drawn: workspace.clone(),
+            workspace_wanted: workspace,
+            over_drawn: over.clone(),
+            over_wanted: over,
             loaded: false,
             drawn: markup.clone(),
             wanted: markup,
@@ -694,14 +732,19 @@ impl Drawing {
         vec![self.seats_drawn.clone()]
     }
 
-    /// A digest of what the page holds of the footer, the drawer and the
-    /// sidebar: their markup, each ended by a zero byte, under 64-bit FNV-1a —
-    /// equal for two windows exactly when, short of a collision, they draw the
-    /// same.
+    /// A digest of what the page holds of the footer, the drawer, the sidebar
+    /// and the workspace area: their markup, each ended by a zero byte, under
+    /// 64-bit FNV-1a — equal for two windows exactly when, short of a
+    /// collision, they draw the same.
     #[must_use]
     pub fn digest(&self) -> u64 {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for part in [&self.drawn, &self.drawer_drawn, &self.sidebar_drawn] {
+        for part in [
+            &self.drawn,
+            &self.drawer_drawn,
+            &self.sidebar_drawn,
+            &self.workspace_drawn,
+        ] {
             for byte in part.bytes().chain(core::iter::once(0)) {
                 hash ^= u64::from(byte);
                 hash = hash.wrapping_mul(0x0100_0000_01b3);
@@ -728,10 +771,26 @@ impl Drawing {
             self.sidebar_drawn.clone_from(&self.sidebar_wanted);
             scripts.push(draw(&self.sidebar_drawn));
         }
+        if self.workspace_wanted != self.workspace_drawn {
+            self.workspace_drawn.clone_from(&self.workspace_wanted);
+            scripts.push(draw(&self.workspace_drawn));
+        }
+        if self.over_wanted != self.over_drawn {
+            self.over_drawn.clone_from(&self.over_wanted);
+            scripts.push(draw(&self.over_drawn));
+        }
         if let Some(waiting) = self.waiting.take() {
             scripts.push(draft(&waiting));
         }
         scripts
+    }
+
+    /// What stands over the interface is `markup` — the question asked and
+    /// the alert line (`crate::over`): the scripts that bring the page to it,
+    /// once its document has loaded.
+    pub fn over(&mut self, markup: String) -> Vec<String> {
+        self.over_wanted = markup;
+        self.brought()
     }
 
     /// The document said it loaded: the scripts that bring it to what the
@@ -754,17 +813,18 @@ impl Drawing {
         self.brought()
     }
 
-    /// The state shows the drawer `drawer`, the sidebar `sidebar` and, where
-    /// the window holds a state, the footer and the prompt's draft `footer`:
-    /// the scripts that bring the page to all three at once — **the footer's
-    /// first**, so a list the drawer draws finds the prompt that names it in
-    /// `aria-controls` already naming it, and the design system's script
-    /// points the prompt at the list's active option as it enhances the list.
+    /// The state shows the drawer `drawer`, the sidebar `sidebar`, the
+    /// workspace area `workspace` and, where the window holds a state, the
+    /// footer and the prompt's draft `footer`: the scripts that bring the page
+    /// to all of them at once — **the footer's first**, so a list the drawer
+    /// draws finds the prompt that names it in `aria-controls` already naming
+    /// it, and the design system's script points the prompt at the list's
+    /// active option as it enhances the list.
     pub fn parts(
         &mut self,
         footer: Option<(String, &str)>,
         drawer: String,
-        sidebar: String,
+        (sidebar, workspace): (String, String),
     ) -> Vec<String> {
         if let Some((markup, draft)) = footer {
             self.wanted = markup;
@@ -774,6 +834,7 @@ impl Drawing {
         }
         self.drawer_wanted = drawer;
         self.sidebar_wanted = sidebar;
+        self.workspace_wanted = workspace;
         self.brought()
     }
 
@@ -809,6 +870,14 @@ mod tests {
         draw, markup, title_of, view, within,
     };
     use crate::mirror::{By, Drawer, Place, Seat, Shell};
+
+    /// How a row of the info line opens while the line is one line tall: its
+    /// parts set apart by the design system's own step of space.
+    const ROW: &str = "<div class=\"flex items-center gap-x-1\">";
+
+    /// How a row of the info line opens once the line is expanded: a part
+    /// with no room left goes under the one before it.
+    const ROWS: &str = "<div class=\"flex flex-wrap items-center gap-x-1\">";
 
     /// The first run's state as the footer reads it: the drawer and the
     /// sidebar empty, the footer shown and nothing said.
@@ -1230,7 +1299,7 @@ mod tests {
                 .expect("a live content");
             assert!(
                 content.starts_with(
-                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div><svg"
+                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
                 ),
                 "{content}"
             );
@@ -1280,8 +1349,8 @@ mod tests {
     #[test]
     fn the_info_line_expanded_is_a_stop_of_the_keyboard_named_by_the_line() {
         for (locale, named) in [
-            (Locale::En, "info line"),
-            (Locale::PtBR, "linha de informações"),
+            (Locale::En, "Info line"),
+            (Locale::PtBR, "Linha de informações"),
         ] {
             for expanded in [true, false] {
                 let mut shell = first_run();
@@ -1291,10 +1360,10 @@ mod tests {
                 let scroller = if expanded {
                     format!(
                         "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\" \
-                         tabindex=\"0\" role=\"region\" aria-label=\"{named}\"><div><svg"
+                         tabindex=\"0\" role=\"region\" aria-label=\"{named}\">{ROWS}<svg"
                     )
                 } else {
-                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div><svg"
+                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
                         .to_owned()
                 };
                 assert!(
@@ -1428,7 +1497,7 @@ mod tests {
         assert_eq!(built.info.rows.len(), 1, "{:?}", built.info.rows);
         let written = markup(&built);
         let info = line(&written, "info");
-        assert_eq!(info.matches("<div>").count(), 1, "{info}");
+        assert_eq!(info.matches(ROW).count(), 1, "{info}");
         assert!(!info.contains("data-nd-expanded"), "{info}");
     }
 
@@ -1462,7 +1531,7 @@ mod tests {
             assert_eq!(built.info.rows.len(), 4, "{:?}", built.info.rows);
             let written = markup(&built);
             let info = line(&written, "info");
-            assert_eq!(info.matches("<div>").count(), 4, "{info}");
+            assert_eq!(info.matches(ROWS).count(), 4, "{info}");
             assert_eq!(
                 glyphs(info),
                 [
@@ -1519,22 +1588,32 @@ mod tests {
     /// chevron, is a real text area named by `prompt.set`'s display name, and
     /// shows no placeholder.
     #[test]
-    fn the_prompt_opens_with_its_glyph_and_has_no_placeholder() {
-        for locale in Locale::ALL {
-            let written = drawn(&first_run(), production(*locale));
+    fn the_prompt_opens_with_its_glyph_ends_in_its_send_control_and_has_no_placeholder() {
+        for (locale, send) in [(Locale::En, "Send"), (Locale::PtBR, "Enviar")] {
+            let written = drawn(&first_run(), production(locale));
             let prompt = line(&written, "prompt");
-            assert_eq!(glyphs(prompt), ["chevron-right"], "{prompt}");
+            assert_eq!(glyphs(prompt), ["chevron-right", "send"], "{prompt}");
             assert_eq!(values(prompt, "data-nd-prompt"), [super::PROMPT]);
             let area = element(prompt, "<textarea");
             assert_eq!(
                 values(area, "aria-label"),
-                [title_of("prompt.set", *locale).as_str()]
+                [title_of("prompt.set", locale).as_str()]
             );
             assert!(!prompt.contains("placeholder"), "{prompt}");
             assert!(
                 prompt.find("chevron-right") < prompt.find("<textarea"),
                 "{prompt}"
             );
+            // The send control, named in the locale, after the text: the
+            // design system's own, which sends as Enter does, and runs no
+            // command of its own — the page reads it only as a send.
+            let control = element(
+                &prompt[prompt.find("</textarea>").expect("a text area")..],
+                "<button",
+            );
+            assert_eq!(values(control, "aria-label"), [send], "{control}");
+            assert!(control.contains("nd-prompt-send"), "{control}");
+            assert!(!control.contains("data-nd-action"), "{control}");
         }
     }
 
@@ -1604,8 +1683,8 @@ mod tests {
             "Every action the interface perfo",
             Held::Partly(
                 every_act_of_the_window_is_a_command,
-                "the person's answer to a call held for them, which is no command, with the \
-                 confirmation surface later in Stage 16",
+                "the person's answer to a call held for them, which is no command, held by the \
+                 suite in which a real daemon starts the window (`the_window_answers_what_waits.rs`)",
             ),
         ),
         (
@@ -1626,8 +1705,10 @@ mod tests {
             "\"No buttons\" is a visual decisio",
             Held::Partly(
                 the_window_hides_closes_moves_and_resizes_by_command,
-                "moving and resizing by the system's own gestures, which no test drives, on the \
-                 list kept by hand at the Stage's close",
+                "the system's own gestures: the requests a window manager makes for a move, a \
+                 resize and a close, by the real window's suite \
+                 (`the_window_answers_what_waits.rs`), and a compositor's own gesture on the list \
+                 kept by hand at the Stage's close",
             ),
         ),
         (
@@ -1871,10 +1952,7 @@ mod tests {
         (
             "12.7",
             "It starts with a prompt glyph, a",
-            Held::Partly(
-                the_prompt_opens_with_its_glyph_and_has_no_placeholder,
-                "the send control, with the command list and the interface's texts",
-            ),
+            Held::By(the_prompt_opens_with_its_glyph_ends_in_its_send_control_and_has_no_placeholder),
         ),
         (
             "12.7",
@@ -1926,9 +2004,12 @@ mod tests {
             "12.7",
             "Send (the control, or Enter) act",
             Held::Partly(
-                crate::host::tests::the_prompts_list_chooses_completes_and_runs,
-                "the send control, and the info line's sentence for a prompt nothing handles, \
-                 with the interface's texts",
+                crate::host::tests::a_text_nothing_handles_is_said_on_the_info_line,
+                "opening the item chosen on a list, with the pages that are lists; a send on the \
+                 command list or a command's parameters is held by \
+                 `the_prompts_list_chooses_completes_and_runs`, and the send control sending as \
+                 Enter does by the design system's `prompt.js`, which says `nd-prompt-send` for \
+                 both",
             ),
         ),
         (
@@ -2063,8 +2144,8 @@ mod tests {
             "What follows the `;` filters it ",
             Held::Partly(
                 crate::host::tests::the_prompts_list_chooses_completes_and_runs,
-                "the arrows' walk is the design system's `option-list.js`; the send control \
-                 arrives with the interface's texts",
+                "the arrows' walk is the design system's `option-list.js`, and the send control \
+                 sends as Enter does by its `prompt.js`",
             ),
         ),
         (
@@ -2076,12 +2157,14 @@ mod tests {
             "12.11",
             "Its height is capped by a token,",
             Held::Partly(
-                crate::drawer::tests::a_controls_rail_holds_collapse_and_close_whenever_something_is_open,
-                "the cap is `Drawer`'s `--noctua-shell-drawer-max`, which the window's layout \
-                 lets act — held in a real webview by `--probe` in \
-                 `apps/desktop/tests/the_window_opens_hidden.rs`; a drawer shorter than the \
-                 workspace area in a window under 480 CSS pixels tall, and the share \
-                 `drawer.resize` keeps, wait for the design system's `Drawer`",
+                crate::drawer::tests::the_drawer_is_drawn_at_the_share_the_state_holds,
+                "the cap is `Drawer`'s `--noctua-shell-drawer-share-max`, a share of the room \
+                 the footer leaves, which the window's layout lets act — a drawer at its \
+                 share, shorter than the workspace area, is held in a real webview by \
+                 `--probe` in `apps/desktop/tests/the_window_opens_hidden.rs`; that no share \
+                 passes the cap is the design system's and its browser suite's, and that the \
+                 state keeps none past it is \
+                 `the_states_bound_on_the_share_is_the_design_systems_cap`",
             ),
         ),
         (
@@ -2181,27 +2264,38 @@ mod tests {
         (
             "12.17",
             "It says that the local server is",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::By(crate::over::tests::the_line_is_what_the_client_decided),
         ),
         (
             "12.17",
             "It offers restore now, which sta",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Partly(
+                crate::host::tests::an_answer_to_a_held_call_is_no_command,
+                "the control's word is read as the offer the line makes, and what it runs is \
+                 `nc_ipc::alert`'s own test's; a press of it in a real window, starting the \
+                 install's own CLI, is driven by no suite yet",
+            ),
         ),
         (
             "12.17",
             "It shows a countdown; if the dae",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_answers_what_waits.rs",
+                "the_desktop_its_daemon_started_answers_what_waits_and_restores_it",
+            ),
         ),
         (
             "12.17",
             "An explicit stop is respected. W",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::By(crate::over::tests::the_line_is_what_the_client_decided),
         ),
         (
             "12.17",
             "When the daemon returns, the lin",
-            Held::Later("the alert line, later in Stage 16"),
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_follows_its_daemon.rs",
+                "the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat",
+            ),
         ),
         (
             "12.18",
@@ -2285,23 +2379,29 @@ mod tests {
     }
 
     /// Every act of the window is a command: each control of the footer, of
-    /// the drawer's rail and of a surface, and each word the page says, read
-    /// only as one of the closed set it runs (§12.1).
+    /// the drawer's rail and of a surface — a press of which is
+    /// `surfaces.activate` — and each word the page says, read only as one of
+    /// the closed set it runs (§12.1).
     fn every_act_of_the_window_is_a_command() {
         every_action_is_a_command_without_arguments();
         crate::drawer::tests::every_control_and_tab_runs_its_command();
         crate::host::tests::only_the_closed_set_is_read_from_the_webview();
+        crate::host::tests::a_press_of_a_surfaces_control_is_read_as_its_hook_and_its_fields();
         crate::surface::tests::every_control_is_found_by_its_node_and_never_by_its_command();
+        crate::surface::tests::a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs();
     }
 
     /// The window hides, closes, moves and resizes by command: the `w` list
     /// holds its four actions, a close the system asks for is
-    /// `window.close`, and a size or a place the state asks is applied
-    /// (§12.2).
+    /// `window.close`, a size or a place the state asks is applied, and one
+    /// its system gives it is said back as those commands' facts, never one
+    /// the window asked for itself (§12.2).
     fn the_window_hides_closes_moves_and_resizes_by_command() {
         crate::drawer::tests::the_w_list_holds_the_windows_actions_and_nothing_else_is_listed();
         crate::host::tests::a_close_is_window_close_naming_the_window();
         crate::host::tests::a_size_or_a_place_is_applied_once_per_change();
+        crate::host::tests::a_size_or_a_place_the_system_gave_is_said_as_its_commands_fact();
+        crate::host::tests::a_report_of_what_the_window_asked_is_its_own();
     }
 
     /// The info line says what the system's own pointer is over: the window
@@ -2642,10 +2742,38 @@ mod tests {
         );
     }
 
-    /// Two drawings that hold the same markup have one digest, and a change
-    /// of the footer, the drawer or the sidebar changes it.
+    /// What stands over the interface is brought to the page once its
+    /// document has loaded, and only where its markup changed.
     #[test]
-    fn the_digest_is_of_the_three_parts_the_page_holds() {
+    pub(crate) fn what_stands_over_is_drawn_once_loaded_and_only_where_it_changed() {
+        let mut drawing = Drawing::new(markup(&view(None, production(Locale::En))));
+        let none = crate::over::markup(&crate::over::View::default());
+        let line = crate::over::markup(&crate::over::view(
+            None,
+            false,
+            None,
+            Some(nc_ipc::alert::Line {
+                said: nc_ipc::alert::Said::Stopped,
+                offer: nc_ipc::alert::Offer::Start,
+                deadline_ms: None,
+            }),
+            Locale::En,
+        ));
+        assert_eq!(
+            drawing.over(line.clone()),
+            Vec::<String>::new(),
+            "before it loaded"
+        );
+        assert_eq!(drawing.loaded(), [draw(&line)], "once it loaded");
+        assert_eq!(drawing.over(line), Vec::<String>::new(), "unchanged");
+        assert_eq!(drawing.over(none.clone()), [draw(&none)], "taken away");
+    }
+
+    /// Two drawings that hold the same markup have one digest, and a change
+    /// of the footer, the drawer, the sidebar or the workspace area changes
+    /// it.
+    #[test]
+    fn the_digest_is_of_every_part_the_page_holds() {
         let first = markup(&view(None, production(Locale::En)));
         let mut drawing = Drawing::new(first.clone());
         let again = Drawing::new(first);
@@ -2657,20 +2785,35 @@ mod tests {
         assert_ne!(drawing.digest(), held);
         let footer = drawing.digest();
         let hidden = crate::sidebar::markup(&crate::sidebar::View::hidden());
-        drawing.parts(None, "<div id=\"noctua-drawer\">x</div>".to_owned(), hidden);
+        let empty = crate::surface::workspace_markup(None);
+        drawing.parts(
+            None,
+            "<div id=\"noctua-drawer\">x</div>".to_owned(),
+            (hidden, empty.clone()),
+        );
         assert_ne!(drawing.digest(), footer);
         let drawer = drawing.digest();
         drawing.parts(
             None,
             "<div id=\"noctua-drawer\">x</div>".to_owned(),
-            "<div id=\"noctua-sidebar\">x</div>".to_owned(),
+            ("<div id=\"noctua-sidebar\">x</div>".to_owned(), empty),
         );
         assert_ne!(drawing.digest(), drawer);
+        let sidebar = drawing.digest();
+        drawing.parts(
+            None,
+            "<div id=\"noctua-drawer\">x</div>".to_owned(),
+            (
+                "<div id=\"noctua-sidebar\">x</div>".to_owned(),
+                "<div id=\"noctua-workspace\">x</div>".to_owned(),
+            ),
+        );
+        assert_ne!(drawing.digest(), sidebar);
     }
 
-    /// The three parts are brought together and the footer first, so the
-    /// prompt names the list the drawer draws before the list is enhanced;
-    /// a part that did not change is not sent.
+    /// The parts are brought together and the footer first, so the prompt
+    /// names the list the drawer draws before the list is enhanced; a part
+    /// that did not change is not sent.
     #[test]
     fn the_footer_is_brought_before_the_drawer_it_names_a_list_of() {
         let first = markup(&view(None, production(Locale::En)));
@@ -2679,17 +2822,24 @@ mod tests {
         let footer = drawn(&everything(), production(Locale::En));
         let drawer = "<div id=\"noctua-drawer\">x</div>".to_owned();
         let sidebar = "<div id=\"noctua-sidebar\">x</div>".to_owned();
+        let workspace = "<div id=\"noctua-workspace\">x</div>".to_owned();
+        let others = (sidebar.clone(), workspace.clone());
         assert_eq!(
-            drawing.parts(Some((footer.clone(), "")), drawer.clone(), sidebar.clone()),
-            [draw(&footer), draw(&drawer), draw(&sidebar)]
+            drawing.parts(Some((footer.clone(), "")), drawer.clone(), others.clone()),
+            [
+                draw(&footer),
+                draw(&drawer),
+                draw(&sidebar),
+                draw(&workspace)
+            ]
         );
         assert_eq!(
-            drawing.parts(Some((first.clone(), "")), drawer.clone(), sidebar.clone()),
+            drawing.parts(Some((first.clone(), "")), drawer.clone(), others.clone()),
             [draw(&first)],
             "only what changed"
         );
         assert_eq!(
-            drawing.parts(None, drawer, sidebar),
+            drawing.parts(None, drawer, others),
             Vec::<String>::new(),
             "no state, no footer"
         );
@@ -2716,9 +2866,10 @@ mod tests {
                     rows: Vec::new(),
                     expand: title_of("info.expand", Locale::PtBR),
                     collapse: title_of("info.collapse", Locale::PtBR),
-                    named: "linha de informações".to_owned(),
+                    named: "Linha de informações".to_owned(),
                 },
                 prompt: title_of("prompt.set", Locale::PtBR),
+                send: "Enviar".to_owned(),
                 controls: None,
             }
         );

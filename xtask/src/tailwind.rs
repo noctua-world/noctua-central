@@ -26,7 +26,11 @@
 //! utilities above components, so `shrink` on a design system's line gives it
 //! a shrink its own rule withholds — the design system's bridge ([`BRIDGE`], of `noctua-design-dist`
 //! at the release the lockfile holds), which maps every `--color-*` utility
-//! onto a `--nc-color-*` token and declares no colour (`NOCTUA.md §8.5`), and the classes the markup writes, read here and
+//! onto a `--nc-color-*` token and every step of the spacing scale, radius,
+//! type size and weight onto its `--noctua-*` token, declares no colour and
+//! no length of its own, and takes Tailwind's own multiplier out, so a
+//! spacing utility is a step the design system names (`gap-4`) or no rule at
+//! all (`gap-5`) (`NOCTUA.md §8.5`), and the classes the markup writes, read here and
 //! passed as `@source inline(…)` under `source(none)`: Tailwind never scans
 //! the tree, where a Rust keyword such as `static` would become a rule.
 //!

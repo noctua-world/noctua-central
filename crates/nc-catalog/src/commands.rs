@@ -351,7 +351,7 @@ pub const COMMANDS: &[Command] = &[
         resource_selector: "feature:interface",
         reversibility: Reversibility::Read,
         mutating: false,
-        args_schema: "{\"type\":\"object\",\"properties\":{\"share\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":49}},\"required\":[\"share\"],\"additionalProperties\":false}",
+        args_schema: "{\"type\":\"object\",\"properties\":{\"share\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":40}},\"required\":[\"share\"],\"additionalProperties\":false}",
         keybindings: &[],
         arguments: &["share"],
     },

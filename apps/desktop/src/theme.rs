@@ -24,13 +24,12 @@
 //! changes its colours afterwards (§9.6, lessons 1, 2 and 4).
 //!
 //! **What the webview paints where the document has not** is the page's own
-//! background where the design system gives it as data ([`Theme::backdrop`]):
-//! in the dark, the palette's dark surface, read from the palette's own file
-//! of values. In the light the design system's page is white paper, which it
-//! writes as a literal in its sheet and as no value a consumer can read, and
-//! which is the webview's own background, so nothing is set.
+//! background, in both modes, as the design system gives it as data
+//! ([`Theme::backdrop`]): the colour its sheet paints a page of the palette
+//! with in that mode (`Palette::page`), under the backdrop the document is
+//! stamped with — none, so the design system's default.
 
-use noctua_design::model::{Mode, Palette};
+use noctua_design::model::{Backdrop, Mode, Palette};
 
 /// The theme a document is built in: a palette, and a mode that is light or
 /// dark — the system's having been resolved to one of the two.
@@ -41,11 +40,6 @@ pub struct Theme {
     /// The palette.
     palette: Palette,
 }
-
-/// The token the design system's dark page is painted with, through
-/// `--noctua-backdrop` and `--nc-color-surface`, as its palettes' values name
-/// it.
-const DARK_SURFACE: &str = "--nc-neutral-bg-app";
 
 impl Theme {
     /// The theme `mode` and `palette` ask for, the system's mode resolved to
@@ -104,45 +98,14 @@ impl Theme {
     }
 
     /// What the webview paints before the document has, as red, green and
-    /// blue: the palette's dark surface in the dark, and nothing in the
-    /// light, whose page is the webview's own white. Nothing as well for a
-    /// palette whose values the design system does not ship.
+    /// blue: the colour the design system paints a page of this palette with
+    /// in this mode, under its default backdrop — the one a document stamped
+    /// with none is drawn under. Nothing only for a mode that is not one
+    /// appearance, which a theme never holds.
     #[must_use]
-    pub fn backdrop(self) -> Option<[u8; 3]> {
-        if !self.is_dark() {
-            return None;
-        }
-        let name = format!("palettes/{}.json", self.palette.as_str());
-        let (_, values) = noctua_design_dist::FILES
-            .iter()
-            .find(|(shipped, _)| *shipped == name)?;
-        dark_value(values, DARK_SURFACE)
+    pub const fn backdrop(self) -> Option<[u8; 3]> {
+        self.palette.page(self.mode, Backdrop::DEFAULT)
     }
-}
-
-/// The value `token` holds in the dark, of a palette's `values` as the design
-/// system writes them: `{"dark": [[<token>, "#rrggbb"], …], …}`.
-fn dark_value(values: &str, token: &str) -> Option<[u8; 3]> {
-    let mut fields = nc_canon::parse(values).ok()?.into_object()?;
-    let pairs = fields.remove("dark")?.into_array()?;
-    pairs.into_iter().find_map(|pair| {
-        let [name, value] = <[nc_canon::Value; 2]>::try_from(pair.into_array()?).ok()?;
-        if name.into_text()? != token {
-            return None;
-        }
-        rgb(&value.into_text()?)
-    })
-}
-
-/// `#rrggbb`, in lower case as the design system writes it, as red, green
-/// and blue; nothing for any other text.
-fn rgb(hex: &str) -> Option<[u8; 3]> {
-    let digits = hex.strip_prefix('#')?;
-    if digits.len() != 6 {
-        return None;
-    }
-    let bytes = nc_canon::from_hex(digits).ok()?;
-    <[u8; 3]>::try_from(bytes).ok()
 }
 
 /// The stylesheets the design system's own list links, in its order: every
@@ -169,7 +132,7 @@ fn linked(list: &str) -> Vec<&str> {
 mod tests {
     use noctua_design::model::{Mode, Palette};
 
-    use super::{Theme, base_sheets, dark_value, linked, rgb};
+    use super::{Theme, base_sheets, linked};
 
     /// The system's mode is resolved to the one the system prefers, and a
     /// mode chosen is kept whatever the system prefers.
@@ -275,60 +238,38 @@ mod tests {
         }
     }
 
-    /// In the dark, every palette's backdrop is its dark surface's value;
-    /// in the light, there is none.
+    /// Every palette's backdrop, in each mode, is the colour the design
+    /// system's own file of that palette's values gives its page under the
+    /// default backdrop — read here from the file, so the two ways the
+    /// design system says it are held to each other — and the light one is
+    /// never the dark one.
     #[test]
-    fn the_backdrop_is_the_dark_surface_and_nothing_in_the_light() {
+    fn the_backdrop_is_the_palettes_page_in_each_mode() {
         for palette in Palette::ALL {
             let name = format!("palettes/{}.json", palette.as_str());
             let (_, values) = noctua_design_dist::FILES
                 .iter()
                 .find(|(shipped, _)| *shipped == name)
                 .expect("the design system ships every palette's values");
-            let surface = dark_value(values, "--nc-neutral-bg-app").expect("a dark surface");
-            assert_eq!(
-                Theme::chosen(Mode::Dark, palette, false).backdrop(),
-                Some(surface),
-                "{palette:?}"
-            );
-            assert_eq!(
-                Theme::chosen(Mode::Light, palette, true).backdrop(),
-                None,
-                "{palette:?}"
-            );
+            let light = Theme::chosen(Mode::Light, palette, true).backdrop();
+            let dark = Theme::chosen(Mode::Dark, palette, false).backdrop();
+            assert_eq!(light, page(values, "light"), "{palette:?}");
+            assert_eq!(dark, page(values, "dark"), "{palette:?}");
+            assert!(light.is_some() && dark.is_some(), "{palette:?}");
+            assert_ne!(light, dark, "{palette:?}");
         }
     }
 
-    /// A value is read from the dark list alone, by its exact token.
-    #[test]
-    fn a_value_is_the_dark_lists_by_its_token() {
-        let values = r##"{"light": [["--t", "#010203"]], "dark": [["--u", "#0a0b0c"], ["--t", "#a0b0c0"], ["--t-x", "#ffffff"]]}"##;
-        assert_eq!(dark_value(values, "--t"), Some([0xa0, 0xb0, 0xc0]));
-        assert_eq!(dark_value(values, "--u"), Some([0x0a, 0x0b, 0x0c]));
-        assert_eq!(dark_value(values, "--v"), None);
-        assert_eq!(
-            dark_value(r##"{"light": [["--t", "#010203"]]}"##, "--t"),
-            None
-        );
-        assert_eq!(dark_value("not json", "--t"), None);
-        assert_eq!(dark_value(r#"{"dark": [["--t"]]}"#, "--t"), None);
-    }
-
-    /// Only `#rrggbb`, in lower case, is a colour.
-    #[test]
-    fn only_six_hex_digits_are_a_colour() {
-        assert_eq!(rgb("#00ff7f"), Some([0, 255, 127]));
-        for other in [
-            "00ff7f",
-            "#0f7",
-            "#00ff7f00",
-            "#00ff7g",
-            "# 0ff7f",
-            "#00FF7F",
-            "",
-            "#",
-        ] {
-            assert_eq!(rgb(other), None, "{other}");
-        }
+    /// The colour a palette's `values` give its page in `mode` under the
+    /// default backdrop: `{"page": {<mode>: {"plain": "#rrggbb", …}, …}, …}`.
+    fn page(values: &str, mode: &str) -> Option<[u8; 3]> {
+        let mut fields = nc_canon::parse(values).ok()?.into_object()?;
+        let mut modes = fields.remove("page")?.into_object()?;
+        let mut backdrops = modes.remove(mode)?.into_object()?;
+        let hex = backdrops
+            .remove(noctua_design::model::Backdrop::DEFAULT.as_str())?
+            .into_text()?;
+        let bytes = nc_canon::from_hex(hex.strip_prefix('#')?).ok()?;
+        <[u8; 3]>::try_from(bytes).ok()
     }
 }
