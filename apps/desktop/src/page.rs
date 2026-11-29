@@ -184,8 +184,11 @@ pub const DRAFT: &str = "draft";
 /// recorded — the design system's `nd-key-capture-change` — as `capture`, the
 /// capture's name and the chord, or the name alone for one emptied. **And a
 /// key capture listening hears every key that reaches the page**: while one
-/// listens, the window's own hearing below takes no key — Escape and a key of
-/// the menu's table among them — so each is recorded. **The Leader's own chord
+/// listens, the window's own hearing below takes no key, so every key but
+/// Escape is recorded — a key of the menu's table among them — **and Escape
+/// stops it listening and keeps the chord in force**, as the design system's
+/// script does with it, so Escape is never bound there, as the grammar binds
+/// it nowhere (`NC-CHAN-0025`). **The Leader's own chord
 /// never reaches the page where the system holds it**, as it does for every
 /// install but a test's (`crate::host`'s `listened`: an X11 grab, a hotkey of
 /// Windows' or of macOS's, a compositor's binding): the system hands it to

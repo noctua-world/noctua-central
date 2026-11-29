@@ -15,8 +15,8 @@
 //!
 //! **The targets are §12.10's, as its table states them, and never another
 //! number**: a show of the window the daemon keeps ready — and a reopening
-//! after a close, which the table holds to the same row — at most 100 ms at
-//! the median and 200 ms at the 95th percentile; a cold start, with no daemon
+//! after a close or after a crash, which the table holds to the same row — at
+//! most 100 ms at the median and 200 ms at the 95th percentile; a cold start, with no daemon
 //! running, at most 2 s, every one of them; and a key in the prompt line, a
 //! filter step and a focus change each drawn within one frame, 16 ms, at the
 //! 95th percentile.
@@ -63,14 +63,19 @@ const TAKES: &str = "NC_DESKTOP_BENCH_TAKES";
 
 /// How many samples of each scenario the benchmark takes, and the one count
 /// each is judged with: five cold starts, a hundred shows and a hundred
-/// reopenings, and two hundred steps of each kind.
-pub(crate) const TAKEN: [(&str, usize); 6] = [
+/// reopenings, two hundred steps of each kind, and twenty reopenings after a
+/// crash — fewer, since each waits for the window it kills to have run as
+/// long as the daemon asks of one before it starts another of its own accord
+/// (`nc_daemon::desktop::RESTARTED_AFTER`, five seconds), so twenty take two
+/// minutes and the 95th percentile is still a sample of its own.
+pub(crate) const TAKEN: [(&str, usize); 7] = [
     ("cold", 5),
     ("show", 100),
     ("reopen", 100),
     ("key", 200),
     ("focus", 200),
     ("filter", 200),
+    ("crash", 20),
 ];
 
 /// `counts` as the suite is told them: each scenario, `=` and its count,
@@ -148,10 +153,11 @@ pub(crate) struct Target {
 
 /// Every target, in the order §12.10's table states them: with no daemon
 /// running, every cold start within 2 s; with one running, a show — and a
-/// reopening after a close, held to the same row — within 100 ms at the
-/// median and 200 ms at the 95th percentile; and a key in the prompt line, a
-/// filter step and a focus change each within one frame, 16 ms, at the 95th.
-pub(crate) const TARGETS: [Target; 8] = [
+/// reopening after a close or after a crash, held to the same row — within
+/// 100 ms at the median and 200 ms at the 95th percentile; and a key in the
+/// prompt line, a filter step and a focus change each within one frame,
+/// 16 ms, at the 95th.
+pub(crate) const TARGETS: [Target; 10] = [
     Target {
         scenario: "cold",
         statistic: Statistic::Every,
@@ -174,6 +180,16 @@ pub(crate) const TARGETS: [Target; 8] = [
     },
     Target {
         scenario: "reopen",
+        statistic: Statistic::P95,
+        limit: 200_000,
+    },
+    Target {
+        scenario: "crash",
+        statistic: Statistic::Median,
+        limit: 100_000,
+    },
+    Target {
+        scenario: "crash",
         statistic: Statistic::P95,
         limit: 200_000,
     },
@@ -577,9 +593,10 @@ mod tests {
     };
 
     /// The targets are §12.10's table, as it states them, and no other
-    /// number: every cold start within 2 s; a show and a reopening within
-    /// 100 ms at the median and 200 ms at the 95th percentile; and a key, a
-    /// filter step and a focus change within one frame, 16 ms, at the 95th.
+    /// number: every cold start within 2 s; a show, a reopening and a
+    /// reopening after a crash within 100 ms at the median and 200 ms at the
+    /// 95th percentile; and a key, a filter step and a focus change within one
+    /// frame, 16 ms, at the 95th.
     #[test]
     fn the_targets_are_the_ones_the_table_states() {
         let stated: Vec<(&str, &str, u64)> = TARGETS
@@ -594,6 +611,8 @@ mod tests {
                 ("show", "p95", 200_000),
                 ("reopen", "p50", 100_000),
                 ("reopen", "p95", 200_000),
+                ("crash", "p50", 100_000),
+                ("crash", "p95", 200_000),
                 ("key", "p95", 16_000),
                 ("filter", "p95", 16_000),
                 ("focus", "p95", 16_000),
@@ -618,9 +637,10 @@ mod tests {
     }
 
     /// The benchmark takes the counts this tree states — five cold starts, a
-    /// hundred shows and a hundred reopenings, and two hundred steps of each
-    /// kind — of every scenario a target judges and of no other, and tells
-    /// the suite them in the one shape it reads.
+    /// hundred shows and a hundred reopenings, two hundred steps of each kind
+    /// and twenty reopenings after a crash — of every scenario a target
+    /// judges and of no other, and tells the suite them in the one shape it
+    /// reads.
     #[test]
     fn the_counts_are_the_ones_the_documents_state() {
         assert_eq!(
@@ -632,6 +652,7 @@ mod tests {
                 ("key", 200),
                 ("focus", 200),
                 ("filter", 200),
+                ("crash", 20),
             ]
         );
         let judged: std::collections::BTreeSet<&str> =
@@ -641,7 +662,7 @@ mod tests {
         assert_eq!(judged, counted);
         assert_eq!(
             takes(&TAKEN),
-            "cold=5 show=100 reopen=100 key=200 focus=200 filter=200"
+            "cold=5 show=100 reopen=100 key=200 focus=200 filter=200 crash=20"
         );
     }
 
@@ -786,7 +807,8 @@ mod tests {
     }
 
     /// A planted slowdown fails the judgement: what this machine measured — a
-    /// show taking 9 ms, a cold start 430 ms, a step 5 ms — slowed past each
+    /// show taking 9 ms, a reopening after a crash 65 ms, a cold start
+    /// 430 ms, a step 5 ms — slowed past each
     /// target by the least that crosses it fails that target and no other;
     /// and a target whose scenario holds no sample is refused.
     #[test]
@@ -794,6 +816,7 @@ mod tests {
         let measured = |scenario: &str| match scenario {
             "cold" => 430_000,
             "show" | "reopen" => 9_000,
+            "crash" => 65_000,
             _ => 5_000,
         };
         for target in TARGETS {
@@ -872,13 +895,14 @@ mod tests {
         assert_eq!(lines.len(), 2 + TARGETS.len(), "{text}");
         assert!(lines[0].starts_with("# "), "{text}");
         assert_eq!(lines[2], "cold\tmax\t4\t9440\t2000000\theld");
-        assert_eq!(lines[8], "filter\tp95\t4\t21440\t16000\tmissed");
+        assert_eq!(lines[7], "crash\tp50\t4\t9440\t100000\theld");
+        assert_eq!(lines[10], "filter\tp95\t4\t21440\t16000\tmissed");
         assert_eq!(
             said(&judged[1]),
             "show p50 9.4 ms, within 100.0 ms — 4 sample(s), 9.4 ms to 9.4 ms"
         );
         assert_eq!(
-            said(&judged[6]),
+            said(&judged[8]),
             "filter p95 21.4 ms, past 16.0 ms — 4 sample(s), 21.4 ms to 21.4 ms"
         );
     }

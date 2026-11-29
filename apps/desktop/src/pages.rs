@@ -14,8 +14,10 @@
 //! | `settings` on a setting | that one setting, drawn from its set's argument schema over what its read answered ([`fields`]) | its `settings.<setting>.set`, with the read's answer changed where the person changed it |
 //! | `help` | every page an install carries that the help pages list, and every entry's wiki text | `page.open` with the page |
 //! | `help` on a page | the page, drawn from the one reader's tree through the design system's `Prose` | `page.open` with a page it links |
-//! | `dev` | every read of `dev.` the registry holds, and every page generated from a registry | `page.open` with the page |
+//! | `dev` | every read of `dev.` the registry holds, the registries page, and every page generated from a registry | `page.open` with the page |
 //! | `dev` on a read | its answer, drawn as the fields and the rows it holds — a page at a time where the read takes `from`, the live log followed | `page.into` with where the next page starts; `page.back` |
+//! | `dev` on the registries | every entry of every registry the prompt's text finds, best first, and where the window is wide enough the entry the keyboard is on whole, in a column on the right | `page.into` with the entry |
+//! | `dev` on an entry of a registry | everything the entry holds | `page.back` |
 //! | `dev` on a page | the generated page, as help draws one | `page.open` with a page it links |
 //!
 //! **Each setting is one page, drawn from one command's schema**
@@ -45,6 +47,16 @@
 //! it; and to an `https` address by nothing — the webview navigates nowhere
 //! (`crate::page::POLICY`), so the address is drawn as text after the link's.
 //!
+//! **The registries page is documentation, not a launcher** (§12.16): it lists
+//! every entry of every registry as the pages generated from them write it
+//! ([`registered`]) — so an entry, a field or a registry the catalog gains
+//! reaches it with no code of this window's — **filtered from the prompt
+//! line**, by the one fuzzy core and coloured per word as the command list is
+//! (`crate::commands`), and shows the entry the system's keyboard is on, or
+//! the first listed, whole in a column on its right where the window is wide
+//! enough to hold one; choosing an entry opens it alone, which is how a
+//! narrow window reads one.
+//!
 //! **A dev page is drawn from its answer, whatever the answer holds**: a field
 //! by its name and its value, a list of objects as a table of their fields,
 //! so a count, a table or a field the kernel gains reaches the page with no
@@ -65,8 +77,17 @@
 //! wiki text a help page's as `wiki/<locale>/<registry>/<name>`; a word of a
 //! setting is said by the interface's own text for it where the registry holds
 //! one, by its locale's own name where it is a locale's tag, and as written
-//! otherwise; and a field the kernel's answer names is drawn by that name, as
-//! written, since it is the answer's and no person's text.
+//! otherwise; a field the kernel's answer names is drawn by that name, as
+//! written, since it is the answer's and no person's text; **an entry of a
+//! registry is what its generated page writes in one of the two shapes the
+//! compiler writes an entry in** — a heading that is one name in code, what
+//! follows it to the next such heading its fields, or a row of a table opening
+//! with one name in code, under no such heading or naming a member of the one
+//! it is under — and is chosen by its page and its place among that page's
+//! entries, `<page>/<n>`; the prompt's text filters the registries page
+//! wherever it is drawn, while it opens no list of its own (`;`, `:`) and is
+//! not `/`'s, and asks for nothing; and the column is drawn at the design
+//! system's `md` breakpoint and wider.
 
 use core::time::Duration;
 
@@ -118,6 +139,246 @@ const WORDS: [(&str, &str, Text); 6] = [
     ("footer", "hidden", Text::SettingsFooterHidden),
     ("language", "system", Text::SettingsLanguageSystem),
 ];
+
+/// The dev page's topic the registries page is opened on.
+pub const REGISTRIES: &str = "registries";
+
+/// What an entry of a registry holds, as the page generated from that
+/// registry writes it, each part as its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Held {
+    /// A field: its name, and what it holds.
+    Field(String, String),
+    /// What the page says of the entry, in a paragraph of its own.
+    Said(String),
+    /// A table of the entry's own: its head, and its rows.
+    Table(Vec<String>, Vec<Vec<String>>),
+    /// A block of code: its kind, and its text.
+    Code(String, String),
+}
+
+/// One entry of a registry, as the page generated from that registry writes
+/// it (`NOCTUA.md §12.16`, §20.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Registered {
+    /// What it is chosen by: the page it is on, a `/` and its place among
+    /// that page's entries.
+    pub value: String,
+    /// Its registry, by the title of the page generated from it.
+    pub registry: String,
+    /// Its name, as its page writes it in code.
+    pub name: String,
+    /// Everything it holds, in its page's order.
+    pub holds: Vec<Held>,
+}
+
+/// The one name `inlines` are, where they are one span of code and nothing
+/// else.
+fn one_name(inlines: &[Inline]) -> Option<&str> {
+    match inlines {
+        [Inline::Code(name)] => Some(name),
+        _ => None,
+    }
+}
+
+/// Every entry the page `name`, titled `title`, generated from a registry,
+/// writes in `document`, in its order: **a heading of the second level that
+/// is one name in code** — everything under it up to the next heading of its
+/// level or above its fields, a key's table a field for each row, named by
+/// the row and, where the table has more than one column of values, by the
+/// column; a paragraph, a table of its own and a block of code each held as
+/// written — **and a row of a table whose head opens with a name** that opens
+/// with one name in code, under no such heading or naming a member of the one
+/// it is under (`<entry>.<member>`), each column of it a field.
+#[must_use]
+pub fn entries_of(name: &str, title: &str, document: &nc_markdown::Document) -> Vec<Registered> {
+    let texts = |cells: &[Vec<Inline>]| cells.iter().map(|cell| plain(cell)).collect::<Vec<_>>();
+    let mut found: Vec<Registered> = Vec::new();
+    let mut under: Option<usize> = None;
+    let entry = |found: &mut Vec<Registered>, named: &str, holds: Vec<Held>| {
+        let value = format!("{name}/{}", found.len());
+        found.push(Registered {
+            value,
+            registry: title.to_owned(),
+            name: named.to_owned(),
+            holds,
+        });
+        found.len() - 1
+    };
+    for block in &document.blocks {
+        match block {
+            Block::Heading { level, text } => {
+                if *level <= 2 {
+                    under = None;
+                }
+                if *level == 2
+                    && let Some(named) = one_name(text)
+                {
+                    under = Some(entry(&mut found, named, Vec::new()));
+                }
+            }
+            Block::Table { head, rows } => {
+                let head = texts(head);
+                let keyed = head.first().is_none_or(String::is_empty);
+                match under {
+                    Some(at) if keyed => {
+                        for row in rows {
+                            let row = texts(row);
+                            let Some((key, values)) = row.split_first() else {
+                                continue;
+                            };
+                            for (column, value) in head.iter().skip(1).zip(values) {
+                                let named = if head.len() > 2 {
+                                    format!("{key} ({column})")
+                                } else {
+                                    key.clone()
+                                };
+                                found[at].holds.push(Held::Field(named, value.clone()));
+                            }
+                        }
+                    }
+                    _ if keyed => {}
+                    _ => {
+                        let member = under.map(|at| format!("{}.", found[at].name));
+                        let mut kept = Vec::new();
+                        for row in rows {
+                            let named =
+                                row.first().and_then(|cell| one_name(cell)).filter(|named| {
+                                    member
+                                        .as_ref()
+                                        .is_none_or(|member| named.starts_with(member))
+                                });
+                            match named {
+                                Some(named) => {
+                                    let holds = head
+                                        .iter()
+                                        .zip(texts(row))
+                                        .map(|(column, value)| Held::Field(column.clone(), value))
+                                        .collect();
+                                    entry(&mut found, named, holds);
+                                }
+                                None => kept.push(texts(row)),
+                            }
+                        }
+                        if let Some(at) = under
+                            && !kept.is_empty()
+                        {
+                            found[at].holds.push(Held::Table(head, kept));
+                        }
+                    }
+                }
+            }
+            Block::Paragraph(text) => {
+                if let Some(at) = under {
+                    found[at].holds.push(Held::Said(plain(text)));
+                }
+            }
+            Block::Code { info, text } => {
+                if let Some(at) = under {
+                    found[at]
+                        .holds
+                        .push(Held::Code((*info).to_owned(), text.clone()));
+                }
+            }
+            Block::List { .. } | Block::Quote(_) | Block::Break => {}
+        }
+    }
+    found
+}
+
+/// Every entry of every registry, as the pages generated from them write it
+/// ([`entries_of`]), the pages in the order an install carries them: read
+/// once, since what an install carries never changes while it runs.
+#[must_use]
+pub fn registered() -> &'static [Registered] {
+    /// Every entry, read the first time one is asked for.
+    static READ: std::sync::OnceLock<Vec<Registered>> = std::sync::OnceLock::new();
+    READ.get_or_init(|| {
+        nc_pages::PAGES
+            .iter()
+            .filter(|page| page.dev)
+            .flat_map(|page| {
+                let title = page.title().unwrap_or_else(|_| page.name.to_owned());
+                page.document()
+                    .map(|document| entries_of(page.name, &title, &document))
+                    .unwrap_or_default()
+            })
+            .collect()
+    })
+}
+
+/// What an entry of a registry is found by: its name, and its registry's
+/// title.
+fn items() -> &'static [nc_fuzzy::Item] {
+    /// Every entry's item, built the first time one is matched.
+    static BUILT: std::sync::OnceLock<Vec<nc_fuzzy::Item>> = std::sync::OnceLock::new();
+    BUILT.get_or_init(|| {
+        registered()
+            .iter()
+            .map(|entry| {
+                nc_fuzzy::Item::new([
+                    (nc_fuzzy::Role::Name, entry.name.as_str()),
+                    (nc_fuzzy::Role::Tag, entry.registry.as_str()),
+                ])
+            })
+            .collect()
+    })
+}
+
+/// What the prompt's `draft` filters a list by: the whole of it, unless it
+/// opens the command list (`;`, `:`) or is `/`'s, which nothing claims —
+/// then nothing, and every entry is listed.
+#[must_use]
+pub fn filter_of(draft: &str) -> &str {
+    if draft.starts_with([';', ':', '/']) {
+        ""
+    } else {
+        draft
+    }
+}
+
+/// One entry listed on the registries page: the entry, and the characters
+/// of its name each word of the query matched, in `MatchText`'s grammar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The entry.
+    pub entry: Registered,
+    /// Its name's hits; nothing for an empty query.
+    pub hits: Option<String>,
+}
+
+/// Every entry of every registry `typed` finds, best first — every one in
+/// their order for an empty query — each with the hits on its name; nothing
+/// for a query past the core's bound.
+#[must_use]
+pub fn found(typed: &str) -> Vec<Found> {
+    let Ok(query) = nc_fuzzy::Query::parse(typed) else {
+        return Vec::new();
+    };
+    let entries = registered();
+    nc_fuzzy::Matcher::new()
+        .ranked(&query, items())
+        .iter()
+        .map(|ranked| {
+            let entry = &entries[ranked.index()];
+            Found {
+                hits: (!query.is_empty()).then(|| {
+                    crate::commands::hits(
+                        &entry.name,
+                        ranked.found().hits().iter().map(|hit| {
+                            if hit.field() == 0 {
+                                hit.positions()
+                            } else {
+                                &[]
+                            }
+                        }),
+                    )
+                }),
+                entry: entry.clone(),
+            }
+        })
+        .collect()
+}
 
 /// Where a help page or a generated dev page comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,6 +474,9 @@ pub enum Topic {
     Text(Source),
     /// The dev list.
     Dev,
+    /// The registries page, or the entry of a registry it went into, by
+    /// what that entry is chosen by.
+    Registries(Option<String>),
     /// A dev page over a read of `dev.`: the command, and where the page of
     /// rows starts, for a read that takes `from` and a page that went into
     /// one.
@@ -312,6 +576,8 @@ pub fn topic_of(page: &Page, commands: &Commands) -> Option<Topic> {
                         .flatten(),
                     command: read,
                 }
+            } else if topic == REGISTRIES {
+                Topic::Registries(page.trail.last().cloned())
             } else {
                 topic
                     .strip_prefix("docs/")
@@ -351,6 +617,26 @@ pub fn read_of(topic: &Topic, commands: &Commands) -> Option<(String, Value)> {
             from.map_or_else(empty, |from| {
                 Value::object([("from", Value::Integer(i64::try_from(from).unwrap_or(0)))])
             }),
+        )),
+        _ => None,
+    }
+}
+
+/// What a send of the prompt runs on `view`, a page the prompt's text
+/// filters (`NOCTUA.md §12.7`, "on a list it opens the selected item"): on
+/// the registries page, the entry drawn whole opened alone, as choosing it
+/// does; nothing on any other page, or where it lists nothing.
+#[must_use]
+pub fn sent_on(view: &View) -> Option<(String, Value)> {
+    match &view.shows {
+        Shows::Registries {
+            whole: Some(entry), ..
+        } => Some((
+            "page.into".to_owned(),
+            Value::object([
+                ("page", identifier(view.page)),
+                ("topic", Value::text(&entry.value)),
+            ]),
         )),
         _ => None,
     }
@@ -692,6 +978,18 @@ pub enum Shows {
     },
     /// A help page, or a generated dev page.
     Text(Source),
+    /// The registries page.
+    Registries {
+        /// Its heading, and its list's name.
+        heading: String,
+        /// Every entry the prompt's text finds, best first.
+        found: Vec<Found>,
+        /// The entry drawn whole beside the list, where the window is wide
+        /// enough: the one the system's keyboard is on, or the first listed.
+        whole: Option<Registered>,
+    },
+    /// One entry of a registry, alone.
+    Registered(Registered),
     /// A dev page over a read.
     Read {
         /// Its read's display name.
@@ -927,13 +1225,16 @@ fn rows_of(
 
 /// What `topic` shows, as `page` drawn in `place` and in `locale`, with the
 /// commands `commands` the registry holds, what its read came to, `answer`,
-/// and the refusal of a key capture's chord that stands on it, `refusal`.
+/// the refusal of a key capture's chord that stands on it, `refusal`, what
+/// the prompt filters a list by, `typed` ([`filter_of`]), and what the
+/// system's keyboard is on, `selected`.
 #[must_use]
 pub fn view(
     (page, topic): (&Page, &Topic),
     place: Place,
     commands: &Commands,
     (answer, refusal): (Option<&Answer>, Option<&Refusal>),
+    (typed, selected): (&str, Option<&str>),
     locale: Locale,
 ) -> View {
     let refused = |answer: Option<&Answer>| match answer {
@@ -968,6 +1269,26 @@ pub fn view(
         Topic::Help => help_shown(locale),
         Topic::Dev => dev_shown(commands, locale),
         Topic::Text(source) => Shows::Text(*source),
+        Topic::Registries(None) => {
+            let found = found(typed);
+            let whole = found
+                .iter()
+                .find(|one| Some(one.entry.value.as_str()) == selected)
+                .or_else(|| found.first())
+                .map(|one| one.entry.clone());
+            Shows::Registries {
+                heading: crate::text::said(Text::PageRegistries, locale),
+                found,
+                whole,
+            }
+        }
+        Topic::Registries(Some(value)) => registered()
+            .iter()
+            .find(|entry| entry.value == *value)
+            .map_or_else(
+                || Shows::Unknown(crate::text::said(Text::PageNothing, locale)),
+                |entry| Shows::Registered(entry.clone()),
+            ),
         Topic::Read { command, from } => {
             let paged = commands.named(command).is_some_and(is_paged) && !is_followed(command);
             let answer = refused(answer);
@@ -1005,7 +1326,10 @@ pub fn view(
 #[must_use]
 pub fn identity(view: &View) -> Option<crate::footer::Identity> {
     let title = match &view.shows {
-        Shows::Settings { heading, .. } | Shows::Listed { heading, .. } => heading.clone(),
+        Shows::Settings { heading, .. }
+        | Shows::Listed { heading, .. }
+        | Shows::Registries { heading, .. } => heading.clone(),
+        Shows::Registered(entry) => entry.name.clone(),
         Shows::Setting { title, .. } | Shows::Read { title, .. } => title.clone(),
         Shows::Text(source) => source.title(),
         Shows::Unknown(_) => return None,
@@ -1100,8 +1424,8 @@ fn help_shown(locale: Locale) -> Shows {
 }
 
 /// The dev list, in `locale`: every read of `dev.` the registry holds,
-/// `commands`, by its display name and its line, then every page generated
-/// from a registry, by its title.
+/// `commands`, by its display name and its line, then the registries page,
+/// then every page generated from a registry, by its title.
 fn dev_shown(commands: &Commands, locale: Locale) -> Shows {
     Shows::Listed {
         kind: "dev",
@@ -1120,6 +1444,12 @@ fn dev_shown(commands: &Commands, locale: Locale) -> Shows {
                     }
                 })
             })
+            .chain([Entry {
+                value: REGISTRIES.to_owned(),
+                label: crate::text::said(Text::PageRegistries, locale),
+                detail: None,
+                selected: false,
+            }])
             .chain(
                 nc_pages::PAGES
                     .iter()
@@ -1160,6 +1490,8 @@ pub enum Part {
     Settings,
     /// A list of pages: the help list or the dev list.
     Pages,
+    /// The registries page's entries.
+    Registries,
     /// A setting's field of a closed set of words, by its path.
     Field(String),
 }
@@ -1254,6 +1586,7 @@ pub fn list_name(place: Place, part: &Part) -> String {
         Part::Categories => "categories".to_owned(),
         Part::Settings => "settings".to_owned(),
         Part::Pages => "pages".to_owned(),
+        Part::Registries => "registries".to_owned(),
         Part::Field(path) => format!("field-{path}"),
     };
     format!("noctua-{}-{named}", letter(place))
@@ -1270,6 +1603,7 @@ pub fn listed(name: &str) -> Option<(Place, Part)> {
         "categories" => Part::Categories,
         "settings" => Part::Settings,
         "pages" => Part::Pages,
+        "registries" => Part::Registries,
         _ => Part::Field(
             part.strip_prefix("field-")
                 .filter(|path| is_a_path(path))?
@@ -1457,6 +1791,15 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
             ]),
         )
     };
+    let into = |topic: &str| {
+        (
+            "page.into".to_owned(),
+            Value::object([
+                ("page", identifier(view.page)),
+                ("topic", Value::text(topic)),
+            ]),
+        )
+    };
     let holds = |entries: &[Entry], value: &str| entries.iter().any(|entry| entry.value == value);
     let answered = match answer {
         Some(Answer::Answered(value)) => Some(value),
@@ -1470,13 +1813,7 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
                 ..
             },
             Shows::Settings { categories, .. },
-        ) if holds(categories, value) => Some((
-            "page.into".to_owned(),
-            Value::object([
-                ("page", identifier(view.page)),
-                ("topic", Value::text(value)),
-            ]),
-        )),
+        ) if holds(categories, value) => Some(into(value)),
         (
             Word::Picked {
                 part: Part::Settings,
@@ -1494,6 +1831,14 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
             Shows::Listed { kind, entries, .. },
         ) if holds(entries, value) => Some(open(kind, value)),
         (
+            Word::Picked {
+                part: Part::Registries,
+                value,
+                ..
+            },
+            Shows::Registries { found, .. },
+        ) if found.iter().any(|one| one.entry.value == *value) => Some(into(value)),
+        (
             _,
             Shows::Setting {
                 form: Some(Ok(fields)),
@@ -1507,18 +1852,12 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
             Shows::Read {
                 next: Some(next), ..
             },
-        ) => Some((
-            "page.into".to_owned(),
-            Value::object([
-                ("page", identifier(view.page)),
-                ("topic", Value::text(next.to_string())),
-            ]),
-        )),
+        ) => Some(into(&next.to_string())),
         (
             Word::Pressed {
                 press: Press::Back, ..
             },
-            Shows::Read { back: true, .. },
+            Shows::Read { back: true, .. } | Shows::Registered(_),
         ) => Some((
             "page.back".to_owned(),
             Value::object([("page", identifier(view.page))]),
@@ -1739,6 +2078,45 @@ pub fn ThePage(view: View) -> Element {
                 Shows::Text(source) => rsx! {
                     Written { place, locale, source }
                 },
+                Shows::Registries { heading, found, whole } => rsx! {
+                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                    div { class: "flex flex-row gap-8",
+                        div { class: "flex-1",
+                            OptionList { name: list_name(place, &Part::Registries), label: heading,
+                                empty_label: crate::text::said(Text::PageNothing, locale),
+                                for one in found {
+                                    OptionItem {
+                                        value: one.entry.value,
+                                        label: one.entry.name,
+                                        hits: one.hits,
+                                        detail: one.entry.registry,
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(entry) = whole {
+                            // **Where there is room**: from the design
+                            // system's `md` breakpoint on, a column on the
+                            // right; narrower, the entry chosen opens alone.
+                            div { class: "hidden md:flex md:flex-col flex-1 gap-2",
+                                "data-noctua-whole": "{entry.value}",
+                                Whole { place, entry: entry.clone() }
+                            }
+                        }
+                    }
+                },
+                Shows::Registered(entry) => rsx! {
+                    Whole { place, entry }
+                    div { class: "flex flex-row flex-wrap gap-2",
+                        Button {
+                            variant: ButtonVariant::Outline,
+                            tone: ButtonTone::Neutral,
+                            size: ButtonSize::Small,
+                            label: crate::text::said(Text::PageBack, locale),
+                            action: press_word(place, &Press::Back),
+                        }
+                    }
+                },
                 Shows::Read { title, answer, follows, next, back } => rsx! {
                     Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
                     match answer {
@@ -1804,6 +2182,14 @@ fn shown_as(shows: &Shows) -> String {
         ),
         Shows::Listed { kind, .. } => format!("{kind}:-"),
         Shows::Text(source) => format!("text:{}", source.topic()),
+        Shows::Registries { found, whole, .. } => format!(
+            "registries:{}:{}",
+            found.len(),
+            whole
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |entry| entry.value.clone())
+        ),
+        Shows::Registered(entry) => format!("entry:{}", entry.value),
         Shows::Read { answer, .. } => format!(
             "read:{}",
             read(
@@ -1812,6 +2198,61 @@ fn shown_as(shows: &Shows) -> String {
             )
         ),
         Shows::Unknown(_) => "unknown:-".to_owned(),
+    }
+}
+
+/// An entry of a registry whole: its name and its registry, then everything
+/// it holds in its page's order — a field a paragraph of its own, its name
+/// strong before what it holds, and each paragraph, table and block of code
+/// as written.
+#[component]
+fn Whole(place: Place, entry: Registered) -> Element {
+    let Registered {
+        value,
+        registry,
+        name,
+        holds,
+    } = entry;
+    let at = value.replace('/', "-");
+    rsx! {
+        Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { "{name}" } }
+        Paragraph { tone: ParagraphTone::Muted, "{registry}" }
+        for (index, held) in holds.into_iter().enumerate() {
+            match held {
+                Held::Field(field, text) => rsx! {
+                    Paragraph { Strong { "{field}" } " " "{text}" }
+                },
+                Held::Said(text) => rsx! {
+                    Paragraph { "{text}" }
+                },
+                Held::Table(head, rows) => rsx! {
+                    Table {
+                        name: format!("noctua-{}-whole-{at}-{index}", letter(place)),
+                        caption: head.join(", "),
+                        hide_caption: true,
+                        TableSection { kind: TableSectionKind::Head,
+                            TableRow {
+                                for cell in head {
+                                    TableHeaderCell { "{cell}" }
+                                }
+                            }
+                        }
+                        TableSection { kind: TableSectionKind::Body,
+                            for row in rows {
+                                TableRow {
+                                    for cell in row {
+                                        TableCell { "{cell}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                Held::Code(info, text) => rsx! {
+                    CodeBlock { code: text, language: (!info.is_empty()).then_some(info) }
+                },
+            }
+        }
     }
 }
 
@@ -2253,9 +2694,9 @@ pub(crate) mod tests {
     use nc_catalog::interface::Text;
 
     use super::{
-        Answer, Blocks, Entry, FOLLOWS_EVERY, Field, Kept, Part, Press, Shows, Source, Topic, View,
-        Word, edited, fields, followed, markup, read_of, removed, runs, settings_of, slug_of,
-        topic_of, view,
+        Answer, Blocks, Entry, FOLLOWS_EVERY, Field, Held, Kept, Part, Press, Registered, Shows,
+        Source, Topic, View, Word, edited, entries_of, fields, followed, markup, read_of,
+        registered, removed, runs, settings_of, slug_of, topic_of, view,
     };
     use crate::commands::{Command, Commands, Texts};
     use crate::mirror::{Kind, Page, Place};
@@ -2281,6 +2722,7 @@ pub(crate) mod tests {
             Place::Workspace,
             &commands,
             (answer, None),
+            ("", None),
             locale,
         )
     }
@@ -2820,6 +3262,7 @@ pub(crate) mod tests {
                 Place::Workspace,
                 &commands,
                 (kept.answer(), kept.refusal()),
+                ("", None),
                 Locale::En,
             ))
         };
@@ -3096,6 +3539,7 @@ pub(crate) mod tests {
             Place::Workspace,
             &commands,
             (None, None),
+            ("", None),
             Locale::En,
         );
         let Shows::Listed { kind, entries, .. } = &drawn.shows else {
@@ -3104,7 +3548,15 @@ pub(crate) mod tests {
         assert_eq!(*kind, "dev");
         let values: Vec<&str> = entries.iter().map(|entry| entry.value.as_str()).collect();
         for read in [
-            "limits", "plugins", "sessions", "agents", "policy", "logs", "journal", "gained",
+            "limits",
+            "plugins",
+            "sessions",
+            "agents",
+            "policy",
+            "logs",
+            "journal",
+            "gained",
+            super::REGISTRIES,
         ] {
             assert!(values.contains(&read), "{read}: {values:?}");
         }
@@ -3140,6 +3592,7 @@ pub(crate) mod tests {
             Place::Workspace,
             &commands,
             (Some(&answer), None),
+            ("", None),
             Locale::En,
         ));
         for drawn in [
@@ -3462,6 +3915,7 @@ pub(crate) mod tests {
                 Part::Categories,
                 Part::Settings,
                 Part::Pages,
+                Part::Registries,
                 Part::Field("mode".to_owned()),
             ] {
                 assert_eq!(
@@ -3559,6 +4013,398 @@ pub(crate) mod tests {
                 Locale::En
             )),
             None
+        );
+    }
+
+    /// The entries the registries page lists of the page generated from
+    /// `registry`, by their names.
+    fn names_in(registry: &str) -> Vec<String> {
+        registered()
+            .iter()
+            .filter(|entry| entry.value.split_once('/').map(|(page, _)| page) == Some(registry))
+            .map(|entry| entry.name.clone())
+            .collect()
+    }
+
+    /// Every entry of every registry is listed, read from the page generated
+    /// from it, by its name — every command, error code, category and set of
+    /// them, capability and interface given to every plugin, log event,
+    /// bounded table and limit, external identifier, interface text,
+    /// notification and email — each chosen by a value of its own, and no
+    /// log event's field among them (§12.16, §20.4).
+    #[test]
+    fn every_entry_of_every_registry_is_listed_from_its_page() {
+        let must = |registry: &str, names: &[&str]| {
+            let found = names_in(registry);
+            for name in names {
+                assert!(
+                    found.iter().any(|one| one == name),
+                    "{registry}: {name} is not listed"
+                );
+            }
+        };
+        must(
+            "commands",
+            &nc_catalog::COMMANDS
+                .iter()
+                .map(|command| command.name)
+                .collect::<Vec<_>>(),
+        );
+        let mut categories: Vec<&str> = nc_catalog::CATEGORY_SETS
+            .iter()
+            .map(|set| set.name)
+            .collect();
+        categories.extend(nc_catalog::CATEGORIES.iter().map(|category| category.name));
+        must("categories", &categories);
+        must(
+            "errors",
+            &nc_catalog::ErrorCode::ALL
+                .iter()
+                .map(|code| code.code())
+                .collect::<Vec<_>>(),
+        );
+        let mut capabilities: Vec<&str> = nc_catalog::CAPABILITIES
+            .iter()
+            .map(|capability| capability.name)
+            .collect();
+        capabilities.extend(nc_catalog::UNGATED.iter().map(|ungated| ungated.interface));
+        must("capabilities", &capabilities);
+        must(
+            "log-events",
+            &nc_catalog::EVENTS
+                .iter()
+                .map(|event| event.name)
+                .collect::<Vec<_>>(),
+        );
+        let mut limits: Vec<&str> = nc_catalog::TABLES.iter().map(|table| table.name).collect();
+        limits.extend(["payload_bytes", "pump_every_ms", "dev_page_max"]);
+        must("limits", &limits);
+        must(
+            "external-identifiers",
+            &nc_catalog::EXTERNAL_IDENTIFIERS
+                .iter()
+                .map(|identifier| identifier.name)
+                .collect::<Vec<_>>(),
+        );
+        must(
+            "interface",
+            &nc_catalog::interface::Text::ALL
+                .iter()
+                .map(|text| text.id())
+                .collect::<Vec<_>>(),
+        );
+        must(
+            "notifications",
+            &nc_catalog::Notification::ALL
+                .iter()
+                .map(|one| one.id())
+                .collect::<Vec<_>>(),
+        );
+        must(
+            "emails",
+            &nc_catalog::Email::ALL
+                .iter()
+                .map(|one| one.id())
+                .collect::<Vec<_>>(),
+        );
+        let events = names_in("log-events");
+        for event in nc_catalog::EVENTS {
+            for field in event.fields {
+                assert!(
+                    !events.iter().any(|one| one == field.name)
+                        || nc_catalog::EVENTS.iter().any(|one| one.name == field.name),
+                    "the field `{}` of `{}` was listed as an entry",
+                    field.name,
+                    event.name
+                );
+            }
+        }
+        let values: std::collections::BTreeSet<&str> = registered()
+            .iter()
+            .map(|entry| entry.value.as_str())
+            .collect();
+        assert_eq!(
+            values.len(),
+            registered().len(),
+            "two entries share a value"
+        );
+        assert!(
+            values.iter().all(|value| crate::host::is_target(value)),
+            "a value no selection can name"
+        );
+    }
+
+    /// What an entry holds is what its page writes of it, under its
+    /// registry's title: a command's fields, its texts in each locale and its
+    /// schema; a log event's fields a table of its own; a set's categories
+    /// entries of their own and never a table of the set's; and an error
+    /// code's columns.
+    #[test]
+    fn what_an_entry_holds_is_what_its_page_writes_of_it() {
+        let entry = |registry: &str, name: &str| -> &'static Registered {
+            registered()
+                .iter()
+                .find(|entry| {
+                    entry.value.starts_with(&format!("{registry}/")) && entry.name == name
+                })
+                .unwrap_or_else(|| panic!("{registry}: {name}"))
+        };
+        let undo = entry("commands", "kernel.undo");
+        assert_eq!(undo.registry, "Commands");
+        assert!(
+            undo.holds
+                .contains(&Held::Field("Action".to_owned(), "Write".to_owned())),
+            "{undo:?}"
+        );
+        assert!(
+            undo.holds.iter().any(|held| matches!(held,
+                Held::Field(named, text) if named == "Display name (pt-BR)" && !text.is_empty())),
+            "{undo:?}"
+        );
+        assert!(
+            undo.holds
+                .iter()
+                .any(|held| matches!(held, Held::Code(info, _) if info == "json")),
+            "{undo:?}"
+        );
+        let stuck = entry("log-events", "daemon.prune_stuck");
+        assert!(
+            stuck.holds.iter().any(|held| matches!(held,
+                Held::Table(head, rows) if head.first().map(String::as_str) == Some("Field")
+                    && rows.iter().any(|row| row.first().map(String::as_str) == Some("pumps")))),
+            "{stuck:?}"
+        );
+        let apple = entry("categories", "apple");
+        assert!(
+            !apple
+                .holds
+                .iter()
+                .any(|held| matches!(held, Held::Table(..))),
+            "a set's categories are entries of their own: {apple:?}"
+        );
+        let first = nc_catalog::ErrorCode::ALL[0];
+        let code = entry("errors", first.code());
+        assert_eq!(code.registry, "Error codes");
+        assert!(
+            code.holds
+                .contains(&Held::Field("Severity".to_owned(), "warning".to_owned())),
+            "{code:?}"
+        );
+    }
+
+    /// An entry, a field and a registry the catalog gains reach the
+    /// registries page with no code of the window's: each is what its
+    /// generated page writes, in either of the two shapes the compiler writes
+    /// an entry in, and nothing else of the page is one.
+    #[test]
+    fn a_registry_entry_the_catalog_gains_is_listed_with_no_code_of_its_own() {
+        let page = "# Gains\n\nWhat was gained.\n\n## `gained.one`\n\nWhat the first is.\n\n\
+                    | | |\n|---|---|\n| Weight | 3 |\n| A field gained | yes |\n\n\
+                    | | en | pt-BR |\n|---|---|---|\n| Display name | One | Um |\n\n\
+                    | Part | Kind |\n|---|---|\n| `size` | number |\n| `gained.one.member` | a member |\n\n\
+                    ```json\n{}\n```\n\n## Rows\n\n| Name | Weight |\n|---|---|\n\
+                    | `gained.two` | 4 |\n| written plainly | 5 |\n";
+        let document = nc_markdown::parse(page).expect("a page of the subset");
+        let found = entries_of("gains", "Gains", &document);
+        let names: Vec<&str> = found.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["gained.one", "gained.one.member", "gained.two"]);
+        assert_eq!(
+            found
+                .iter()
+                .map(|entry| entry.value.as_str())
+                .collect::<Vec<_>>(),
+            ["gains/0", "gains/1", "gains/2"]
+        );
+        assert_eq!(
+            found[0].holds,
+            [
+                Held::Said("What the first is.".to_owned()),
+                Held::Field("Weight".to_owned(), "3".to_owned()),
+                Held::Field("A field gained".to_owned(), "yes".to_owned()),
+                Held::Field("Display name (en)".to_owned(), "One".to_owned()),
+                Held::Field("Display name (pt-BR)".to_owned(), "Um".to_owned()),
+                Held::Table(
+                    vec!["Part".to_owned(), "Kind".to_owned()],
+                    vec![vec!["size".to_owned(), "number".to_owned()]]
+                ),
+                Held::Code("json".to_owned(), "{}\n".to_owned()),
+            ]
+        );
+        assert_eq!(
+            found[1].holds,
+            [
+                Held::Field("Part".to_owned(), "gained.one.member".to_owned()),
+                Held::Field("Kind".to_owned(), "a member".to_owned()),
+            ]
+        );
+        assert_eq!(
+            found[2].holds,
+            [
+                Held::Field("Name".to_owned(), "gained.two".to_owned()),
+                Held::Field("Weight".to_owned(), "4".to_owned()),
+            ]
+        );
+        assert!(found.iter().all(|entry| entry.registry == "Gains"));
+    }
+
+    /// The registries page lists every entry the prompt's text finds, best
+    /// first and coloured per word, and draws the entry the system's keyboard
+    /// is on — or the first listed — whole in a column drawn where there is
+    /// room; a text that opens the command list, or is `/`'s, filters
+    /// nothing (§12.7, §12.16).
+    #[test]
+    pub(crate) fn the_registries_page_is_filtered_by_the_prompt_and_shows_the_entry_chosen_whole() {
+        let commands = Commands::from_catalog();
+        let page = page(Kind::Dev, Some(super::REGISTRIES), &[]);
+        let topic = topic_of(&page, &commands).expect("the registries page");
+        assert_eq!(topic, Topic::Registries(None));
+        let drawn = |typed: &str, selected: Option<&str>| {
+            view(
+                (&page, &topic),
+                Place::Workspace,
+                &commands,
+                (None, None),
+                (super::filter_of(typed), selected),
+                Locale::En,
+            )
+        };
+        let listed = |view: &View| match &view.shows {
+            Shows::Registries { found, whole, .. } => (
+                found
+                    .iter()
+                    .map(|one| (one.entry.name.clone(), one.hits.clone()))
+                    .collect::<Vec<_>>(),
+                whole.as_ref().map(|entry| entry.value.clone()),
+            ),
+            other => panic!("not the registries page: {other:?}"),
+        };
+        let (every, first) = listed(&drawn("", None));
+        assert_eq!(every.len(), registered().len());
+        assert!(every.iter().all(|(_, hits)| hits.is_none()));
+        assert_eq!(first, Some(registered()[0].value.clone()));
+        for opener in [";pump", ":pump", "/pump"] {
+            assert_eq!(
+                listed(&drawn(opener, None)).0.len(),
+                registered().len(),
+                "{opener}"
+            );
+        }
+        let (pumps, whole) = listed(&drawn("pump every", None));
+        assert!(!pumps.is_empty() && pumps.len() < every.len(), "{pumps:?}");
+        assert_eq!(pumps[0].0, "pump_every_ms", "{pumps:?}");
+        assert_eq!(pumps[0].1.as_deref(), Some("0-3|5-9"));
+        let pump = registered()
+            .iter()
+            .find(|entry| entry.name == "pump_every_ms")
+            .expect("the pump's limit");
+        assert_eq!(whole.as_deref(), Some(pump.value.as_str()));
+        let undo = registered()
+            .iter()
+            .find(|entry| entry.name == "kernel.undo")
+            .expect("undo's entry");
+        assert_ne!(first.as_deref(), Some(undo.value.as_str()));
+        assert_eq!(
+            listed(&drawn("", Some(&undo.value))).1.as_deref(),
+            Some(undo.value.as_str()),
+            "the entry the keyboard is on is drawn whole"
+        );
+        assert_eq!(
+            listed(&drawn("pump every", Some(&undo.value))).1.as_deref(),
+            Some(pump.value.as_str()),
+            "an entry the text does not find is not drawn whole"
+        );
+        let written = markup(&drawn("pump every", None));
+        for part in [
+            "noctua-w-registries",
+            "hidden md:flex md:flex-col",
+            &format!("data-noctua-whole=\"{}\"", pump.value),
+            "Limits",
+            &format!(
+                "data-noctua-page=\"registries:{}:{}\"",
+                pumps.len(),
+                pump.value
+            ),
+        ] {
+            assert!(written.contains(part), "{part}: {written}");
+        }
+    }
+
+    /// Choosing an entry the registries page lists opens it alone, and only
+    /// one it lists, and so does a send of the prompt that filters it, for
+    /// the entry drawn whole; the entry alone shows everything it holds,
+    /// sends nothing and goes back by `page.back`; and an entry no page lists
+    /// is a topic nothing is known by.
+    #[test]
+    fn an_entry_chosen_opens_alone_and_goes_back() {
+        let commands = Commands::from_catalog();
+        let page = page(Kind::Dev, Some(super::REGISTRIES), &[]);
+        let topic = topic_of(&page, &commands).expect("the registries page");
+        let view = view(
+            (&page, &topic),
+            Place::Workspace,
+            &commands,
+            (None, None),
+            ("pump every", None),
+            Locale::En,
+        );
+        let entry = |name: &str| {
+            registered()
+                .iter()
+                .find(|entry| entry.name == name)
+                .expect("an entry")
+        };
+        let (pump, undo) = (entry("pump_every_ms"), entry("kernel.undo"));
+        let picked = |value: &str| Word::Picked {
+            place: Place::Workspace,
+            part: Part::Registries,
+            value: value.to_owned(),
+        };
+        assert_eq!(
+            runs(&view, None, &picked(&pump.value)),
+            Some((
+                "page.into".to_owned(),
+                Value::object([
+                    ("page", Value::Integer(4)),
+                    ("topic", Value::text(&pump.value)),
+                ])
+            ))
+        );
+        assert_eq!(runs(&view, None, &picked(&undo.value)), None, "not listed");
+        assert_eq!(
+            super::sent_on(&view),
+            runs(&view, None, &picked(&pump.value)),
+            "a send opens the entry drawn whole, as choosing it does"
+        );
+        let opened = super::tests::page(Kind::Dev, Some(super::REGISTRIES), &[&pump.value]);
+        let alone = shown(&opened, None, Locale::PtBR);
+        assert_eq!(alone.shows, Shows::Registered(pump.clone()));
+        assert_eq!(super::sent_on(&alone), None, "an entry alone is no list");
+        let written = markup(&alone);
+        for part in ["pump_every_ms", "Limits", "Voltar", "page:w:back"] {
+            assert!(written.contains(part), "{part}: {written}");
+        }
+        assert_eq!(
+            runs(
+                &alone,
+                None,
+                &Word::Pressed {
+                    place: Place::Workspace,
+                    press: Press::Back
+                }
+            ),
+            Some((
+                "page.back".to_owned(),
+                Value::object([("page", Value::Integer(4))])
+            ))
+        );
+        let nowhere = shown(
+            &super::tests::page(Kind::Dev, Some(super::REGISTRIES), &["nowhere/0"]),
+            None,
+            Locale::En,
+        );
+        assert_eq!(
+            nowhere.shows,
+            Shows::Unknown(crate::text::said(Text::PageNothing, Locale::En))
         );
     }
 

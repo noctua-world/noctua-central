@@ -13,12 +13,16 @@
 //! sent to that line. And the steps it is asked to take ([`Asked`]), each one the
 //! page's own input — a letter typed into the prompt or taken back, the
 //! keyboard moved between two parts — timed by the page from the input to
-//! its response drawn ([`SCRIPT`]).
+//! its response drawn ([`SCRIPT`]). **And first, the process it is**
+//! ([`began`]), so the benchmark can end it as a crash ends one, and time the
+//! window the daemon starts in its place (§12.10, a reopening after a crash).
 //!
 //! **What it is asked comes on its standard input**, a line at a time
-//! ([`asked`]): a run with `--bench` is started by the benchmark, never by a
-//! daemon, so its standard input holds no secret and it never attaches — it
-//! answers no held call, as any client that did not prove a secret.
+//! ([`asked`]), and a run with `--bench` never reads a secret from it — it
+//! never attaches, and answers no held call, as any client that did not prove
+//! a secret. The benchmark starts one itself, and has the daemon of its
+//! test's install start the others with `--bench`, whose standard input then
+//! holds the secret the daemon handed it, read as no line that asks anything.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -111,6 +115,37 @@ pub fn reading(input: impl BufRead, hand: &mut dyn FnMut(Asked) -> bool) {
         {
             return;
         }
+    }
+}
+
+/// The line a run with `--bench` says before anything else: the process it
+/// is, as the system says it (`nc_platform::process::this_process`) — its id,
+/// the boot it runs in, its start and its executable — as the canonical JSON
+/// of one object, so the benchmark ends it through the one door that holds a
+/// process to its record before it signals it
+/// (`nc_platform::process::Verified`); `-` where the system could not say.
+#[must_use]
+pub fn began() -> String {
+    match nc_platform::process::this_process() {
+        Ok(identity) => format!(
+            "bench began {}",
+            nc_canon::Value::object([
+                (
+                    "boot",
+                    identity
+                        .boot
+                        .map_or(nc_canon::Value::Null, nc_canon::Value::Text),
+                ),
+                (
+                    "executable",
+                    nc_canon::Value::text(identity.executable.to_string_lossy()),
+                ),
+                ("pid", nc_canon::Value::Integer(i64::from(identity.pid))),
+                ("started", nc_canon::Value::Text(identity.started)),
+            ])
+            .to_canonical()
+        ),
+        Err(_) => "bench began -".to_owned(),
     }
 }
 
@@ -339,7 +374,7 @@ pub const SCRIPT: &str = r#"(() => {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Heard, STEPS_MAX, Step, Took, asked, heard, line, reading, script};
+    use super::{Asked, Heard, STEPS_MAX, Step, Took, asked, began, heard, line, reading, script};
 
     /// A line asks steps only as `steps`, a kind's word and a count from 1 to
     /// the most, set apart by single spaces; every other line asks nothing.
@@ -414,6 +449,69 @@ mod tests {
                     count: 2
                 }
             ]
+        );
+    }
+
+    /// A secret handed down the standard input of a run the daemon started
+    /// is read as no line that asks anything: thirty-two bytes of no shape,
+    /// and the input's end.
+    #[test]
+    fn a_secret_on_the_input_asks_nothing() {
+        let mut handed = Vec::new();
+        let secret: Vec<u8> = (0_u8..32)
+            .map(|byte| byte.wrapping_mul(37) ^ 0xa5)
+            .collect();
+        reading(secret.as_slice(), &mut |asked| {
+            handed.push(asked);
+            true
+        });
+        reading(&b"steps key 3"[..], &mut |asked| {
+            handed.push(asked);
+            true
+        });
+        assert_eq!(
+            handed,
+            [Asked {
+                step: Step::Key,
+                count: 3
+            }],
+            "only the line that asks was handed on"
+        );
+    }
+
+    /// The first line a run says is the process it is, as the system says
+    /// it: this one's own id, executable, boot and start, read back whole.
+    #[test]
+    fn a_run_says_first_the_process_it_is() {
+        let said = began();
+        let written = said
+            .strip_prefix("bench began ")
+            .unwrap_or_else(|| panic!("{said}"));
+        let read = nc_canon::parse(written).unwrap_or_else(|_| panic!("{said}"));
+        let identity = nc_platform::process::this_process().expect("this process");
+        let field = |name: &str| match &read {
+            nc_canon::Value::Object(fields) => fields.get(name).cloned(),
+            _ => None,
+        };
+        assert_eq!(
+            field("pid"),
+            Some(nc_canon::Value::Integer(i64::from(std::process::id())))
+        );
+        assert_eq!(
+            field("executable"),
+            Some(nc_canon::Value::text(identity.executable.to_string_lossy()))
+        );
+        assert_eq!(
+            field("started"),
+            Some(nc_canon::Value::Text(identity.started))
+        );
+        assert_eq!(
+            field("boot"),
+            Some(
+                identity
+                    .boot
+                    .map_or(nc_canon::Value::Null, nc_canon::Value::Text)
+            )
         );
     }
 

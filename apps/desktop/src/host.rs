@@ -2877,19 +2877,32 @@ pub fn picked(
 /// What the window asks once the prompt is sent with no option chosen,
 /// asking for `asking` and holding `draft`: the command it asks the
 /// parameters of, run with what the draft gives it and the prompt cleared
-/// once it ran; **and where the prompt asks for nothing, the info line saying
-/// so** (`NOCTUA.md §12.7`) — a text sent where nothing reads it, in the
-/// window's locale, the text kept for the person to change — since no list
-/// is focused before the pages and no AI exists; nothing while it asks for
-/// anything else, or for an empty text, which sends nothing.
+/// once it ran; where the prompt asks for nothing and its text filters a page
+/// drawn, what that page runs for it, `filtered` (`crate::pages::sent_on`) —
+/// the registries page's entry drawn whole, opened alone — the text kept;
+/// **and where the prompt asks for nothing and filters no page, the info
+/// line saying so** (`NOCTUA.md §12.7`) — a text sent where nothing reads
+/// it, in the window's locale, the text kept for the person to change —
+/// since no other list is filtered by it and no AI exists; nothing while it
+/// asks for anything else, or for an empty text, which sends nothing.
 #[must_use]
 pub fn sent_asks(
-    asking: Option<&crate::mirror::Asking>,
-    draft: &str,
+    (asking, draft): (Option<&crate::mirror::Asking>, &str),
+    filtered: Option<(String, nc_canon::Value)>,
     commands: &Commands,
     locale: nc_catalog::Locale,
 ) -> Option<Ask> {
     let Some(asking) = asking else {
+        if !typed_by(false, draft).trim().is_empty()
+            && let Some((command, arguments)) = filtered
+        {
+            return Some(Ask::Dispatch {
+                command,
+                arguments,
+                clear: false,
+                locale,
+            });
+        }
         return (!draft.trim().is_empty()).then(|| Ask::Dispatch {
             command: "info.say".to_owned(),
             arguments: say_on_the_info_line(&crate::text::said(
@@ -2934,6 +2947,18 @@ pub fn is_target(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:/".contains(&byte))
+}
+
+/// What the prompt filters a page's list by, its text `draft` as
+/// `crate::pages::filter_of` reads it — where it opens no list of its own —
+/// while it asks for nothing, and nothing while it is `asking` for something,
+/// a command's parameters, whose text is no filter (`NOCTUA.md §12.7`).
+fn typed_by(asking: bool, draft: &str) -> &str {
+    if asking {
+        ""
+    } else {
+        crate::pages::filter_of(draft)
+    }
 }
 
 /// What the window says once the page said the system's own pointer is over
@@ -3665,6 +3690,7 @@ impl Running<'_> {
                 .and_then(|(shell, window)| front_surface(shell, window)),
         );
         let locale = self.context.locale;
+        let typed = typed_by(shell.is_some_and(|shell| shell.asking.is_some()), &draft);
         let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
             let page = page?;
             let topic = crate::pages::topic_of(page, &self.commands)?;
@@ -3674,6 +3700,7 @@ impl Running<'_> {
                 place,
                 &self.commands,
                 (kept.answer(), kept.refusal()),
+                (typed, selected.as_deref()),
                 locale,
             ))
         };
@@ -3946,7 +3973,13 @@ impl Running<'_> {
     fn sent(&self) {
         let asking = self.mirror.shell().and_then(|shell| shell.asking.as_ref());
         let draft = self.mirror.draft().unwrap_or_default();
-        if let Some(ask) = sent_asks(asking, draft, &self.commands, self.context.locale) {
+        let filtered = self.paged.iter().flatten().find_map(crate::pages::sent_on);
+        if let Some(ask) = sent_asks(
+            (asking, draft),
+            filtered,
+            &self.commands,
+            self.context.locale,
+        ) {
             self.ask(ask);
         }
     }
@@ -4402,8 +4435,9 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
 /// that asks for steps handed to the page, each step it took said — every
 /// line through `said`, beside the witness a test's install is told.
 ///
-/// **Its standard input holds what the benchmark asks, never a secret**, so
-/// it attaches as nothing and answers no held call.
+/// **Its standard input holds what the benchmark asks, never a secret it
+/// reads**, so it attaches as nothing and answers no held call; and the first
+/// line it says is the process it is ([`crate::bench::began`]).
 ///
 /// # Errors
 ///
@@ -4453,7 +4487,10 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     // **Held on this thread**, the event loop's, as a registration must be
     // (`nc_platform::leader`), and given back when the loop has ended.
     let (held, unheard) = listened(&found, &keymap, &event_loop.create_proxy(), context.locale);
-    let witness = found.install.namespace.is_some().then_some(said);
+    let mut witness = found.install.namespace.is_some().then_some(said);
+    if benched && let Some(say) = witness.as_mut() {
+        say(&crate::bench::began());
+    }
     following(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
     let (handed, secrets) = std::sync::mpsc::channel();
     let asks =
@@ -4578,6 +4615,17 @@ pub(crate) mod tests {
             let shell = mirror.shell().expect("a state is held");
             assert_eq!(this_window(shell).map(|window| window.id), Some(1));
         }
+    }
+
+    /// A page's list is filtered by the prompt's text while the prompt asks
+    /// for nothing, and by nothing while it asks for a command's parameters
+    /// or opens a list of its own (`NOCTUA.md §12.7`).
+    #[test]
+    fn a_page_is_filtered_by_the_prompt_while_it_asks_for_nothing() {
+        assert_eq!(super::typed_by(false, "pump every"), "pump every");
+        assert_eq!(super::typed_by(true, "pump every"), "", "asking");
+        assert_eq!(super::typed_by(false, ";pump"), "", "the command list");
+        assert_eq!(super::typed_by(false, ""), "");
     }
 
     /// The keys in force are read again when the daemon's count of the
@@ -5993,7 +6041,7 @@ pub(crate) mod tests {
         );
         assert_eq!(super::picked(None, "", "page.help", &commands), None);
         assert_eq!(
-            super::sent_asks(Some(&parameters), "kind=help", &commands, en),
+            super::sent_asks((Some(&parameters), "kind=help"), None, &commands, en),
             Some(Ask::Dispatch {
                 command: "page.open".to_owned(),
                 arguments: Value::object([("kind", Value::text("help"))]),
@@ -6002,7 +6050,7 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(
-            super::sent_asks(Some(&Asking::Commands), ";x", &commands, en),
+            super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, en),
             None
         );
         assert_eq!(super::escaped(true), "prompt.clear");
@@ -6035,7 +6083,7 @@ pub(crate) mod tests {
             ),
         ] {
             assert_eq!(
-                super::sent_asks(None, "what is this", &commands, locale),
+                super::sent_asks((None, "what is this"), None, &commands, locale),
                 Some(Ask::Dispatch {
                     command: "info.say".to_owned(),
                     arguments: Value::object([("text", Value::text(sentence))]),
@@ -6043,10 +6091,35 @@ pub(crate) mod tests {
                     locale,
                 })
             );
-            assert_eq!(super::sent_asks(None, "", &commands, locale), None);
-            assert_eq!(super::sent_asks(None, " \n", &commands, locale), None);
+            assert_eq!(super::sent_asks((None, ""), None, &commands, locale), None);
+            let opened = (
+                "page.into".to_owned(),
+                Value::object([
+                    ("page", Value::Integer(4)),
+                    ("topic", Value::text("limits/3")),
+                ]),
+            );
             assert_eq!(
-                super::sent_asks(Some(&Asking::Commands), ";x", &commands, locale),
+                super::sent_asks((None, "pump"), Some(opened.clone()), &commands, locale),
+                Some(Ask::Dispatch {
+                    command: opened.0.clone(),
+                    arguments: opened.1.clone(),
+                    clear: false,
+                    locale,
+                }),
+                "a send on a page the prompt filters opens what it draws whole"
+            );
+            assert_eq!(
+                super::sent_asks((None, "/pump"), Some(opened.clone()), &commands, locale),
+                super::sent_asks((None, "/pump"), None, &commands, locale),
+                "a text of `/`'s filters nothing, and is handled by nothing"
+            );
+            assert_eq!(
+                super::sent_asks((None, " \n"), None, &commands, locale),
+                None
+            );
+            assert_eq!(
+                super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, locale),
                 None
             );
         }

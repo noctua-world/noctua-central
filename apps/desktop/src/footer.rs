@@ -2001,10 +2001,11 @@ mod tests {
         (
             "12.7",
             "Any other text filters the focus",
-            Held::Later(
-                "the prompt filtering a focused page that is a list: the settings, help and dev \
-                 lists are walked by the keyboard and chosen in, and no step of Stage 16 has \
-                 built their filtering yet",
+            Held::Partly(
+                crate::pages::tests::the_registries_page_is_filtered_by_the_prompt_and_shows_the_entry_chosen_whole,
+                "the registries page alone is filtered by the prompt's text, wherever it is \
+                 drawn; the sidebar and the settings, help and dev lists are walked by the \
+                 keyboard and chosen in, and filtered by nothing yet",
             ),
         ),
         (
@@ -2012,8 +2013,9 @@ mod tests {
             "Send (the control, or Enter) act",
             Held::Partly(
                 crate::host::tests::a_text_nothing_handles_is_said_on_the_info_line,
-                "opening the item chosen on a page that is a list, with the prompt filtering one \
-                 (above); a send on the \
+                "opening the item chosen on a page that is a list the prompt filters: the \
+                 registries page alone, whose entry drawn whole a send opens, which the same test \
+                 holds; a send on the \
                  command list or a command's parameters is held by \
                  `the_prompts_list_chooses_completes_and_runs`, and the send control sending as \
                  Enter does by the design system's `prompt.js`, which says `nd-prompt-send` for \
@@ -2266,11 +2268,8 @@ mod tests {
         (
             "12.16",
             "The registries page — documentat",
-            Held::Partly(
-                crate::pages::tests::the_minimum_dev_pages_are_every_read_and_every_generated_page,
-                "the entries filtered from the prompt line and the column of the selected \
-                 entry's every field, with a focused page that is a list (§12.7): every \
-                 registry's page is drawn whole today",
+            Held::By(
+                crate::pages::tests::the_registries_page_is_filtered_by_the_prompt_and_shows_the_entry_chosen_whole,
             ),
         ),
         (

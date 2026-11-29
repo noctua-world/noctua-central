@@ -58,6 +58,8 @@ pub enum Text {
     LeaderBind,
     /// The text `list.nothing-matches`.
     ListNothingMatches,
+    /// The text `page.back`.
+    PageBack,
     /// The text `page.categories`.
     PageCategories,
     /// The text `page.dev`.
@@ -72,6 +74,8 @@ pub enum Text {
     PageNothing,
     /// The text `page.previous`.
     PagePrevious,
+    /// The text `page.registries`.
+    PageRegistries,
     /// The text `page.settings`.
     PageSettings,
     /// The text `part.drawer`.
@@ -138,6 +142,7 @@ impl Text {
         Self::HistoryUndoTakesBack,
         Self::LeaderBind,
         Self::ListNothingMatches,
+        Self::PageBack,
         Self::PageCategories,
         Self::PageDev,
         Self::PageHelp,
@@ -145,6 +150,7 @@ impl Text {
         Self::PageNext,
         Self::PageNothing,
         Self::PagePrevious,
+        Self::PageRegistries,
         Self::PageSettings,
         Self::PartDrawer,
         Self::PartFooter,
@@ -193,6 +199,7 @@ impl Text {
             Self::HistoryUndoTakesBack => "history.undo-takes-back",
             Self::LeaderBind => "leader.bind",
             Self::ListNothingMatches => "list.nothing-matches",
+            Self::PageBack => "page.back",
             Self::PageCategories => "page.categories",
             Self::PageDev => "page.dev",
             Self::PageHelp => "page.help",
@@ -200,6 +207,7 @@ impl Text {
             Self::PageNext => "page.next",
             Self::PageNothing => "page.nothing",
             Self::PagePrevious => "page.previous",
+            Self::PageRegistries => "page.registries",
             Self::PageSettings => "page.settings",
             Self::PartDrawer => "part.drawer",
             Self::PartFooter => "part.footer",
@@ -249,6 +257,7 @@ impl Text {
             Self::HistoryUndoTakesBack => "interface.history.undo-takes-back",
             Self::LeaderBind => "interface.leader.bind",
             Self::ListNothingMatches => "interface.list.nothing-matches",
+            Self::PageBack => "interface.page.back",
             Self::PageCategories => "interface.page.categories",
             Self::PageDev => "interface.page.dev",
             Self::PageHelp => "interface.page.help",
@@ -256,6 +265,7 @@ impl Text {
             Self::PageNext => "interface.page.next",
             Self::PageNothing => "interface.page.nothing",
             Self::PagePrevious => "interface.page.previous",
+            Self::PageRegistries => "interface.page.registries",
             Self::PageSettings => "interface.page.settings",
             Self::PartDrawer => "interface.part.drawer",
             Self::PartFooter => "interface.part.footer",
@@ -305,6 +315,7 @@ impl Text {
             Self::HistoryUndoTakesBack => &["step"],
             Self::LeaderBind => &["chord", "command"],
             Self::ListNothingMatches => &[],
+            Self::PageBack => &[],
             Self::PageCategories => &[],
             Self::PageDev => &[],
             Self::PageHelp => &[],
@@ -312,6 +323,7 @@ impl Text {
             Self::PageNext => &[],
             Self::PageNothing => &[],
             Self::PagePrevious => &[],
+            Self::PageRegistries => &[],
             Self::PageSettings => &[],
             Self::PartDrawer => &[],
             Self::PartFooter => &[],
@@ -401,6 +413,9 @@ impl Text {
             Self::ListNothingMatches => {
                 "The command list in the drawer, while nothing matches what the prompt filters it by."
             }
+            Self::PageBack => {
+                "An entry of a registry opened alone from the registries page, on the control that goes back to the registries page."
+            }
             Self::PageCategories => {
                 "The name of the settings list's categories, on its left, for a screen reader."
             }
@@ -421,6 +436,9 @@ impl Text {
             }
             Self::PagePrevious => {
                 "A dev page read a page of rows at a time, on the control that goes back to the rows before."
+            }
+            Self::PageRegistries => {
+                "The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry."
             }
             Self::PageSettings => {
                 "The settings list's heading, above its categories and the settings of the one chosen."

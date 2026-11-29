@@ -265,6 +265,18 @@ params = []
 shown = "The dev list's heading and its list's name, above every read of this machine and every page generated from a registry."
 
 [[text]]
+id = "page.registries"
+text = "interface.page.registries"
+params = []
+shown = "The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry."
+
+[[text]]
+id = "page.back"
+text = "interface.page.back"
+params = []
+shown = "An entry of a registry opened alone from the registries page, on the control that goes back to the registries page."
+
+[[text]]
 id = "page.nothing"
 text = "interface.page.nothing"
 params = []

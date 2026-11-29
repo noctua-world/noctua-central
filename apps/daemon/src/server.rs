@@ -92,7 +92,9 @@
 //! **The daemon starts its desktop interface** (`crate::desktop`) when its
 //! kernel begins to serve, when a person's connection announces a display,
 //! and before a press of the Leader is dispatched — wherever none it started
-//! runs and a window could be shown. **A person's connection attaches as that
+//! runs and a window could be shown — and at once once a connection of the
+//! one it started ended with that process, which had run
+//! `crate::desktop::RESTARTED_AFTER` at least. **A person's connection attaches as that
 //! desktop** by an attach proving the secret the daemon handed the process it
 //! started, over the connection's own handshake, from that very process as the
 //! system names it at the other end; one that does not is refused with
@@ -490,6 +492,61 @@ impl Server {
         drop(bound);
         drop(desk);
         drop(open);
+        // A connection of the desktop the daemon started ends with it: where
+        // that desktop ended, another is made ready at once.
+        self.desktop_lost(peer).await;
+    }
+
+    /// Once a connection whose other end was the process `peer` ended: where
+    /// that process is the desktop the daemon started last and it ended —
+    /// killed, or crashed — having run `RESTARTED_AFTER` at least, another is
+    /// started at once, as the daemon starts one when it is asked for one, so
+    /// a hidden window is ready again before the person asks for it
+    /// (`crate::desktop`, `NOCTUA.md §12.10`). **Asked within `ENDS_WITHIN`**:
+    /// its connections close as it ends, a moment before the system says it
+    /// has, and one that still runs once that passed — a connection renewed —
+    /// is left running. Nothing is started once a stop was asked for, nor for
+    /// one that ended sooner, which the next ask for a desktop starts.
+    async fn desktop_lost(self: &Arc<Self>, peer: Option<u32>) {
+        let Some(peer) = peer else {
+            return;
+        };
+        let deadline = tokio::time::Instant::now() + crate::desktop::ENDS_WITHIN;
+        loop {
+            if self.state() == State::Stopping {
+                return;
+            }
+            match self.desktop.ended(peer) {
+                crate::desktop::Ended::Other => return,
+                crate::desktop::Ended::After(ran) => {
+                    if self.desktop.again_at_once(ran) {
+                        self.desktop_started_again().await;
+                    }
+                    return;
+                }
+                crate::desktop::Ended::Running => {}
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep(crate::desktop::LOOKS_EVERY).await;
+        }
+    }
+
+    /// A desktop started again at once, as [`Server::desktop_wanted`] starts
+    /// one — **asked again each `LOOKS_EVERY` while it could not be started**,
+    /// within `ENDS_WITHIN`: the file its standard error is made anew may still
+    /// be named by a handle a moment after the desktop that ended let it go,
+    /// as Windows keeps a file deleted while another holds it, and the next ask
+    /// meets it gone. Nothing is asked once a stop was asked for.
+    async fn desktop_started_again(&self) {
+        let deadline = tokio::time::Instant::now() + crate::desktop::ENDS_WITHIN;
+        while self.state() != State::Stopping
+            && self.desktop_wanted() == crate::desktop::Wanted::NotStarted
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(crate::desktop::LOOKS_EVERY).await;
+        }
     }
 
     /// The answer to `request`, on a connection that is the person's, whose
@@ -2812,6 +2869,15 @@ mod tests {
             nc_platform::create_private_directory(&root).expect("a scratch");
             Self(root)
         }
+
+        /// A private directory of its own, apart from [`Scratch::new`]'s, for
+        /// a test that runs beside the one that takes that.
+        fn apart() -> Self {
+            let root = std::env::temp_dir().join(format!("nc-lost-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            nc_platform::create_private_directory(&root).expect("a scratch");
+            Self(root)
+        }
     }
 
     /// A press of the Leader starts the desktop again where the one started
@@ -2867,6 +2933,159 @@ mod tests {
             "the daemon's own press started no desktop again"
         );
         ended();
+    }
+
+    /// A connection of `server` served in memory, its other end said to be
+    /// the process `peer`, and a client of it proven by the server's own
+    /// token.
+    async fn a_connection_of(server: &Arc<Server>, peer: u32) -> nc_ipc::Client {
+        let (daemon_end, client_end) = tokio::io::duplex(1 << 16);
+        server.serve_one(daemon_end, Some(peer));
+        let token =
+            nc_ipc::Token::from_text(&server.token.to_text()).expect("the token reads back");
+        nc_ipc::connect(client_end, &token)
+            .await
+            .expect("connected")
+            .0
+    }
+
+    /// A desktop the daemon started that ended having run its bound is
+    /// started again at once, once a connection of its ended; nothing else
+    /// starts one of the daemon's own accord.
+    ///
+    /// **Through a connection served as every connection is**, its other end
+    /// said to be the desktop's process: that desktop ended, the connection
+    /// closed, and another is started without anything asking for one. A
+    /// desktop that still runs once its connection ended, a connection of
+    /// another process, and a desktop that ended once a stop was asked for
+    /// start none; and one that ended before its bound starts none either,
+    /// and is started again by the next press of the Leader, as ever.
+    #[tokio::test]
+    async fn a_desktop_that_ran_its_bound_is_started_again_once_its_connection_ends() {
+        let scratch = Scratch::apart();
+        let ends = scratch.0.join("ends");
+        let end = |server: &Server, pid: u32| {
+            drop(nc_platform::create_private(&ends).expect("the end is told"));
+            let deadline = std::time::Instant::now() + crate::testing::PATIENCE;
+            while server.desktop.running() == Some(pid) {
+                assert!(std::time::Instant::now() < deadline, "it never ended");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::fs::remove_file(&ends).expect("the end is taken back");
+        };
+        let desktop = crate::desktop::waiting_for(&ends, scratch.0.join("desktop.err"))
+            .started_again_after(Duration::ZERO);
+        let server = Arc::new(a_server_starting(nc_channel::Channel::Staging, desktop));
+        server.display(a_display(":99"));
+        server.leader_pressed().await;
+        let first = server.desktop.running().expect("the Leader started one");
+        let client = a_connection_of(&server, first).await;
+        end(&server, first);
+        drop(client);
+        let deadline = std::time::Instant::now() + crate::testing::PATIENCE;
+        let again = loop {
+            match server.desktop.running() {
+                Some(again) if again != first => break again,
+                _ => assert!(
+                    std::time::Instant::now() < deadline,
+                    "no desktop was started again once the one that ended closed its connection"
+                ),
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        server.desktop_lost(Some(again)).await;
+        assert_eq!(
+            server.desktop.running(),
+            Some(again),
+            "a desktop that runs on is left running"
+        );
+        end(&server, again);
+        server.desktop_lost(Some(again + 1)).await;
+        assert_eq!(
+            server.desktop.running(),
+            None,
+            "another process's connection started a desktop"
+        );
+        server.stop();
+        server.desktop_lost(Some(again)).await;
+        assert_eq!(
+            server.desktop.running(),
+            None,
+            "a desktop was started once a stop was asked for"
+        );
+
+        let desktop = crate::desktop::waiting_for(&ends, scratch.0.join("desktop.err"))
+            .started_again_after(crate::testing::PATIENCE);
+        let server = Arc::new(a_server_starting(nc_channel::Channel::Staging, desktop));
+        server.display(a_display(":99"));
+        server.leader_pressed().await;
+        let sooner = server.desktop.running().expect("the Leader started one");
+        end(&server, sooner);
+        server.desktop_lost(Some(sooner)).await;
+        assert_eq!(
+            server.desktop.running(),
+            None,
+            "a desktop that ended before its bound was started again of the daemon's accord"
+        );
+        server.leader_pressed().await;
+        let pressed = server
+            .desktop
+            .running()
+            .expect("the Leader started one again");
+        assert_ne!(pressed, sooner);
+        end(&server, pressed);
+    }
+
+    /// A desktop started again at once that could not be started is asked
+    /// again until it is, within `ENDS_WITHIN`: its executable taken away as
+    /// the first ended, and given back a moment after the daemon first asked.
+    #[tokio::test]
+    async fn a_desktop_started_again_at_once_is_asked_again_while_it_cannot_be_started() {
+        let this = std::env::current_exe().expect("this test binary");
+        let scratch = this.with_file_name(format!("nc-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        nc_platform::create_private_directory(&scratch).expect("a scratch beside the binary");
+        let scratch = Scratch(scratch);
+        let executable = scratch
+            .0
+            .join(format!("desktop{}", nc_platform::EXECUTABLE_SUFFIX));
+        std::fs::hard_link(&this, &executable).expect("the desktop linked");
+        let ends = scratch.0.join("ends");
+        let desktop =
+            crate::desktop::waiting_at(executable.clone(), &ends, scratch.0.join("desktop.err"))
+                .started_again_after(Duration::ZERO);
+        let server = Arc::new(a_server_starting(nc_channel::Channel::Staging, desktop));
+        server.display(a_display(":99"));
+        server.leader_pressed().await;
+        let first = server.desktop.running().expect("the Leader started one");
+        drop(nc_platform::create_private(&ends).expect("the end is told"));
+        let deadline = std::time::Instant::now() + crate::testing::PATIENCE;
+        while server.desktop.running().is_some() {
+            assert!(std::time::Instant::now() < deadline, "it never ended");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::fs::remove_file(&ends).expect("the end is taken back");
+        std::fs::remove_file(&executable).expect("the desktop taken away");
+        let given_back = std::thread::spawn({
+            let (this, executable) = (this.clone(), executable.clone());
+            move || {
+                std::thread::sleep(crate::desktop::ENDS_WITHIN / 4);
+                std::fs::hard_link(&this, &executable).expect("the desktop given back");
+            }
+        });
+        server.desktop_lost(Some(first)).await;
+        given_back.join().expect("given back");
+        let again = server
+            .desktop
+            .running()
+            .expect("the desktop was not asked for again once it could be started");
+        assert_ne!(again, first);
+        drop(nc_platform::create_private(&ends).expect("the end is told"));
+        let deadline = std::time::Instant::now() + crate::testing::PATIENCE;
+        while server.desktop.running().is_some() {
+            assert!(std::time::Instant::now() < deadline, "it never ended");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// What `answer` is when it is a watch's: its revision and its state.

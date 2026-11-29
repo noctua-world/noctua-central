@@ -1,9 +1,10 @@
 //! The shipped window over a real daemon, measured against the startup and
 //! response targets (`NOCTUA.md §12.10`; acceptance criterion 3): how long a
 //! window takes to be shown and take keys with no daemon running, shown again
-//! once hidden and once closed with one running, and how long its response to
-//! a key in the prompt line, a filter step and a focus change takes to be
-//! drawn.
+//! once hidden and once closed with one running, how long its response to a
+//! key in the prompt line, a filter step and a focus change takes to be
+//! drawn, and how long a window takes to be shown once the one before it
+//! crashed.
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon is a child of this suite's own binary told to serve a
@@ -48,6 +49,16 @@
 //!   **each answered step held to take no less than the frame that drew it,
 //!   and some frame of each kind held to take time**, so a time that left its
 //!   frame out, or was none, fails in every run.
+//! - **A reopening after a crash**: the window is the daemon's own from here
+//!   on — the daemon started told to start its desktop with `--bench`
+//!   (`nc_daemon::run::serve_with`), whose first line is the process it is
+//!   (`nc_desktop::bench::began`) — hidden, having run as long as the daemon
+//!   asks before it starts another of its own accord
+//!   (`nc_daemon::desktop::RESTARTED_AFTER`), and killed as a crash ends one,
+//!   through the one door that holds a process to its record
+//!   (`nc_platform::process::Verified`); the window the daemon then starts at
+//!   once, hidden and ready, is shown by `leader.tap`, timed to its frame drawn,
+//!   read off the file its standard error is as it grows.
 //!
 //! **What becomes of the numbers is the gate's.** Asked by `cargo xtask check
 //! --bench` — `NC_DESKTOP_BENCH` naming a directory, and `NC_DESKTOP_BENCH_TAKES`
@@ -66,9 +77,10 @@
 //!
 //! It spawns a process, so no mutation command runs it.
 
+use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::io::{BufRead as _, Write as _};
-use std::path::Path;
+use std::io::{BufRead as _, Read as _, Seek as _, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -108,14 +120,23 @@ const BETWEEN: Duration = Duration::from_millis(100);
 /// waits before it is asked again.
 const RECOVERING: Duration = Duration::from_millis(5);
 
+/// How often the file a window the daemon started prints to is read again
+/// while the suite waits for a frame of its: a time read off it is late by
+/// at most this.
+const FRAMED_EVERY: Duration = Duration::from_millis(1);
+
+/// How often that file is read again while the suite waits for anything
+/// else.
+const READ_EVERY: Duration = Duration::from_millis(20);
+
 /// Every scenario the suite takes samples of, by the word its samples are
 /// written under, in the order it takes them.
-const SCENARIOS: [&str; 6] = ["cold", "show", "reopen", "key", "focus", "filter"];
+const SCENARIOS: [&str; 7] = ["cold", "show", "reopen", "key", "focus", "filter", "crash"];
 
 /// How many samples of each scenario are taken, in the order of
 /// [`SCENARIOS`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Counts([usize; 6]);
+struct Counts([usize; 7]);
 
 impl Counts {
     /// How many of `scenario`.
@@ -130,7 +151,7 @@ impl Counts {
     /// once, with a count of at least one in decimal digits, and nothing
     /// else; none for any other text.
     fn read(written: &str) -> Option<Self> {
-        let mut counts = [None; 6];
+        let mut counts = [None; 7];
         for word in written.split(' ') {
             let (scenario, count) = word.split_once('=')?;
             let at = SCENARIOS.iter().position(|one| *one == scenario)?;
@@ -142,7 +163,7 @@ impl Counts {
                 return None;
             }
         }
-        let mut read = [0; 6];
+        let mut read = [0; 7];
         for (at, count) in counts.into_iter().enumerate() {
             read[at] = count?;
         }
@@ -151,8 +172,9 @@ impl Counts {
 }
 
 /// What the gate itself takes, which it judges no time of: one cold start,
-/// two shows and two reopenings, and sixteen steps of each kind.
-const TRIED: Counts = Counts([1, 2, 2, 16, 16, 16]);
+/// two shows and two reopenings, sixteen steps of each kind, and one
+/// reopening after a crash.
+const TRIED: Counts = Counts([1, 2, 2, 16, 16, 16, 1]);
 
 /// The home a window is handed, under the install's scratch root: `HOME` and
 /// each XDG base directory, made empty before the window starts.
@@ -383,6 +405,235 @@ impl Desktop {
     }
 }
 
+/// What the windows the daemon starts print, read off the file their
+/// standard error is, `<log>/desktop.err`, as it grows: each whole line with
+/// the moment it was read, and the file read from its start again once the
+/// daemon made it anew for the next window it started.
+struct Printed {
+    /// The file.
+    path: PathBuf,
+    /// Which file it was when last read, as the system names one.
+    file: Option<(u64, u64)>,
+    /// How much of it was read.
+    read: u64,
+    /// The end of the last line read, where it was not whole yet.
+    partial: String,
+    /// The lines read and not yet looked at, each with the moment it was
+    /// read: a line printed after the one a step waited for is the next
+    /// step's to find.
+    unseen: std::collections::VecDeque<(Instant, String)>,
+    /// Every line read so far, for a failure to show.
+    heard: Vec<String>,
+}
+
+/// How a file a window prints to is read, and waited on.
+impl Printed {
+    /// What is printed to `path`, none of it read yet.
+    fn at(path: &Path) -> Self {
+        Self {
+            path: path.to_owned(),
+            file: None,
+            read: 0,
+            partial: String::new(),
+            unseen: std::collections::VecDeque::new(),
+            heard: Vec::new(),
+        }
+    }
+
+    /// The whole lines printed since the last reading, kept unseen.
+    fn read(&mut self) {
+        let Ok(file) = nc_platform::testing::identity(&self.path) else {
+            return;
+        };
+        if self.file != Some(file) {
+            self.file = Some(file);
+            self.read = 0;
+            self.partial.clear();
+        }
+        let Ok(mut opened) = std::fs::File::open(&self.path) else {
+            return;
+        };
+        let mut text = String::new();
+        if opened.seek(std::io::SeekFrom::Start(self.read)).is_err()
+            || opened.read_to_string(&mut text).is_err()
+        {
+            return;
+        }
+        let now = Instant::now();
+        self.read += u64::try_from(text.len()).unwrap_or(0);
+        self.partial.push_str(&text);
+        while let Some(end) = self.partial.find('\n') {
+            let line: String = self.partial.drain(..=end).collect();
+            self.unseen.push_back((now, line.trim_end().to_owned()));
+        }
+    }
+
+    /// Everything printed so far set aside, so the next [`Printed::until`]
+    /// looks only at what is printed from now on.
+    fn fresh(&mut self) {
+        self.read();
+        for (_, line) in self.unseen.drain(..) {
+            self.heard.push(line);
+        }
+    }
+
+    /// The first line printed and not looked at yet for which `wanted`
+    /// answers, and the moment it was read, the file read again each
+    /// `every`, within [`PATIENCE`]; the suite fails naming `what`, with
+    /// everything printed, otherwise.
+    fn until<T>(
+        &mut self,
+        what: &str,
+        every: Duration,
+        wanted: impl Fn(&str) -> Option<T>,
+    ) -> (Instant, T) {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            while let Some((at, line)) = self.unseen.pop_front() {
+                let found = line.strip_prefix("noctua-desktop: ").and_then(&wanted);
+                self.heard.push(line);
+                if let Some(found) = found {
+                    return (at, found);
+                }
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the window the daemon started never said {what} within {PATIENCE:?}; it \
+                 printed:\n{}",
+                self.heard.join("\n")
+            );
+            std::thread::sleep(every);
+            self.read();
+        }
+    }
+
+    /// The process a window the daemon started says it is, first, and the
+    /// moment that was read: the next one that is not `before`.
+    fn began(&mut self, before: Option<u32>) -> (Instant, nc_platform::process::Identity) {
+        self.until("the process it is", READ_EVERY, |line| {
+            identity_of(line.strip_prefix("bench began ")?).filter(|one| Some(one.pid) != before)
+        })
+    }
+
+    /// Once the window's witness says it is shown or hidden, `shown`.
+    fn shown(&mut self, shown: bool) {
+        let wanted = if shown { "shown=1" } else { "shown=0" };
+        self.until(&format!("itself {wanted}"), READ_EVERY, |line| {
+            (line.starts_with("witnessed ") && line.split(' ').any(|word| word == wanted))
+                .then_some(())
+        });
+    }
+
+    /// The moment the window said the first frame drawn after a show, and
+    /// whether the keyboard was on the prompt then.
+    fn framed(&mut self) -> (Instant, bool) {
+        self.until("a frame drawn once shown", FRAMED_EVERY, |line| {
+            line.strip_prefix("bench framed ")
+                .map(|rest| rest.split(' ').any(|word| word == "prompt=1"))
+        })
+    }
+}
+
+/// The process `said` names, as a run with `--bench` says the one it is
+/// (`nc_desktop::bench::began`); none for anything else.
+fn identity_of(said: &str) -> Option<nc_platform::process::Identity> {
+    let fields = nc_canon::parse(said).ok()?.into_object()?;
+    let text = |name: &str| match fields.get(name) {
+        Some(Value::Text(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let pid = match fields.get("pid")? {
+        Value::Integer(pid) => u32::try_from(*pid).ok()?,
+        _ => return None,
+    };
+    let boot = match fields.get("boot")? {
+        Value::Null => None,
+        Value::Text(boot) => Some(boot.clone()),
+        _ => return None,
+    };
+    Some(nc_platform::process::Identity {
+        pid,
+        boot,
+        started: text("started")?,
+        executable: PathBuf::from(text("executable")?),
+    })
+}
+
+/// The window `identity` names ended as a crash ends one: killed outright,
+/// once the system shows it is that process, and waited for until it ended.
+fn crashed(identity: &nc_platform::process::Identity) {
+    let process = nc_platform::process::Verified::open(identity)
+        .unwrap_or_else(|unverified| panic!("the window is not {identity:?}: {unverified:?}"));
+    process.kill().expect("the window is killed");
+    assert!(
+        process
+            .wait(PATIENCE)
+            .expect("the system says whether it ended"),
+        "the window killed never ended"
+    );
+}
+
+/// The daemon whose windows are its own, and the window it started last:
+/// the daemon ended first however the suite leaves, so it starts no other,
+/// then the window.
+struct Crashing {
+    /// The daemon.
+    daemon: Option<Running>,
+    /// The window it started last, once one said what it is.
+    window: Option<nc_platform::process::Identity>,
+}
+
+/// The daemon ended before the window it started last, however the suite
+/// leaves.
+impl Drop for Crashing {
+    /// The daemon ended, then the window killed and waited for.
+    fn drop(&mut self) {
+        drop(self.daemon.take());
+        if let Some(window) = self.window.take()
+            && let Ok(process) = nc_platform::process::Verified::open(&window)
+        {
+            let _ = process.kill();
+            let _ = process.wait(PATIENCE);
+        }
+    }
+}
+
+/// The variables the daemon is started with over the suite's own, so each
+/// window it starts — as it was started itself — is on the display the test
+/// is handed and in the home the suite hands a window: each one the display
+/// or the home sets, and one the display takes away set empty.
+fn handed_to_the_daemon(
+    display: &nc_platform::testing::Display,
+    home: &Home,
+) -> Vec<(String, OsString)> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a command never started: the variables are read off it, since the display \
+                  and the home hand them to a command and to nothing else"
+    )]
+    let mut command = Command::new("never-started");
+    home.handed_to(display.handed_to(&mut command));
+    command
+        .get_envs()
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.map(OsStr::to_owned).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Where the daemon of the install `layout` lays out starts its desktop: the
+/// install's own desktop, beside the manifest.
+fn started_by_the_daemon(layout: &nc_channel::Layout) -> PathBuf {
+    layout.install.join(format!(
+        "{}{}",
+        layout.desktop,
+        nc_platform::EXECUTABLE_SUFFIX
+    ))
+}
+
 /// An empty object: a command's arguments where it takes none.
 fn none() -> Value {
     Value::object(Vec::<(&str, Value)>::new())
@@ -491,9 +742,9 @@ impl Samples {
 }
 
 /// A cold start, from no daemon and no window running, shows and
-/// reopenings with the daemon running and the window ready, and the three
-/// kinds of step, each sample taken and — asked by `cargo xtask check
-/// --bench` — written for the gate to judge.
+/// reopenings with the daemon running and the window ready, the three kinds
+/// of step, and reopenings after a crash, each sample taken and — asked by
+/// `cargo xtask check --bench` — written for the gate to judge.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -502,7 +753,15 @@ impl Samples {
 )]
 fn the_window_is_shown_and_answers_within_its_targets() {
     if let Some(executable) = std::env::var_os(SERVES) {
-        nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
+        // **The daemon starts its own windows with `--bench`**: the install's
+        // desktop, where the suite puts it once the crashes are timed.
+        let found = nc_channel::found::beside(Path::new(&executable)).expect("the install");
+        let desktop = nc_daemon::desktop::Desktop::for_tests(
+            started_by_the_daemon(&found.layout),
+            vec!["--bench".to_owned()],
+            found.layout.desktop_err.clone(),
+        );
+        nc_daemon::run::serve_with(Path::new(&executable), desktop).expect("the daemon ran");
         return;
     }
     let writes = std::env::var_os(WRITES).map(std::path::PathBuf::from);
@@ -537,11 +796,19 @@ fn the_window_is_shown_and_answers_within_its_targets() {
     if std::fs::hard_link(built, &binary).is_err() {
         std::fs::copy(built, &binary).expect("the desktop is copied beside the manifest");
     }
+    let display = nc_platform::testing::Display::for_a_window().expect("a display");
+    let home = Home::under(installed.root());
+    let variables = handed_to_the_daemon(&display, &home);
     let serve = |installed: &Installed| {
+        let mut handed: Vec<(&str, &OsStr)> = variables
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_os_str()))
+            .collect();
+        handed.push((SERVES, installed.executable.as_os_str()));
         installed.spawn_as(
             &this,
             &["--exact", NAME, "--nocapture", "--test-threads=1"],
-            &[(SERVES, installed.executable.as_os_str())],
+            &handed,
         )
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -571,8 +838,6 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             }
         }
     };
-    let display = nc_platform::testing::Display::for_a_window().expect("a display");
-    let home = Home::under(installed.root());
     let mut samples = Samples::default();
 
     // **Cold**: from no daemon and no window, the daemon started and asked
@@ -663,8 +928,51 @@ fn the_window_is_shown_and_answers_within_its_targets() {
     }
     run("prompt.clear", none());
 
+    // **Reopened after a crash**: the window the suite started is let go, and
+    // the daemon starts its own from now on, as it does for a person — once
+    // the install holds it, and asked by the Leader. Each, hidden and having
+    // run as long as the daemon asks of one before it starts another of its
+    // own accord, is killed as a crash ends one; the window the daemon then
+    // started at once, hidden and ready, is shown by `leader.tap`, timed to
+    // its frame drawn.
+    run("window.hide", none());
+    window.shown(false);
     drop(window);
-    drop(daemon);
+    let started = started_by_the_daemon(&installed.layout);
+    if std::fs::hard_link(&binary, &started).is_err() {
+        std::fs::copy(&binary, &started).expect("the desktop is copied where the daemon starts it");
+    }
+    let mut crashing = Crashing {
+        daemon: Some(daemon),
+        window: None,
+    };
+    let mut printed = Printed::at(&installed.layout.desktop_err);
+    run("leader.tap", none());
+    let (mut since, mut identity) = printed.began(None);
+    crashing.window = Some(identity.clone());
+    printed.framed();
+    run("window.hide", none());
+    printed.shown(false);
+    for _ in 0..counts.of("crash") {
+        std::thread::sleep(
+            (since + nc_daemon::desktop::RESTARTED_AFTER).saturating_duration_since(Instant::now()),
+        );
+        crashed(&identity);
+        let (began, next) = printed.began(Some(identity.pid));
+        crashing.window = Some(next.clone());
+        printed.shown(false);
+        std::thread::sleep(BETWEEN);
+        printed.fresh();
+        let tapped = Instant::now();
+        run("leader.tap", none());
+        let (drawn, prompt) = printed.framed();
+        samples.timed("crash", (tapped, drawn), prompt);
+        run("window.hide", none());
+        printed.shown(false);
+        (since, identity) = (began, next);
+    }
+
+    drop(crashing);
     drop(display);
     assert_eq!(
         home.written(),

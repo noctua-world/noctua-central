@@ -5,7 +5,7 @@
 //! page and read back, the window then drawn in the mode and speaking the
 //! language it chose; a yes or a no, the design system's switch, turned over
 //! by a press and drawn as it now stands; and the Leader recorded by the key
-//! capture — a choice
+//! capture — Escape stopping it listening and recording nothing, a choice
 //! the kernel refuses writing nothing, said on the info line, and the capture
 //! drawing the chord in force again with the refusal under it — and heard
 //! in the window once it changed (`NOCTUA.md §12.15`, §12.16; acceptance
@@ -65,6 +65,12 @@ const KEY_K: u8 = 45;
 /// How often the daemon is asked again while the suite waits for what it
 /// holds to move.
 const READ_EVERY: Duration = Duration::from_millis(50);
+
+/// How long what the daemon holds is watched not moving after a key the
+/// window must record nothing for: well past the time a press it records
+/// takes to be written and said, which the suite's own steps measured under
+/// a few hundred milliseconds.
+const STANDS: Duration = Duration::from_millis(1_500);
 
 /// The desktop's binary running for the install, what it prints read line
 /// by line on a thread of its own; killed and waited for however the suite
@@ -171,6 +177,20 @@ fn paged(line: &str, what: &str) -> bool {
     word(line, "paged")
         .split(',')
         .any(|one| one.strip_prefix("w:") == Some(what))
+}
+
+/// What the witnessed line `line` says the workspace area's registries page
+/// shows: how many entries it lists, and the one it draws whole; nothing
+/// where it draws no registries page.
+fn registries_of(line: &str) -> Option<(usize, Option<String>)> {
+    let said = word(line, "paged")
+        .split(',')
+        .find_map(|one| one.strip_prefix("w:registries:"))?;
+    let (count, whole) = said.split_once(':')?;
+    Some((
+        count.parse().ok()?,
+        (whole != "-").then(|| whole.to_owned()),
+    ))
 }
 
 /// Whether the witnessed line `line` says the window is shown, laid out,
@@ -339,6 +359,105 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         paged(line, "read:refused") && whole(line)
     });
 
+    // **The registries page**: every entry of every registry, the one the
+    // keyboard is on drawn whole beside the list; filtered from the prompt
+    // line, the prompt's text finding the daemon's pump among them and the
+    // first found drawn whole; and an entry chosen opens alone, every
+    // control of it reached, and goes back.
+    ask("page.open", opened("dev", "registries")).expect("the registries page opened");
+    let every = window.until("every entry of every registry", |line| {
+        registries_of(line).is_some_and(|(count, _)| count > 500) && whole(line)
+    });
+    let listed = |line: &str| -> Vec<String> {
+        word(line, "pageable")
+            .split(';')
+            .filter_map(|one| {
+                let found = one
+                    .rsplit_once('@')?
+                    .0
+                    .strip_prefix("noctua-w-registries=")?;
+                Some(found.trim_end_matches('*').to_owned())
+            })
+            .collect()
+    };
+    let (count, first) = registries_of(&every).expect("the registries page");
+    let other = listed(&every)
+        .into_iter()
+        .find(|one| Some(one) != first.as_ref())
+        .expect("a second entry");
+    ask(
+        "shell.hover",
+        Value::object([
+            ("by", Value::text("keyboard")),
+            ("target", Value::text(&other)),
+        ]),
+    )
+    .expect("the keyboard on another entry");
+    window.until("the entry the keyboard is on drawn whole", |line| {
+        registries_of(line).is_some_and(|(_, whole)| whole.as_deref() == Some(other.as_str()))
+    });
+    let every = count;
+    ask(
+        "prompt.set",
+        Value::object([("text", Value::text("pump every"))]),
+    )
+    .expect("the prompt filtering");
+    let filtered = window.until("the entries the prompt's text finds", |line| {
+        registries_of(line).is_some_and(|(count, _)| (1..every).contains(&count))
+    });
+    let (_, first) = registries_of(&filtered).expect("the registries page");
+    let first = first.expect("the first entry found drawn whole");
+    assert!(listed(&filtered).contains(&first), "{filtered}");
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the registries page in the smallest window", |line| {
+        registries_of(line).is_some() && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    let wide = window.until("the registries page in a wide window", |line| {
+        registries_of(line).is_some() && word(line, "page") == "800x600"
+    });
+    let option = control_at(&wide, &format!("noctua-w-registries={first}"))
+        .expect("the first entry's option");
+    display.click(option).expect("the pointer's press");
+    let alone = window.until("the entry chosen, alone", |line| {
+        paged(line, &format!("entry:{first}"))
+    });
+    assert!(whole(&alone), "{alone}");
+    display
+        .click(control_at(&alone, "page:w:back").expect("its control that goes back"))
+        .expect("the pointer's press");
+    let again = window.until("the registries page again", |line| {
+        registries_of(line).is_some()
+    });
+    assert_eq!(
+        registries_of(&again).and_then(|(_, whole)| whole),
+        Some(first.clone())
+    );
+    // **And Enter on the prompt that filters it opens the entry drawn
+    // whole**, as choosing it does.
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .press(&[Display::ENTER])
+        .expect("Enter pressed on the prompt");
+    let sent = window.until("the entry the prompt's send opened", |line| {
+        paged(line, &format!("entry:{first}"))
+    });
+    display
+        .click(control_at(&sent, "page:w:back").expect("its control that goes back"))
+        .expect("the pointer's press");
+    window.until("the registries page once more", |line| {
+        registries_of(line).is_some()
+    });
+    ask("prompt.clear", none()).expect("the prompt cleared");
+
     // **A setting chosen by a press on its page**, written by its set and
     // read back: the window drawn in the mode chosen.
     ask("page.open", opened("settings", "appearance")).expect("a setting opened");
@@ -455,6 +574,38 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
             .to_canonical()
     };
     let before = leader_is(&mut ask);
+
+    // **Escape stops the capture listening and keeps the chord in force**:
+    // pressed while it listens it records nothing — no set runs, so none is
+    // refused and the info line says nothing — and a chord pressed after it
+    // is not the one recorded, since nothing listens for it any more.
+    let said_before = message_of(&ask("shell.read", none()).expect("the state read"));
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape pressed while the capture listens");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the chord pressed once Escape stopped the capture");
+    let stood_until = Instant::now() + STANDS;
+    while Instant::now() < stood_until {
+        assert_eq!(
+            leader_is(&mut ask),
+            before,
+            "a key pressed after Escape was recorded, so Escape did not stop the capture"
+        );
+        assert_eq!(
+            message_of(&ask("shell.read", none()).expect("the state read")),
+            said_before,
+            "Escape pressed while the capture listened set something"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // A press on it listens again, the chord pressed is what it records, and
+    // the setting writes it.
     display.click(capture).expect("the pointer's press");
     std::thread::sleep(READ_EVERY);
     display

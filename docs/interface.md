@@ -237,6 +237,16 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.list.nothing-matches` | Nothing matches | Nada corresponde |
 
+## `page.back`
+
+An entry of a registry opened alone from the registries page, on the control that goes back to the registries page.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.back` | Back | Voltar |
+
 ## `page.categories`
 
 The name of the settings list's categories, on its left, for a screen reader.
@@ -306,6 +316,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.page.previous` | Previous rows | Linhas anteriores |
+
+## `page.registries`
+
+The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.registries` | Registries | Registros |
 
 ## `page.settings`
 

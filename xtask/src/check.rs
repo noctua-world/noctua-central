@@ -20233,7 +20233,7 @@ mod the_frozen_path_rule {
         ("daemon/a_recycled_pid_is_never_signalled.rs", 9, 3),
         ("daemon/agent_sessions.rs", 66, 3),
         ("daemon/channels_side_by_side.rs", 13, 5),
-        ("daemon/desktop.rs", 36, 5),
+        ("daemon/desktop.rs", 46, 5),
         ("daemon/device.rs", 22, 5),
         ("daemon/environment.rs", 33, 27),
         ("daemon/every_command_from_the_cli.rs", 47, 2),
@@ -20248,35 +20248,35 @@ mod the_frozen_path_rule {
         ("daemon/profile.rs", 19, 5),
         ("daemon/run.rs", 24, 1),
         ("daemon/schedule.rs", 18, 2),
-        ("daemon/server.rs", 177, 34),
+        ("daemon/server.rs", 183, 34),
         ("daemon/serves_its_kernel.rs", 28, 3),
         ("daemon/testing.rs", 47, 8),
         ("daemon/the_binary_prepares_a_profile.rs", 7, 4),
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/bench.rs", 20, 2),
+        ("desktop/bench.rs", 23, 2),
         ("desktop/client.rs", 31, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 11, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 230, 15),
+        ("desktop/host.rs", 232, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
-        ("desktop/pages.rs", 120, 3),
+        ("desktop/pages.rs", 140, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_in_time.rs", 38, 6),
+        ("desktop/the_window_answers_in_time.rs", 56, 6),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
-        ("desktop/the_window_draws_its_pages.rs", 19, 3),
+        ("desktop/the_window_draws_its_pages.rs", 21, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -23284,8 +23284,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 966 scratches this tree
-    /// builds, 878 of the 966 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 967 scratches this tree
+    /// builds, 879 of the 967 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23375,7 +23375,7 @@ mod the_frozen_path_rule {
         ("daemon/pidfile.rs", 5, 5),
         ("daemon/plugins.rs", 9, 9),
         ("daemon/profile.rs", 8, 8),
-        ("daemon/server.rs", 2, 2),
+        ("daemon/server.rs", 3, 3),
         ("daemon/testing.rs", 2, 2),
         ("daemon/the_binary_prepares_a_profile.rs", 2, 2),
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
@@ -26462,7 +26462,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26791;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26886;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9002;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9085;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26498,7 +26498,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3087;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3117;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26515,7 +26515,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [447, 56, 87, 90, 129];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [467, 57, 88, 91, 130];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26532,7 +26532,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35066;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35238;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26550,7 +26550,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1100;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1125;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26586,8 +26586,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1100 of 35,066 are accepted by the first-line
-    /// rule alone, and 809 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1125 of 35,238 are accepted by the first-line
+    /// rule alone, and 833 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26608,8 +26608,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **447 ascending sorts, 56 descending, 87
-    /// swaps, 90 rotations and 129 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **467 ascending sorts, 57 descending, 88
+    /// swaps, 91 rotations and 130 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26619,7 +26619,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3087 of
+    /// this tree offers, **3117 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39218,7 +39218,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3934] = [
+    static OPERATORS: [(&str, &str, &str); 3960] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -50778,6 +50778,51 @@ Options:
             "a desktop that ended attaches nothing",
         ),
         (
+            "daemon_desktop",
+            "started_again_at_once",
+            "a desktop is started again at once at its bound",
+        ),
+        (
+            "daemon_desktop",
+            "ended",
+            "a desktop's end is asked of its own process alone",
+        ),
+        (
+            "daemon_desktop",
+            "ended",
+            "a desktop that runs on has not ended",
+        ),
+        (
+            "daemon_desktop",
+            "at",
+            "a desktop is started again at once by the bound written",
+        ),
+        (
+            "daemon_server",
+            "connection",
+            "a desktop's connection ended asks whether the desktop ended",
+        ),
+        (
+            "daemon_server",
+            "desktop_lost",
+            "no desktop is started of the daemon's accord once a stop was asked for",
+        ),
+        (
+            "daemon_server",
+            "desktop_lost",
+            "a desktop that ended before its bound is not started again at once",
+        ),
+        (
+            "daemon_server",
+            "desktop_lost",
+            "a desktop that ended having run its bound is started again",
+        ),
+        (
+            "daemon_server",
+            "desktop_started_again",
+            "a desktop that could not be started again at once is asked again",
+        ),
+        (
             "daemon_server",
             "admitted_dispatch",
             "a call is held while the desktop is attached",
@@ -56917,6 +56962,82 @@ Options:
             "a row's yes or no is named by the row's command",
         ),
         (
+            "desktop_pages",
+            "view",
+            "the registries page lists what the prompt's text finds",
+        ),
+        (
+            "desktop_pages",
+            "view",
+            "the registries page draws whole the entry the keyboard is on",
+        ),
+        (
+            "desktop_pages",
+            "view",
+            "the registries page draws the first found whole where the keyboard is on none",
+        ),
+        (
+            "desktop_pages",
+            "ThePage",
+            "an entry is drawn whole beside the list only where there is room",
+        ),
+        (
+            "desktop_pages",
+            "entries_of",
+            "a table under an entry makes entries of its members alone",
+        ),
+        (
+            "desktop_pages",
+            "entries_of",
+            "a field of a table of more than one column is named by its column",
+        ),
+        (
+            "desktop_pages",
+            "runs",
+            "an entry chosen is one the registries page lists",
+        ),
+        (
+            "desktop_pages",
+            "filter_of",
+            "a text of `/`'s filters no list",
+        ),
+        (
+            "desktop_pages",
+            "topic_of",
+            "the registries page is the dev page of its topic",
+        ),
+        (
+            "desktop_pages",
+            "dev_shown",
+            "the dev list holds the registries page",
+        ),
+        (
+            "desktop_pages",
+            "found",
+            "an entry's name is coloured by the words that matched it",
+        ),
+        (
+            "desktop_host",
+            "typed_by",
+            "a page's list is filtered by the prompt's text while it asks for nothing",
+        ),
+        (
+            "desktop_host",
+            "typed_by",
+            "a prompt asking for something filters no list",
+        ),
+        (
+            "desktop_host",
+            "sent_asks",
+            "a send on a page the prompt filters runs what the page opens",
+        ),
+        (
+            "desktop_pages",
+            "sent_on",
+            "a send on the registries page opens the entry drawn whole",
+        ),
+        ("desktop_bench", "began", "a run says the process it is"),
+        (
             "desktop_client",
             "run",
             "a refusal of what the window runs is answered to its caller",
@@ -56940,6 +57061,11 @@ Options:
             "bench",
             "judged",
             "a scenario the benchmark takes none of is refused",
+        ),
+        (
+            "bench",
+            "TARGETS",
+            "a reopening after a crash is held to the first row's median",
         ),
         ("bench", "takes", "the suite is told every scenario's count"),
     ];
