@@ -187,19 +187,39 @@ fn paged(line: &str, what: &str) -> bool {
 
 /// What the witnessed line `line` says the workspace area's registries page
 /// shows, and nothing where it draws none.
+fn registries_of(line: &str) -> Option<(usize, Option<String>, String)> {
+    registries_in(line, 'w')
+}
+
+/// What the witnessed line `line` says the registries page drawn in the place
+/// whose letter is `at` shows — `w` the workspace area, `d` the drawer — and
+/// nothing where it draws none there.
 ///
 /// It says how many entries the prompt's text finds, the one it draws whole,
 /// and whether the column that draws it stands wholly in view — `1` or `0`,
 /// or `-` where the column is not drawn.
-fn registries_of(line: &str) -> Option<(usize, Option<String>, String)> {
+fn registries_in(line: &str, at: char) -> Option<(usize, Option<String>, String)> {
     let said = word(line, "paged")
         .split(',')
-        .find_map(|one| one.strip_prefix("w:registries:"))?;
+        .find_map(|one| one.strip_prefix(&format!("{at}:registries:")))?;
     let mut parts = said.split(':');
     let count = parts.next()?.parse().ok()?;
     let whole = parts.next()?;
     let seen = parts.next().unwrap_or_default().to_owned();
     Some((count, (whole != "-").then(|| whole.to_owned()), seen))
+}
+
+/// Every entry the witnessed line `line` says the registries page drawn in
+/// the place whose letter is `at` lists, in its order, by its option's value.
+fn listed(line: &str, at: char) -> Vec<String> {
+    let list = format!("noctua-{at}-registries=");
+    word(line, "pageable")
+        .split(';')
+        .filter_map(|one| {
+            let found = one.rsplit_once('@')?.0.strip_prefix(list.as_str())?;
+            Some(found.trim_end_matches('*').to_owned())
+        })
+        .collect()
 }
 
 /// Whether the witnessed line `line` says the window is shown, laid out,
@@ -246,11 +266,31 @@ fn none() -> Value {
 
 /// `page.open` of `kind` on `topic`, in the workspace area.
 fn opened(kind: &str, topic: &str) -> Value {
+    opened_in(kind, topic, "workspace")
+}
+
+/// `page.open` of `kind` on `topic`, in the place named `place`.
+fn opened_in(kind: &str, topic: &str, place: &str) -> Value {
     Value::object([
         ("kind", Value::text(kind)),
         ("topic", Value::text(topic)),
-        ("in", Value::text("workspace")),
+        ("in", Value::text(place)),
     ])
+}
+
+/// How many pages the drawer holds, as `shell.read` answers it in `read`.
+fn drawer_holds(read: &Value) -> usize {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    match field(read, "shell")
+        .and_then(|shell| field(&shell, "drawer"))
+        .and_then(|drawer| field(&drawer, "pages"))
+    {
+        Some(Value::Array(ref pages)) => pages.len(),
+        _ => 0,
+    }
 }
 
 /// What the info line says, as `shell.read` answers it in `read`.
@@ -377,18 +417,6 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     let every = window.until("every entry of every registry", |line| {
         registries_of(line).is_some_and(|(count, _, _)| count > 500) && whole(line)
     });
-    let listed = |line: &str| -> Vec<String> {
-        word(line, "pageable")
-            .split(';')
-            .filter_map(|one| {
-                let found = one
-                    .rsplit_once('@')?
-                    .0
-                    .strip_prefix("noctua-w-registries=")?;
-                Some(found.trim_end_matches('*').to_owned())
-            })
-            .collect()
-    };
     let (count, first, seen) = registries_of(&every).expect("the registries page");
     assert_eq!(seen, "1", "the entry drawn whole stands in view: {every}");
 
@@ -415,7 +443,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // them still on its way.
     let walked = window.until("the entry walked to drawn whole", |line| {
         registries_of(line).is_some_and(|(_, whole, _)| {
-            whole.is_some_and(|whole| listed(line).get(WALKED) == Some(&whole))
+            whole.is_some_and(|whole| listed(line, 'w').get(WALKED) == Some(&whole))
         })
     });
     let (_, _, seen) = registries_of(&walked).expect("the registries page");
@@ -424,7 +452,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         "the entry the keyboard walked to is drawn whole out of view: {walked}"
     );
     assert!(whole(&walked), "{walked}");
-    let other = listed(&every)
+    let other = listed(&every, 'w')
         .into_iter()
         .find(|one| Some(one) != first.as_ref())
         .expect("a second entry");
@@ -450,7 +478,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     });
     let (_, first, _) = registries_of(&filtered).expect("the registries page");
     let first = first.expect("the first entry found drawn whole");
-    assert!(listed(&filtered).contains(&first), "{filtered}");
+    assert!(listed(&filtered, 'w').contains(&first), "{filtered}");
     ask("window.resize", sized(320, 240)).expect("the window at its least");
     let least = window.until("the registries page in the smallest window", |line| {
         registries_of(line).is_some() && word(line, "page") == "320x240"
@@ -503,31 +531,74 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
 
     // **And in the drawer**, as tall as the drawer's share, the entry drawn
     // whole beside the list stands in view there too.
-    ask(
-        "page.open",
-        Value::object([
-            ("kind", Value::text("dev")),
-            ("topic", Value::text("registries")),
-            ("in", Value::text("drawer")),
-        ]),
-    )
-    .expect("the registries page opened in the drawer");
+    ask("page.open", opened_in("dev", "registries", "drawer"))
+        .expect("the registries page opened in the drawer");
     // Once the drawer has opened: while it slides open, the column it holds
     // is drawn in no room at all.
     window.until(
         "the registries page in the drawer, the entry drawn whole beside it in view",
-        |line| {
-            word(line, "paged")
-                .split(',')
-                .find_map(|one| one.strip_prefix("d:registries:"))
-                .is_some_and(|said| said.rsplit(':').next() == Some("1"))
-                && whole(line)
-        },
+        |line| registries_in(line, 'd').is_some_and(|(_, _, seen)| seen == "1") && whole(line),
     );
     ask("page.close", Value::object([("in", Value::text("drawer"))]))
         .expect("the drawer's page closed");
     window.until("the drawer's page closed", |line| {
         !word(line, "paged").contains("d:registries:")
+    });
+
+    // **And in a drawer holding another page**, its tabs rail drawn and the
+    // page in a tab panel of its own: as tall as the drawer's share still,
+    // and walked down past the drawer's first screen by the keyboard, the
+    // entry it is on stays whole in view beside the list there too.
+    ask("page.open", opened_in("help", "keybindings", "drawer"))
+        .expect("a help page opened in the drawer");
+    window.until("a help page in the drawer", |line| {
+        word(line, "paged")
+            .split(',')
+            .any(|one| one == "d:text:keybindings")
+    });
+    ask("page.open", opened_in("dev", "registries", "drawer"))
+        .expect("the registries page opened in the drawer beside the help page");
+    window.until(
+        "the registries page in a drawer holding another page, the entry drawn whole beside \
+         it in view",
+        |line| registries_in(line, 'd').is_some_and(|(_, _, seen)| seen == "1") && whole(line),
+    );
+    assert_eq!(
+        drawer_holds(&ask("shell.read", none()).expect("the state read")),
+        2,
+        "the drawer holds the help page and the registries page, each in a tab"
+    );
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("drawer"))]),
+    )
+    .expect("the keyboard in the drawer");
+    window.until("its keyboard in the drawer", |line| {
+        word(line, "keyboard") == "drawer"
+    });
+    for _ in 0..WALKED {
+        display.press(&[DOWN]).expect("the arrow down");
+    }
+    let walked = window.until("the entry walked to in the drawer drawn whole", |line| {
+        registries_in(line, 'd').is_some_and(|(_, whole, _)| {
+            whole.is_some_and(|whole| listed(line, 'd').get(WALKED) == Some(&whole))
+        })
+    });
+    let (_, _, seen) = registries_in(&walked, 'd').expect("the registries page in the drawer");
+    assert_eq!(
+        seen, "1",
+        "the entry the keyboard walked to in a drawer holding another page is drawn whole \
+         out of view: {walked}"
+    );
+    assert!(whole(&walked), "{walked}");
+    for _ in 0..2 {
+        ask("page.close", Value::object([("in", Value::text("drawer"))]))
+            .expect("a page of the drawer closed");
+    }
+    window.until("the drawer's pages closed", |line| {
+        !word(line, "paged")
+            .split(',')
+            .any(|one| one.starts_with("d:"))
     });
 
     // **A setting chosen by a press on its page**, written by its set and

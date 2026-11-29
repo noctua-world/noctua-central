@@ -2069,8 +2069,10 @@ pub fn markup(view: &View) -> String {
 ///
 /// **The registries page is as tall as the area it is drawn in**, from the
 /// design system's `md` breakpoint on, so its list and the entry drawn whole
-/// beside it each scroll in a box of their own ([`Listed`]); every other page
-/// is as tall as what it holds, the area around it scrolling it.
+/// beside it each scroll in a box of their own ([`Listed`]) — the workspace
+/// area, or the drawer's content, which a tab panel fills where the drawer
+/// holds other pages too (`crate::drawer`); every other page is as tall as
+/// what it holds, the area around it scrolling it.
 #[component]
 pub fn ThePage(view: View) -> Element {
     let View {

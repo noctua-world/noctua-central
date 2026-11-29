@@ -13703,6 +13703,13 @@ WEAKENINGS = [
     ("bench", "TARGETS", "a filter step on the registries page is held to one frame",
      "        scenario: \"registries\",\n        statistic: Statistic::P95,\n        limit: 16_000,",
      "        scenario: \"registries\",\n        statistic: Statistic::P95,\n        limit: 33_000,"),
+    # Repair of the drawer holding several pages: a tab panel is as tall as
+    # the drawer's content, so the registries page is as tall as its area in a
+    # drawer holding other pages too. Killed by `drawer::`'s panels test; the
+    # window's own suite walks the page there.
+    ("desktop_drawer", "TheDrawer", "a tab panel is as tall as the drawer's content",
+     "TabPanel { name: TABS, value, class: \"box-border h-full\",",
+     "TabPanel { name: TABS, value,"),
 ]
 
 # **Every member tree, as `MEMBER_TREES` in `xtask/src/members.rs` names them**,

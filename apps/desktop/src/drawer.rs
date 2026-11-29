@@ -51,7 +51,13 @@
 //! does (`list.nothing-matches`); and **the content is a tab panel of each
 //! tab** while the tabs rail is there — the design system's `TabPanel`, the
 //! page in focus's holding what the drawer shows and every other's nothing —
-//! so every tab names a panel the page holds.
+//! so every tab names a panel the page holds. **A panel is as tall as the
+//! content**, its own space at the top within it, since the design system's
+//! is as tall as what it holds: a page as tall as the area it is drawn in —
+//! the registries page, whose list and column each scroll in a box of their
+//! own (`crate::pages`) — is then as tall in a drawer holding other pages as
+//! in one holding it alone, and does not grow to its list's height for the
+//! content to scroll its column away.
 //!
 //! **A page in focus that is no list is drawn as the workspace area draws
 //! it**: a plugin's surface (`crate::surface`), and a settings, a help or a
@@ -695,7 +701,7 @@ pub fn TheDrawer(view: View) -> Element {
                             Shown { list, surface, page, empty }
                         } else {
                             for (value, selected) in panels {
-                                TabPanel { name: TABS, value,
+                                TabPanel { name: TABS, value, class: "box-border h-full",
                                     if selected {
                                         Shown {
                                             list: list.clone(),
@@ -1675,10 +1681,10 @@ pub(crate) mod tests {
 
     /// Every tab names a panel the drawer holds: with the tabs rail there,
     /// the content is the design system's tab panel of each tab, by the
-    /// strip's name and the tab's page, the page in focus's holding what the
-    /// drawer shows and every other's nothing — so no tab's `aria-controls`
-    /// or address names an element the page does not hold. With one page
-    /// there is no rail and no panel.
+    /// strip's name and the tab's page, each as tall as the content, the page
+    /// in focus's holding what the drawer shows and every other's nothing —
+    /// so no tab's `aria-controls` or address names an element the page does
+    /// not hold. With one page there is no rail and no panel.
     #[test]
     pub(crate) fn every_tab_names_a_panel_the_drawer_holds() {
         let ids = |written: &str, name: &str| -> Vec<String> {
@@ -1709,8 +1715,17 @@ pub(crate) mod tests {
                     "the tab's address is its panel: {written}"
                 );
             }
-            let panels: Vec<&str> = written.split("class=\"nd-tab-panel\"").skip(1).collect();
-            assert_eq!(panels.len(), 3, "{written}");
+            // Each as tall as the content, its own space at the top within
+            // it: the design system's is as tall as what it holds.
+            let panels: Vec<&str> = written
+                .split("class=\"nd-tab-panel box-border h-full\"")
+                .skip(1)
+                .collect();
+            assert_eq!(
+                panels.len(),
+                3,
+                "every panel is as tall as the drawer's content: {written}"
+            );
             for (panel, page) in panels.iter().zip([3_u64, 4, 5]) {
                 assert!(
                     panel.starts_with(&format!(" id=\"nd-tabs-{TABS}-{page}-panel\"")),

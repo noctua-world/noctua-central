@@ -6031,9 +6031,12 @@ rather than anything decided for the project, and each is a maintainer's to reop
   holds every list the catalog grows to fewer controls than a test's witness reads. From
   the `md` breakpoint on the page is as tall as its area, and the list and the column each
   scroll in a box of their own, the heading with the list, so a keyboard walking the list
-  keeps the entry drawn whole in view, in the drawer's share as in the workspace area — the
-  window's suite walks it past its first screen and reads the column there, a control a box
-  scrolled above the page read with its middle below zero, and opens it in the drawer;
+  keeps the entry drawn whole in view, in the drawer's share as in the workspace area, a
+  tab panel as tall as the drawer's content where the drawer holds other pages too
+  (`drawer::TheDrawer`) — the window's suite walks it past its first screen and reads the
+  column there, a control a box scrolled above the page read with its middle below zero,
+  opens it in the drawer alone, and opens it in a drawer holding a help page and walks it
+  there too;
   the sidebar and the settings, help and dev lists are filtered by nothing yet
   (`NOCTUA.md §12.7`). A denial is drawn on the page for whoever is refused — the
   kernel's suite holds which people, accounts, devices and agents are — and the real
