@@ -58,8 +58,8 @@
 //! system's keyboard is on, or the first listed, whole in a column on its
 //! right where the window is wide enough to hold one, the list and the column
 //! each scrolling in a box of its own there, so walking the list keeps the
-//! entry beside it in view; choosing an entry opens it alone, which is how a
-//! narrow window reads one.
+//! entry beside it in view, down to the heights `Listed` names; choosing an
+//! entry opens it alone, which is how a narrow window reads one.
 //!
 //! **A dev page is drawn from its answer, whatever the answer holds**: a field
 //! by its name and its value, a list of objects as a table of their fields,
@@ -2070,9 +2070,11 @@ pub fn markup(view: &View) -> String {
 /// **The registries page is as tall as the area it is drawn in**, from the
 /// design system's `md` breakpoint on, so its list and the entry drawn whole
 /// beside it each scroll in a box of their own ([`Listed`]) — the workspace
-/// area, or the drawer's content, which a tab panel fills where the drawer
-/// holds other pages too (`crate::drawer`); every other page is as tall as
-/// what it holds, the area around it scrolling it.
+/// area, or the drawer's content, which a tab panel fills with no space of its
+/// own above the page where the drawer holds other pages too
+/// (`crate::drawer`), so the page is as tall there as in a drawer holding it
+/// alone; every other page is as tall as what it holds, the area around it
+/// scrolling it.
 #[component]
 pub fn ThePage(view: View) -> Element {
     let View {
@@ -2135,7 +2137,7 @@ fn Showing(place: Place, locale: Locale, shows: Shows) -> Element {
                 Listed { place, locale, heading, found, count, whole }
             },
             Shows::Registered(entry) => rsx! {
-                Whole { place, entry }
+                Whole { place, entry, beside: false }
                 div { class: "flex flex-row flex-wrap gap-2",
                     Button {
                         variant: ButtonVariant::Outline,
@@ -2237,13 +2239,22 @@ fn shown_as(shows: &Shows) -> String {
 /// the area it is drawn in ([`ThePage`]): a keyboard walking the list down
 /// scrolls the list alone, so the entry it is on stays in view beside it,
 /// however far down the list it walked. The heading and what the page says of
-/// what it found scroll with the list, so an area too short for them — the
-/// drawer at its share of a short window — still holds the list and the
-/// column whole beside them. The column is a stop of the keyboard, named by
-/// the entry's name, since the system's webview gives a box that scrolls no
-/// stop of its own and an entry may be taller than the column. Narrower, the
-/// column is not drawn, the page is as tall as what it holds and the area
-/// around it scrolls it, and the entry chosen opens alone.
+/// what it found scroll with the list, so an area too short for them still
+/// holds the list and the column whole beside them. **The list's heading and
+/// the entry's name each open their box with no space above them** ([`Whole`]),
+/// so the column holds the entry's name whole wherever it is as tall as the
+/// name's line: in the workspace area at every height the window takes, the
+/// drawer open below it or not, and in the drawer, at the share it keeps
+/// until a person sets one, from a window 320 pixels tall, alone in it or
+/// among other pages — the window's suite reads the workspace area's at the
+/// least height and walks the drawer's at 320, and under `Xvfb` the drawer
+/// holds it from 300. A shorter drawer draws the column shorter than the
+/// name, the rest of it reached by the column's own scroll. The column is a
+/// stop of the keyboard, named by the entry's name, since the system's webview
+/// gives a box that scrolls no stop of its own and an entry may be taller
+/// than the column. Narrower, the column is not drawn, the page is as tall as
+/// what it holds and the area around it scrolls it, and the entry chosen
+/// opens alone.
 #[component]
 fn Listed(
     place: Place,
@@ -2266,7 +2277,7 @@ fn Listed(
     rsx! {
         div { class: "flex flex-row gap-8 md:min-h-0 md:flex-1",
             div { class: "flex flex-1 flex-col gap-4 md:overflow-y-auto",
-                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, class: "mbs-0", "{heading}" }
                 if let Some(more) = more {
                     Paragraph { tone: ParagraphTone::Muted, "{more}" }
                 }
@@ -2288,7 +2299,7 @@ fn Listed(
                     role: "region",
                     "aria-label": "{entry.name}",
                     "data-noctua-whole": "{entry.value}",
-                    Whole { place, entry: entry.clone() }
+                    Whole { place, entry: entry.clone(), beside: true }
                 }
             }
         }
@@ -2299,8 +2310,14 @@ fn Listed(
 /// it holds in its page's order — a field a paragraph of its own, its name
 /// strong before what it holds, and each paragraph, table and block of code
 /// as written.
+///
+/// **Drawn `beside` the list, its name opens the column with no space above
+/// it**: the design system's heading holds a space of its own above it,
+/// about as tall as the heading, with which a column the drawer's share
+/// leaves short drew the entry's name out of view ([`Listed`]). Drawn alone,
+/// it opens its page as every page's heading does.
 #[component]
-fn Whole(place: Place, entry: Registered) -> Element {
+fn Whole(place: Place, entry: Registered, beside: bool) -> Element {
     let Registered {
         value,
         registry,
@@ -2309,7 +2326,11 @@ fn Whole(place: Place, entry: Registered) -> Element {
     } = entry;
     let at = value.replace('/', "-");
     rsx! {
-        Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { "{name}" } }
+        if beside {
+            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: "mbs-0", Code { "{name}" } }
+        } else {
+            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { "{name}" } }
+        }
         Paragraph { tone: ParagraphTone::Muted, "{registry}" }
         for (index, held) in holds.into_iter().enumerate() {
             match held {
@@ -4455,6 +4476,13 @@ pub(crate) mod tests {
             "class=\"hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto\" \
              tabindex=\"0\" role=\"region\" aria-label=\"pump_every_ms\"",
             &format!("data-noctua-whole=\"{}\"", pump.value),
+            // The list's heading and the entry's name each open their box
+            // with no space above them: the column starts with the name.
+            "md:overflow-y-auto\"><h1 class=\"nd-heading mbs-0\"",
+            &format!(
+                "data-noctua-whole=\"{}\"><h2 class=\"nd-heading mbs-0\"",
+                pump.value
+            ),
             "Limits",
             &format!(
                 "data-noctua-page=\"registries:{}:{}\"",
@@ -4577,6 +4605,12 @@ pub(crate) mod tests {
         for part in ["pump_every_ms", "Limits", "Voltar", "page:w:back"] {
             assert!(written.contains(part), "{part}: {written}");
         }
+        // Alone, its name opens its page as every page's heading does, the
+        // design system's space above it kept.
+        assert!(
+            written.contains("<h2 class=\"nd-heading\"") && !written.contains("mbs-0"),
+            "{written}"
+        );
         assert_eq!(
             runs(
                 &alone,

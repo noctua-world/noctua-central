@@ -6030,13 +6030,19 @@ rather than anything decided for the project, and each is a maintainer's to reop
   its registry's title, and `a_witness_reads_every_control_a_list_of_the_catalogs_draws`
   holds every list the catalog grows to fewer controls than a test's witness reads. From
   the `md` breakpoint on the page is as tall as its area, and the list and the column each
-  scroll in a box of their own, the heading with the list, so a keyboard walking the list
-  keeps the entry drawn whole in view, in the drawer's share as in the workspace area, a
-  tab panel as tall as the drawer's content where the drawer holds other pages too
-  (`drawer::TheDrawer`) — the window's suite walks it past its first screen and reads the
-  column there, a control a box scrolled above the page read with its middle below zero,
-  opens it in the drawer alone, and opens it in a drawer holding a help page and walks it
-  there too;
+  scroll in a box of their own, the heading with the list, and the list's heading and the
+  entry's name each open their box with no space above them (`pages::Whole`), so a keyboard
+  walking the list keeps the entry drawn whole in view, its name whole at the column's top,
+  in the workspace area at every height the window takes, the drawer open below it or not,
+  and in the drawer, at the share it keeps until a person sets one, from a window 320 pixels
+  tall (under `Xvfb` from 300, and a shorter one's drawer draws the column shorter than the
+  name); where the drawer holds other pages too, a tab panel is as tall as its content and
+  adds no space above what it holds (`drawer::TheDrawer`), so the page is as tall there as
+  in a drawer holding it alone. The window's suite walks it past its first screen and reads
+  the column there, a control a box scrolled above the page read with its middle below zero,
+  opens it in the drawer alone of a window 320 pixels tall and in a drawer holding a help
+  page there, walking it, and reads the workspace area's in the least height the window
+  takes, the drawer open below it;
   the sidebar and the settings, help and dev lists are filtered by nothing yet
   (`NOCTUA.md §12.7`). A denial is drawn on the page for whoever is refused — the
   kernel's suite holds which people, accounts, devices and agents are — and the real

@@ -68,6 +68,21 @@ const DOWN: u8 = 116;
 /// first screen of a window 600 pixels tall, whose list shows a dozen.
 const WALKED: usize = 24;
 
+/// The height of the window the registries page is walked in the drawer of.
+///
+/// It is the least from which the drawer, at the share it keeps until a
+/// person sets one, leaves the column drawn whole beside the list as tall as
+/// the entry's name (`NOCTUA.md §12.16`). Under `Xvfb` the drawer holds it
+/// from 300 pixels; the twenty more are room for a system that draws a line
+/// of type taller.
+const SHORT: i64 = 320;
+
+/// A point of the screen inside the window at every size.
+///
+/// It is on the margin the workspace area's page leaves around what it holds:
+/// the window stands at the screen's corner, and a press there runs nothing.
+const MARGIN: (i16, i16) = (8, 8);
+
 /// How often the daemon is asked again while the suite waits for what it
 /// holds to move.
 const READ_EVERY: Duration = Duration::from_millis(50);
@@ -529,8 +544,12 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     });
     ask("prompt.clear", none()).expect("the prompt cleared");
 
-    // **And in the drawer**, as tall as the drawer's share, the entry drawn
-    // whole beside the list stands in view there too.
+    // **And in the drawer of a short window**, as tall as the drawer's share,
+    // the entry drawn whole beside the list stands in view there too.
+    ask("window.resize", sized(800, SHORT)).expect("the window made short");
+    window.until("the window made short", |line| {
+        word(line, "page") == format!("800x{SHORT}")
+    });
     ask("page.open", opened_in("dev", "registries", "drawer"))
         .expect("the registries page opened in the drawer");
     // Once the drawer has opened: while it slides open, the column it holds
@@ -546,9 +565,10 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     });
 
     // **And in a drawer holding another page**, its tabs rail drawn and the
-    // page in a tab panel of its own: as tall as the drawer's share still,
-    // and walked down past the drawer's first screen by the keyboard, the
-    // entry it is on stays whole in view beside the list there too.
+    // page in a tab panel of its own, which adds no space above it: as tall
+    // as the drawer's share still, as in a drawer holding it alone, and
+    // walked down past the drawer's first screen by the keyboard, the entry
+    // it is on stays whole in view beside the list there too.
     ask("page.open", opened_in("help", "keybindings", "drawer"))
         .expect("a help page opened in the drawer");
     window.until("a help page in the drawer", |line| {
@@ -568,12 +588,26 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         2,
         "the drawer holds the help page and the registries page, each in a tab"
     );
-    ask(
-        "shell.focus",
-        Value::object([("region", Value::text("drawer"))]),
-    )
-    .expect("the keyboard in the drawer");
+    // The pointer brought inside the short window, on the workspace area's
+    // margin, where a press runs nothing: a display with no window manager
+    // gives the keyboard's keys to the window under the pointer, which the
+    // last press left below this window's bottom. The press takes the
+    // keyboard to the workspace area, once the window has heard it, from the
+    // drawer the suite put it in; the suite then puts it in the drawer again.
+    let drawer = || Value::object([("region", Value::text("drawer"))]);
+    ask("shell.focus", drawer()).expect("the keyboard in the drawer");
     window.until("its keyboard in the drawer", |line| {
+        word(line, "keyboard") == "drawer"
+    });
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    ask("shell.focus", drawer()).expect("the keyboard in the drawer again");
+    window.until("its keyboard in the drawer again", |line| {
         word(line, "keyboard") == "drawer"
     });
     for _ in 0..WALKED {
@@ -591,6 +625,26 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
          out of view: {walked}"
     );
     assert!(whole(&walked), "{walked}");
+    // **And the workspace area's, in the least height the window takes**
+    // (§12.19), the drawer open below it: the entry drawn whole beside the
+    // list stands in view there still.
+    let lowest = i64::from(nc_catalog::KERNEL.shell_window_min_height);
+    ask("window.resize", sized(800, lowest)).expect("the window at its least height");
+    let least = window.until(
+        "the registries pages in the window at its least height",
+        |line| {
+            word(line, "page") == format!("800x{lowest}")
+                && registries_of(line).is_some()
+                && registries_in(line, 'd').is_some()
+        },
+    );
+    let (_, _, seen) = registries_of(&least).expect("the workspace area's registries page");
+    assert_eq!(
+        seen, "1",
+        "the entry drawn whole beside the workspace area's list, the drawer open below it, is \
+         out of view in the window at its least height: {least}"
+    );
+    assert!(whole(&least), "{least}");
     for _ in 0..2 {
         ask("page.close", Value::object([("in", Value::text("drawer"))]))
             .expect("a page of the drawer closed");
@@ -599,6 +653,10 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         !word(line, "paged")
             .split(',')
             .any(|one| one.starts_with("d:"))
+    });
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window tall again", |line| {
+        word(line, "page") == "800x600"
     });
 
     // **A setting chosen by a press on its page**, written by its set and

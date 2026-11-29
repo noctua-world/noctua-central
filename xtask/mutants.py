@@ -13708,8 +13708,29 @@ WEAKENINGS = [
     # drawer holding other pages too. Killed by `drawer::`'s panels test; the
     # window's own suite walks the page there.
     ("desktop_drawer", "TheDrawer", "a tab panel is as tall as the drawer's content",
-     "TabPanel { name: TABS, value, class: \"box-border h-full\",",
-     "TabPanel { name: TABS, value,"),
+     "TabPanel { name: TABS, value, class: \"h-full pbs-0\",",
+     "TabPanel { name: TABS, value, class: \"pbs-0\","),
+    # Repair of the registries page in a short drawer: a tab panel adds no
+    # space above what it holds, and the list's heading and the entry's name
+    # beside it open their boxes with none, so the drawer's share of a short
+    # window holds the entry's name whole. Killed by `drawer::`'s panels test
+    # and `pages::`' registries tests; the window's own suite walks the page in
+    # the drawer of a window 320 pixels tall.
+    ("desktop_drawer", "TheDrawer", "a tab panel adds no space above what it holds",
+     "TabPanel { name: TABS, value, class: \"h-full pbs-0\",",
+     "TabPanel { name: TABS, value, class: \"h-full\","),
+    ("desktop_pages", "Listed", "the list's heading opens its box with no space above it",
+     "Heading { level: HeadingLevel::_1, size: HeadingSize::H2, class: \"mbs-0\", \"{heading}\" }",
+     "Heading { level: HeadingLevel::_1, size: HeadingSize::H2, \"{heading}\" }"),
+    ("desktop_pages", "Listed", "the entry drawn whole beside the list is drawn as beside it",
+     "                    Whole { place, entry: entry.clone(), beside: true }",
+     "                    Whole { place, entry: entry.clone(), beside: false }"),
+    ("desktop_pages", "Showing", "an entry drawn alone is drawn as alone",
+     "                Whole { place, entry, beside: false }",
+     "                Whole { place, entry, beside: true }"),
+    ("desktop_pages", "Whole", "an entry's name beside the list opens the column with no space above it",
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0\", Code { \"{name}\" } }",
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { \"{name}\" } }"),
 ]
 
 # **Every member tree, as `MEMBER_TREES` in `xtask/src/members.rs` names them**,
