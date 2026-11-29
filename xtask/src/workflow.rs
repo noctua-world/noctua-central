@@ -12888,7 +12888,7 @@ mod tests {
 
     /// The line of the gate's workflow that runs the gate, after which each
     /// case of the release's authority is written.
-    const THE_GATE: &str = "        run: cargo xtask check\n";
+    const THE_GATE: &str = "        run: cargo xtask check --bench\n";
 
     /// The token's action, an environment and a secret are refused outside the
     /// release workflow, in the spellings a reader of keys would miss.
@@ -13667,7 +13667,7 @@ mod tests {
     /// ignored, in CI, with the walk's count unmoved.
     #[test]
     fn a_step_is_neither_skipped_nor_neutered_however_its_key_is_written() {
-        let gate = "      - name: cargo xtask check\n        run: cargo xtask check\n";
+        let gate = "      - name: cargo xtask check\n        run: cargo xtask check --bench\n";
         let run = |about: &str, to: &str| {
             let held = crate::check::LeavesNothingBehind::new(&format!("neutered-{about}"));
             let scratch = held.root.clone();
@@ -13680,7 +13680,7 @@ mod tests {
             std::fs::write(scratch.join(WORKFLOW), once(&ci, gate, to)).expect("writable");
             only_runs_the_gate(&scratch).expect("readable").0
         };
-        let named = "        name: cargo xtask check\n        run: cargo xtask check\n";
+        let named = "        name: cargo xtask check\n        run: cargo xtask check --bench\n";
         let cases = [
             (
                 "an-escaped-condition",
@@ -13918,9 +13918,9 @@ mod tests {
         }
     }
 
-    /// The step that runs the gate in the `macos` job, which each case below
-    /// replaces.
-    const THE_MACOS_GATE: &str = "      - name: cargo xtask check\n        run: cargo xtask check\n\n  # **The gate on Windows";
+    /// The step that runs the gate in the `macos` job, and the one that keeps
+    /// its numbers after it, which each case below replaces.
+    const THE_MACOS_GATE: &str = "      - name: cargo xtask check\n        run: cargo xtask check --bench\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: bench-macos\n          path: target/bench/\n          if-no-files-found: error\n\n  # **The gate on Windows";
 
     /// A block scalar after a wide `-` ends at its key's own column.
     ///

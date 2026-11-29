@@ -677,6 +677,18 @@ fn without_messages(said: &str) -> String {
 /// Returns that the build said it made no binary of that name, so there is
 /// nothing to install.
 fn built_at(built: &str, name: &str) -> Result<PathBuf, String> {
+    executable_in(built, name).ok_or_else(|| {
+        format!(
+            "the build said it made no binary `{name}`, so there is nothing to install: build \
+             it with `cargo build --package nc-cli --package nc-daemon --package nc-desktop \
+             --bins` and read what cargo says"
+        )
+    })
+}
+
+/// The executable of the binary `name` that `built`, cargo's messages in
+/// JSON, says the build made; none where it says it made none.
+pub(crate) fn executable_in(built: &str, name: &str) -> Option<PathBuf> {
     built
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -688,13 +700,6 @@ fn built_at(built: &str, name: &str) -> Result<PathBuf, String> {
                     .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
         })
         .find_map(|message| message["executable"].as_str().map(PathBuf::from))
-        .ok_or_else(|| {
-            format!(
-                "the build said it made no binary `{name}`, so there is nothing to install: \
-                 build it with `cargo build --package nc-cli --package nc-daemon --package \
-                 nc-desktop --bins` and read what cargo says"
-            )
-        })
 }
 
 /// Removes this checkout's development install, `install`, and says what

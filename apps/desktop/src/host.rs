@@ -132,6 +132,13 @@
 //! — and closed, so an
 //! installer or a test can ask it of any machine with a display.
 //!
+//! **`--bench` is the interface measured** ([`bench()`], [`crate::bench`]):
+//! for a test's install alone, the page handed the benchmark's half of it,
+//! the first frame drawn after each show with the keyboard on the prompt
+//! said — a witness waiting for it, so
+//! its own work is never inside that frame — and the steps the standard input
+//! asks for taken by the page and each one said.
+//!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
 //! The webview's message channel carries a closed set of messages
@@ -260,6 +267,9 @@ pub enum Said {
         /// Each field's input's name and its text.
         typed: Vec<(String, String)>,
     },
+    /// `framed …`, `step …` or `stepped …`: what the page's half of the
+    /// benchmark says, in a run with `--bench` alone ([`crate::bench`]).
+    Bench(crate::bench::Heard),
 }
 
 /// What a page says it shows when the window asks it (`window.noctua.witness`
@@ -827,6 +837,7 @@ pub fn said(message: &str) -> Option<Said> {
         ["hover"] => Some(Said::Hover(None)),
         ["hover", target] => is_target(target).then(|| Said::Hover(Some((*target).to_owned()))),
         ["seen", rest @ ..] => witnessed(rest).map(Said::Seen),
+        ["framed" | "step" | "stepped", ..] => crate::bench::heard(&words).map(Said::Bench),
         _ => None,
     }
 }
@@ -878,6 +889,9 @@ pub enum Arrived {
     /// A command the window ran has ended, whatever came of it: what a page
     /// shows may have moved.
     Ran,
+    /// A run with `--bench` was asked on its standard input to take steps
+    /// ([`crate::bench::Asked`]).
+    Bench(crate::bench::Asked),
 }
 
 /// What `surfaces.read` came to for one surface.
@@ -902,6 +916,9 @@ pub enum Unopened {
     Thread(std::io::Error),
     /// The folder a probe's webview keeps its own in was not made.
     Profile(std::io::Error),
+    /// A benchmark was asked of an install that is no test's
+    /// ([`bench()`]).
+    Unbenched,
 }
 
 impl core::fmt::Display for Unopened {
@@ -916,6 +933,10 @@ impl core::fmt::Display for Unopened {
             Self::Profile(error) => write!(
                 formatter,
                 "the folder a probe's webview keeps its own in was not made: {error}"
+            ),
+            Self::Unbenched => formatter.write_str(
+                "the benchmark measures a test's install alone, one relocated under a \
+                 namespace, and the install beside this executable is not one",
             ),
         }
     }
@@ -1133,7 +1154,9 @@ const OBSERVES: &str = "(() => {\
 /// asks for — the system's resolved as the window reads it — its webview
 /// handed the document in `context`'s locale, its footer the first run's
 /// for `context`; what the document says reaches the loop through `proxy`,
-/// tagged `index`, and a probe's observer watches it when `observed`.
+/// tagged `index`, and `watcher` — a probe's observer (`OBSERVES`) or the
+/// benchmark's half of the page ([`crate::bench::SCRIPT`]) — runs in it
+/// before the document's own script, where one is given.
 ///
 /// **The webview keeps nothing of its own** (`NOCTUA.md §12.1`): its store is
 /// ephemeral, since what the page shows is the daemon's, and where a system's
@@ -1151,7 +1174,7 @@ pub fn open(
     proxy: EventLoopProxy<Arrived>,
     (context, profile): (Context, &std::path::Path),
     mode: Mode,
-    (index, observed): (usize, bool),
+    (index, watcher): (usize, Option<&'static str>),
 ) -> Result<Opened, Unopened> {
     let window = WindowBuilder::new()
         .with_title(TITLE)
@@ -1198,8 +1221,8 @@ pub fn open(
     if let Some([red, green, blue]) = theme.backdrop() {
         builder = builder.with_background_color((red, green, blue, u8::MAX));
     }
-    if observed {
-        builder = builder.with_initialization_script(OBSERVES);
+    if let Some(watcher) = watcher {
+        builder = builder.with_initialization_script(watcher);
     }
     let webview = nc_platform::webview::into(builder, &window).map_err(Unopened::Webview)?;
     Ok(Opened {
@@ -1805,7 +1828,13 @@ impl Watched {
             locale: nc_catalog::Locale::En,
             channel: nc_channel::Channel::Production,
         };
-        let opened = open(target, proxy, (context, profile), mode, (index, true))?;
+        let opened = open(
+            target,
+            proxy,
+            (context, profile),
+            mode,
+            (index, Some(OBSERVES)),
+        )?;
         let mut showing = Showing::default();
         showing.want(true);
         apply(&opened.window, showing);
@@ -1920,7 +1949,8 @@ impl Watched {
             | Said::Offer(_)
             | Said::Activate { .. }
             | Said::Page(_)
-            | Said::Seen(_) => {}
+            | Said::Seen(_)
+            | Said::Bench(_) => {}
             Said::Answer(..) => self.answered = true,
         }
         false
@@ -3209,6 +3239,9 @@ struct Running<'said> {
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
+    /// What a run that says what the benchmark asks of it, `--bench`, waits
+    /// for of its page ([`crate::bench`]); none for any other run.
+    bench: Option<Framing>,
     /// What the asking connection is to its daemon.
     standing: Standing,
     /// The serial `confirmations.read` was last asked for.
@@ -3248,6 +3281,19 @@ struct Running<'said> {
     workspace_drawn: Option<(WorkspaceDrawn, String)>,
     /// The drawer's markup, beside what it was drawn from.
     drawer_drawn: Option<(crate::drawer::View, String)>,
+}
+
+/// What a run measured for the benchmark waits for of its page before it
+/// asks it for a witness (`crate::bench`), so the witness's own work is never
+/// inside the frame the benchmark times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Framing {
+    /// Nothing: a witness is asked as it comes.
+    Nothing,
+    /// The first frame drawn after a show, asked and not said yet.
+    Asked,
+    /// That frame, and a witness asked meanwhile, asked once it is said.
+    Owed,
 }
 
 /// What the workspace area is drawn from: the surface or the page in front of
@@ -3517,10 +3563,38 @@ impl Running<'_> {
     }
 
     /// The page asked what it shows, for a test's install, once its document
-    /// has loaded.
-    fn witness(&self, opened: &Opened) {
-        if self.witness.is_some() && self.showing.is_loaded() {
+    /// has loaded — and, while the first frame after a show is still to be
+    /// said for the benchmark, once it has been.
+    fn witness(&mut self, opened: &Opened) {
+        if let Some(framing @ (Framing::Asked | Framing::Owed)) = self.bench.as_mut() {
+            *framing = Framing::Owed;
+        } else if self.witness.is_some() && self.showing.is_loaded() {
             opened.send(vec!["window.noctua.witness();".to_owned()]);
+        }
+    }
+
+    /// What the page's half of the benchmark said, `heard`, printed for a run
+    /// with `--bench`; a frame said ends the wait, and a witness owed meanwhile
+    /// is asked then.
+    fn bench_heard(&mut self, opened: &Opened, heard: crate::bench::Heard) {
+        let Some(framing) = self.bench else {
+            return;
+        };
+        if let Some(witness) = self.witness.as_mut() {
+            witness(&crate::bench::line(heard));
+        }
+        if matches!(heard, crate::bench::Heard::Framed { .. }) {
+            self.bench = Some(Framing::Nothing);
+            if framing == Framing::Owed {
+                self.witness(opened);
+            }
+        }
+    }
+
+    /// The steps `asked` handed to the page, for a run with `--bench`.
+    fn bench_asked(&self, opened: &Opened, asked: crate::bench::Asked) {
+        if self.bench.is_some() {
+            opened.send(vec![crate::bench::script(asked)]);
         }
     }
 
@@ -3699,7 +3773,14 @@ impl Running<'_> {
     fn shows(&mut self, opened: &Opened) {
         if apply(&opened.window, self.showing) {
             self.stood = None;
-            opened.send(vec!["window.noctua.shown();".to_owned()]);
+            let mut scripts = vec!["window.noctua.shown();".to_owned()];
+            if let Some(framing) = self.bench.as_mut() {
+                if *framing == Framing::Nothing {
+                    *framing = Framing::Asked;
+                }
+                scripts.push(crate::bench::FRAMED.to_owned());
+            }
+            opened.send(scripts);
         }
         self.stands(opened);
     }
@@ -4065,7 +4146,8 @@ impl Running<'_> {
             | Said::Settled(_)
             | Said::Viewport(..)
             | Said::Exercised(_)
-            | Said::Seen(_) => {}
+            | Said::Seen(_)
+            | Said::Bench(_) => {}
         }
     }
 
@@ -4145,6 +4227,7 @@ impl Running<'_> {
                     self.witness(opened);
                 }
                 Said::Seen(seen) => self.witnessed(opened, &seen),
+                Said::Bench(heard) => self.bench_heard(opened, heard),
                 Said::Action(action) => self.ask(action_asks(action, self.context.locale)),
                 Said::Draft(text) => {
                     let (draft, scripts) = opened.drawing.typed(&text);
@@ -4171,6 +4254,7 @@ impl Running<'_> {
                 self.pages.iter_mut().for_each(crate::pages::Kept::stale);
                 self.read_pages();
             }
+            Event::UserEvent(Arrived::Bench(asked)) => self.bench_asked(opened, asked),
             Event::UserEvent(Arrived::Told(taken)) => {
                 self.mirror.told(taken);
                 tell(&mut self.mirror, &self.asks);
@@ -4288,6 +4372,50 @@ fn reading_the_secret(
 ///
 /// [`Unopened`], as [`open`] refuses, and for a thread not started.
 pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
+    running(found, said, false)
+}
+
+/// Runs the interface for the daemon of `found`'s install as [`run`] does,
+/// and says what the benchmark asks of it (`NOCTUA.md §12.10`,
+/// [`crate::bench`]): the page handed the benchmark's half of it, the first
+/// frame drawn after each show said, and each line of the standard input
+/// that asks for steps handed to the page, each step it took said — every
+/// line through `said`, beside the witness a test's install is told.
+///
+/// **Its standard input holds what the benchmark asks, never a secret**, so
+/// it attaches as nothing and answers no held call.
+///
+/// # Errors
+///
+/// [`Unopened::Unbenched`] for an install that is no test's — one not
+/// relocated under a namespace — and as [`run`] refuses.
+pub fn bench(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
+    if found.install.namespace.is_none() {
+        return Err(Unopened::Unbenched);
+    }
+    running(found, said, true)
+}
+
+/// Starts the thread that reads what the benchmark asks down this
+/// process's standard input and hands each ask to the loop through `proxy`.
+///
+/// **A thread of its own**, as the secret's reader is, since an input nobody
+/// closes never ends.
+fn reading_the_benchmark(proxy: EventLoopProxy<Arrived>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("noctua-bench".to_owned())
+        .spawn(move || {
+            crate::bench::reading(std::io::stdin().lock(), &mut |asked| {
+                // A loop that has ended has no use for what was asked.
+                proxy.send_event(Arrived::Bench(asked)).is_ok()
+            });
+        })
+        .map(drop)
+}
+
+/// The interface, as [`run`] and [`bench()`] run it: measured for the
+/// benchmark where `benched`.
+fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<(), Unopened> {
     let mut event_loop = EventLoopBuilder::<Arrived>::with_user_event().build();
     let system_locale = locale_of(&|name| std::env::var(name).ok());
     let context = Context {
@@ -4300,7 +4428,7 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         event_loop.create_proxy(),
         (context, &found.layout.webview),
         Mode::DEFAULT,
-        (0, false),
+        (0, benched.then_some(crate::bench::SCRIPT)),
     )?;
     // **Held on this thread**, the event loop's, as a registration must be
     // (`nc_platform::leader`), and given back when the loop has ended.
@@ -4310,7 +4438,12 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
     let (handed, secrets) = std::sync::mpsc::channel();
     let asks =
         asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
-    reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
+    if benched {
+        drop(handed);
+        reading_the_benchmark(event_loop.create_proxy()).map_err(Unopened::Thread)?;
+    } else {
+        reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
+    }
     let mut running = Running {
         found,
         standing: Standing::Plain,
@@ -4346,6 +4479,7 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         surfaces: std::collections::BTreeMap::new(),
         surfaces_read: std::collections::BTreeMap::new(),
         witness,
+        bench: benched.then_some(Framing::Nothing),
         system_locale,
         pages: Default::default(),
         paged: [None, None],
@@ -4966,6 +5100,31 @@ pub(crate) mod tests {
         reason = "one table of the shapes a witness is read in and refused in, each a row"
     )]
     pub(crate) fn the_pointer_and_the_witness_are_read_in_one_shape() {
+        // What the benchmark's half of the page says is read by its own
+        // reader, and nothing it refuses is read as anything else.
+        assert_eq!(
+            said("framed 1 0"),
+            Some(Said::Bench(crate::bench::Heard::Framed {
+                prompt: true,
+                focused: false
+            }))
+        );
+        assert_eq!(
+            said("step filter 9000"),
+            Some(Said::Bench(crate::bench::Heard::Step(
+                crate::bench::Step::Filter,
+                Some(9000)
+            )))
+        );
+        assert_eq!(
+            said("stepped key"),
+            Some(Said::Bench(crate::bench::Heard::Stepped(
+                crate::bench::Step::Key
+            )))
+        );
+        for refused in ["framed", "step key 1.5", "stepped"] {
+            assert_eq!(said(refused), None, "{refused}");
+        }
         assert_eq!(said("hover"), Some(Said::Hover(None)));
         assert_eq!(
             said("hover info.expand"),

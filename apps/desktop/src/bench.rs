@@ -1,0 +1,498 @@
+//! The window's half of the benchmark (`NOCTUA.md §12.10`): what
+//! `noctua-desktop --bench` says of the frames it draws, for the benchmark
+//! `cargo xtask check --bench` runs over a real daemon.
+//!
+//! **The window measures nothing it does not do for a person**: run with
+//! `--bench`, it is the interface for a test's install as it is run with no
+//! argument — following the daemon, drawing the state, shown and hidden by it
+//! — and only says, beside the witness a test's install prints, two things
+//! no other run says. Once its window is shown by the state, the first frame
+//! drawn after it with the keyboard on the prompt ([`FRAMED`]), so a person's
+//! next key reaches the prompt, and whether the page has the system's
+//! keyboard then: the benchmark's caller times a show from the command it
+//! sent to that line. And the steps it is asked to take ([`Asked`]), each one the
+//! page's own input — a letter typed into the prompt or taken back, the
+//! keyboard moved between two parts — timed by the page from the input to
+//! its response drawn ([`SCRIPT`]).
+//!
+//! **What it is asked comes on its standard input**, a line at a time
+//! ([`asked`]): a run with `--bench` is started by the benchmark, never by a
+//! daemon, so its standard input holds no secret and it never attaches — it
+//! answers no held call, as any client that did not prove a secret.
+//!
+//! # What this answers (`NOCTUA.md §2.4`)
+//!
+//! A line of the input read as something it is not: each is one closed shape
+//! of at most [`STEPS_MAX`] steps, and any other is read as nothing. A word
+//! of the page's read as something it is not: [`heard`] reads the three it
+//! says in one closed shape each.
+
+use std::io::BufRead;
+
+/// A kind of step the page takes: an input of the person's, and the response
+/// the window draws for it (§12.10, the fourth row).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// A letter typed into the prompt line, or taken back, where it filters
+    /// nothing: the prompt drawn with it.
+    Key,
+    /// A letter typed into the prompt line, or taken back, where it filters
+    /// the command list: the list drawn again, filtered by the window.
+    Filter,
+    /// The keyboard moved between the prompt line and the modeline: the part
+    /// that holds it drawn so.
+    Focus,
+}
+
+impl Step {
+    /// Every kind, in the order the benchmark takes them.
+    pub const ALL: [Self; 3] = [Self::Key, Self::Filter, Self::Focus];
+
+    /// The word it is asked and said by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Key => "key",
+            Self::Filter => "filter",
+            Self::Focus => "focus",
+        }
+    }
+
+    /// The kind `word` names; none for any other word.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|step| step.word() == word)
+    }
+}
+
+/// The most steps one line asks for.
+pub const STEPS_MAX: u32 = 1000;
+
+/// What a line of the standard input asks: `steps <kind> <count>`, that many
+/// steps of that kind, one after the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// The kind.
+    pub step: Step,
+    /// How many, from 1 to [`STEPS_MAX`].
+    pub count: u32,
+}
+
+/// What `line` asks, where it is `steps`, a kind's word and a count from 1 to
+/// [`STEPS_MAX`] written in decimal digits, each set apart by one space; none
+/// for a line of any other shape.
+#[must_use]
+pub fn asked(line: &str) -> Option<Asked> {
+    let words: Vec<&str> = line.split(' ').collect();
+    let ["steps", kind, count] = words.as_slice() else {
+        return None;
+    };
+    let step = Step::of(kind)?;
+    if count.is_empty() || !count.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let count: u32 = count.parse().ok()?;
+    (1..=STEPS_MAX)
+        .contains(&count)
+        .then_some(Asked { step, count })
+}
+
+/// Each line `input` holds, read as [`asked`] reads one and handed to `hand`
+/// where it asks something, until the input ends or `hand` says no more is
+/// wanted; a line it cannot read ends the reading, and one that asks nothing
+/// is passed over.
+pub fn reading(input: impl BufRead, hand: &mut dyn FnMut(Asked) -> bool) {
+    for line in input.lines() {
+        let Ok(line) = line else {
+            return;
+        };
+        if let Some(asked) = asked(&line)
+            && !hand(asked)
+        {
+            return;
+        }
+    }
+}
+
+/// The script that asks the page to take `asked`'s steps.
+#[must_use]
+pub fn script(asked: Asked) -> String {
+    format!(
+        "window.noctuaBench.steps('{}', {});",
+        asked.step.word(),
+        asked.count
+    )
+}
+
+/// The script that asks the page to say the first frame it draws from now
+/// with the keyboard on the prompt.
+pub const FRAMED: &str = "window.noctuaBench.framed();";
+
+/// What the page says of the benchmark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// `framed <prompt> <focused>`: the frame asked for ([`FRAMED`]) was
+    /// drawn, the keyboard on the prompt or not, the page holding the
+    /// system's keyboard or not, each `1` or `0`.
+    Framed {
+        /// The keyboard is on the prompt's text area.
+        prompt: bool,
+        /// The page holds the system's keyboard.
+        focused: bool,
+    },
+    /// `step <kind> <microseconds>`, or `step <kind> -`: one step taken, and
+    /// how long its response took, in microseconds — or none, where nothing
+    /// answered it within the page's wait.
+    Step(Step, Option<u64>),
+    /// `stepped <kind>`: every step asked of that kind was taken.
+    Stepped(Step),
+}
+
+/// What `words`, the page's message split at its spaces, say of the
+/// benchmark; none for words of any other shape.
+#[must_use]
+pub fn heard(words: &[&str]) -> Option<Heard> {
+    let bit = |word: &str| match word {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    };
+    match words {
+        ["framed", prompt, focused] => Some(Heard::Framed {
+            prompt: bit(prompt)?,
+            focused: bit(focused)?,
+        }),
+        ["step", kind, "-"] => Some(Heard::Step(Step::of(kind)?, None)),
+        ["step", kind, took]
+            if !took.is_empty() && took.len() <= 19 && took.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            Some(Heard::Step(Step::of(kind)?, Some(took.parse().ok()?)))
+        }
+        ["stepped", kind] => Some(Heard::Stepped(Step::of(kind)?)),
+        _ => None,
+    }
+}
+
+/// The line a run with `--bench` prints of what the page said, `heard`, each
+/// part a word.
+#[must_use]
+pub fn line(heard: Heard) -> String {
+    let bit = |held: bool| if held { '1' } else { '0' };
+    match heard {
+        Heard::Framed { prompt, focused } => {
+            format!(
+                "bench framed prompt={} focused={}",
+                bit(prompt),
+                bit(focused)
+            )
+        }
+        Heard::Step(step, Some(took)) => format!("bench step {} {took}", step.word()),
+        Heard::Step(step, None) => format!("bench step {} -", step.word()),
+        Heard::Stepped(step) => format!("bench stepped {}", step.word()),
+    }
+}
+
+/// The page's half of the benchmark, handed to the webview as a script it
+/// runs before the document's own: `window.noctuaBench`, whose two calls the
+/// window makes.
+///
+/// **`framed` says the first frame drawn from the moment it is called with
+/// the keyboard on the prompt's text area**: a callback of each animation
+/// frame posts a message to itself, which arrives once the engine has drawn
+/// that frame, and the first such frame with the keyboard there is said as
+/// `framed`, that it was, and whether the page holds the system's keyboard —
+/// or, where a hundred and twenty frames go by with the keyboard elsewhere,
+/// the last of them, saying it was not.
+///
+/// **`steps` takes that many steps of a kind, one at a time**, each begun
+/// no sooner than 50 ms after the one before it began — a key every 50 ms is
+/// faster than a person types — and says how long each took, in
+/// microseconds. A step's input is the page's own: the letters of `settings`
+/// typed into the prompt at its end one at a time by the engine's own
+/// editing (`insertText`) and then taken back one at a time (`delete`), so
+/// the prompt's text comes back to what it was — or the keyboard moved to
+/// the prompt's text area from the modeline's first control, or back. **What a
+/// step took is the work from its input to its response drawn**: the time
+/// from the input to the response's being in the page — at once for a key
+/// and a focus change, the engine's own; for a filter step, once the window
+/// has drawn the drawer again, filtered by the new text, the round trip
+/// through the window's own process included — and then the time the next
+/// frame took to draw it, from the moment that frame began. The wait between
+/// the response's being in the page and the frame's beginning is the
+/// display's, which no work shortens, and is not counted. A filter step the
+/// window has not drawn the drawer for within two seconds is said as
+/// answered by nothing.
+pub const SCRIPT: &str = r#"(() => {
+  const say = (message) => window.ipc.postMessage(message);
+  const bit = (held) => (held ? '1' : '0');
+  const prompt = () => document.querySelector('footer .nd-prompt-input');
+  const away = () => document.querySelector('footer .nd-footer-line[data-nd-kind=modeline] button');
+  const frame = (then) => requestAnimationFrame((began) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => then(began, performance.now());
+    channel.port2.postMessage(null);
+  });
+  const DRAWER = /^<[a-z]+\s[^>]*\bid="noctua-drawer"/;
+  let drawn = null;
+  const watch = () => {
+    const noctua = window.noctua;
+    if (!noctua || noctua.draw.benched) return;
+    const draw = noctua.draw;
+    const watched = (markup) => {
+      draw(markup);
+      const then = drawn;
+      if (then !== null && DRAWER.test(markup)) {
+        drawn = null;
+        then(performance.now());
+      }
+    };
+    watched.benched = true;
+    noctua.draw = watched;
+  };
+  const WORD = 'settings';
+  const PACE = 50;
+  const WAIT = 2000;
+  const take = (kind, at) => new Promise((done) => {
+    const area = prompt();
+    const other = away();
+    if (!area || !other) {
+      done(null);
+      return;
+    }
+    let act;
+    if (kind === 'focus') {
+      const to = document.activeElement === area ? other : area;
+      act = () => to.focus();
+    } else {
+      if (document.activeElement !== area) area.focus();
+      area.setSelectionRange(area.value.length, area.value.length);
+      const turn = at % (2 * WORD.length);
+      act = turn < WORD.length
+        ? () => document.execCommand('insertText', false, WORD[turn])
+        : () => document.execCommand('delete', false);
+    }
+    const began = performance.now();
+    const answered = (there) => frame((start, end) => done(there - began + (end - start)));
+    if (kind === 'filter') {
+      const late = setTimeout(() => {
+        drawn = null;
+        done(null);
+      }, WAIT);
+      drawn = (there) => {
+        clearTimeout(late);
+        answered(there);
+      };
+      act();
+    } else {
+      act();
+      answered(performance.now());
+    }
+  });
+  window.noctuaBench = {
+    framed() {
+      let left = 120;
+      const look = () => frame(() => {
+        const ready = document.activeElement === prompt();
+        left -= 1;
+        if (ready || left === 0) say('framed ' + bit(ready) + ' ' + bit(document.hasFocus()));
+        else look();
+      });
+      look();
+    },
+    async steps(kind, count) {
+      watch();
+      for (let at = 0; at < count; at += 1) {
+        const began = performance.now();
+        const took = await take(kind, at);
+        say('step ' + kind + ' ' + (took === null ? '-' : Math.max(0, Math.round(took * 1000))));
+        const left = PACE - (performance.now() - began);
+        if (left > 0) await new Promise((done) => setTimeout(done, left));
+      }
+      say('stepped ' + kind);
+    },
+  };
+})();"#;
+
+#[cfg(test)]
+mod tests {
+    use super::{Asked, Heard, STEPS_MAX, Step, asked, heard, line, reading, script};
+
+    /// A line asks steps only as `steps`, a kind's word and a count from 1 to
+    /// the most, set apart by single spaces; every other line asks nothing.
+    #[test]
+    fn a_line_asks_steps_in_one_shape_alone() {
+        assert_eq!(
+            asked("steps key 200"),
+            Some(Asked {
+                step: Step::Key,
+                count: 200
+            })
+        );
+        assert_eq!(
+            asked("steps filter 1"),
+            Some(Asked {
+                step: Step::Filter,
+                count: 1
+            })
+        );
+        assert_eq!(
+            asked(&format!("steps focus {STEPS_MAX}")),
+            Some(Asked {
+                step: Step::Focus,
+                count: STEPS_MAX
+            })
+        );
+        for refused in [
+            "",
+            "steps",
+            "steps key",
+            "steps key 0",
+            &format!("steps key {}", STEPS_MAX + 1),
+            "steps key -1",
+            "steps key +1",
+            "steps key 1.0",
+            "steps key 99999999999999999999",
+            "steps Key 1",
+            "steps keys 1",
+            "steps  key 1",
+            "steps key 1 ",
+            " steps key 1",
+            "steps key 1 2",
+            "step key 1",
+            "steps key ٣",
+        ] {
+            assert_eq!(asked(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Each line asking steps is handed on, a line asking nothing passed
+    /// over, a carriage return before the line feed taken off, and the
+    /// reading ended where the hand wants no more.
+    #[test]
+    fn each_asking_line_is_handed_on_until_no_more_is_wanted() {
+        let mut handed = Vec::new();
+        reading(
+            "steps key 3\nnothing\r\nsteps focus 2\r\nsteps filter 1\n".as_bytes(),
+            &mut |asked| {
+                handed.push(asked);
+                handed.len() < 2
+            },
+        );
+        assert_eq!(
+            handed,
+            [
+                Asked {
+                    step: Step::Key,
+                    count: 3
+                },
+                Asked {
+                    step: Step::Focus,
+                    count: 2
+                }
+            ]
+        );
+    }
+
+    /// The script names the kind by its word and the count.
+    #[test]
+    fn the_script_names_the_kind_and_the_count() {
+        assert_eq!(
+            script(Asked {
+                step: Step::Filter,
+                count: 7
+            }),
+            "window.noctuaBench.steps('filter', 7);"
+        );
+    }
+
+    /// What the page says of the benchmark is read in one shape each, and
+    /// printed with every part named.
+    #[test]
+    fn what_the_page_says_is_read_in_one_shape_and_printed_whole() {
+        let words = |message: &'static str| message.split(' ').collect::<Vec<_>>();
+        for (message, read, printed) in [
+            (
+                "framed 1 0",
+                Heard::Framed {
+                    prompt: true,
+                    focused: false,
+                },
+                "bench framed prompt=1 focused=0",
+            ),
+            (
+                "framed 0 1",
+                Heard::Framed {
+                    prompt: false,
+                    focused: true,
+                },
+                "bench framed prompt=0 focused=1",
+            ),
+            (
+                "step key 1234",
+                Heard::Step(Step::Key, Some(1234)),
+                "bench step key 1234",
+            ),
+            (
+                "step filter -",
+                Heard::Step(Step::Filter, None),
+                "bench step filter -",
+            ),
+            (
+                "stepped focus",
+                Heard::Stepped(Step::Focus),
+                "bench stepped focus",
+            ),
+        ] {
+            assert_eq!(heard(&words(message)), Some(read), "{message}");
+            assert_eq!(line(read), printed, "{message}");
+        }
+        for refused in [
+            "framed",
+            "framed 1",
+            "framed 2 1",
+            "framed 1 1 1",
+            "step key",
+            "step key 1.5",
+            "step key -1",
+            "step key 12345678901234567890",
+            "step keys 1",
+            "step key ",
+            "stepped",
+            "stepped keys",
+        ] {
+            assert_eq!(heard(&words(refused)), None, "{refused}");
+        }
+    }
+
+    /// The page's script defines the two calls the window makes, and times a
+    /// step from its input to the frame that draws its response.
+    #[test]
+    fn the_pages_script_answers_the_calls_the_window_makes() {
+        for needle in [
+            "window.noctuaBench = {",
+            "framed() {",
+            "async steps(kind, count) {",
+            "say('framed '",
+            "const ready = document.activeElement === prompt();",
+            "say('step ' + kind",
+            "say('stepped ' + kind)",
+            "document.execCommand('insertText', false, WORD[turn])",
+            "document.execCommand('delete', false)",
+            "there - began + (end - start)",
+        ] {
+            assert!(super::SCRIPT.contains(needle), "{needle}");
+        }
+        assert!(super::FRAMED.starts_with("window.noctuaBench.framed("));
+        // The two kinds the script tells apart by their words; a key is any
+        // other.
+        for step in [Step::Filter, Step::Focus] {
+            assert!(
+                super::SCRIPT.contains(&format!("kind === '{}'", step.word())),
+                "{step:?}"
+            );
+        }
+        for step in Step::ALL {
+            assert_eq!(Step::of(step.word()), Some(step));
+        }
+    }
+}

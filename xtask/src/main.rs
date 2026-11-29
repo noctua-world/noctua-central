@@ -46,6 +46,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod bench;
 mod build;
 mod check;
 mod corpus;
@@ -126,6 +127,13 @@ enum Command {
         /// never passes this.
         #[arg(long)]
         offline: bool,
+        /// After the tests, measure the desktop interface against its startup
+        /// and response targets (NOCTUA.md §12.10) and fail on one missed: the
+        /// release profile's window over a real daemon, on a display of its
+        /// own on Linux, its samples and its percentiles written under
+        /// target/bench/. CI passes this.
+        #[arg(long)]
+        bench: bool,
     },
     /// Bring up the local stack and apply the migrations.
     Dev {
@@ -186,7 +194,7 @@ fn main() -> ExitCode {
         Command::Build { plugins: true, .. } => plugins::run(&root),
         Command::Build { sheet: true, .. } => tailwind::run(&root),
         Command::Build { reserve, .. } => build::run(&root, reserve),
-        Command::Check { offline } => check::run(&root, offline),
+        Command::Check { offline, bench } => check::run(&root, offline, bench),
         Command::Dev {
             install, uninstall, ..
         } if install || uninstall => dev::install(&root, uninstall),

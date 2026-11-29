@@ -261,7 +261,12 @@ fn assert_the_names_were_read(looked: usize, failures: &mut Vec<String>) {
 /// stands aside because it lacks what the suite needs says so the same way,
 /// whatever the flag, and [`THE_SUITES_A_SYSTEM_STANDS_ASIDE`] is what it is
 /// held to.
-pub(crate) fn run(root: &Path, offline: bool) -> Result<(), String> {
+///
+/// `bench` measures the desktop interface against its startup and response
+/// targets after the tests (`crate::bench`, `NOCTUA.md §12.10`), a step of its
+/// own that every run asked for it opens, and a target missed a failure of
+/// the gate.
+pub(crate) fn run(root: &Path, offline: bool, bench: bool) -> Result<(), String> {
     let mut failures: Vec<String> = Vec::new();
     // **What the stack's steps do, decided once.** Every step that needs the
     // container stack is handed this and nothing else: asked, skipped by the
@@ -326,6 +331,12 @@ pub(crate) fn run(root: &Path, offline: bool) -> Result<(), String> {
     let database = database::report(stack, &mut failures);
     workspace(root, database.as_deref(), stack, offline, &mut failures);
 
+    // **After the tests, which build what it runs**, and only where asked.
+    if bench {
+        ui::gap();
+        crate::bench::check(root, offline, &mut failures);
+    }
+
     ui::gap();
     ui::heading("dependencies");
     // **Only the half that fetches.** `cargo deny check` runs four checks and
@@ -343,7 +354,7 @@ pub(crate) fn run(root: &Path, offline: bool) -> Result<(), String> {
         dependencies(root, offline, &mut failures, Audit::Everything);
     }
 
-    if let Err(problem) = a_step_that_did_not_run(&ui::headings()) {
+    if let Err(problem) = a_step_that_did_not_run(&ui::headings(), bench) {
         ui::failure(&problem);
         failures.push("a step did not run".to_owned());
     }
@@ -3936,7 +3947,7 @@ fn the_excused_lines_are_counted(
 /// off for nothing, and it tells a reader the line was thought about.
 #[cfg(test)]
 const EXCUSED: [(&str, usize); 6] = [
-    ("allow-reference:", 74),
+    ("allow-reference:", 78),
     ("allow-logging:", 92),
     ("allow-nondeterminism:", 24),
     ("allow-count:", 12),
@@ -3964,7 +3975,7 @@ const EXCUSED: [(&str, usize); 6] = [
 #[cfg(test)]
 const EXCUSED_WHERE: [(&str, &str, usize); 83] = [
     (".gitignore", "allow-reference:", 5),
-    ("AGENTS.md", "allow-reference:", 5),
+    ("AGENTS.md", "allow-reference:", 9),
     ("apps/daemon/src/testing.rs", "allow-logging:", 1),
     ("apps/desktop/src/assets.rs", "allow-logging:", 3),
     ("apps/desktop/src/main.rs", "allow-logging:", 1),
@@ -4130,7 +4141,7 @@ const EXCUSED_WHERE: [(&str, &str, usize); 83] = [
 #[cfg(test)]
 const EXCUSED_IN: [(&str, usize); 56] = [
     (".gitignore", 5),
-    ("AGENTS.md", 5),
+    ("AGENTS.md", 9),
     ("apps/daemon/src/testing.rs", 1),
     ("apps/desktop/src/assets.rs", 3),
     ("apps/desktop/src/main.rs", 1),
@@ -7943,7 +7954,7 @@ fn ends_in_a_backslash(path: &str) -> bool {
 /// failure is silent.
 ///
 /// Each is a crate and the file cargo announces as `Running tests/<name>`.
-const SUITES: [(&str, &str); 61] = [
+const SUITES: [(&str, &str); 62] = [
     ("nc-authz", "the_embedded_pack_decides.rs"),
     ("nc-canon", "properties.rs"),
     ("nc-catalog", "the_generated_surface.rs"),
@@ -7995,6 +8006,11 @@ const SUITES: [(&str, &str); 61] = [
     // own binary told to serve, on a display the test is handed, killed and
     // started again.
     ("nc-desktop", "the_window_follows_its_daemon.rs"),
+    // The desktop's binary run with `--bench` over a real daemon, a child of
+    // the suite's own binary told to serve, on a display the test is handed:
+    // started cold, shown again and stepped, every sample taken and — asked
+    // by `cargo xtask check --bench` — written for the gate to judge.
+    ("nc-desktop", "the_window_answers_in_time.rs"),
     // The desktop a real daemon starts, attached by its secret: a held call
     // asked in its window and answered by real keys, the daemon killed,
     // counted down and restored by it, and the first daemon's window retired.
@@ -8188,7 +8204,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1110] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1135] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -9323,6 +9339,34 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1110] = [
     "whether this clone grafts its history could not be read: {error}",
     "whether this tree has a .git could not be read: {error}",
     "{} is not a type. A subject opens with one of {}, in lower case",
+    // The benchmark (`xtask/src/bench.rs`): its files made fresh, the binary
+    // built, the window's suite run, its samples read and judged, and the
+    // summary written.
+    "`{DIRECTORY}/{SAMPLES}` could not be read: {error}",
+    "`{DIRECTORY}/{SUMMARY}` could not be written: {error}",
+    "`{DIRECTORY}/{file}` an earlier run left could not be removed: {error}",
+    "`{DIRECTORY}` could not be made: {error}",
+    "`{SAMPLES}` does not open with the line naming what it holds and its header, `{SAMPLES_HEADER}`",
+    "`{SAMPLES}` holds no sample of `{}`, so its {} was not judged",
+    "a startup or response target was missed",
+    "cargo could not be started for the benchmark: {error}",
+    "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in `{DIRECTORY}/{SUMMARY}`",
+    "line {number} of `{SAMPLES}` is not three fields set apart by tabs: {line:?}",
+    "line {number} of `{SAMPLES}` is of `{scenario}`, which no target judges",
+    "line {number} of `{SAMPLES}` is sample {sample:?} of `{scenario}`, and the next is {}",
+    "line {number} of `{SAMPLES}` took {digits:?}: {error}",
+    "line {number} of `{SAMPLES}` took {other:?}, which is neither microseconds nor `-`",
+    "the benchmark did not run",
+    "the benchmark did not run",
+    "the benchmark's binary did not build",
+    "the benchmark's binary did not build",
+    "the benchmark's directory could not be made",
+    "the benchmark's files could not be made fresh",
+    "the benchmark's samples could not be judged",
+    "the benchmark's summary could not be written",
+    "the desktop's binary did not build in the release profile",
+    "the release build said it made no `noctua-desktop`, so nothing was measured",
+    "the window's benchmark suite failed, so nothing was judged",
 ];
 
 /// The verdicts the source is able to push, read out of `xtask/src/`.
@@ -11508,7 +11552,7 @@ fn the_sentences_after(text: &str, needle: &str, field: &str) -> Vec<String> {
 /// `// **The forty-one` line followed by four beginning `is`, `one`, `put` and
 /// `the`. Prose above the rows is not reordered.
 #[cfg(test)]
-const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 818] = [
+const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 823] = [
     // The workflows' bounds: their remedies, the release job's steps as
     // `THE_RELEASE_STEPS` writes them, the environment and the line that hands
     // the token on, a step's words when it is missing, and the clean line.
@@ -12348,6 +12392,13 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 818] = [
     "{} {{ spawn \"{program}\" \"leader\"; }}",
     // What `check` says of the fuzzy core's corpus when it is the one pinned.
     "{FUZZY_CORPUS} is the corpus pinned, {}…",
+    // The benchmark's step, its files' first lines, and how a target judged
+    // is said, a statistic nothing answered among it.
+    "# the desktop interface measured by `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds",
+    "# the desktop interface's targets judged by `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds",
+    "answered by nothing",
+    "benchmark",
+    "{} {} {measured}, {} {} — {} sample(s), {spread}",
 ];
 
 /// Every string literal in `code`, with the byte offset of its contents.
@@ -13594,7 +13645,7 @@ fn cargo_with(
 /// (`members::metadata`), the wall's fixtures and the plugin build pass cargo
 /// `--offline` of their own as well, and of those three only the plugin build
 /// comes through here.
-fn cargo_command(
+pub(crate) fn cargo_command(
     root: &Path,
     args: &[&str],
     database: Option<&str>,
@@ -13690,12 +13741,12 @@ fn cargo_command(
 /// output is filed under, and the comments in `run` name the two ways that goes
 /// wrong — a heading above the policy pack, and an empty `workspace` heading
 /// with formatting, lints and tests filed under `database`.
-fn a_step_that_did_not_run(opened: &[String]) -> Result<(), String> {
-    let expected: Vec<&str> = STEPS.to_vec();
-    let printed: Vec<&str> = opened
+fn a_step_that_did_not_run(opened: &[String], bench: bool) -> Result<(), String> {
+    let expected = the_steps(bench);
+    let printed: Vec<String> = opened
         .iter()
-        .map(String::as_str)
         .filter(|heading| expected.contains(heading))
+        .cloned()
         .collect();
     if printed == expected {
         return Ok(());
@@ -13837,6 +13888,21 @@ const STEPS: [&str; 11] = [
     "database",
     "dependencies",
 ];
+
+/// The step a run asked for `--bench` opens beside [`STEPS`], after the
+/// tests.
+const THE_BENCHMARK: &str = "benchmark";
+
+/// The steps a run opens, in order: [`STEPS`], and the benchmark after the
+/// tests where `bench` asked for it.
+fn the_steps(bench: bool) -> Vec<String> {
+    let mut steps: Vec<String> = STEPS.iter().map(|step| (*step).to_owned()).collect();
+    if bench {
+        let tests = steps.len() - 1;
+        steps.insert(tests, THE_BENCHMARK.to_owned());
+    }
+    steps
+}
 
 /// The verdict: whether anything failed, and whether what stood aside is what
 /// was meant to.
@@ -15949,7 +16015,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
             "Command::Build { plugins: true, .. } => plugins::run(&root),",
             "Command::Build { sheet: true, .. } => tailwind::run(&root),",
             "Command::Build { reserve, .. } => build::run(&root, reserve),",
-            "Command::Check { offline } => check::run(&root, offline),",
+            "Command::Check { offline, bench } => check::run(&root, offline, bench),",
             // `dev --install` and `--uninstall` are the same verb with a flag,
             // and their arm comes first because the one below it matches every
             // other `dev`, which they must never reach: an install is not a
@@ -18066,7 +18132,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
         ("nc-channel", 3),
         ("nc-cli", 5),
         ("nc-daemon", 12),
-        ("nc-desktop", 7),
+        ("nc-desktop", 8),
         ("nc-fuzzy", 3),
         ("nc-guest", 1),
         ("nc-ids", 3),
@@ -18892,22 +18958,36 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
     fn a_step_that_returns_without_opening_is_reported() {
         let all: Vec<String> = super::STEPS.iter().map(|step| (*step).to_owned()).collect();
         assert_eq!(
-            super::a_step_that_did_not_run(&all),
+            super::a_step_that_did_not_run(&all, false),
             Ok(()),
             "the steps written down are not accepted by the rule that reads them"
         );
+        // **The benchmark, where it was asked for**, after the tests and
+        // before the audit — and a run asked for it that opened none of it is
+        // a run the rule reports.
+        let benched: Vec<String> = super::the_steps(true);
+        assert_eq!(
+            benched[benched.len() - 3..],
+            ["database", super::THE_BENCHMARK, "dependencies"]
+        );
+        assert_eq!(super::a_step_that_did_not_run(&benched, true), Ok(()));
+        assert_eq!(super::a_step_that_did_not_run(&benched, false), Ok(()));
+        let Err(said) = super::a_step_that_did_not_run(&all, true) else {
+            panic!("a run asked for the benchmark opened none, and nothing said so");
+        };
+        assert!(said.contains(super::THE_BENCHMARK), "{said}");
         // And with anything else printed around them, because `run` is not the
         // only thing that opens a heading.
         let mixed: Vec<String> = std::iter::once("check passed".to_owned())
             .chain(all.iter().cloned())
             .chain(std::iter::once("check failed".to_owned()))
             .collect();
-        assert_eq!(super::a_step_that_did_not_run(&mixed), Ok(()));
+        assert_eq!(super::a_step_that_did_not_run(&mixed, false), Ok(()));
 
         for missing in 0..all.len() {
             let mut short = all.clone();
             let gone = short.remove(missing);
-            let Err(said) = super::a_step_that_did_not_run(&short) else {
+            let Err(said) = super::a_step_that_did_not_run(&short, false) else {
                 panic!("`{gone}` did not run and nothing said so");
             };
             assert!(
@@ -18919,7 +18999,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
         // filed under — the comments in `run` name the two ways that goes wrong.
         let mut swapped = all.clone();
         swapped.swap(0, 1);
-        assert!(super::a_step_that_did_not_run(&swapped).is_err());
+        assert!(super::a_step_that_did_not_run(&swapped, false).is_err());
     }
 
     #[test]
@@ -20124,7 +20204,7 @@ mod the_frozen_path_rule {
     }
 
     /// Every file: the doc blocks that sit on an item, and the items with none.
-    const DOCUMENTED: [(&str, usize, usize); 280] = [
+    const DOCUMENTED: [(&str, usize, usize); 283] = [
         ("cli/args.rs", 53, 10),
         ("cli/arguments_from_schemas.rs", 10, 0),
         ("cli/checkouts.rs", 22, 14),
@@ -20173,14 +20253,15 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
+        ("desktop/bench.rs", 19, 2),
         ("desktop/client.rs", 31, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 11, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 223, 15),
+        ("desktop/host.rs", 229, 15),
         ("desktop/keys.rs", 29, 3),
-        ("desktop/lib.rs", 0, 17),
+        ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
@@ -20191,6 +20272,7 @@ mod the_frozen_path_rule {
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
+        ("desktop/the_window_answers_in_time.rs", 31, 5),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
         ("desktop/the_window_draws_its_pages.rs", 19, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
@@ -20388,20 +20470,21 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
+        ("xtask/bench.rs", 35, 3),
         ("xtask/build.rs", 31, 6),
-        ("xtask/check.rs", 703, 58),
+        ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
         ("xtask/counts.rs", 45, 29),
         ("xtask/database.rs", 30, 6),
         ("xtask/determinism.rs", 29, 11),
-        ("xtask/dev.rs", 90, 8),
+        ("xtask/dev.rs", 91, 8),
         ("xtask/docs.rs", 8, 1),
         ("xtask/every_generated_value_is_compared.rs", 30, 8),
         ("xtask/gates.rs", 253, 33),
         ("xtask/history.rs", 115, 3),
         ("xtask/limits.rs", 176, 59),
         ("xtask/local.rs", 83, 8),
-        ("xtask/main.rs", 3, 27),
+        ("xtask/main.rs", 3, 28),
         ("xtask/members.rs", 44, 7),
         ("xtask/plugins.rs", 25, 5),
         ("xtask/policy.rs", 57, 5),
@@ -26377,7 +26460,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26598;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26760;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26396,7 +26479,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8824;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8955;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26413,7 +26496,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3023;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3068;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26430,7 +26513,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [424, 54, 86, 89, 128];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [440, 54, 87, 90, 130];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26447,7 +26530,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34813;
+    const THE_REARRANGEMENTS_JUDGED: usize = 34997;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26465,7 +26548,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1070;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1092;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26501,8 +26584,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1070 of 34,813 are accepted by the first-line
-    /// rule alone, and 781 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1092 of 34,997 are accepted by the first-line
+    /// rule alone, and 801 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26523,8 +26606,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **424 ascending sorts, 54 descending, 86
-    /// swaps, 89 rotations and 128 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **440 ascending sorts, 54 descending, 87
+    /// swaps, 90 rotations and 130 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26534,7 +26617,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3023 of
+    /// this tree offers, **3068 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -29157,7 +29240,7 @@ mod the_frozen_path_rule {
     /// compiles — and not a queue of gaps. What it is not is the verdict census
     /// beside it, which knows *where* a verdict is said; a sentence belongs
     /// there when a reader of the code could not tell the two apart.
-    const THE_REST_IT_SAYS: usize = 818;
+    const THE_REST_IT_SAYS: usize = 823;
 
     /// The `{` that opens the block a byte offset sits in.
     ///
@@ -29305,7 +29388,61 @@ mod the_frozen_path_rule {
     /// verdicts that agree for that long are one row, and — because a prefix
     /// matches nothing the two censuses hold — every row is a shipped literal
     /// accounted for nowhere. Written out, each row is its own accounting.
-    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 528] = [
+    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 546] = [
+        (
+            "Err(output) =>",
+            "the desktop's binary did not build in the release profile",
+        ),
+        ("Err(output) =>", "the benchmark's binary did not build"),
+        (
+            "if found.is_none()",
+            "the release build said it made no `noctua-desktop`, so nothing was measured",
+        ),
+        ("if found.is_none()", "the benchmark's binary did not build"),
+        ("—", "benchmark"),
+        (
+            "Err(error) if error.kind() != std::io::ErrorKind::NotFound =>",
+            "`{DIRECTORY}/{file}` an earlier run left could not be removed: {error}",
+        ),
+        (
+            "Err(error) if error.kind() != std::io::ErrorKind::NotFound =>",
+            "the benchmark's files could not be made fresh",
+        ),
+        (
+            "if let Err(error) = std::fs::create_dir_all(&directory)",
+            "`{DIRECTORY}` could not be made: {error}",
+        ),
+        (
+            "if let Err(error) = std::fs::create_dir_all(&directory)",
+            "the benchmark's directory could not be made",
+        ),
+        (
+            "Ok(output) =>",
+            "the window's benchmark suite failed, so nothing was judged",
+        ),
+        ("Ok(output) =>", "the benchmark did not run"),
+        (
+            "Err(error) =>",
+            "cargo could not be started for the benchmark: {error}",
+        ),
+        ("Err(error) =>", "the benchmark did not run"),
+        (
+            "Err(problem) =>",
+            "the benchmark's samples could not be judged",
+        ),
+        (
+            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(&judged))",
+            "`{DIRECTORY}/{SUMMARY}` could not be written: {error}",
+        ),
+        (
+            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(&judged))",
+            "the benchmark's summary could not be written",
+        ),
+        ("else", "a startup or response target was missed"),
+        (
+            "—",
+            "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in `{DIRECTORY}/{SUMMARY}`",
+        ),
         ("—", "compiled catalog/"),
         (
             "—",
@@ -29343,7 +29480,7 @@ mod the_frozen_path_rule {
             "the licence, ban and source checks read only the lockfile and still run",
         ),
         (
-            "if let Err(problem) = a_step_that_did_not_run(&ui::headings())",
+            "if let Err(problem) = a_step_that_did_not_run(&ui::headings(), bench)",
             "a step did not run",
         ),
         (
@@ -30937,7 +31074,12 @@ mod the_frozen_path_rule {
     /// record byte-identical — the same swap the census beside this one is
     /// written in pairs to catch, one level in. The condition is computed for
     /// every site either way, so it is kept.
-    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 121] = [
+    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 126] = [
+        ("—", "line"),
+        ("—", "line"),
+        ("Err(problem) =>", "&problem"),
+        ("if one.held()", "&said(one"),
+        ("else", "&said(one"),
         ("—", "&what_a_run_wrote(compiled.files.len("),
         (
             "if let Some(reserved) = reserved",
@@ -30946,7 +31088,7 @@ mod the_frozen_path_rule {
         ("—", "&problem.to_string("),
         ("—", "&problem.fix"),
         (
-            "if let Err(problem) = a_step_that_did_not_run(&ui::headings())",
+            "if let Err(problem) = a_step_that_did_not_run(&ui::headings(), bench)",
             "&problem",
         ),
         ("Err(problem) =>", "&problem"),
@@ -31230,7 +31372,7 @@ mod the_frozen_path_rule {
             "not_applicable",
         ];
         /// The sources under `xtask/src`, so a walk that reached none fails.
-        const THE_SOURCES: usize = 25;
+        const THE_SOURCES: usize = 26;
 
         let here = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
         let mut imported: Vec<String> = Vec::new();
@@ -35342,7 +35484,7 @@ mod the_meta_gate {
     /// own doc: a module directory may be called anything. Every row here is a
     /// prefix of a workspace-relative path, anchored at its start, so what it
     /// excuses is what it names.
-    const NOT_MUTATED: [(&str, &str); 74] = [
+    const NOT_MUTATED: [(&str, &str); 75] = [
         (
             "crates/nc-platform/src/windows.rs",
             "another system's: the Windows half of what makes a path private, \
@@ -35566,6 +35708,18 @@ mod the_meta_gate {
              question drawn and by whom, the answer taken, the secret read and \
              proven, the line drawn — is decided by those modules' unit tests and \
              the client's suite, which the runner's commands for them run",
+        ),
+        (
+            "apps/desktop/tests/the_window_answers_in_time.rs",
+            "a suite: the desktop's binary run with `--bench` over a real daemon, a \
+             child of the suite's own binary told to serve, started cold, shown again \
+             and stepped, every sample taken and written where `cargo xtask check \
+             --bench` asks. It spawns a process, so no mutation command runs it: \
+             what it drives in `bench.rs`, `host.rs` and `main.rs` — a line of the \
+             input read, a word of the page's read and printed, the invocation \
+             answered — is decided by those modules' unit tests, and the verdict on \
+             what it measured by `xtask/src/bench.rs`'s, which the runner's commands \
+             for them run",
         ),
         (
             "apps/desktop/tests/the_window_draws_its_pages.rs",
@@ -36600,7 +36754,7 @@ mod the_meta_gate {
     ///
     /// A row added here with a phrase its excuse does not contain cannot be
     /// written truthfully, and a row whose excuse stops saying it fails.
-    const NOT_PRESSURE_BUT_PROVENANCE: [(&str, &str); 21] = [
+    const NOT_PRESSURE_BUT_PROVENANCE: [(&str, &str); 22] = [
         (
             "crates/nc-catalog/tests/the_generated_surface.rs",
             "reads the generated crate on disk",
@@ -36681,6 +36835,10 @@ mod the_meta_gate {
         ),
         (
             "apps/desktop/tests/the_window_draws_its_pages.rs",
+            SPAWNS_A_PROCESS,
+        ),
+        (
+            "apps/desktop/tests/the_window_answers_in_time.rs",
             SPAWNS_A_PROCESS,
         ),
     ];
@@ -39018,7 +39176,7 @@ Options:
         // `the_documented_items_are_the_ones_written_down` anyway, so the cost
         // is one already being paid.
         assert_eq!(
-            walked, 294,
+            walked, 297,
             "{walked} Rust source(s) were walked, and another number is written down. A filter \
              inside this walk removes files from the census without removing them from \
              the tree, which is how a file in neither list stops being one"
@@ -39058,7 +39216,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3897] = [
+    static OPERATORS: [(&str, &str, &str); 3919] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -52788,12 +52946,12 @@ Options:
         ),
         (
             "dev",
-            "built_at",
+            "executable_in",
             "the binary installed is the build's binary target",
         ),
         (
             "dev",
-            "built_at",
+            "executable_in",
             "the binary installed is the one of its name",
         ),
         (
@@ -56632,6 +56790,84 @@ Options:
             "desktop_host",
             "rebind",
             "a changed Leader is asked for before the old one is let go",
+        ),
+        ("desktop_bench", "asked", "a line asks one step at least"),
+        (
+            "desktop_bench",
+            "asked",
+            "a count is written in decimal digits alone",
+        ),
+        (
+            "desktop_bench",
+            "reading",
+            "the reading ends where no more is wanted",
+        ),
+        (
+            "desktop_bench",
+            "heard",
+            "a step nothing answered is said as none",
+        ),
+        (
+            "desktop_bench",
+            "line",
+            "each fact of a frame is printed by its own name",
+        ),
+        (
+            "desktop_bench",
+            "SCRIPT",
+            "a step's time counts the frame that draws its response",
+        ),
+        (
+            "desktop_bench",
+            "SCRIPT",
+            "a show is framed once the keyboard is on the prompt",
+        ),
+        (
+            "desktop_main",
+            "asked",
+            "`--bench` is the benchmark's invocation",
+        ),
+        (
+            "desktop_host",
+            "said",
+            "every word of the benchmark's half of the page is read by its reader",
+        ),
+        ("bench", "at_rank", "a percentile is the nearest rank"),
+        (
+            "bench",
+            "at_rank",
+            "a sample nothing answered ranks above every time",
+        ),
+        ("bench", "held", "a target holds at its limit"),
+        ("bench", "judged", "a statistic nothing answered is no time"),
+        (
+            "bench",
+            "read",
+            "a sample's number follows the one before it",
+        ),
+        ("bench", "read", "a scenario no target judges is refused"),
+        (
+            "bench",
+            "read",
+            "the samples open with the line naming what they are",
+        ),
+        ("bench", "TARGETS", "a cold start is held to 2 s"),
+        (
+            "bench",
+            "TARGETS",
+            "a show is held to 200 ms at the 95th percentile",
+        ),
+        ("bench", "TARGETS", "a filter step is held to one frame"),
+        ("bench", "percent", "the 95th percentile is the 95th"),
+        (
+            "check",
+            "the_steps",
+            "a run asked for the benchmark opens its step",
+        ),
+        (
+            "check",
+            "the_steps",
+            "the benchmark's step stands before the audit",
         ),
     ];
 

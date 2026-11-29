@@ -625,7 +625,8 @@ its keys, `keys.rs`, its command list, `commands.rs`, its drawer, `drawer.rs`, i
 sidebar, `sidebar.rs`, the surfaces it draws, `surface.rs`, its seats, `seat.rs`, its own
 texts as it says them, `text.rs`, its settings, help and dev pages, `pages.rs`, and
 what stands over it, the question for a held call and the alert line, `over.rs`,
-the desktop's sheet, `tailwind.rs`,
+and its half of the benchmark, `bench.rs`, the desktop's sheet, `tailwind.rs`, the
+benchmark's verdict, `bench.rs`,
 `nc-prune`'s `sqlite.rs`,
 `local.rs`, which builds that database's schema from its migrations, and the fuzzy
 core's `lib.rs`, `fold.rs`, `query.rs`, `align.rs`, `score.rs` and `rank.rs`, the one

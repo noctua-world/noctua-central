@@ -371,6 +371,7 @@ cargo xtask build --sheet     # the desktop's sheet, built by Tailwind from its 
 cargo xtask check     # THE gate. CI runs this, `cargo xtask dev` for the stack
                       #   it needs, the `cargo install` for cargo-deny, and
                       #   `cargo xtask build` twice in the determinism job
+cargo xtask check --bench     # the gate, then the desktop measured against its targets
 cargo xtask dev       # bring up PostgreSQL and the central log store
 cargo xtask dev --install     # install this checkout as its development channel
 cargo xtask dev --uninstall   # remove it, its profile kept
@@ -414,6 +415,47 @@ nix-shell -p pkg-config gtk3 webkitgtk_4_1 libsoup_3 xvfb nodejs pnpm \
 
 `cargo xtask dev --install` builds the desktop interface with the CLI and the daemon, so on
 Linux it runs where the same libraries are.
+
+**`cargo xtask check --bench` is the gate and then the benchmark** (`xtask/src/bench.rs`,
+`NOCTUA.md §12.10`), and CI's three gate jobs pass it. After the tests it builds
+`noctua-desktop` in the release profile — the one that ships, whose window the targets are
+for; measured, the development profile's misses the filter step's frame under `Xvfb`, at
+22 ms at the 95th percentile against the release profile's 12 — and runs
+`apps/desktop/tests/the_window_answers_in_time.rs` with `NC_DESKTOP_BENCH` naming
+`target/bench/` and `NC_DESKTOP_BENCH_BINARY` that binary: the window over a real daemon of <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+this checkout, a child of the suite's own binary told to serve a scratch install, on a
+display the test is handed — on Linux an `Xvfb` of its own, drawn by software, and the
+session's own on macOS and Windows — run with `--bench`, which says the first frame it draws
+after each show with the keyboard on the prompt line, so a key typed next reaches it, and
+takes the steps its standard input asks for, timing each in its page
+(`apps/desktop/src/bench.rs`). It takes **five cold starts**, each from no daemon and no
+window running, timed from the daemon's start to the window's first frame drawn once shown
+with the keyboard on the prompt line — the window started, and `leader.tap` sent, once the
+daemon answers, a command refused while its kernel does not run yet asked again at once;
+**a hundred shows and a hundred reopenings**, the window hidden by `window.hide` and closed by
+`window.close` in turn, each from the `leader.tap` sent to that frame; and **two hundred steps
+of each kind** — a letter typed into the prompt line where it filters nothing, one typed where
+it filters the command list, and the keyboard moved between the prompt line and the
+modeline — each the page's own input, begun at least 50 ms after the one before, and timed
+from the input to its response drawn: the time to the response's being in the page, the
+window's own round trip for a filter step included, and the frame that draws it from that
+frame's start, but never the wait for the display's next refresh, which no work shortens.
+Every sample is written to `target/bench/samples.tsv`, and every target's statistic, by <!-- allow-reference: names `target/bench/samples.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+nearest rank, to `target/bench/summary.tsv`, both made anew each run and in microseconds; <!-- allow-reference: names `target/bench/summary.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+each target is `NOCTUA.md §12.10`'s number as its table states it (`TARGETS`: every cold
+start within 2 s; a show and a reopening within 100 ms at the median and 200 ms at the 95th
+percentile; each kind of step within 16 ms at the 95th), a sample nothing answered ranks as
+slower than any, and a target missed fails the gate as a failing test does. **Its own guard
+is a planted slowdown**: `a_planted_slowdown_fails_the_judgement` slows what this machine
+measured past each target by the least that crosses it and holds that target, and no
+other, missed; and a slowdown planted in the window itself — 150 ms before a show is
+applied, 20 ms before a draft is drawn — was measured missing the median of the shows and
+of the reopenings and the filter step's frame. CI keeps `target/bench/` with each system's <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+run, as `bench-linux`, `bench-macos` and `bench-windows`, once the gate passed — a step
+runs only after the one before it passed, so a failing run's numbers are in its log alone.
+**Plain `check` runs the same suite** with one cold start, four shows and sixteen steps of
+each kind, writing nothing and judging no time: it holds that every sample is taken, so the
+benchmark cannot rot between the runs that judge it.
 
 `cargo xtask dev --install` installs this checkout as its development channel, on every
 system and with or without the stack: it builds the CLI, the daemon, the desktop
@@ -561,6 +603,7 @@ fails a gate a minute or two later.
 | an MCP method | `Engine::heard` in `apps/cli/src/mcp.rs`, and a unit test in that file answering it | a method is answered only when this server offers what it belongs to, and every other is `-32601`; a capability is never declared for a feature that sends the client a request — elicitation, sampling, roots, tasks — because what a client answers would be read as the person's; a call's fields are a closed set, every other refused with `-32602`, and no field is ever read as a confirmation; every answer is one line through the session's one writer; and a protocol revision joins `REVISIONS` only once a saved schema of it shows every answer to a request whose id was read valid in it, so a revision this server does not speak is answered in its newest and the client declines it — an error answering a line whose id could not be read carries no `id`, which `2025-11-25`'s schema reads and `2025-06-18`'s does not |
 | an MCP tool | nothing: a tool is a command (*a command*, above) | `noctua mcp` lists what its session's agent may dispatch now, as the daemon answers it, each entry projected by `nc_schema::entry::as_tool`, and a call is sent as the command its name reads back to, so a tool arrives with its command and an agent reaches it with its feature's agent permit and its person's grant (*an agent permit*); no list of tools is written anywhere, and `docs/mcp-tools.md` is the catalog's projection, not a session's |
 | a page about what the catalog cannot see | a field of `Surfaces` in `crates/nc-catalog-compiler/src/surfaces.rs`, built by `surfaces` in `xtask/src/build.rs` from the crate that holds it, and the page in `docs::all` in `crates/nc-catalog-compiler/src/docs.rs` | the compiler links neither `nc-cli` nor `nc-channel` — both read the crate it generates — so what it publishes of them crosses as a field typed through `nc_schema`, and never as a command: every command a page shows is the catalog being compiled, and a function a field hands it, as `Cli::described` is, reads only what it is handed (`the_pages_read_the_catalog_they_are_handed_and_not_the_one_xtask_links` holds the pages to the catalog on disk). A part left empty is refused (`surfaces-incomplete`) and named in `incomplete` beside the type. Every file a field is built from is a row of `EMITS`, `EMITS_UNDER` and `BY_HAND` in `xtask/src/determinism.rs`, and its needles are that gate's; the page's `Source:` line names them, so `each_page_names_the_registry_it_came_from` checks each exists; and `PAGES`, `PROSE` and `HEADINGS` in `xtask/tests/the_pages_reach_the_catalog.rs` hold its prose and tables, a test there holding each value to the crate it came from. `a_hand_edit_to_any_generated_page_is_drift` reaches the page with no edit, because it reads every page the compiler emits |
+| a target the benchmark judges, or a scenario it times | `TARGETS` in `xtask/src/bench.rs`, and the phase of `apps/desktop/tests/the_window_answers_in_time.rs` that takes the scenario's samples | a target is a number of `NOCTUA.md §12.10`'s table as the table states it, never another, and `the_targets_are_the_ones_the_table_states` writes each again; a scenario is a word the suite writes and `read` refuses where no target judges it, so the two land in one edit; a step of a new kind is the page's own input in `SCRIPT` in `apps/desktop/src/bench.rs` and a word of `Step`; and `cargo xtask check --bench` is the one run that judges a time — plain `check` takes a few samples of each and judges none |
 | a restorer — anything that starts a channel's daemon on its own | its registration, or its code, starting the daemon as `noctua-daemon --restored` | that one argument, and never the bare daemon: started so, the daemon ends at once, and well, while the `stopped` mark is there or another daemon of the channel runs (`nc_daemon::run::restore`), so no restorer reads the mark itself and no stop has to know of one (`NOCTUA.md §17.5`). The service manager's is the installer's — `nc_cli::install` registers it under the name `restorer_name` gives it and keeps its definition where `kept_in` says, a test's where no login reads it on systemd and launchd, while a test's task on Windows starts at each logon until it is unregistered — from the plan `development_plan` makes, which `cargo xtask dev --install` and the suite below both install, and a start through it is `nc_cli::control`'s; `apps/daemon/tests/the_stop_mark_silences_every_restorer.rs` holds it to restoring a daemon killed, to registering it again and starting it through it when installed over a daemon that runs, to keeping a person's stop when installed over one, and to leaving it down after a stop and after a kill once the mark is written, through the manager's own counters, so a new kind of restorer is a leg of that suite before it ships. The interface's countdown is the second kind, decided in `nc_ipc::alert` — `Run::restorer`, the install's own daemon with `nc_ipc::alert::RESTORED`, which `the_daemon_and_initialize_are_answered_and_nothing_else_is` holds to the daemon's reader — and run by the desktop interface: `Running::look` in `apps/desktop/src/host.rs` asks the module at each look while its daemon is lost and starts what it answers through `host::started`, detached, as the spawner starts a daemon. It has two legs: `the_interfaces_countdown_restores_a_daemon_lost_and_leaves_a_stopped_one_down` in that suite asks the module as the desktop does, by the clock until its countdown ends, and runs what the line answers, over the suites' own install; and `apps/desktop/tests/the_window_answers_what_waits.rs` holds the shipped window to it — its daemon killed, its line counted down no sooner than the countdown, a daemon restored that is not the one killed, and, the `stopped` mark written and that daemon stopped, the window standing with its line drawn again — what that line says and that it counts nothing down, with the mark there, are `nc_ipc::alert`'s, held by that module's own tests. A program that reads the mark to say something — the interface's alert line, an install — reads it through `nc_channel::stopped::on_purpose`, the one reader, and still restores only through `--restored`, so a mark written after it read one holds the daemon down all the same |
 
 Two things are true of all of them:
@@ -5764,6 +5807,24 @@ rather than anything decided for the project, and each is a maintainer's to reop
   system reports while one the window itself asked for is owed, which the window takes as
   its own doing (`host::Echo`) and does not say, so a gesture made in that moment is said
   at its next step; and a place on Wayland, which tells a window none.
+- **The desktop's targets, where the benchmark does not reach** (`cargo xtask check
+  --bench`, `NOCTUA.md §12.10`). **A reopening after a crash is not held to the first row's
+  target, and is measured by nothing**: the daemon starts its desktop again only before a
+  press of the Leader is dispatched (*A call that cannot be undone runs once the person
+  confirms it in the desktop the daemon started*), so after a crash the webview is made on
+  the person's path — measured by hand, 360 ms to 366 ms from the window started to its
+  first frame shown, against 100 ms at the median. A show is timed from `leader.tap` sent
+  as a client sends it, so the Leader's own delivery — the system's hotkey to the window, or
+  a compositor running `noctua leader` — is not in it; a step's input is the page's own,
+  the engine's editing command or a focus call, so the engine's handling of a real key
+  before it is not timed; the wait for the display's next refresh is counted nowhere; and
+  WebKitGTK times a page to whole milliseconds, so a step's time there is a whole number
+  of them. The daemon measured over is the suite's own binary, built as the tests are, and
+  the window measured is the release profile's alone. What the three systems' runners
+  measure is known once they have run it: every number written here was measured on a
+  development machine, under its own `Xvfb`.
+  Not taken: a desktop the daemon starts again the moment one it started ends, which the
+  daemon's start of its desktop leaves out so that no loop of starts can run.
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as

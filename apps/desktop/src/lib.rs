@@ -59,7 +59,11 @@
 //! **The interface is a view** (`§12.1`): it holds no authoritative state, so
 //! killing it loses nothing, and a window opened again draws what the daemon
 //! held. **`--probe`** asks whether this system can host the interface at all,
-//! with no daemon ([`host::probe`]).
+//! with no daemon ([`host::probe`]); **`--bench`** is the interface for a
+//! test's install measured for the benchmark — the first frame drawn after
+//! each show with the keyboard on the prompt said, and the steps its
+//! standard input asks for timed
+//! ([`host::bench`], [`crate::bench`]; `§12.10`).
 //!
 //! # What this answers (`§2.4`)
 //!
@@ -105,6 +109,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod assets;
+pub mod bench;
 pub mod client;
 pub mod commands;
 pub mod drawer;

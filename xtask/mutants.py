@@ -602,6 +602,10 @@ SOURCES = {
     # may hold, the entry Tailwind reads and what a built sheet must have.
     # Decided by the module's own tests; Tailwind itself runs in `check`.
     "tailwind": os.path.join(ROOT, "xtask/src/tailwind.rs"),
+    # **The benchmark's verdict**: how its samples are read, a percentile
+    # taken, and each target held to its number. Decided by the module's own
+    # tests; the window's suite that takes the samples runs in `check --bench`.
+    "bench": os.path.join(ROOT, "xtask/src/bench.rs"),
     # **Every name an install gives the system**, and the manifest an install
     # names itself by: the frozen digest and its rendering, the port block, the
     # leaf, the user's spelling and every refusal of a manifest. Decided by
@@ -835,6 +839,12 @@ SOURCES = {
     # the suite that opens the shipped window over a real daemon and presses
     # its pages is evidence no command here runs.
     "desktop_pages": os.path.join(ROOT, "apps/desktop/src/pages.rs"),
+    # **The window's half of the benchmark**: what a line of its standard
+    # input asks, what its page says of a frame and of a step, and the line
+    # the window prints of it. Decided by the module's own unit tests, none of
+    # which starts a process; the suite that runs the shipped window with
+    # `--bench` over a real daemon is evidence no command here runs.
+    "desktop_bench": os.path.join(ROOT, "apps/desktop/src/bench.rs"),
 }
 
 # (source, predicate, label, from, to). `from` must appear exactly once in it.
@@ -10767,10 +10777,10 @@ WEAKENINGS = [
     ("cli_install", "made_before", "only a missing manifest is no earlier install",
      "        Err(refused) => Err(refused),\n",
      "        Err(_) => Ok(None),\n"),
-    ("dev", "built_at", "the binary installed is the build's binary target",
+    ("dev", "executable_in", "the binary installed is the build's binary target",
      "                && message[\"target\"][\"kind\"]\n                    .as_array()\n                    .is_some_and(|kinds| kinds.iter().any(|kind| kind == \"bin\"))\n",
      ""),
-    ("dev", "built_at", "the binary installed is the one of its name",
+    ("dev", "executable_in", "the binary installed is the one of its name",
      "                && message[\"target\"][\"name\"] == name\n",
      ""),
     ("cli_client", "exit_of", "an answer the CLI cannot read after the handshake is exit 8",
@@ -13439,6 +13449,74 @@ WEAKENINGS = [
     ("desktop_host", "rebind", "a changed Leader is asked for before the old one is let go",
      "    let (asked, unheard) = ask();\n    drop(core::mem::replace(held, asked));",
      "    drop(held.take());\n    let (asked, unheard) = ask();\n    *held = asked;"),
+    # The benchmark (`cargo xtask check --bench`): the window's half of it,
+    # its invocation, and the verdict on what it measured.
+    ("desktop_bench", "asked", "a line asks one step at least",
+     "    (1..=STEPS_MAX)\n        .contains(&count)",
+     "    (0..=STEPS_MAX)\n        .contains(&count)"),
+    ("desktop_bench", "asked", "a count is written in decimal digits alone",
+     "    if count.is_empty() || !count.bytes().all(|byte| byte.is_ascii_digit()) {",
+     "    if count.is_empty() {"),
+    ("desktop_bench", "reading", "the reading ends where no more is wanted",
+     "            && !hand(asked)\n",
+     "            && { let _ = hand(asked); false }\n"),
+    ("desktop_bench", "heard", "a step nothing answered is said as none",
+     "        [\"step\", kind, \"-\"] => Some(Heard::Step(Step::of(kind)?, None)),",
+     "        [\"step\", kind, \"-\"] => Some(Heard::Step(Step::of(kind)?, Some(0))),"),
+    ("desktop_bench", "line", "each fact of a frame is printed by its own name",
+     "                bit(prompt),\n                bit(focused)\n",
+     "                bit(focused),\n                bit(prompt)\n"),
+    ("desktop_bench", "SCRIPT", "a step's time counts the frame that draws its response",
+     "    const answered = (there) => frame((start, end) => done(there - began + (end - start)));",
+     "    const answered = (there) => frame((start, end) => done(there - began));"),
+    ("desktop_bench", "SCRIPT", "a show is framed once the keyboard is on the prompt",
+     "        const ready = document.activeElement === prompt();",
+     "        const ready = true;"),
+    ("desktop_main", "asked", "`--bench` is the benchmark's invocation",
+     "        [bench] if bench == \"--bench\" => Some(Asked::Bench),",
+     "        [bench] if bench == \"--bench\" => Some(Asked::Run),"),
+    ("desktop_host", "said", "every word of the benchmark's half of the page is read by its reader",
+     "        [\"framed\" | \"step\" | \"stepped\", ..] => crate::bench::heard(&words).map(Said::Bench),",
+     "        [\"framed\" | \"step\", ..] => crate::bench::heard(&words).map(Said::Bench),"),
+    ("bench", "at_rank", "a percentile is the nearest rank",
+     "    let rank = (count * percent).div_ceil(100).max(1);",
+     "    let rank = (count * percent) / 100 + 1;"),
+    ("bench", "at_rank", "a sample nothing answered ranks above every time",
+     "        Ranked::Unanswered => (true, 0),",
+     "        Ranked::Unanswered => (false, 0),"),
+    ("bench", "held", "a target holds at its limit",
+     "            .is_some_and(|measured| measured <= self.target.limit)",
+     "            .is_some_and(|measured| measured < self.target.limit)"),
+    ("bench", "judged", "a statistic nothing answered is no time",
+     "                Some(Ranked::Unanswered) => None,",
+     "                Some(Ranked::Unanswered) => Some(0),"),
+    ("bench", "read", "a sample's number follows the one before it",
+     "        if sample != (samples.len() + 1).to_string() {",
+     "        if sample.is_empty() {"),
+    ("bench", "read", "a scenario no target judges is refused",
+     "        if !TARGETS.iter().any(|target| target.scenario == scenario) {",
+     "        if scenario.is_empty() {"),
+    ("bench", "read", "the samples open with the line naming what they are",
+     "    if lines.next() != Some(SAMPLES_SAY) || lines.next() != Some(SAMPLES_HEADER) {",
+     "    if lines.next().is_none() || lines.next() != Some(SAMPLES_HEADER) {"),
+    ("bench", "TARGETS", "a cold start is held to 2 s",
+     "        scenario: \"cold\",\n        statistic: Statistic::Every,\n        limit: 2_000_000,",
+     "        scenario: \"cold\",\n        statistic: Statistic::Every,\n        limit: 2_500_000,"),
+    ("bench", "TARGETS", "a show is held to 200 ms at the 95th percentile",
+     "        scenario: \"show\",\n        statistic: Statistic::P95,\n        limit: 200_000,",
+     "        scenario: \"show\",\n        statistic: Statistic::P95,\n        limit: 250_000,"),
+    ("bench", "TARGETS", "a filter step is held to one frame",
+     "        scenario: \"filter\",\n        statistic: Statistic::P95,\n        limit: 16_000,",
+     "        scenario: \"filter\",\n        statistic: Statistic::P95,\n        limit: 33_000,"),
+    ("bench", "percent", "the 95th percentile is the 95th",
+     "            Self::P95 => 95,",
+     "            Self::P95 => 90,"),
+    ("check", "the_steps", "a run asked for the benchmark opens its step",
+     "    if bench {\n        let tests = steps.len() - 1;",
+     "    if false {\n        let tests = steps.len() - 1;"),
+    ("check", "the_steps", "the benchmark's step stands before the audit",
+     "        let tests = steps.len() - 1;",
+     "        let tests = steps.len();"),
 ]
 
 # **Every member tree, as `MEMBER_TREES` in `xtask/src/members.rs` names them**,
@@ -13543,6 +13621,8 @@ SUITES = {
     "local_gates": ["corpus::", "limits::", "local::"],
     # The desktop's sheet, decided by its own module.
     "tailwind": ["corpus::", "limits::", "tailwind::"],
+    # The benchmark's verdict, decided by its own module.
+    "bench": ["corpus::", "limits::", "bench::"],
 }
 SUITE = ["corpus::", "limits::"]
 
@@ -13902,6 +13982,7 @@ ELSEWHERE = {
     "embedded_pages": ["cargo", "test", "-q", "-p", "nc-pages"],
     "desktop_text": ["cargo", "test", "-q", "-p", "nc-desktop", "--", "text::"],
     "desktop_pages": ["cargo", "test", "-q", "-p", "nc-desktop", "--", "pages::"],
+    "desktop_bench": ["cargo", "test", "-q", "-p", "nc-desktop", "--", "bench::"],
 }
 
 

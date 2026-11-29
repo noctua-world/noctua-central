@@ -14,8 +14,13 @@
 //! the least size when asked for less, and its footer and its drawer doing
 //! what they are for, each closed — and answers exit
 //! code 0 when all of it held and 1 when any did not, saying which; it needs
-//! no install and no daemon. Any other invocation is exit code 2; a refusal
-//! of the install or of the window is exit code 1, with its sentence.
+//! no install and no daemon. `noctua-desktop --bench` is the interface for a
+//! test's install beside it, measured for the benchmark
+//! (`nc_desktop::host::bench`): it prints the first frame drawn after each
+//! show with the keyboard on the prompt, and the steps its standard input
+//! asks for, each timed, and refuses
+//! any other install. Any other invocation is exit code 2; a refusal of the
+//! install or of the window is exit code 1, with its sentence.
 //!
 //! **A window of the system's own kind, never a console's**: on Windows the
 //! binary is built for the windows subsystem, so starting it opens no
@@ -62,6 +67,9 @@ enum Asked {
     Run,
     /// `--probe`: whether this system can host the interface.
     Probe,
+    /// `--bench`: the interface for a test's install beside the executable,
+    /// measured for the benchmark.
+    Bench,
 }
 
 /// What `arguments` ask of this build, or nothing it answers.
@@ -69,6 +77,7 @@ fn asked(arguments: &[OsString]) -> Option<Asked> {
     match arguments {
         [] => Some(Asked::Run),
         [probe] if probe == "--probe" => Some(Asked::Probe),
+        [bench] if bench == "--bench" => Some(Asked::Bench),
         _ => None,
     }
 }
@@ -84,12 +93,13 @@ fn answer(
         None => (
             UNANSWERED,
             "noctua-desktop: the invocations this build answers are `noctua-desktop`, which \
-             runs the interface for the install beside it, and `noctua-desktop --probe`, which \
-             asks whether this system can host it"
+             runs the interface for the install beside it, `noctua-desktop --probe`, which \
+             asks whether this system can host it, and `noctua-desktop --bench`, which runs \
+             it for a test's install measured for the benchmark"
                 .to_owned(),
         ),
         Some(Asked::Probe) => probed(nc_desktop::host::probe(PROBE_WITHIN)),
-        Some(Asked::Run) => {
+        Some(asked @ (Asked::Run | Asked::Bench)) => {
             let executable = match executable() {
                 Ok(executable) => executable,
                 Err(error) => {
@@ -106,8 +116,13 @@ fn answer(
                 Ok(found) => found,
                 Err(refused) => return (REFUSED, format!("noctua-desktop: {refused}")),
             };
-            match nc_desktop::host::run(found, &mut |line| say(&format!("noctua-desktop: {line}")))
-            {
+            let mut printed = |line: &str| say(&format!("noctua-desktop: {line}"));
+            let ran = if asked == Asked::Bench {
+                nc_desktop::host::bench(found, &mut printed)
+            } else {
+                nc_desktop::host::run(found, &mut printed)
+            };
+            match ran {
                 Ok(()) => (0, "noctua-desktop: the interface ended".to_owned()),
                 Err(unopened) => (REFUSED, format!("noctua-desktop: {unopened}")),
             }
@@ -363,18 +378,25 @@ mod tests {
         panic!("an invocation that reads no install asked which executable this is")
     }
 
-    /// No argument runs the interface, `--probe` probes, and any other
-    /// invocation is not answered.
+    /// No argument runs the interface, `--probe` probes, `--bench` runs it
+    /// measured, and any other invocation is not answered.
     #[test]
-    fn the_interface_and_the_probe_are_answered_and_nothing_else_is() {
+    fn the_interface_the_probe_and_the_bench_are_answered_and_nothing_else_is() {
         assert_eq!(super::asked(&[]), Some(super::Asked::Run));
         assert_eq!(
             super::asked(&words(&["--probe"])),
             Some(super::Asked::Probe)
         );
+        assert_eq!(
+            super::asked(&words(&["--bench"])),
+            Some(super::Asked::Bench)
+        );
         for unanswered in [
             &["--probe", "--probe"][..],
             &["--probe", "x"],
+            &["--bench", "--bench"],
+            &["--bench", "--probe"],
+            &["--Bench"],
             &["--hidden"],
             &["-probe"],
             &["probe"],
@@ -386,7 +408,7 @@ mod tests {
     }
 
     /// An invocation this build does not answer is exit code 2, names the
-    /// two it does, and asks nothing of the system.
+    /// three it does, and asks nothing of the system.
     #[test]
     fn an_invocation_this_build_does_not_answer_is_exit_code_2() {
         let (code, line) = super::answer(&words(&["--hidden"]), never);
@@ -396,6 +418,7 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("`noctua-desktop --probe`"), "{line}");
+        assert!(line.contains("`noctua-desktop --bench`"), "{line}");
     }
 
     /// The interface outside an install is exit code 1 in the shared
@@ -414,6 +437,9 @@ mod tests {
         });
         assert_eq!(code, 1, "{line}");
         assert!(line.contains("could not say which executable"), "{line}");
+        let (code, line) = super::answer(&words(&["--bench"]), || Ok(executable.clone()));
+        assert_eq!(code, 1, "{line}");
+        assert_eq!(line, format!("noctua-desktop: {refused}"));
     }
 
     /// What a window that held everything was seen to do, painting `colour`.
