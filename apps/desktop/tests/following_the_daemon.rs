@@ -629,17 +629,18 @@ fn what_the_window_runs_says_the_undo_first_and_its_refusal_after() {
         },
     );
     let none = || Value::object(Vec::<(&str, Value)>::new());
-    runtime().block_on(async {
+    let answered = runtime().block_on(async {
         let mut asker = Asker::new(installed.found.clone());
+        let mut answered = Vec::new();
         for (command, clear) in [
             ("kernel.undo", false),
             ("kernel.redo", false),
             ("page.help", true),
         ] {
-            asker
-                .run((command, none()), clear, nc_catalog::Locale::En)
-                .await;
+            let run = asker.run((command, none()), clear, nc_catalog::Locale::En);
+            answered.push(run.await);
         }
+        answered
     });
     let heard: Vec<String> = daemon
         .heard()
@@ -690,5 +691,10 @@ fn what_the_window_runs_says_the_undo_first_and_its_refusal_after() {
             "prompt.clear {}".to_owned(),
         ],
         "the undo's step is said before the undo runs, and a refusal after"
+    );
+    assert_eq!(
+        answered,
+        [None, Some(refused), None],
+        "the refusal answered"
     );
 }

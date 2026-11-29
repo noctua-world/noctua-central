@@ -485,13 +485,16 @@ impl Asker {
     /// that made it — said on the info line in `locale`; then the command;
     /// its refusal said on the info line, never dropped; and once it ran, the
     /// prompt cleared where `clear`. What the daemon answers otherwise
-    /// reaches the window through the state it then holds.
+    /// reaches the window through the state it then holds. **Answers the
+    /// refusal as it was said**, and none where the command was not refused,
+    /// so a page that drew what the person chose before the kernel judged it
+    /// — a key capture's chord — can draw what is in force again.
     pub async fn run(
         &mut self,
         (command, arguments): (&str, Value),
         clear: bool,
         locale: nc_catalog::Locale,
-    ) {
+    ) -> Option<String> {
         let none = || Value::object(Vec::<(&str, Value)>::new());
         if let Some(shown) = crate::host::shown_before(command)
             && let Ok(Ok(answered)) = self.dispatch(&shown, none()).await
@@ -504,14 +507,16 @@ impl Asker {
         match self.dispatch(command, arguments).await {
             Ok(Ok(_)) if clear => {
                 let _ = self.dispatch("prompt.clear", none()).await;
+                None
             }
             Ok(Err(refusal)) => {
                 let said = crate::host::refused_said(&refusal, locale);
                 let _ = self
                     .dispatch("info.say", crate::host::say_on_the_info_line(&said))
                     .await;
+                Some(said)
             }
-            _ => {}
+            _ => None,
         }
     }
 

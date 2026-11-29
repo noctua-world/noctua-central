@@ -27,19 +27,34 @@
 //!   moment the daemon is started to the window's first frame after it is
 //!   shown, the window started once the daemon answers — when a daemon starts
 //!   its own (`nc_daemon::desktop`) — and `leader.tap` sent then, a person's
-//!   press waiting for the daemon to answer it.
+//!   press waiting for the daemon to answer it. **Each starts from the state
+//!   the one before kept**: the daemon before it is stopped as `noctua stop`
+//!   stops one, which keeps the interface's state before it ends, never
+//!   killed between two of the pumps that keep it — a kill there restores a
+//!   window shown with the keyboard on the prompt, and the Leader then opens
+//!   the leader menu — and the state each restores is read before the Leader
+//!   is sent, and held to have every window hidden.
 //! - **A show**, the window hidden by `window.hide`, and **a reopening**,
 //!   hidden by `window.close`, which hides the last window: each from
 //!   `leader.tap` to the frame drawn, with the daemon running and the window
 //!   ready, in turn, a tenth of a second after the window said it was hidden.
+//!   **And a show the window draws with the keyboard elsewhere is said so**:
+//!   shown by `window.show` with the keyboard put on the modeline, its frame
+//!   is held to say the prompt does not hold it, so a sample's `prompt` is
+//!   the page's word on where the keyboard is and not one it always says.
 //! - **The steps**: a letter typed into the prompt line where it filters
 //!   nothing, one typed where it filters the command list, and the keyboard
-//!   moved between the prompt line and the modeline, each timed by the page.
+//!   moved between the prompt line and the modeline, each timed by the page,
+//!   **each answered step held to take no less than the frame that drew it,
+//!   and some frame of each kind held to take time**, so a time that left its
+//!   frame out, or was none, fails in every run.
 //!
 //! **What becomes of the numbers is the gate's.** Asked by `cargo xtask check
-//! --bench` — `NC_DESKTOP_BENCH` naming a directory — the suite takes every
-//! sample the benchmark judges and writes them to its file of samples there, one row
-//! each, in microseconds, and `xtask/src/bench.rs` reads them, writes their
+//! --bench` — `NC_DESKTOP_BENCH` naming a directory, and `NC_DESKTOP_BENCH_TAKES`
+//! how many samples of each scenario, the counts the gate judges them by — the
+//! suite takes every sample the benchmark judges and writes them to its file
+//! of samples there, one row each, in microseconds, and `xtask/src/bench.rs`
+//! reads them, refuses a scenario holding any other count, writes their
 //! percentiles beside them and judges each against its target. Run by the
 //! gate itself, it takes a few of each and judges no time at all: it holds
 //! only that every sample is taken — each show drawn with the keyboard on the
@@ -59,7 +74,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use nc_canon::Value;
-use nc_daemon::testing::{Installed, PATIENCE};
+use nc_daemon::testing::{Installed, PATIENCE, Running};
 
 /// What tells a child of this binary to serve the install it names.
 const SERVES: &str = "NC_DESKTOP_BENCH_SERVES";
@@ -67,6 +82,12 @@ const SERVES: &str = "NC_DESKTOP_BENCH_SERVES";
 /// What names the directory the samples are written to, which `cargo xtask
 /// check --bench` sets; unset, the suite takes a few of each and writes none.
 const WRITES: &str = "NC_DESKTOP_BENCH";
+
+/// What says how many samples of each scenario to take where the samples are
+/// written, which `cargo xtask check --bench` sets from the counts it judges
+/// them by (`TAKEN` in `xtask/src/bench.rs`): each scenario's word, `=` and
+/// its count, set apart by single spaces.
+const TAKES: &str = "NC_DESKTOP_BENCH_TAKES";
 
 /// What names the desktop's binary to measure, which `cargo xtask check
 /// --bench` sets to the one it built in the release profile; unset, the
@@ -87,31 +108,51 @@ const BETWEEN: Duration = Duration::from_millis(100);
 /// waits before it is asked again.
 const RECOVERING: Duration = Duration::from_millis(5);
 
-/// How many samples of each kind are taken.
-#[derive(Debug, Clone, Copy)]
-struct Counts {
-    /// Cold starts.
-    colds: usize,
-    /// Shows and reopenings, together: half of them each.
-    shows: usize,
-    /// Steps of each kind.
-    steps: u32,
+/// Every scenario the suite takes samples of, by the word its samples are
+/// written under, in the order it takes them.
+const SCENARIOS: [&str; 6] = ["cold", "show", "reopen", "key", "focus", "filter"];
+
+/// How many samples of each scenario are taken, in the order of
+/// [`SCENARIOS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Counts([usize; 6]);
+
+impl Counts {
+    /// How many of `scenario`.
+    fn of(self, scenario: &str) -> usize {
+        SCENARIOS
+            .iter()
+            .position(|one| *one == scenario)
+            .map_or(0, |at| self.0[at])
+    }
+
+    /// The counts `written` says, as [`TAKES`] writes them: every scenario
+    /// once, with a count of at least one in decimal digits, and nothing
+    /// else; none for any other text.
+    fn read(written: &str) -> Option<Self> {
+        let mut counts = [None; 6];
+        for word in written.split(' ') {
+            let (scenario, count) = word.split_once('=')?;
+            let at = SCENARIOS.iter().position(|one| *one == scenario)?;
+            let count = (!count.is_empty() && count.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| count.parse::<usize>().ok())
+                .flatten()
+                .filter(|count| *count > 0)?;
+            if counts[at].replace(count).is_some() {
+                return None;
+            }
+        }
+        let mut read = [0; 6];
+        for (at, count) in counts.into_iter().enumerate() {
+            read[at] = count?;
+        }
+        Some(Self(read))
+    }
 }
 
-/// What the benchmark takes: five cold starts, two hundred shows and
-/// reopenings, and two hundred steps of each kind.
-const MEASURED: Counts = Counts {
-    colds: 5,
-    shows: 200,
-    steps: 200,
-};
-
-/// What the gate itself takes, which it judges no time of.
-const TRIED: Counts = Counts {
-    colds: 1,
-    shows: 4,
-    steps: 16,
-};
+/// What the gate itself takes, which it judges no time of: one cold start,
+/// two shows and two reopenings, and sixteen steps of each kind.
+const TRIED: Counts = Counts([1, 2, 2, 16, 16, 16]);
 
 /// The home a window is handed, under the install's scratch root: `HOME` and
 /// each XDG base directory, made empty before the window starts.
@@ -313,8 +354,9 @@ impl Desktop {
     }
 
     /// The window asked to take `count` steps of `kind`: what each took, in
-    /// microseconds, or none for a step nothing answered.
-    fn steps(&mut self, kind: &str, count: u32) -> Vec<Option<u64>> {
+    /// microseconds — the whole of it, and of that the frame that drew its
+    /// response — or none for a step nothing answered.
+    fn steps(&mut self, kind: &str, count: usize) -> Vec<Option<(u64, u64)>> {
         self.drained();
         writeln!(self.input, "steps {kind} {count}").expect("the steps are asked");
         self.input.flush().expect("asked at once");
@@ -326,8 +368,11 @@ impl Desktop {
                 if line == done {
                     Some(None)
                 } else {
-                    line.strip_prefix(step.as_str())
-                        .map(|rest| Some(rest.parse::<u64>().ok()))
+                    line.strip_prefix(step.as_str()).map(|rest| {
+                        Some(rest.split_once(' ').and_then(|(whole, frame)| {
+                            Some((whole.parse::<u64>().ok()?, frame.parse::<u64>().ok()?))
+                        }))
+                    })
                 }
             });
             match said {
@@ -341,6 +386,61 @@ impl Desktop {
 /// An empty object: a command's arguments where it takes none.
 fn none() -> Value {
     Value::object(Vec::<(&str, Value)>::new())
+}
+
+/// `shell.focus` of `region`.
+fn focused(region: &str) -> Value {
+    Value::object([("region", Value::text(region))])
+}
+
+/// Whether the state `read`, as `shell.read` answers it, has every window
+/// hidden, and holds one at least.
+fn hidden(read: &Value) -> bool {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    match field(read, "shell").and_then(|shell| field(&shell, "windows")) {
+        Some(Value::Array(ref windows)) => {
+            !windows.is_empty()
+                && windows
+                    .iter()
+                    .all(|window| field(window, "shown") == Some(Value::Bool(false)))
+        }
+        _ => false,
+    }
+}
+
+/// `daemon` stopped as `noctua stop` stops it — asked over its endpoint, so
+/// it keeps the interface's state before it ends (`Kernel::keep_interface`)
+/// — and waited for until it ended well.
+fn stopped(runtime: &tokio::runtime::Runtime, daemon: &mut Running) {
+    runtime.block_on(async {
+        let (mut client, _) = daemon.connected().await;
+        let answered = client
+            .ask(&nc_ipc::Request::Stop)
+            .await
+            .expect("the stop answered");
+        assert_eq!(answered, nc_ipc::Answer::Stopping, "the stop was refused");
+        drop(client);
+        assert_eq!(daemon.ended().await, Some(0), "the daemon did not end well");
+    });
+}
+
+/// The steps of `kind` the window took, `took`, each answered one no less
+/// than the frame that drew it, and some frame of them a time: what the page
+/// says of a step is its own measure, which a time that left its frame out,
+/// or was no time at all, has gone wrong in.
+fn held_to_their_frames(kind: &str, took: &[Option<(u64, u64)>]) {
+    let answered: Vec<(u64, u64)> = took.iter().flatten().copied().collect();
+    assert!(
+        answered.iter().all(|(whole, frame)| whole >= frame),
+        "a {kind} step took less than the frame that drew it: {took:?}"
+    );
+    assert!(
+        answered.iter().any(|(_, frame)| *frame > 0),
+        "no {kind} step's frame took any time: {took:?}"
+    );
 }
 
 /// The samples taken, by the scenario each is of, in the order taken: what
@@ -406,7 +506,19 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         return;
     }
     let writes = std::env::var_os(WRITES).map(std::path::PathBuf::from);
-    let counts = if writes.is_some() { MEASURED } else { TRIED };
+    let counts = if writes.is_some() {
+        let told = std::env::var(TAKES).unwrap_or_default();
+        Counts::read(&told).unwrap_or_else(|| {
+            panic!("`{TAKES}` says how many samples to take as `{SCENARIOS:?}` each `=` a count, and it says {told:?}")
+        })
+    } else {
+        TRIED
+    };
+    assert_eq!(
+        counts.of("show"),
+        counts.of("reopen"),
+        "the shows and the reopenings are taken in turn, as many of each"
+    );
     let this = std::env::current_exe().expect("this test binary");
     let installed = Installed::new(&this);
     // **The binary `cargo xtask check --bench` built for it**, where it names
@@ -464,22 +576,32 @@ fn the_window_is_shown_and_answers_within_its_targets() {
     let mut samples = Samples::default();
 
     // **Cold**: from no daemon and no window, the daemon started and asked
-    // to show the window as soon as it answers, and the window started then.
+    // to show the window as soon as it answers, and the window started then
+    // — the state the daemon restored read first, while the window starts,
+    // and held to have every window hidden, as the stop before it kept it.
     let mut kept = None;
-    for cold in 0..counts.colds {
+    for cold in 0..counts.of("cold") {
         let started = Instant::now();
         let mut daemon = serve(&installed);
         drop(runtime.block_on(daemon.connected()));
         let mut window = Desktop::start(&binary, &display, &home);
+        let restored = run("shell.read", none());
+        assert!(
+            hidden(&restored),
+            "cold start {} restored a window shown, so the Leader would not show it: {}",
+            cold + 1,
+            restored.to_canonical()
+        );
         run("leader.tap", none());
         let (drawn, (prompt, _)) = window.framed();
         samples.timed("cold", (started, drawn), prompt);
         run("window.hide", none());
         window.shown(false);
-        if cold + 1 == counts.colds {
+        if cold + 1 == counts.of("cold") {
             kept = Some((daemon, window));
         } else {
             drop(window);
+            stopped(&runtime, &mut daemon);
             drop(daemon);
         }
     }
@@ -494,7 +616,8 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             ("reopen", "window.close")
         }
     };
-    for show in 0..counts.shows {
+    let shows = counts.of("show") + counts.of("reopen");
+    for show in 0..shows {
         let (scenario, _) = hidden_by(show);
         std::thread::sleep(BETWEEN);
         window.drained();
@@ -502,25 +625,41 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         run("leader.tap", none());
         let (drawn, (prompt, _)) = window.framed();
         samples.timed(scenario, (tapped, drawn), prompt);
-        if show + 1 < counts.shows {
+        if show + 1 < shows {
             run(hidden_by(show + 1).1, none());
             window.shown(false);
         }
     }
     window.shown(true);
 
+    // **A show drawn with the keyboard off the prompt is said so**: hidden,
+    // the keyboard put on the modeline, and shown by `window.show`, which
+    // moves no keyboard.
+    run("window.hide", none());
+    window.shown(false);
+    run("shell.focus", focused("modeline"));
+    window.drained();
+    run("window.show", none());
+    let (_, (prompt, _)) = window.framed();
+    assert!(
+        !prompt,
+        "a show drawn with the keyboard on the modeline was said to have it on the prompt"
+    );
+    run("shell.focus", focused("prompt"));
+    window.shown(true);
+
     // **The steps**: a key where the prompt filters nothing, the keyboard
     // moved between two parts, and a filter step on the command list.
-    for took in window.steps("key", counts.steps) {
-        samples.push("key", took);
-    }
-    for took in window.steps("focus", counts.steps) {
-        samples.push("focus", took);
-    }
-    run("prompt.set", Value::object([("text", Value::text(":"))]));
-    window.drawing("drawer");
-    for took in window.steps("filter", counts.steps) {
-        samples.push("filter", took);
+    for kind in ["key", "focus", "filter"] {
+        if kind == "filter" {
+            run("prompt.set", Value::object([("text", Value::text(":"))]));
+            window.drawing("drawer");
+        }
+        let took = window.steps(kind, counts.of(kind));
+        held_to_their_frames(kind, &took);
+        for one in took {
+            samples.push(kind, one.map(|(whole, _)| whole));
+        }
     }
     run("prompt.clear", none());
 
@@ -539,16 +678,9 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             .filter(|(seen, _)| *seen == scenario)
             .count()
     };
-    let steps = usize::try_from(counts.steps).expect("a count");
     assert_eq!(
-        [
-            taken("cold"),
-            taken("show") + taken("reopen"),
-            taken("key"),
-            taken("focus"),
-            taken("filter")
-        ],
-        [counts.colds, counts.shows, steps, steps, steps],
+        Counts(SCENARIOS.map(taken)),
+        counts,
         "a sample was not taken: {samples:?}"
     );
     match writes {

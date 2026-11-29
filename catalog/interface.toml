@@ -309,5 +309,5 @@ shown = "A shortcut setting's page, on the control that takes a binding away."
 [[text]]
 id = "settings.with-chord"
 text = "interface.settings.with-chord"
-params = []
-shown = "The chords setting's page, on the toggle that says a chord is pressed with the chord modifier held as well."
+params = ["command"]
+shown = "The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command."

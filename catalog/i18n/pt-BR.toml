@@ -377,7 +377,7 @@ dir   = "ltr"
 "interface.settings.capture.listening" = "Pressione as novas teclas, ou Escape"
 "interface.settings.capture.none" = "Nenhuma"
 "interface.settings.capture.remove" = "Remover esta associação"
-"interface.settings.with-chord" = "Com o modificador do acorde pressionado"
+"interface.settings.with-chord" = "{command} com o modificador do acorde pressionado"
 
 # --- The entries that prove the catalog's mechanism ---
 "notification.catalog.mechanism.title" = "O Noctua está funcionando"

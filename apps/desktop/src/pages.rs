@@ -24,13 +24,17 @@
 //! categories its set carries, so a setting the catalog gains is listed and
 //! drawn with no code of this window's; and the page is its set's properties,
 //! each drawn by what it holds — a closed set of words, a choice among them; a
-//! yes or a no, a toggle; a key or a chord of `nc_schema::keys`' grammar, the
+//! yes or a no, the design system's `Switch`, which says its state either way
+//! and is named, in a row, by the row's command; a key or a chord of
+//! `nc_schema::keys`' grammar, the
 //! design system's `KeyCapture`; the chord modifier, a choice among the
 //! grammar's modifiers; a list of objects, a row for each. What is in force is
 //! the read's answer, which is the one object the set takes whole, so a press
 //! sets that object with the one value the person changed — **and a choice
 //! the kernel refuses writes nothing, and is said on the info line** as every
-//! refusal of what the window runs is (`crate::host::refused_said`).
+//! refusal of what the window runs is (`crate::host::refused_said`); a chord
+//! a key capture recorded that it refuses is said on the capture too, as its
+//! refusal, the capture drawn anew over the chord in force ([`Refusal`]).
 //!
 //! **A help page is drawn from the one reader's tree, never as markup of its
 //! own** (`nc_markdown`, `NOCTUA.md §12.16`): each block and each inline is a
@@ -75,7 +79,7 @@ use noctua_design::{
     Blockquote, Button, ButtonSize, ButtonTone, ButtonVariant, Code, CodeBlock, Divider, Em,
     Heading, HeadingLevel, HeadingSize, KeyCapture, KeyCaptureKeyboard, List, ListItem, ListKind,
     Log, LogLine, OptionItem, OptionList, Paragraph, ParagraphTone, Prose, ProseMeasure, Strong,
-    Table, TableCell, TableHeaderCell, TableRow, TableSection, TableSectionKind,
+    Switch, Table, TableCell, TableHeaderCell, TableRow, TableSection, TableSectionKind,
 };
 
 use crate::commands::{Command, Commands};
@@ -429,6 +433,30 @@ pub struct Kept {
     stale: bool,
     /// When it was last asked.
     asked: Option<std::time::Instant>,
+    /// The key capture whose chord the window ran a set for, by its path,
+    /// and that set, until the set has ended ([`Kept::capturing`]).
+    capturing: Option<(String, String)>,
+    /// The chord a key capture recorded that the kernel refused last, while
+    /// no chord recorded since was set ([`Kept::ran`]).
+    refused: Option<Refusal>,
+    /// How many refusals of a capture's chord this page was told of.
+    refusals: u64,
+}
+
+/// A chord a key capture recorded that the kernel refused: drawn on the
+/// capture as its `refusal`, the capture drawn anew so it shows the chord in
+/// force again (`NOCTUA.md §12.15`) — **the design system's script draws what
+/// it recorded until the caller writes a value**, and a refusal writes the
+/// value the read answered before, which is no change of the capture's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    /// The capture's path.
+    pub path: String,
+    /// The refusal, as the info line said it.
+    pub said: String,
+    /// Which refusal of its page's it is, counted from 1: what draws each one
+    /// anew, the same refusal again among them.
+    pub count: u64,
 }
 
 impl Kept {
@@ -443,11 +471,46 @@ impl Kept {
         self.stale = true;
     }
 
+    /// The chord a key capture recorded that the kernel refused last, while
+    /// no chord recorded since was set.
+    #[must_use]
+    pub const fn refusal(&self) -> Option<&Refusal> {
+        self.refused.as_ref()
+    }
+
+    /// The window ran `command`, a set, for the chord the key capture at
+    /// `path` recorded: what comes of it is that capture's.
+    pub fn capturing(&mut self, path: &str, command: &str) {
+        self.capturing = Some((path.to_owned(), command.to_owned()));
+    }
+
+    /// A command the window ran, `command`, has ended — refused, as the info
+    /// line said, where `refused` holds what it said: it is stale, since what
+    /// it answers may have moved; and where it was the set a key capture's
+    /// chord ran, the refusal is that capture's, or none stands once the set
+    /// was not refused.
+    pub fn ran(&mut self, command: &str, refused: Option<&str>) {
+        self.stale();
+        let Some((path, _)) = self.capturing.take_if(|(_, set)| set == command) else {
+            return;
+        };
+        self.refused = refused.map(|said| {
+            self.refusals += 1;
+            Refusal {
+                path,
+                said: said.to_owned(),
+                count: self.refusals,
+            }
+        });
+    }
+
     /// What to ask now for `page`, whose read is `wanted`, at `now`: the read
     /// where the page or the read it wants is not the one held, or it is
-    /// stale; the read from where its last answer ended, for a followed read
-    /// asked [`FOLLOWS_EVERY`] ago; and nothing while one is in flight, or for
-    /// a page that wants none — which forgets what was held.
+    /// stale; for a followed read, the read from where its last answer ended,
+    /// once it was asked [`FOLLOWS_EVERY`] ago or it is stale — **never from
+    /// its start again while it holds an answer**, which would draw every line
+    /// it holds a second time; and nothing while one is in flight, or for a
+    /// page that wants none — which forgets what was held.
     pub fn next(
         &mut self,
         page: Option<u64>,
@@ -474,7 +537,7 @@ impl Kept {
                 return None;
             }
         }
-        let asked = if is_followed(&command) && !self.stale {
+        let asked = if is_followed(&command) {
             let kept = match &self.answer {
                 Some(Answer::Answered(value)) => Some(value),
                 _ => None,
@@ -572,6 +635,9 @@ pub enum Field {
         value: String,
         /// Whether recording none takes the row it is in away.
         removable: bool,
+        /// The refusal of the chord it recorded last, as said, and which
+        /// refusal of its page's it is ([`Refusal`]); none where none stands.
+        refused: Option<(String, u64)>,
     },
     /// What a field holds that a person does not change here.
     Shown {
@@ -771,6 +837,7 @@ fn drawn_as(
             label: label.to_owned(),
             value: text_of(held),
             removable: path.contains('.'),
+            refused: None,
         },
         Some(Value::Text(kind)) if kind == "string" && name == MODIFIER => Field::Choice {
             path: path.to_owned(),
@@ -823,8 +890,12 @@ fn rows_of(
             } else {
                 title_of(&command, locale)
             };
-            let cells = properties
-                .iter()
+            // **The row's command first**, so whatever else the row holds is
+            // read after what it binds, and a yes or a no named by it.
+            let mut ordered: Vec<(&String, &Value)> = properties.iter().collect();
+            ordered.sort_by_key(|(inner, _)| *inner != "command");
+            let cells = ordered
+                .into_iter()
                 .map(|(inner, schema)| {
                     if inner == "command" {
                         return Field::Shown {
@@ -833,7 +904,11 @@ fn rows_of(
                         };
                     }
                     let called = if field(schema, "type") == Some(&Value::text("boolean")) {
-                        crate::text::said(Text::SettingsWithChord, locale)
+                        crate::text::said_with(
+                            Text::SettingsWithChord,
+                            locale,
+                            &[("command", &named)],
+                        )
                     } else {
                         named.clone()
                     };
@@ -851,14 +926,14 @@ fn rows_of(
 }
 
 /// What `topic` shows, as `page` drawn in `place` and in `locale`, with the
-/// commands `commands` the registry holds and what its read came to,
-/// `answer`.
+/// commands `commands` the registry holds, what its read came to, `answer`,
+/// and the refusal of a key capture's chord that stands on it, `refusal`.
 #[must_use]
 pub fn view(
     (page, topic): (&Page, &Topic),
     place: Place,
     commands: &Commands,
-    answer: Option<&Answer>,
+    (answer, refusal): (Option<&Answer>, Option<&Refusal>),
     locale: Locale,
 ) -> View {
     let refused = |answer: Option<&Answer>| match answer {
@@ -877,8 +952,15 @@ pub fn view(
                 .and_then(|set| nc_canon::parse(&set.schema).ok())
                 .unwrap_or(Value::Null);
             Shows::Setting {
-                form: refused(answer)
-                    .map(|read| read.map(|value| fields(name, &schema, &value, (&title, locale)))),
+                form: refused(answer).map(|read| {
+                    read.map(|value| {
+                        let mut drawn = fields(name, &schema, &value, (&title, locale));
+                        if let Some(standing) = refusal {
+                            marked(&mut drawn, standing);
+                        }
+                        drawn
+                    })
+                }),
                 title,
                 line,
             }
@@ -1264,6 +1346,24 @@ pub fn is_a_chord(chord: &str) -> bool {
         && chord
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'+')
+}
+
+/// `fields` with `refusal` drawn on the key capture at its path, wherever
+/// among them it is.
+fn marked(fields: &mut [Field], refusal: &Refusal) {
+    for field in fields {
+        match field {
+            Field::Capture { path, refused, .. } if *path == refusal.path => {
+                *refused = Some((refusal.said.clone(), refusal.count));
+            }
+            Field::Rows { rows, .. } => {
+                for (_, cells) in rows {
+                    marked(cells, refusal);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The field at `path` among `fields`.
@@ -1772,13 +1872,18 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
                 }
             }
         },
+        // **A yes or a no is the design system's `Switch`**, which says
+        // its state either way — `aria-checked`, and its knob — where a
+        // pressed button says only that it is pressed. Its own script is not
+        // loaded: a press is said by its group, the page's press word, and
+        // it shows what the read says until the read answers again.
         Field::Toggle { path, label, on } => rsx! {
-            Button {
-                variant: ButtonVariant::Outline,
-                tone: ButtonTone::Neutral,
+            Switch {
+                name: press_word(place, &Press::Toggle(path)),
                 label,
-                pressed: on,
-                action: press_word(place, &Press::Toggle(path)),
+                on: "true",
+                off: "false",
+                checked: on,
             }
         },
         Field::Capture {
@@ -1786,21 +1891,34 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
             label,
             value,
             removable,
-        } => rsx! {
-            KeyCapture {
-                name: capture_name(place, &path),
-                label,
-                value,
-                keyboard: match crate::keys::keyboard() {
-                    nc_schema::keys::Keyboard::Linux => KeyCaptureKeyboard::Linux,
-                    nc_schema::keys::Keyboard::Windows => KeyCaptureKeyboard::Windows,
-                    nc_schema::keys::Keyboard::Mac => KeyCaptureKeyboard::Mac,
-                },
-                capture_label: crate::text::said(Text::SettingsCaptureListening, locale),
-                empty_label: crate::text::said(Text::SettingsCaptureNone, locale),
-                clear_label: removable.then(|| crate::text::said(Text::SettingsCaptureRemove, locale)),
+            refused,
+        } => {
+            // **A refusal draws the capture anew**, by a count of its own:
+            // the design system's script draws the chord it recorded until
+            // the caller writes a value, and the value the read answers again
+            // is the one in force before — the same refusal twice among it.
+            let (refusal, count) = refused.map_or((None, None), |(said, count)| {
+                (Some(said), Some(count.to_string()))
+            });
+            rsx! {
+                div { "data-noctua-refused": count,
+                    KeyCapture {
+                        name: capture_name(place, &path),
+                        label,
+                        value,
+                        keyboard: match crate::keys::keyboard() {
+                            nc_schema::keys::Keyboard::Linux => KeyCaptureKeyboard::Linux,
+                            nc_schema::keys::Keyboard::Windows => KeyCaptureKeyboard::Windows,
+                            nc_schema::keys::Keyboard::Mac => KeyCaptureKeyboard::Mac,
+                        },
+                        capture_label: crate::text::said(Text::SettingsCaptureListening, locale),
+                        empty_label: crate::text::said(Text::SettingsCaptureNone, locale),
+                        clear_label: removable.then(|| crate::text::said(Text::SettingsCaptureRemove, locale)),
+                        refusal,
+                    }
+                }
             }
-        },
+        }
         Field::Shown { label, value } => rsx! {
             Paragraph { "{label} " Code { "{value}" } }
         },
@@ -2158,7 +2276,13 @@ pub(crate) mod tests {
     fn shown(page: &Page, answer: Option<&Answer>, locale: Locale) -> View {
         let commands = Commands::from_catalog();
         let topic = topic_of(page, &commands).expect("a page of the three kinds");
-        view((page, &topic), Place::Workspace, &commands, answer, locale)
+        view(
+            (page, &topic),
+            Place::Workspace,
+            &commands,
+            (answer, None),
+            locale,
+        )
     }
 
     /// An answer of the shape `schema` declares: each property's first word,
@@ -2405,6 +2529,23 @@ pub(crate) mod tests {
                 "{setting}: {written}"
             );
         }
+        // **A yes or a no says its state either way**: MCP off is a switch
+        // whose state is written `false`, and on one written `true`.
+        for (on, checked) in [(false, "false"), (true, "true")] {
+            let answer = Answer::Answered(Value::object([("on", Value::Bool(on))]));
+            let written = markup(&shown(
+                &page(Kind::Settings, Some("mcp"), &[]),
+                Some(&answer),
+                Locale::En,
+            ));
+            assert_eq!(values(&written, "role"), ["switch"], "{written}");
+            assert_eq!(values(&written, "aria-checked"), [checked], "{written}");
+            assert_eq!(
+                values(&written, "data-nd-group"),
+                ["page:w:toggle:on"],
+                "{written}"
+            );
+        }
     }
 
     /// A word of a setting is said by the interface's own text for it, by
@@ -2539,8 +2680,8 @@ pub(crate) mod tests {
     /// The shortcut settings' pages draw the design system's key capture for
     /// the Leader and for each key a table binds, its row's command named and
     /// a row's capture able to take the row away, the chord modifier as a
-    /// choice among the grammar's modifiers, and a chord's held modifier as a
-    /// toggle; every text the interface's own, in the window's locale.
+    /// choice among the grammar's modifiers; every text the interface's own,
+    /// in the window's locale.
     #[test]
     pub(crate) fn the_shortcut_pages_record_a_key_by_the_key_capture() {
         for locale in Locale::ALL {
@@ -2586,26 +2727,6 @@ pub(crate) mod tests {
                 1,
                 "{written}"
             );
-            let chords = Answer::Answered(
-                nc_canon::parse(
-                    r#"{"chords":[{"command":"page.close","key":"KeyQ","chord":true}]}"#,
-                )
-                .expect("an answer"),
-            );
-            let written = markup(&shown(
-                &page(Kind::Settings, Some("chords"), &[]),
-                Some(&chords),
-                *locale,
-            ));
-            assert_eq!(
-                values(&written, "data-nd-action"),
-                ["page:w:toggle:chords.0.chord"]
-            );
-            assert_eq!(values(&written, "aria-pressed"), ["true"]);
-            assert!(
-                written.contains(&crate::text::said(Text::SettingsWithChord, *locale)),
-                "{written}"
-            );
             let chord =
                 Answer::Answered(nc_canon::parse(r#"{"chord":"Shift"}"#).expect("an answer"));
             let drawn = shown(
@@ -2631,6 +2752,149 @@ pub(crate) mod tests {
             );
             assert_eq!(chosen.as_deref(), Some("Shift"));
         }
+    }
+
+    /// Each row of the chords' page draws its yes or no as the design
+    /// system's switch, in either state, named by the row's command and read
+    /// after the command it binds, in the window's locale.
+    #[test]
+    pub(crate) fn a_rows_yes_or_no_is_a_switch_named_by_its_command() {
+        for locale in Locale::ALL {
+            let chords = Answer::Answered(
+                nc_canon::parse(
+                    r#"{"chords":[{"command":"page.close","key":"KeyQ","chord":true},{"command":"page.next","key":"KeyN","chord":false}]}"#,
+                )
+                .expect("an answer"),
+            );
+            let written = markup(&shown(
+                &page(Kind::Settings, Some("chords"), &[]),
+                Some(&chords),
+                *locale,
+            ));
+            assert_eq!(
+                values(&written, "data-nd-group"),
+                [
+                    "page:w:toggle:chords.0.chord",
+                    "page:w:toggle:chords.1.chord"
+                ]
+            );
+            assert_eq!(written.matches(" role=\"switch\"").count(), 2, "{written}");
+            assert_eq!(values(&written, "aria-checked"), ["true", "false"]);
+            assert_eq!(values(&written, "aria-pressed"), Vec::<&str>::new());
+            for (at, command) in ["page.close", "page.next"].into_iter().enumerate() {
+                let title = crate::footer::title_of(command, *locale);
+                let named = crate::text::said_with(
+                    Text::SettingsWithChord,
+                    *locale,
+                    &[("command", title.as_str())],
+                );
+                assert!(named.contains(&title), "{named}");
+                let switch = written
+                    .find(&format!("page:w:toggle:chords.{at}.chord"))
+                    .expect("the row's switch");
+                assert!(
+                    written[switch..].contains(&named),
+                    "the switch of {command} is named by it: {written}"
+                );
+                assert!(
+                    written[..switch].contains(&format!(">{command}</code>")),
+                    "{command} comes before its switch: {written}"
+                );
+            }
+        }
+    }
+
+    /// A chord a key capture recorded that the kernel refuses stands on that
+    /// capture as its refusal, as the info line said it — the set it ran
+    /// refused, and no other command — the capture drawn anew at each
+    /// refusal, the same one again among them, over the chord in force; and
+    /// none stands once a chord recorded there is set.
+    #[test]
+    pub(crate) fn a_refused_chord_is_drawn_on_its_capture_anew_until_one_is_set() {
+        let commands = Commands::from_catalog();
+        let drawn = |setting: &str, kept: &Kept| {
+            let shown = page(Kind::Settings, Some(setting), &[]);
+            let topic = topic_of(&shown, &commands).expect("a setting's page");
+            markup(&view(
+                (&shown, &topic),
+                Place::Workspace,
+                &commands,
+                (kept.answer(), kept.refusal()),
+                Locale::En,
+            ))
+        };
+        let read = |kept: &mut Kept, setting: &str, answer: &str| {
+            let command = format!("settings.{setting}.read");
+            kept.next(
+                Some(4),
+                Some((command.clone(), Value::object(Vec::<(&str, Value)>::new()))),
+                Instant::now(),
+            )
+            .expect("asked when shown");
+            assert!(kept.answered(
+                4,
+                &command,
+                Some(Answer::Answered(
+                    nc_canon::parse(answer).expect("an answer")
+                ))
+            ));
+        };
+        let said = |code: nc_catalog::ErrorCode| format!("[{}] refused", code.code());
+        let collides = said(nc_catalog::ErrorCode::ChannelShortcutLeaderCollides);
+        let mut kept = Kept::default();
+        read(&mut kept, "leader", r#"{"leader":"Control+Alt+Space"}"#);
+        assert!(!drawn("leader", &kept).contains("data-noctua-refused"));
+        kept.capturing("leader", "settings.leader.set");
+        kept.ran(
+            "page.open",
+            Some(&said(nc_catalog::ErrorCode::KernelShellUnknown)),
+        );
+        assert_eq!(kept.refusal(), None, "another command's refusal");
+        kept.ran("settings.leader.set", Some(collides.as_str()));
+        let refusal = kept.refusal().expect("the refusal stands").clone();
+        assert_eq!(
+            (refusal.path.as_str(), refusal.said.as_str(), refusal.count),
+            ("leader", collides.as_str(), 1)
+        );
+        let once = drawn("leader", &kept);
+        assert_eq!(values(&once, "data-noctua-refused"), ["1"], "{once}");
+        assert_eq!(values(&once, "data-nd-refused"), ["true"], "{once}");
+        assert!(once.contains(&collides), "{once}");
+        assert!(
+            values(&once, "data-nd-value").contains(&"Control+Alt+Space"),
+            "{once}"
+        );
+        kept.capturing("leader", "settings.leader.set");
+        kept.ran("settings.leader.set", Some(collides.as_str()));
+        let twice = drawn("leader", &kept);
+        assert_eq!(values(&twice, "data-noctua-refused"), ["2"], "{twice}");
+        assert_ne!(once, twice, "the same refusal again is drawn anew");
+        kept.capturing("leader", "settings.leader.set");
+        kept.ran("settings.leader.set", None);
+        assert_eq!(kept.refusal(), None, "a chord set");
+        assert!(!drawn("leader", &kept).contains("data-noctua-refused"));
+        // **On the capture of its row alone**, in a table of keys.
+        let mut kept = Kept::default();
+        read(
+            &mut kept,
+            "menu-keys",
+            r#"{"keys":[{"command":"page.settings","key":"KeyS"},{"command":"page.help","key":"KeyH"}]}"#,
+        );
+        kept.capturing("keys.1.key", "settings.menu-keys.set");
+        kept.ran(
+            "settings.menu-keys.set",
+            Some(&said(nc_catalog::ErrorCode::ChannelShortcutKeyBoundTwice)),
+        );
+        let rows = drawn("menu-keys", &kept);
+        assert_eq!(values(&rows, "data-noctua-refused"), ["1"], "{rows}");
+        let refused_at = rows
+            .find("data-noctua-refused")
+            .expect("the refused capture");
+        assert!(
+            rows[refused_at..].contains("w.keys.1.key")
+                && !rows[refused_at..].contains("w.keys.0.key"),
+            "{rows}"
+        );
     }
 
     /// The help list holds every page an install carries that help lists,
@@ -2831,7 +3095,7 @@ pub(crate) mod tests {
             (&dev, &topic),
             Place::Workspace,
             &commands,
-            None,
+            (None, None),
             Locale::En,
         );
         let Shows::Listed { kind, entries, .. } = &drawn.shows else {
@@ -2875,7 +3139,7 @@ pub(crate) mod tests {
             (&gained, &topic),
             Place::Workspace,
             &commands,
-            Some(&answer),
+            (Some(&answer), None),
             Locale::En,
         ));
         for drawn in [
@@ -2998,6 +3262,28 @@ pub(crate) mod tests {
             held.to_canonical(),
             lines(0, 3, 3).to_canonical(),
             "each answer's lines after the ones before"
+        );
+        // **A stale page goes on from where its answer ended too**: a command
+        // the window ran, the keys written or the settings moved make every
+        // page stale, and a followed page read from its start again would
+        // draw every line it holds once more.
+        kept.stale();
+        let stale = kept
+            .next(
+                Some(4),
+                wanted(),
+                now + FOLLOWS_EVERY + Duration::from_millis(10),
+            )
+            .expect("asked again once stale");
+        assert_eq!(stale.1.to_canonical(), r#"{"from":3}"#);
+        assert!(kept.answered(4, "dev.logs.read", Some(Answer::Answered(lines(3, 1, 4)))));
+        let Some(Answer::Answered(held)) = kept.answer() else {
+            panic!("nothing kept");
+        };
+        assert_eq!(
+            held.to_canonical(),
+            lines(0, 4, 4).to_canonical(),
+            "no line drawn twice"
         );
         assert!(
             !kept.answered(5, "dev.logs.read", Some(Answer::Refused("no".to_owned()))),

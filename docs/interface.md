@@ -489,11 +489,11 @@ Parameters: none
 
 ## `settings.with-chord`
 
-The chords setting's page, on the toggle that says a chord is pressed with the chord modifier held as well.
+The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command.
 
-Parameters: none
+Parameters: `{command}`
 
 | | Key | en | pt-BR |
 |---|---|---|---|
-| Text | `interface.settings.with-chord` | With the chord modifier held | Com o modificador do acorde pressionado |
+| Text | `interface.settings.with-chord` | {command} with the chord modifier held | {command} com o modificador do acorde pressionado |
 

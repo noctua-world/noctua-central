@@ -888,7 +888,13 @@ pub enum Arrived {
     },
     /// A command the window ran has ended, whatever came of it: what a page
     /// shows may have moved.
-    Ran,
+    Ran {
+        /// The command.
+        command: String,
+        /// Its refusal, as the info line said it; none where it was not
+        /// refused.
+        refused: Option<String>,
+    },
     /// A run with `--bench` was asked on its standard input to take steps
     /// ([`crate::bench::Asked`]).
     Bench(crate::bench::Asked),
@@ -2443,9 +2449,9 @@ impl Waiting<'_> {
         let mut lent = Box::new(asker.lend());
         let told = self.proxy.clone();
         let mut running = tokio::spawn(async move {
-            lent.run((&command, arguments), clear, locale).await;
+            let refused = lent.run((&command, arguments), clear, locale).await;
             // A loop that has ended has no page to read again.
-            let _ = told.send_event(Arrived::Ran);
+            let _ = told.send_event(Arrived::Ran { command, refused });
             lent
         });
         loop {
@@ -3461,6 +3467,17 @@ impl Running<'_> {
         }
     }
 
+    /// A command the window ran, `command`, has ended — refused, as the info
+    /// line said, where `refused` holds what it said: every page's read is
+    /// stale, a key capture's chord the set refused stands on its capture
+    /// (`crate::pages::Kept::ran`), and each page shown is read again.
+    fn ran(&mut self, command: &str, refused: Option<&str>) {
+        for kept in &mut self.pages {
+            kept.ran(command, refused);
+        }
+        self.read_pages();
+    }
+
     /// Whether a page shown follows its read, so the loop wakes for it.
     fn follows(&self) -> bool {
         self.paged
@@ -3490,6 +3507,9 @@ impl Running<'_> {
             .as_ref()
             .and_then(|view| crate::pages::runs(view, self.pages[at].answer(), word));
         if let Some((command, arguments)) = ran {
+            if let Word::Captured { path, .. } = word {
+                self.pages[at].capturing(path, &command);
+            }
             self.run(&command, arguments, false);
         }
     }
@@ -3648,11 +3668,12 @@ impl Running<'_> {
         let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
             let page = page?;
             let topic = crate::pages::topic_of(page, &self.commands)?;
+            let kept = &self.pages[slot(place)];
             Some(crate::pages::view(
                 (page, &topic),
                 place,
                 &self.commands,
-                self.pages[slot(place)].answer(),
+                (kept.answer(), kept.refusal()),
                 locale,
             ))
         };
@@ -4250,9 +4271,8 @@ impl Running<'_> {
                 command,
                 read,
             }) => self.read_came((place, page), &command, read, opened),
-            Event::UserEvent(Arrived::Ran) => {
-                self.pages.iter_mut().for_each(crate::pages::Kept::stale);
-                self.read_pages();
+            Event::UserEvent(Arrived::Ran { command, refused }) => {
+                self.ran(&command, refused.as_deref());
             }
             Event::UserEvent(Arrived::Bench(asked)) => self.bench_asked(opened, asked),
             Event::UserEvent(Arrived::Told(taken)) => {
@@ -5110,10 +5130,13 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("step filter 9000"),
+            said("step filter 9000 4000"),
             Some(Said::Bench(crate::bench::Heard::Step(
                 crate::bench::Step::Filter,
-                Some(9000)
+                Some(crate::bench::Took {
+                    whole: 9000,
+                    frame: 4000
+                })
             )))
         );
         assert_eq!(
@@ -5122,7 +5145,7 @@ pub(crate) mod tests {
                 crate::bench::Step::Key
             )))
         );
-        for refused in ["framed", "step key 1.5", "stepped"] {
+        for refused in ["framed", "step key 1.5 1", "step key 9000", "stepped"] {
             assert_eq!(said(refused), None, "{refused}");
         }
         assert_eq!(said("hover"), Some(Said::Hover(None)));

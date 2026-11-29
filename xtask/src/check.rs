@@ -8204,7 +8204,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1135] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1137] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -9348,6 +9348,8 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1135] = [
     "`{DIRECTORY}` could not be made: {error}",
     "`{SAMPLES}` does not open with the line naming what it holds and its header, `{SAMPLES_HEADER}`",
     "`{SAMPLES}` holds no sample of `{}`, so its {} was not judged",
+    "`{SAMPLES}` holds samples of `{scenario}`, which the benchmark takes none of",
+    "`{SAMPLES}` holds {held} sample(s) of `{scenario}`, and the benchmark takes {count}, so none of its targets was judged",
     "a startup or response target was missed",
     "cargo could not be started for the benchmark: {error}",
     "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in `{DIRECTORY}/{SUMMARY}`",
@@ -20253,26 +20255,26 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/bench.rs", 19, 2),
+        ("desktop/bench.rs", 20, 2),
         ("desktop/client.rs", 31, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 11, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 229, 15),
+        ("desktop/host.rs", 230, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 24, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
-        ("desktop/pages.rs", 113, 3),
+        ("desktop/pages.rs", 120, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_in_time.rs", 31, 5),
+        ("desktop/the_window_answers_in_time.rs", 38, 6),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
         ("desktop/the_window_draws_its_pages.rs", 19, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
@@ -20470,7 +20472,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 35, 3),
+        ("xtask/bench.rs", 41, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -26460,7 +26462,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26760;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26791;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26479,7 +26481,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 8955;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9002;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26496,7 +26498,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3068;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3087;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26513,7 +26515,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [440, 54, 87, 90, 130];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [447, 56, 87, 90, 129];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26530,7 +26532,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 34997;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35066;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26548,7 +26550,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1092;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1100;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26584,8 +26586,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1092 of 34,997 are accepted by the first-line
-    /// rule alone, and 801 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1100 of 35,066 are accepted by the first-line
+    /// rule alone, and 809 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26606,8 +26608,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **440 ascending sorts, 54 descending, 87
-    /// swaps, 90 rotations and 130 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **447 ascending sorts, 56 descending, 87
+    /// swaps, 90 rotations and 129 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26617,7 +26619,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3068 of
+    /// this tree offers, **3087 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39216,7 +39218,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3919] = [
+    static OPERATORS: [(&str, &str, &str); 3934] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -56869,6 +56871,77 @@ Options:
             "the_steps",
             "the benchmark's step stands before the audit",
         ),
+        (
+            "desktop_pages",
+            "next",
+            "a stale followed read goes on from where its last answer ended",
+        ),
+        (
+            "desktop_pages",
+            "ran",
+            "a refusal stands on the capture whose set it refused",
+        ),
+        (
+            "desktop_pages",
+            "ran",
+            "a capture's set not refused leaves no refusal standing",
+        ),
+        (
+            "desktop_pages",
+            "ran",
+            "each refusal of a capture's chord is counted",
+        ),
+        (
+            "desktop_pages",
+            "marked",
+            "a refusal is drawn on the capture at its path alone",
+        ),
+        (
+            "desktop_pages",
+            "Drawn",
+            "a refusal draws its capture anew by its count",
+        ),
+        (
+            "desktop_pages",
+            "Drawn",
+            "a yes or a no is drawn in the state its read says",
+        ),
+        (
+            "desktop_pages",
+            "rows_of",
+            "a row's command is drawn before what else it holds",
+        ),
+        (
+            "desktop_pages",
+            "rows_of",
+            "a row's yes or no is named by the row's command",
+        ),
+        (
+            "desktop_client",
+            "run",
+            "a refusal of what the window runs is answered to its caller",
+        ),
+        (
+            "desktop_bench",
+            "line",
+            "a step is printed with the frame that drew it",
+        ),
+        (
+            "desktop_bench",
+            "heard",
+            "a step's frame is read as the page said it",
+        ),
+        (
+            "bench",
+            "judged",
+            "a scenario holding another count than the benchmark takes is refused",
+        ),
+        (
+            "bench",
+            "judged",
+            "a scenario the benchmark takes none of is refused",
+        ),
+        ("bench", "takes", "the suite is told every scenario's count"),
     ];
 
     /// The prefix Python reads in front of the quote at `at`, lower-cased.

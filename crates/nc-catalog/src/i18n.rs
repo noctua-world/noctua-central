@@ -5096,8 +5096,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "interface.settings.with-chord",
         [
-            "With the chord modifier held",
-            "Com o modificador do acorde pressionado",
+            "{command} with the chord modifier held",
+            "{command} com o modificador do acorde pressionado",
         ],
     ),
     (

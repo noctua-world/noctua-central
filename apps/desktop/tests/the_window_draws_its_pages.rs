@@ -3,8 +3,11 @@
 //! window; a dev page over a read of the machine, and the denial of one for a
 //! person who may not read the realm; a setting written by a press on its
 //! page and read back, the window then drawn in the mode and speaking the
-//! language it chose; and the Leader recorded by the key capture — a choice
-//! the kernel refuses writing nothing and said on the info line — and heard
+//! language it chose; a yes or a no, the design system's switch, turned over
+//! by a press and drawn as it now stands; and the Leader recorded by the key
+//! capture — a choice
+//! the kernel refuses writing nothing, said on the info line, and the capture
+//! drawing the chord in force again with the refusal under it — and heard
 //! in the window once it changed (`NOCTUA.md §12.15`, §12.16; acceptance
 //! criteria 10 and 11).
 //!
@@ -239,8 +242,9 @@ fn message_of(read: &Value) -> String {
 /// A help page drawn whole in the smallest window, a dev page's read and a
 /// denial of one drawn where its answer would be, a setting chosen by a
 /// press and read back — the window then drawn in the mode and the language
-/// chosen — and the Leader recorded by the key capture, a refused choice
-/// writing nothing and said, and the new one heard in the window.
+/// chosen — a switch turned over by a press, and the Leader recorded by the
+/// key capture, a refused choice writing nothing and said, and the new one
+/// heard in the window.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -372,6 +376,71 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         r#"{"language":"pt-BR"}"#
     );
 
+    // **A yes or a no pressed on its page**: the chord modifier of the
+    // chords' first row, the design system's switch, which says its state
+    // either way, turned over by the pointer and written by the set — the
+    // row found again by its key, since the read lists a row by its chord.
+    let rows_of = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        let read = ask("settings.chords.read", none()).expect("the chords read");
+        let field = |value: &Value, name: &str| match value {
+            Value::Object(fields) => fields.get(name).cloned(),
+            _ => None,
+        };
+        match field(&read, "chords") {
+            Some(Value::Array(ref rows)) => rows
+                .iter()
+                .filter_map(|row| match (field(row, "key"), field(row, "chord")) {
+                    (Some(Value::Text(ref key)), Some(Value::Bool(chord))) => {
+                        Some((key.clone(), chord))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        }
+    };
+    let (key, held) = rows_of(&mut ask)
+        .first()
+        .cloned()
+        .expect("the chords hold a first row");
+    let chord_of = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        rows_of(ask)
+            .into_iter()
+            .find(|(bound, _)| *bound == key)
+            .map(|(_, chord)| chord)
+    };
+    // The switch of the row whose key capture holds `key`, as `line` draws
+    // it, and whether it is on.
+    let switch_of = |line: &str| {
+        word(line, "pageable").split(';').find_map(|one| {
+            let found = one.rsplit_once('@')?.0;
+            let at = found
+                .strip_prefix("capture=w.chords.")?
+                .strip_suffix(&format!(".key={key}"))?;
+            let switch = format!("page:w:toggle:chords.{at}.chord");
+            control_at(line, &switch).map(|_| chosen(line, &switch))
+        })
+    };
+    ask("page.open", opened("settings", "chords")).expect("a setting opened");
+    let drawn = window.until("the chords' page", |line| {
+        paged(line, "setting:answered") && switch_of(line) == Some(held)
+    });
+    display
+        .click(control_at(&drawn, "page:w:toggle:chords.0.chord").expect("the first row's switch"))
+        .expect("the pointer's press");
+    let deadline = Instant::now() + PATIENCE;
+    while chord_of(&mut ask) == Some(held) {
+        assert!(
+            Instant::now() < deadline,
+            "the switch pressed was never written; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    window.until("the switch drawn turned over", |line| {
+        switch_of(line) == Some(!held)
+    });
+
     // **The Leader recorded by the key capture**: a press on it listens, the
     // chord pressed is what it records, and the setting writes it.
     ask("page.open", opened("settings", "leader")).expect("a setting opened");
@@ -429,6 +498,12 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         r#"{"leader":"Control+Alt+KeyK"}"#,
         "a refused choice wrote nothing"
     );
+    // **And the capture draws the chord in force again**, the refusal under
+    // it: the design system's script draws the chord it recorded until the
+    // value is written, and the value read again is the one it held before.
+    window.until("the capture drawing the Leader in force, refused", |line| {
+        control_at(line, "capture=w.leader=Control+Alt+KeyK=refused").is_some()
+    });
 
     // **The new Leader heard in the window**: tapped there, it puts the
     // keyboard on the prompt line, and tapped again it opens the leader menu.

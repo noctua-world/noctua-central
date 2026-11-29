@@ -21,6 +21,11 @@
 //! filter step and a focus change each drawn within one frame, 16 ms, at the
 //! 95th percentile.
 //!
+//! **How many samples it takes is written once, here** ([`TAKEN`]): the suite
+//! is told the counts by [`TAKES`] and takes that many of each, and a
+//! scenario holding any other count is refused before a target is judged, so
+//! a run that took fewer than the numbers this tree states cannot pass.
+//!
 //! **A percentile is the nearest rank** ([`at_rank`]): the smallest sample at
 //! least that share of the samples are at or below, so a percentile is always
 //! a time some sample took, and the 100th is the slowest. **A sample nothing
@@ -51,6 +56,32 @@ const WRITES: &str = "NC_DESKTOP_BENCH";
 
 /// The variable that names the desktop's binary the suite measures.
 const BUILT: &str = "NC_DESKTOP_BENCH_BINARY";
+
+/// The variable that tells the suite how many samples of each scenario to
+/// take: [`TAKEN`], as [`takes`] writes it.
+const TAKES: &str = "NC_DESKTOP_BENCH_TAKES";
+
+/// How many samples of each scenario the benchmark takes, and the one count
+/// each is judged with: five cold starts, a hundred shows and a hundred
+/// reopenings, and two hundred steps of each kind.
+pub(crate) const TAKEN: [(&str, usize); 6] = [
+    ("cold", 5),
+    ("show", 100),
+    ("reopen", 100),
+    ("key", 200),
+    ("focus", 200),
+    ("filter", 200),
+];
+
+/// `counts` as the suite is told them: each scenario, `=` and its count,
+/// set apart by single spaces.
+pub(crate) fn takes(counts: &[(&str, usize)]) -> String {
+    counts
+        .iter()
+        .map(|(scenario, count)| format!("{scenario}={count}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// The suite that takes the samples, its package, and its one test.
 const SUITE: [&str; 3] = [
@@ -280,13 +311,35 @@ impl Judged {
     }
 }
 
-/// Every target's statistic of `taken`, in the order of [`TARGETS`].
+/// Every target's statistic of `taken`, in the order of [`TARGETS`], where
+/// each scenario holds the count `counts` names for it.
 ///
 /// # Errors
 ///
-/// The scenario a target judges that holds no sample: a target with nothing
-/// to judge has not held.
-pub(crate) fn judged(taken: &[Taken]) -> Result<Vec<Judged>, String> {
+/// A scenario holding another count than `counts` names for it — none among
+/// them, so a target with nothing to judge has not held — and one `counts`
+/// does not name.
+pub(crate) fn judged(taken: &[Taken], counts: &[(&str, usize)]) -> Result<Vec<Judged>, String> {
+    if let Some((scenario, _)) = taken
+        .iter()
+        .find(|(scenario, _)| !counts.iter().any(|(named, _)| named == scenario))
+    {
+        return Err(format!(
+            "`{SAMPLES}` holds samples of `{scenario}`, which the benchmark takes none of"
+        ));
+    }
+    for (scenario, count) in counts {
+        let held = taken
+            .iter()
+            .find(|(seen, _)| seen == scenario)
+            .map_or(0, |(_, samples)| samples.len());
+        if held != *count {
+            return Err(format!(
+                "`{SAMPLES}` holds {held} sample(s) of `{scenario}`, and the benchmark takes \
+                 {count}, so none of its targets was judged"
+            ));
+        }
+    }
     TARGETS
         .iter()
         .map(|target| {
@@ -458,7 +511,10 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
         crate::check::Stack::Asked,
         offline,
     );
-    command.env(WRITES, &directory).env(BUILT, &binary);
+    command
+        .env(WRITES, &directory)
+        .env(BUILT, &binary)
+        .env(TAKES, takes(&TAKEN));
     let ran = command.output();
     match ran {
         Ok(output) if output.status.success() => {}
@@ -483,7 +539,7 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
     let judged = std::fs::read_to_string(directory.join(SAMPLES))
         .map_err(|error| format!("`{DIRECTORY}/{SAMPLES}` could not be read: {error}"))
         .and_then(|text| read(&text))
-        .and_then(|taken| judged(&taken));
+        .and_then(|taken| judged(&taken, &TAKEN));
     let judged = match judged {
         Ok(judged) => judged,
         Err(problem) => {
@@ -516,8 +572,8 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
 mod tests {
     use super::Ranked::{Took, Unanswered};
     use super::{
-        SAMPLES_HEADER, SAMPLES_SAY, Statistic, TARGETS, Taken, at_rank, judged, read, said,
-        summary,
+        SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken, at_rank, judged, read, said,
+        summary, takes,
     };
 
     /// The targets are §12.10's table, as it states them, and no other
@@ -547,6 +603,72 @@ mod tests {
             [Statistic::Median, Statistic::P95, Statistic::Every].map(Statistic::percent),
             [50, 95, 100]
         );
+    }
+
+    /// Each scenario a target judges, in the order of [`TAKEN`], taken
+    /// `count` times.
+    const fn every(count: usize) -> [(&'static str, usize); TAKEN.len()] {
+        let mut counted = TAKEN;
+        let mut at = 0;
+        while at < counted.len() {
+            counted[at].1 = count;
+            at += 1;
+        }
+        counted
+    }
+
+    /// The benchmark takes the counts this tree states — five cold starts, a
+    /// hundred shows and a hundred reopenings, and two hundred steps of each
+    /// kind — of every scenario a target judges and of no other, and tells
+    /// the suite them in the one shape it reads.
+    #[test]
+    fn the_counts_are_the_ones_the_documents_state() {
+        assert_eq!(
+            TAKEN,
+            [
+                ("cold", 5),
+                ("show", 100),
+                ("reopen", 100),
+                ("key", 200),
+                ("focus", 200),
+                ("filter", 200),
+            ]
+        );
+        let judged: std::collections::BTreeSet<&str> =
+            TARGETS.iter().map(|target| target.scenario).collect();
+        let counted: std::collections::BTreeSet<&str> =
+            TAKEN.iter().map(|(scenario, _)| *scenario).collect();
+        assert_eq!(judged, counted);
+        assert_eq!(
+            takes(&TAKEN),
+            "cold=5 show=100 reopen=100 key=200 focus=200 filter=200"
+        );
+    }
+
+    /// A scenario holding another count than the benchmark takes is refused
+    /// before any target is judged — one sample short among them — and so is
+    /// one it takes none of.
+    #[test]
+    fn a_scenario_holding_another_count_is_refused() {
+        let mut short = taken(1, 3, None);
+        short[0].1.pop();
+        let refused = judged(&short, &every(3)).expect_err("a cold start short");
+        assert!(
+            refused.contains("holds 2 sample(s) of `cold`, and the benchmark takes 3"),
+            "{refused}"
+        );
+        let mut more = taken(1, 3, None);
+        more[1].1.push(Some(1));
+        let refused = judged(&more, &every(3)).expect_err("a show too many");
+        assert!(refused.contains("holds 4 sample(s) of `show`"), "{refused}");
+        let mut other = taken(1, 3, None);
+        other.push(("warm".to_owned(), vec![Some(1)]));
+        let refused = judged(&other, &every(3)).expect_err("a scenario not taken");
+        assert!(
+            refused.contains("`warm`, which the benchmark takes none of"),
+            "{refused}"
+        );
+        assert!(judged(&taken(1, 3, None), &every(3)).is_ok());
     }
 
     /// `rows` as the suite writes them, under its first line and its header.
@@ -641,7 +763,8 @@ mod tests {
     /// holds when that is at most its limit.
     #[test]
     fn every_target_is_judged_by_its_statistic_and_holds_at_its_limit() {
-        let judged = judged(&taken(1_000, 20, None)).expect("every scenario has samples");
+        let judged =
+            judged(&taken(1_000, 20, None), &every(20)).expect("every scenario has samples");
         assert_eq!(
             judged.iter().map(|one| one.target).collect::<Vec<_>>(),
             TARGETS
@@ -652,7 +775,7 @@ mod tests {
                 let mut everything = taken(1, 3, None);
                 everything.retain(|(scenario, _)| scenario != target.scenario);
                 everything.push((target.scenario.to_owned(), vec![Some(took); 3]));
-                let judged = super::judged(&everything).expect("judged");
+                let judged = super::judged(&everything, &every(3)).expect("judged");
                 let one = judged
                     .iter()
                     .find(|one| one.target == target)
@@ -696,7 +819,7 @@ mod tests {
                     })
                     .collect();
             }
-            let judged = judged(&planted).expect("judged");
+            let judged = judged(&planted, &every(100)).expect("judged");
             let missed: Vec<_> = judged
                 .iter()
                 .filter(|one| !one.held())
@@ -710,13 +833,26 @@ mod tests {
         }
         let mut none_of_one = taken(1, 3, None);
         none_of_one.retain(|(scenario, _)| scenario != "filter");
-        let refused = judged(&none_of_one).expect_err("filter holds no sample");
+        let refused = judged(&none_of_one, &every(3)).expect_err("filter holds no sample");
+        assert!(
+            refused.contains("holds 0 sample(s) of `filter`, and the benchmark takes 3"),
+            "{refused}"
+        );
+        let mut none_taken = every(3);
+        for (scenario, count) in &mut none_taken {
+            if *scenario == "filter" {
+                *count = 0;
+            }
+        }
+        let refused = judged(&none_of_one, &none_taken).expect_err("filter holds no sample");
         assert!(refused.contains("no sample of `filter`"), "{refused}");
         let unanswered = vec![("cold".to_owned(), vec![Some(1), None])];
         let mut everything = taken(1, 3, None);
         everything.retain(|(scenario, _)| scenario != "cold");
         everything.extend(unanswered);
-        let judged = judged(&everything).expect("judged");
+        let mut counted = every(3);
+        counted[0].1 = 2;
+        let judged = judged(&everything, &counted).expect("judged");
         assert!(!judged[0].held(), "{:?}", judged[0]);
         assert!(
             said(&judged[0]).contains("answered by nothing"),
@@ -730,7 +866,7 @@ mod tests {
     /// said in milliseconds with its spread.
     #[test]
     fn the_summary_and_the_lines_say_each_target() {
-        let judged = judged(&taken(9_440, 4, Some(("filter", 12_000)))).expect("judged");
+        let judged = judged(&taken(9_440, 4, Some(("filter", 12_000))), &every(4)).expect("judged");
         let text = summary(&judged);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2 + TARGETS.len(), "{text}");

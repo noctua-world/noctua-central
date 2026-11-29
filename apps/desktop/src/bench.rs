@@ -128,6 +128,18 @@ pub fn script(asked: Asked) -> String {
 /// with the keyboard on the prompt.
 pub const FRAMED: &str = "window.noctuaBench.framed();";
 
+/// What one step took, in microseconds: the whole of it, from its input to
+/// its response drawn, and of that the frame that drew it, from the frame's
+/// start — so the whole is never less than its frame, and a step's time that
+/// left its frame out, or was no time at all, reads as what it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Took {
+    /// From the input to the response drawn.
+    pub whole: u64,
+    /// The frame that drew the response, from its start.
+    pub frame: u64,
+}
+
 /// What the page says of the benchmark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Heard {
@@ -140,10 +152,11 @@ pub enum Heard {
         /// The page holds the system's keyboard.
         focused: bool,
     },
-    /// `step <kind> <microseconds>`, or `step <kind> -`: one step taken, and
-    /// how long its response took, in microseconds — or none, where nothing
-    /// answered it within the page's wait.
-    Step(Step, Option<u64>),
+    /// `step <kind> <microseconds> <frame>`, or `step <kind> -`: one step
+    /// taken, and how long its response took and its frame of it, in
+    /// microseconds ([`Took`]) — or none, where nothing answered it within
+    /// the page's wait.
+    Step(Step, Option<Took>),
     /// `stepped <kind>`: every step asked of that kind was taken.
     Stepped(Step),
 }
@@ -157,17 +170,24 @@ pub fn heard(words: &[&str]) -> Option<Heard> {
         "0" => Some(false),
         _ => None,
     };
+    let microseconds = |word: &str| -> Option<u64> {
+        (!word.is_empty() && word.len() <= 19 && word.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| word.parse().ok())
+            .flatten()
+    };
     match words {
         ["framed", prompt, focused] => Some(Heard::Framed {
             prompt: bit(prompt)?,
             focused: bit(focused)?,
         }),
         ["step", kind, "-"] => Some(Heard::Step(Step::of(kind)?, None)),
-        ["step", kind, took]
-            if !took.is_empty() && took.len() <= 19 && took.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            Some(Heard::Step(Step::of(kind)?, Some(took.parse().ok()?)))
-        }
+        ["step", kind, whole, frame] => Some(Heard::Step(
+            Step::of(kind)?,
+            Some(Took {
+                whole: microseconds(whole)?,
+                frame: microseconds(frame)?,
+            }),
+        )),
         ["stepped", kind] => Some(Heard::Stepped(Step::of(kind)?)),
         _ => None,
     }
@@ -186,7 +206,9 @@ pub fn line(heard: Heard) -> String {
                 bit(focused)
             )
         }
-        Heard::Step(step, Some(took)) => format!("bench step {} {took}", step.word()),
+        Heard::Step(step, Some(Took { whole, frame })) => {
+            format!("bench step {} {whole} {frame}", step.word())
+        }
         Heard::Step(step, None) => format!("bench step {} -", step.word()),
         Heard::Stepped(step) => format!("bench stepped {}", step.word()),
     }
@@ -217,11 +239,12 @@ pub fn line(heard: Heard) -> String {
 /// and a focus change, the engine's own; for a filter step, once the window
 /// has drawn the drawer again, filtered by the new text, the round trip
 /// through the window's own process included — and then the time the next
-/// frame took to draw it, from the moment that frame began. The wait between
-/// the response's being in the page and the frame's beginning is the
-/// display's, which no work shortens, and is not counted. A filter step the
-/// window has not drawn the drawer for within two seconds is said as
-/// answered by nothing.
+/// frame took to draw it, from the moment that frame began, which is said
+/// beside the whole, so a whole that is less than its frame is one that left
+/// it out. The wait between the response's being in the page and the frame's
+/// beginning is the display's, which no work shortens, and is not counted. A
+/// filter step the window has not drawn the drawer for within two seconds is
+/// said as answered by nothing.
 pub const SCRIPT: &str = r#"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const bit = (held) => (held ? '1' : '0');
@@ -272,7 +295,7 @@ pub const SCRIPT: &str = r#"(() => {
         : () => document.execCommand('delete', false);
     }
     const began = performance.now();
-    const answered = (there) => frame((start, end) => done(there - began + (end - start)));
+    const answered = (there) => frame((start, end) => done([there - began + (end - start), end - start]));
     if (kind === 'filter') {
       const late = setTimeout(() => {
         drawn = null;
@@ -304,7 +327,8 @@ pub const SCRIPT: &str = r#"(() => {
       for (let at = 0; at < count; at += 1) {
         const began = performance.now();
         const took = await take(kind, at);
-        say('step ' + kind + ' ' + (took === null ? '-' : Math.max(0, Math.round(took * 1000))));
+        const us = (ms) => Math.max(0, Math.round(ms * 1000));
+        say('step ' + kind + ' ' + (took === null ? '-' : us(took[0]) + ' ' + us(took[1])));
         const left = PACE - (performance.now() - began);
         if (left > 0) await new Promise((done) => setTimeout(done, left));
       }
@@ -315,7 +339,7 @@ pub const SCRIPT: &str = r#"(() => {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Heard, STEPS_MAX, Step, asked, heard, line, reading, script};
+    use super::{Asked, Heard, STEPS_MAX, Step, Took, asked, heard, line, reading, script};
 
     /// A line asks steps only as `steps`, a kind's word and a count from 1 to
     /// the most, set apart by single spaces; every other line asks nothing.
@@ -428,9 +452,15 @@ mod tests {
                 "bench framed prompt=0 focused=1",
             ),
             (
-                "step key 1234",
-                Heard::Step(Step::Key, Some(1234)),
-                "bench step key 1234",
+                "step key 1234 1000",
+                Heard::Step(
+                    Step::Key,
+                    Some(Took {
+                        whole: 1234,
+                        frame: 1000,
+                    }),
+                ),
+                "bench step key 1234 1000",
             ),
             (
                 "step filter -",
@@ -452,11 +482,16 @@ mod tests {
             "framed 2 1",
             "framed 1 1 1",
             "step key",
-            "step key 1.5",
-            "step key -1",
-            "step key 12345678901234567890",
-            "step keys 1",
-            "step key ",
+            "step key 1234",
+            "step key 1.5 1",
+            "step key 1 1.5",
+            "step key -1 1",
+            "step key 1 -",
+            "step key 12345678901234567890 1",
+            "step key 1 12345678901234567890",
+            "step keys 1 1",
+            "step key  1",
+            "step key 1 1 1",
             "stepped",
             "stepped keys",
         ] {
@@ -478,7 +513,8 @@ mod tests {
             "say('stepped ' + kind)",
             "document.execCommand('insertText', false, WORD[turn])",
             "document.execCommand('delete', false)",
-            "there - began + (end - start)",
+            "done([there - began + (end - start), end - start])",
+            "us(took[0]) + ' ' + us(took[1])",
         ] {
             assert!(super::SCRIPT.contains(needle), "{needle}");
         }

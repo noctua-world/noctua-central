@@ -330,7 +330,7 @@ impl Text {
             Self::SettingsFooterAlways => &[],
             Self::SettingsFooterHidden => &[],
             Self::SettingsLanguageSystem => &[],
-            Self::SettingsWithChord => &[],
+            Self::SettingsWithChord => &["command"],
         }
     }
 
@@ -465,7 +465,7 @@ impl Text {
                 "The language setting's page, for the choice that follows the system's language."
             }
             Self::SettingsWithChord => {
-                "The chords setting's page, on the toggle that says a chord is pressed with the chord modifier held as well."
+                "The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command."
             }
         }
     }

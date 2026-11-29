@@ -131,14 +131,16 @@ pub const DRAFT: &str = "draft";
 ///
 /// **The system's own pointer is said by what it is over**: whenever it
 /// moves onto another element, the target the nearest control or option
-/// around it names — its `data-nd-action` or its `data-nd-value`, a word of
-/// the closed shape `shell.hover` takes — or, where there is none and once it
+/// around it names — its `data-nd-action` or its `data-nd-value`, or a page's
+/// switch's group, a word of the closed shape `shell.hover` takes — or, where
+/// there is none and once it
 /// leaves the page, nothing; a word said once is not said again until it
 /// changes. **Every other seat is written where the window says**
 /// (`crate::seat`): `seats` takes every seat drawn that the window no longer
 /// names off the page, then writes each seat named through the design
 /// system's `seats.js` — its hover and its drag on the element whose
-/// `data-nd-action` or `data-nd-value` is the word named, compared as text,
+/// `data-nd-action` or `data-nd-value`, or whose group as a page's switch, is
+/// the word named, compared as text,
 /// and its keyboard on the element its selection names inside the part its
 /// keyboard is on, else on that part's own element, the one `focus` gives the
 /// system's own keyboard. **A selection that names an option of a list is
@@ -167,17 +169,31 @@ pub const DRAFT: &str = "draft";
 /// of a surface drawn, by its hook and the middle of it; the document's
 /// language and mode; every settings, help or dev page drawn, by what it says
 /// it shows, and every control of them, by what it is found by and the middle
-/// of it; and every seat's state, by the element it is on.
+/// of it — a switch by its group, `*` after it where it is on, and a key
+/// capture by its name and the chord in force, then `/` and the
+/// chord it draws instead where it draws the one it recorded, and `=refused`
+/// while a refusal stands on it; and every seat's state, by the element it is
+/// on.
 ///
 /// **What a person does on a settings, a help or a dev page is said as what
 /// it chose** (`crate::pages`): an option of a page's list as any list's is,
 /// `choose` and `active` with the list's name; a page's control by its
-/// action, `page:` and the place it is drawn in; and a chord a key capture
+/// action, `page:` and the place it is drawn in, and a yes or a no — the
+/// design system's `Switch` — by the group it is named, which is that action;
+/// and a chord a key capture
 /// recorded — the design system's `nd-key-capture-change` — as `capture`, the
 /// capture's name and the chord, or the name alone for one emptied. **And a
-/// key capture listening hears every key itself**: while one listens, the
-/// window's own hearing below takes no key, so the Leader's chord itself is
-/// recorded and taps nothing. `root` stamps the document's root with the
+/// key capture listening hears every key that reaches the page**: while one
+/// listens, the window's own hearing below takes no key — Escape and a key of
+/// the menu's table among them — so each is recorded. **The Leader's own chord
+/// never reaches the page where the system holds it**, as it does for every
+/// install but a test's (`crate::host`'s `listened`: an X11 grab, a hotkey of
+/// Windows' or of macOS's, a compositor's binding): the system hands it to
+/// the Leader's listener, so pressed while a capture listens it taps the
+/// Leader, the keyboard goes to the prompt line and the capture stops
+/// listening, and it is not recorded there. A test's install, which asks the
+/// system for nothing, hears it in the page alone, and records it. `root`
+/// stamps the document's root with the
 /// language and the mode the interface's settings say, which the window
 /// calls when either moves.
 ///
@@ -279,6 +295,7 @@ pub const SCRIPT: &str = r"(() => {
   window.addEventListener('load', () => { scale(); say('loaded'); viewport(); });
   window.addEventListener('resize', () => { scale(); viewport(); });
   const SURFACE = 'section[id^=\x22noctua-surface-\x22]';
+  const TOGGLE = '[role=switch][data-nd-group^=\x22page:\x22]';
   const PRESSED = '[data-nd-action*=\x22#\x22], [role=switch][data-nd-group*=\x22#\x22]';
   const hookOf = (control) => control.getAttribute('data-nd-action') || control.getAttribute('data-nd-group');
   const activate = (control) => {
@@ -301,6 +318,8 @@ pub const SCRIPT: &str = r"(() => {
     }
     const control = event.target instanceof Element ? event.target.closest('[data-nd-action]') : null;
     if (control) say('action ' + control.getAttribute('data-nd-action'));
+    const toggle = !control && event.target instanceof Element ? event.target.closest(TOGGLE) : null;
+    if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));
     const tab = event.target instanceof Element ? event.target.closest('#noctua-drawer .nd-tab') : null;
     if (tab) say('choose pages ' + tab.getAttribute('data-nd-value'));
   });
@@ -407,7 +426,8 @@ pub const SCRIPT: &str = r"(() => {
   });
   const TARGET = /^[A-Za-z0-9._:\/-]{1,64}$/;
   const targetOf = (element) => {
-    const word = element.getAttribute('data-nd-action') || element.getAttribute('data-nd-value');
+    const word = element.getAttribute('data-nd-action') || element.getAttribute('data-nd-value')
+      || (element.matches(TOGGLE) ? element.getAttribute('data-nd-group') : null);
     return word && TARGET.test(word) ? word : null;
   };
   let hovered = null;
@@ -417,7 +437,7 @@ pub const SCRIPT: &str = r"(() => {
     say(target === null ? 'hover' : 'hover ' + target);
   };
   document.addEventListener('pointerover', (event) => {
-    const element = event.target instanceof Element ? event.target.closest('[data-nd-action], [data-nd-value]') : null;
+    const element = event.target instanceof Element ? event.target.closest('[data-nd-action], [data-nd-value], ' + TOGGLE) : null;
     hover(element ? targetOf(element) : null);
   });
   document.documentElement.addEventListener('pointerleave', () => hover(null));
@@ -466,6 +486,9 @@ pub const SCRIPT: &str = r"(() => {
     if (word === null || !root) return null;
     for (const element of root.querySelectorAll('[data-nd-action], [data-nd-value]')) {
       if (element.getAttribute('data-nd-action') === word || element.getAttribute('data-nd-value') === word) return element;
+    }
+    for (const element of root.querySelectorAll(TOGGLE)) {
+      if (element.getAttribute('data-nd-group') === word) return element;
     }
     return null;
   };
@@ -749,14 +772,20 @@ pub const SCRIPT: &str = r"(() => {
       const PAGES = 'section[data-noctua-page]';
       const paged = Array.from(root.querySelectorAll(PAGES)).filter(rendered)
         .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page'));
-      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], .nd-key-capture-control)'))
+      const drew = (capture) => {
+        const recorded = capture.querySelector(':scope > input[type=hidden]');
+        return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
+          + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '');
+      };
+      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
         .filter(rendered).map((one) => {
           const list = one.closest('[role=listbox]');
           const capture = one.closest('[data-nd-key-capture]');
           const found = one.matches('[role=option]')
             ? (list ? list.id : '') + '=' + one.getAttribute('data-nd-value') + (one.getAttribute('aria-selected') === 'true' ? '*' : '')
-            : one.matches('.nd-key-capture-control') && capture ? 'capture=' + capture.getAttribute('data-nd-key-capture') + '=' + capture.getAttribute('data-nd-value')
-              : one.getAttribute('data-nd-action');
+            : one.matches('.nd-key-capture-control') && capture ? 'capture=' + capture.getAttribute('data-nd-key-capture') + '=' + capture.getAttribute('data-nd-value') + drew(capture)
+              : one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + (one.getAttribute('aria-checked') === 'true' ? '*' : '')
+                : one.getAttribute('data-nd-action');
           return found + '@' + middleOf(one);
         });
       const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
@@ -1139,6 +1168,16 @@ pub(crate) mod tests {
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
              pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
              pageable.length ? pageable.join(';') : '-', ...seen].join(' '));",
+            // A page's switch, pressed by its group and drawn by its state.
+            "const TOGGLE = '[role=switch][data-nd-group^=\\x22page:\\x22]';",
+            "if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));",
+            "one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + \
+             (one.getAttribute('aria-checked') === 'true' ? '*' : '')",
+            // A key capture by what it draws: the chord it recorded, and a
+            // refusal standing on it.
+            "return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + \
+             recorded.value : '')\n          + (capture.getAttribute('data-nd-refused') === \
+             'true' ? '=refused' : '');",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }

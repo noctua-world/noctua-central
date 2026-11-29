@@ -389,7 +389,7 @@ dir   = "ltr"
 "interface.settings.capture.listening" = "Press the new keys, or Escape"
 "interface.settings.capture.none" = "None"
 "interface.settings.capture.remove" = "Remove this binding"
-"interface.settings.with-chord" = "With the chord modifier held"
+"interface.settings.with-chord" = "{command} with the chord modifier held"
 
 # --- The catalog's own mechanism entries ---
 # These two pairs exist to prove the generated typed handles resolve in both
