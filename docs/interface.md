@@ -277,6 +277,16 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.page.help` | Help | Ajuda |
 
+## `page.listed`
+
+The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found.
+
+Parameters: `{shown}`, `{found}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.listed` | The first {shown} of the {found} entries found are listed; type to narrow them | As primeiras {shown} das {found} entradas encontradas estão listadas; digite para restringi-las |
+
 ## `page.newest`
 
 The live log's dev page, on the control that goes to the newest line and follows the log again.

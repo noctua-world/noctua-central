@@ -168,8 +168,12 @@ pub const DRAFT: &str = "draft";
 /// where the middle of its control that confirms is; every control
 /// of a surface drawn, by its hook and the middle of it; the document's
 /// language and mode; every settings, help or dev page drawn, by what it says
-/// it shows, and every control of them, by what it is found by and the middle
-/// of it — a switch by its group, `*` after it where it is on, and a key
+/// it shows — and, for one that draws an entry whole beside its list, whether
+/// that column and the first thing in it stand wholly inside the window and
+/// every box that clips them, or `-` where the column is not drawn — and every
+/// control of them, by what it is found by and the middle of it, below zero
+/// where a box scrolled it above the page or left of it — a switch by its
+/// group, `*` after it where it is on, and a key
 /// capture by its name and the chord in force, then `/` and the
 /// chord it draws instead where it draws the one it recorded, and `=refused`
 /// while a refusal stands on it; and every seat's state, by the element it is
@@ -773,8 +777,15 @@ pub const SCRIPT: &str = r"(() => {
         return Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
       };
       const PAGES = 'section[data-noctua-page]';
+      const beside = (page) => {
+        const column = page.querySelector('[data-noctua-whole]');
+        if (!column) return '';
+        if (!rendered(column)) return ':-';
+        const start = column.firstElementChild;
+        return ':' + bit(whole(column) && start !== null && whole(start));
+      };
       const paged = Array.from(root.querySelectorAll(PAGES)).filter(rendered)
-        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page'));
+        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page') + beside(one));
       const drew = (capture) => {
         const recorded = capture.querySelector(':scope > input[type=hidden]');
         return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
@@ -1181,6 +1192,12 @@ pub(crate) mod tests {
             "return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + \
              recorded.value : '')\n          + (capture.getAttribute('data-nd-refused') === \
              'true' ? '=refused' : '');",
+            // A page drawing an entry whole beside its list, by whether that
+            // column and its start stand in view.
+            "const column = page.querySelector('[data-noctua-whole]');",
+            "if (!rendered(column)) return ':-';",
+            "return ':' + bit(whole(column) && start !== null && whole(start));",
+            "one.getAttribute('data-noctua-page') + beside(one));",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }

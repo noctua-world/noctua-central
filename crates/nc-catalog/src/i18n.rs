@@ -5031,6 +5031,13 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ("interface.page.dev", ["Dev pages", "Páginas de dev"]),
     ("interface.page.help", ["Help", "Ajuda"]),
     (
+        "interface.page.listed",
+        [
+            "The first {shown} of the {found} entries found are listed; type to narrow them",
+            "As primeiras {shown} das {found} entradas encontradas estão listadas; digite para restringi-las",
+        ],
+    ),
+    (
         "interface.page.newest",
         ["Go to the newest line", "Ir para a linha mais nova"],
     ),
@@ -6004,6 +6011,7 @@ pub const KEYS: &[&str] = &[
     "interface.page.categories",
     "interface.page.dev",
     "interface.page.help",
+    "interface.page.listed",
     "interface.page.newest",
     "interface.page.next",
     "interface.page.nothing",

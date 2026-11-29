@@ -315,26 +315,31 @@ pub struct Witnessed {
     /// about, and the middle of its control that confirms, in CSS pixels from
     /// the page's corner — which call it is, and where a test's own pointer
     /// presses it.
-    pub asked: Option<(u64, (u32, u32))>,
+    pub asked: Option<(u64, (i32, i32))>,
     /// Whether the question open bears the mark of a call that cannot be
     /// undone.
     pub marked: bool,
     /// Every control of a plugin's surface the page draws, by its hook
     /// ([`crate::surface::hook`]), and its middle in CSS pixels from the
     /// page's corner — where a test's own pointer presses it.
-    pub pressable: Vec<(String, (u32, u32))>,
+    pub pressable: Vec<(String, (i32, i32))>,
     /// The document root's language and mode, as `<lang>/<mode>`: what the
     /// language and the appearance settings made it (`NOCTUA.md §12.15`).
     pub root: String,
     /// Every settings, help or dev page drawn, as `<place>:<what>`: the
     /// place's letter, `w` or `d`, and what the page says it shows
     /// (`crate::pages`).
+    ///
+    /// After a page that draws an entry whole beside its list comes `:1`
+    /// where that column and its start stand wholly in view, `:0` where they
+    /// do not, and `:-` where the column is not drawn.
     pub paged: Vec<String>,
     /// Every control of those pages, by what it is found by — an option as
     /// `<list>=<value>`, a `*` after it where it is the list's answer; a
     /// button by its action; a key capture as `capture=<name>` — and its
-    /// middle in CSS pixels from the page's corner.
-    pub pageable: Vec<(String, (u32, u32))>,
+    /// middle in CSS pixels from the page's corner, below zero where a box
+    /// scrolled it above the page or left of it.
+    pub pageable: Vec<(String, (i32, i32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -371,16 +376,29 @@ const KEYBOARDS: [&str; 10] = [
 const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
 
 /// A middle in CSS pixels, written `<across>,<down>`.
-fn middle_of(written: &str) -> Option<(u32, u32)> {
+///
+/// **Each is below zero where it is left of the page's corner or above it**,
+/// as the middle of a control a box scrolled out of view is: a list walked
+/// down, its first options above the page's top.
+fn middle_of(written: &str) -> Option<(i32, i32)> {
     let (across, down) = written.split_once(',')?;
-    Some((number(across)?, number(down)?))
+    Some((signed(across)?, signed(down)?))
+}
+
+/// A whole number as [`number`] reads one, with a `-` before it where it is
+/// below zero.
+fn signed(word: &str) -> Option<i32> {
+    match word.strip_prefix('-') {
+        Some(digits) => number::<i32>(digits).map(|magnitude| -magnitude),
+        None => number(word),
+    }
 }
 
 /// The controls of the surfaces a witness says the page draws, written
 /// `<hook>@<across>,<down>` and joined by `;`, or `-` for none: each hook one
 /// [`crate::surface::hook_of`] reads, and no more of them than a tree holds
 /// nodes.
-fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
+fn pressable_of(written: &str) -> Option<Vec<(String, (i32, i32))>> {
     if written == "-" {
         return Some(Vec::new());
     }
@@ -417,11 +435,15 @@ fn is_pageable(word: &str) -> bool {
 }
 
 /// The most controls of the pages a witness says the page draws.
+///
+/// It stands above what any list of the catalog's draws, as
+/// `a_witness_reads_every_control_a_list_of_the_catalogs_draws` holds of
+/// each.
 const PAGEABLE_MAX: usize = 1024;
 
 /// The pages a witness says the page draws, and the controls of them, each
 /// by what it is found by and its middle.
-type Paged = (Vec<String>, Vec<(String, (u32, u32))>);
+type Paged = (Vec<String>, Vec<(String, (i32, i32))>);
 
 /// The pages a witness says the page draws, written `<place>:<what>` and
 /// joined by `,`, or `-` for none, and the controls of them, written
@@ -438,7 +460,7 @@ fn paged_of(paged: &str, pageable: &str) -> Option<Paged> {
             })
             .collect::<Option<Vec<_>>>()?
     };
-    let pageable: Vec<(String, (u32, u32))> = if pageable == "-" {
+    let pageable: Vec<(String, (i32, i32))> = if pageable == "-" {
         Vec::new()
     } else {
         pageable
@@ -581,7 +603,7 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         || "-".to_owned(),
         |(serial, (x, y))| format!("{serial}{mark}@{x},{y}"),
     );
-    let placed = |controls: &[(String, (u32, u32))]| {
+    let placed = |controls: &[(String, (i32, i32))]| {
         if controls.is_empty() {
             "-".to_owned()
         } else {
@@ -5318,6 +5340,104 @@ pub(crate) mod tests {
             ),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
+        }
+    }
+
+    /// A control a box scrolled out of view is read.
+    ///
+    /// Its middle is written below zero where it is left of the page's corner
+    /// or above it — a list walked down, its first options above the page's
+    /// top, or a surface taller than its area — so the line a test reads
+    /// stays whole; and a middle in any other shape is refused as before.
+    #[test]
+    fn a_control_scrolled_out_of_view_is_read_with_its_middle_below_zero() {
+        let seen = said(
+            "seen 800 600 1 1 1 1 workspace footer,workspace 3@-5,-6 surface-1#/@-7,8 en/light \
+             w:registries:960:limits/0:1 \
+             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433",
+        );
+        let Some(Said::Seen(seen)) = seen else {
+            panic!("a witness with controls out of view was not read: {seen:?}");
+        };
+        assert_eq!(seen.asked, Some((3, (-5, -6))));
+        assert_eq!(seen.pressable, [("surface-1#/".to_owned(), (-7, 8))]);
+        assert_eq!(seen.paged, ["w:registries:960:limits/0:1"]);
+        assert_eq!(
+            seen.pageable,
+            [
+                (
+                    "noctua-w-registries=capabilities/0".to_owned(),
+                    (312, -1180)
+                ),
+                ("noctua-w-registries=limits/0".to_owned(), (312, 433)),
+            ]
+        );
+        for other in [
+            "--1,2",
+            "-,2",
+            "1,-",
+            "+1,2",
+            "1,-12345678901",
+            "1,2-",
+            "1,- 2",
+        ] {
+            let line = format!(
+                "seen 800 600 1 1 1 1 - footer - - en/light w:help:- page:w:back@{other} -"
+            );
+            assert_eq!(said(&line), None, "{line}");
+        }
+        assert_eq!(
+            super::signed("-2147483648"),
+            None,
+            "past what a middle holds"
+        );
+        assert_eq!(super::signed("-2147483647"), Some(-2_147_483_647));
+        assert_eq!(super::signed("-0"), Some(0));
+    }
+
+    /// A witness reads every control a list of the catalog's draws.
+    ///
+    /// The help list, the dev list, the settings list and the registries page
+    /// — which lists at most `crate::pages::LISTED_MAX` entries, however many
+    /// the catalog writes — each draws no more controls than the witness
+    /// reads, in either locale, so a catalog that outgrows the bound fails
+    /// here, naming the page, rather than leave a suite waiting for a line
+    /// the window could not print.
+    #[test]
+    fn a_witness_reads_every_control_a_list_of_the_catalogs_draws() {
+        let commands = crate::commands::Commands::from_catalog();
+        for (kind, topic) in [
+            (crate::mirror::Kind::Help, None),
+            (crate::mirror::Kind::Dev, None),
+            (crate::mirror::Kind::Settings, None),
+            (crate::mirror::Kind::Dev, Some(crate::pages::REGISTRIES)),
+        ] {
+            let page = crate::mirror::Page {
+                id: 1,
+                kind,
+                topic: topic.map(str::to_owned),
+                trail: Vec::new(),
+                scroll: 0,
+            };
+            let topic = crate::pages::topic_of(&page, &commands).expect("a list");
+            for locale in nc_catalog::Locale::ALL.iter().copied() {
+                let markup = crate::pages::markup(&crate::pages::view(
+                    (&page, &topic),
+                    crate::mirror::Place::Workspace,
+                    &commands,
+                    (None, None),
+                    ("", None),
+                    locale,
+                ));
+                let controls = markup.matches("role=\"option\"").count()
+                    + markup.matches("data-nd-action=\"page:").count();
+                assert!(
+                    controls > 0 && controls <= super::PAGEABLE_MAX,
+                    "the {kind:?} list on {topic:?} draws {controls} control(s) in {locale:?}, and \
+                     a witness reads at most {}: list fewer at once, or raise the bound",
+                    super::PAGEABLE_MAX
+                );
+            }
         }
     }
 

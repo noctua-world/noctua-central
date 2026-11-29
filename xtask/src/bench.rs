@@ -18,8 +18,9 @@
 //! after a close or after a crash, which the table holds to the same row — at
 //! most 100 ms at the median and 200 ms at the 95th percentile; a cold start, with no daemon
 //! running, at most 2 s, every one of them; and a key in the prompt line, a
-//! filter step and a focus change each drawn within one frame, 16 ms, at the
-//! 95th percentile.
+//! filter step — on the command list and on the registries page, each a
+//! scenario of its own — and a focus change each drawn within one frame,
+//! 16 ms, at the 95th percentile.
 //!
 //! **How many samples it takes is written once, here** ([`TAKEN`]): the suite
 //! is told the counts by [`TAKES`] and takes that many of each, and a
@@ -68,13 +69,14 @@ const TAKES: &str = "NC_DESKTOP_BENCH_TAKES";
 /// long as the daemon asks of one before it starts another of its own accord
 /// (`nc_daemon::desktop::RESTARTED_AFTER`, five seconds), so twenty take two
 /// minutes and the 95th percentile is still a sample of its own.
-pub(crate) const TAKEN: [(&str, usize); 7] = [
+pub(crate) const TAKEN: [(&str, usize); 8] = [
     ("cold", 5),
     ("show", 100),
     ("reopen", 100),
     ("key", 200),
     ("focus", 200),
     ("filter", 200),
+    ("registries", 200),
     ("crash", 20),
 ];
 
@@ -155,9 +157,9 @@ pub(crate) struct Target {
 /// running, every cold start within 2 s; with one running, a show — and a
 /// reopening after a close or after a crash, held to the same row — within
 /// 100 ms at the median and 200 ms at the 95th percentile; and a key in the
-/// prompt line, a filter step and a focus change each within one frame,
-/// 16 ms, at the 95th.
-pub(crate) const TARGETS: [Target; 10] = [
+/// prompt line, a filter step — on the command list, and on the registries
+/// page — and a focus change each within one frame, 16 ms, at the 95th.
+pub(crate) const TARGETS: [Target; 11] = [
     Target {
         scenario: "cold",
         statistic: Statistic::Every,
@@ -200,6 +202,11 @@ pub(crate) const TARGETS: [Target; 10] = [
     },
     Target {
         scenario: "filter",
+        statistic: Statistic::P95,
+        limit: 16_000,
+    },
+    Target {
+        scenario: "registries",
         statistic: Statistic::P95,
         limit: 16_000,
     },
@@ -595,8 +602,8 @@ mod tests {
     /// The targets are §12.10's table, as it states them, and no other
     /// number: every cold start within 2 s; a show, a reopening and a
     /// reopening after a crash within 100 ms at the median and 200 ms at the
-    /// 95th percentile; and a key, a filter step and a focus change within one
-    /// frame, 16 ms, at the 95th.
+    /// 95th percentile; and a key, a filter step on either list and a focus
+    /// change within one frame, 16 ms, at the 95th.
     #[test]
     fn the_targets_are_the_ones_the_table_states() {
         let stated: Vec<(&str, &str, u64)> = TARGETS
@@ -615,6 +622,7 @@ mod tests {
                 ("crash", "p95", 200_000),
                 ("key", "p95", 16_000),
                 ("filter", "p95", 16_000),
+                ("registries", "p95", 16_000),
                 ("focus", "p95", 16_000),
             ]
         );
@@ -652,6 +660,7 @@ mod tests {
                 ("key", 200),
                 ("focus", 200),
                 ("filter", 200),
+                ("registries", 200),
                 ("crash", 20),
             ]
         );
@@ -662,7 +671,7 @@ mod tests {
         assert_eq!(judged, counted);
         assert_eq!(
             takes(&TAKEN),
-            "cold=5 show=100 reopen=100 key=200 focus=200 filter=200 crash=20"
+            "cold=5 show=100 reopen=100 key=200 focus=200 filter=200 registries=200 crash=20"
         );
     }
 

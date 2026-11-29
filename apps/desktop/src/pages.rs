@@ -16,7 +16,7 @@
 //! | `help` on a page | the page, drawn from the one reader's tree through the design system's `Prose` | `page.open` with a page it links |
 //! | `dev` | every read of `dev.` the registry holds, the registries page, and every page generated from a registry | `page.open` with the page |
 //! | `dev` on a read | its answer, drawn as the fields and the rows it holds — a page at a time where the read takes `from`, the live log followed | `page.into` with where the next page starts; `page.back` |
-//! | `dev` on the registries | every entry of every registry the prompt's text finds, best first, and where the window is wide enough the entry the keyboard is on whole, in a column on the right | `page.into` with the entry |
+//! | `dev` on the registries | the first [`LISTED_MAX`] entries of every registry the prompt's text finds, best first, how many it found where that is more, and where the window is wide enough the entry the keyboard is on whole, in a column on the right | `page.into` with the entry |
 //! | `dev` on an entry of a registry | everything the entry holds | `page.back` |
 //! | `dev` on a page | the generated page, as help draws one | `page.open` with a page it links |
 //!
@@ -52,9 +52,13 @@
 //! ([`registered`]) — so an entry, a field or a registry the catalog gains
 //! reaches it with no code of this window's — **filtered from the prompt
 //! line**, by the one fuzzy core and coloured per word as the command list is
-//! (`crate::commands`), and shows the entry the system's keyboard is on, or
-//! the first listed, whole in a column on its right where the window is wide
-//! enough to hold one; choosing an entry opens it alone, which is how a
+//! (`crate::commands`), **the first [`LISTED_MAX`] found at a time**, since a
+//! filter step draws what it lists within one frame (§12.10), the rest reached
+//! by narrowing the text and how many it found said; and shows the entry the
+//! system's keyboard is on, or the first listed, whole in a column on its
+//! right where the window is wide enough to hold one, the list and the column
+//! each scrolling in a box of its own there, so walking the list keeps the
+//! entry beside it in view; choosing an entry opens it alone, which is how a
 //! narrow window reads one.
 //!
 //! **A dev page is drawn from its answer, whatever the answer holds**: a field
@@ -86,8 +90,9 @@
 //! it is under — and is chosen by its page and its place among that page's
 //! entries, `<page>/<n>`; the prompt's text filters the registries page
 //! wherever it is drawn, while it opens no list of its own (`;`, `:`) and is
-//! not `/`'s, and asks for nothing; and the column is drawn at the design
-//! system's `md` breakpoint and wider.
+//! not `/`'s, and asks for nothing; the page lists thirty-two entries at once
+//! ([`LISTED_MAX`]); and the column is drawn at the design system's `md`
+//! breakpoint and wider.
 
 use core::time::Duration;
 
@@ -142,6 +147,24 @@ const WORDS: [(&str, &str, Text); 6] = [
 
 /// The dev page's topic the registries page is opened on.
 pub const REGISTRIES: &str = "registries";
+
+/// The most entries the registries page lists at once: the first that many
+/// the prompt's text finds, best first (`NOCTUA.md §12.10`, §12.16).
+///
+/// **A filter step draws the list again, so the list is what a step costs**:
+/// every entry of every registry drawn at each step — 961 when this was
+/// written, about 240 KB of markup — was measured at 88 ms and 98 ms at the
+/// 95th percentile in the benchmark's release build under `Xvfb`, past the
+/// one frame §12.10 holds a filter step to; a hundred at 14 ms; fifty at
+/// 11 ms and 12 ms alone and at 14 ms run by the gate, too near the frame to
+/// hold on a slower machine; and thirty-two at 10 ms in two runs, below the
+/// command list's 81 commands, at 11 ms in the same runs. **The rest are
+/// reached by narrowing the text**: every entry is among the first this many
+/// found for its own name and its registry's title, which
+/// `every_entry_is_found_by_its_name_and_its_registry` holds of every entry
+/// the catalog writes; and the page says how many it found beside how many it
+/// lists.
+pub const LISTED_MAX: usize = 32;
 
 /// What an entry of a registry holds, as the page generated from that
 /// registry writes it, each part as its text.
@@ -347,18 +370,20 @@ pub struct Found {
     pub hits: Option<String>,
 }
 
-/// Every entry of every registry `typed` finds, best first — every one in
-/// their order for an empty query — each with the hits on its name; nothing
-/// for a query past the core's bound.
+/// The first `most` entries of every registry `typed` finds, best first —
+/// every one in their order for an empty query — each with the hits on its
+/// name, and how many it finds in all; nothing for a query past the core's
+/// bound.
 #[must_use]
-pub fn found(typed: &str) -> Vec<Found> {
+pub fn found(typed: &str, most: usize) -> (Vec<Found>, usize) {
     let Ok(query) = nc_fuzzy::Query::parse(typed) else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     let entries = registered();
-    nc_fuzzy::Matcher::new()
-        .ranked(&query, items())
+    let ranked = nc_fuzzy::Matcher::new().ranked(&query, items());
+    let listed = ranked
         .iter()
+        .take(most)
         .map(|ranked| {
             let entry = &entries[ranked.index()];
             Found {
@@ -377,7 +402,8 @@ pub fn found(typed: &str) -> Vec<Found> {
                 entry: entry.clone(),
             }
         })
-        .collect()
+        .collect();
+    (listed, ranked.len())
 }
 
 /// Where a help page or a generated dev page comes from.
@@ -982,8 +1008,11 @@ pub enum Shows {
     Registries {
         /// Its heading, and its list's name.
         heading: String,
-        /// Every entry the prompt's text finds, best first.
+        /// The entries it lists: the first [`LISTED_MAX`] the prompt's text
+        /// finds, best first.
         found: Vec<Found>,
+        /// How many entries the prompt's text finds in all.
+        count: usize,
         /// The entry drawn whole beside the list, where the window is wide
         /// enough: the one the system's keyboard is on, or the first listed.
         whole: Option<Registered>,
@@ -1270,7 +1299,7 @@ pub fn view(
         Topic::Dev => dev_shown(commands, locale),
         Topic::Text(source) => Shows::Text(*source),
         Topic::Registries(None) => {
-            let found = found(typed);
+            let (found, count) = found(typed, LISTED_MAX);
             let whole = found
                 .iter()
                 .find(|one| Some(one.entry.value.as_str()) == selected)
@@ -1279,6 +1308,7 @@ pub fn view(
             Shows::Registries {
                 heading: crate::text::said(Text::PageRegistries, locale),
                 found,
+                count,
                 whole,
             }
         }
@@ -2036,6 +2066,11 @@ pub fn markup(view: &View) -> String {
 
 /// One page of the settings, the help or the dev pages: a section named by
 /// what it is, holding what it shows.
+///
+/// **The registries page is as tall as the area it is drawn in**, from the
+/// design system's `md` breakpoint on, so its list and the entry drawn whole
+/// beside it each scroll in a box of their own ([`Listed`]); every other page
+/// is as tall as what it holds, the area around it scrolling it.
 #[component]
 pub fn ThePage(view: View) -> Element {
     let View {
@@ -2046,118 +2081,109 @@ pub fn ThePage(view: View) -> Element {
     } = view;
     let id = format!("noctua-page-{}", letter(place));
     let said = shown_as(&shows);
+    let filled = matches!(shows, Shows::Registries { .. });
     rsx! {
-        section { id, class: "flex flex-col gap-4 p-4", "data-noctua-page": said,
-            match shows {
-                Shows::Settings { heading, label, categories, listed, settings } => rsx! {
-                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
-                    div { class: "flex flex-row flex-wrap gap-8",
-                        Entries { place, locale, part: Part::Categories, label, entries: categories }
-                        div { class: "flex-1",
-                            Entries { place, locale, part: Part::Settings, label: listed, entries: settings }
-                        }
-                    }
-                },
-                Shows::Setting { title, line, form } => rsx! {
-                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
-                    Paragraph { tone: ParagraphTone::Muted, "{line}" }
-                    match form {
-                        Some(Ok(fields)) => rsx! {
-                            Form { place, locale, fields }
-                        },
-                        Some(Err(said)) => rsx! {
-                            Paragraph { tone: ParagraphTone::Danger, "{said}" }
-                        },
-                        None => rsx! {},
-                    }
-                },
-                Shows::Listed { heading, entries, .. } => rsx! {
-                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
-                    Entries { place, locale, part: Part::Pages, label: heading, entries }
-                },
-                Shows::Text(source) => rsx! {
-                    Written { place, locale, source }
-                },
-                Shows::Registries { heading, found, whole } => rsx! {
-                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
-                    div { class: "flex flex-row gap-8",
-                        div { class: "flex-1",
-                            OptionList { name: list_name(place, &Part::Registries), label: heading,
-                                empty_label: crate::text::said(Text::PageNothing, locale),
-                                for one in found {
-                                    OptionItem {
-                                        value: one.entry.value,
-                                        label: one.entry.name,
-                                        hits: one.hits,
-                                        detail: one.entry.registry,
-                                    }
-                                }
-                            }
-                        }
-                        if let Some(entry) = whole {
-                            // **Where there is room**: from the design
-                            // system's `md` breakpoint on, a column on the
-                            // right; narrower, the entry chosen opens alone.
-                            div { class: "hidden md:flex md:flex-col flex-1 gap-2",
-                                "data-noctua-whole": "{entry.value}",
-                                Whole { place, entry: entry.clone() }
-                            }
-                        }
-                    }
-                },
-                Shows::Registered(entry) => rsx! {
-                    Whole { place, entry }
-                    div { class: "flex flex-row flex-wrap gap-2",
-                        Button {
-                            variant: ButtonVariant::Outline,
-                            tone: ButtonTone::Neutral,
-                            size: ButtonSize::Small,
-                            label: crate::text::said(Text::PageBack, locale),
-                            action: press_word(place, &Press::Back),
-                        }
-                    }
-                },
-                Shows::Read { title, answer, follows, next, back } => rsx! {
-                    Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
-                    match answer {
-                        Some(Ok(value)) if follows => rsx! {
-                            Followed { place, locale, title: title.clone(), value }
-                        },
-                        Some(Ok(value)) => rsx! {
-                            Answered { place, locale, at: String::new(), value }
-                        },
-                        Some(Err(said)) => rsx! {
-                            Paragraph { tone: ParagraphTone::Danger, "{said}" }
-                        },
-                        None => rsx! {},
-                    }
-                    if back || next.is_some() {
-                        div { class: "flex flex-row flex-wrap gap-2",
-                            if back {
-                                Button {
-                                    variant: ButtonVariant::Outline,
-                                    tone: ButtonTone::Neutral,
-                                    size: ButtonSize::Small,
-                                    label: crate::text::said(Text::PagePrevious, locale),
-                                    action: press_word(place, &Press::Back),
-                                }
-                            }
-                            if next.is_some() {
-                                Button {
-                                    variant: ButtonVariant::Outline,
-                                    tone: ButtonTone::Neutral,
-                                    size: ButtonSize::Small,
-                                    label: crate::text::said(Text::PageNext, locale),
-                                    action: press_word(place, &Press::Next),
-                                }
-                            }
-                        }
-                    }
-                },
-                Shows::Unknown(said) => rsx! {
-                    Paragraph { tone: ParagraphTone::Muted, "{said}" }
-                },
+        if filled {
+            section { id, class: "box-border flex flex-col gap-4 p-4 md:h-full", "data-noctua-page": said,
+                Showing { place, locale, shows }
             }
+        } else {
+            section { id, class: "flex flex-col gap-4 p-4", "data-noctua-page": said,
+                Showing { place, locale, shows }
+            }
+        }
+    }
+}
+
+/// What one page shows, inside its section.
+#[component]
+fn Showing(place: Place, locale: Locale, shows: Shows) -> Element {
+    rsx! {
+        match shows {
+            Shows::Settings { heading, label, categories, listed, settings } => rsx! {
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                div { class: "flex flex-row flex-wrap gap-8",
+                    Entries { place, locale, part: Part::Categories, label, entries: categories }
+                    div { class: "flex-1",
+                        Entries { place, locale, part: Part::Settings, label: listed, entries: settings }
+                    }
+                }
+            },
+            Shows::Setting { title, line, form } => rsx! {
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
+                Paragraph { tone: ParagraphTone::Muted, "{line}" }
+                match form {
+                    Some(Ok(fields)) => rsx! {
+                        Form { place, locale, fields }
+                    },
+                    Some(Err(said)) => rsx! {
+                        Paragraph { tone: ParagraphTone::Danger, "{said}" }
+                    },
+                    None => rsx! {},
+                }
+            },
+            Shows::Listed { heading, entries, .. } => rsx! {
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                Entries { place, locale, part: Part::Pages, label: heading, entries }
+            },
+            Shows::Text(source) => rsx! {
+                Written { place, locale, source }
+            },
+            Shows::Registries { heading, found, count, whole } => rsx! {
+                Listed { place, locale, heading, found, count, whole }
+            },
+            Shows::Registered(entry) => rsx! {
+                Whole { place, entry }
+                div { class: "flex flex-row flex-wrap gap-2",
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        tone: ButtonTone::Neutral,
+                        size: ButtonSize::Small,
+                        label: crate::text::said(Text::PageBack, locale),
+                        action: press_word(place, &Press::Back),
+                    }
+                }
+            },
+            Shows::Read { title, answer, follows, next, back } => rsx! {
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
+                match answer {
+                    Some(Ok(value)) if follows => rsx! {
+                        Followed { place, locale, title: title.clone(), value }
+                    },
+                    Some(Ok(value)) => rsx! {
+                        Answered { place, locale, at: String::new(), value }
+                    },
+                    Some(Err(said)) => rsx! {
+                        Paragraph { tone: ParagraphTone::Danger, "{said}" }
+                    },
+                    None => rsx! {},
+                }
+                if back || next.is_some() {
+                    div { class: "flex flex-row flex-wrap gap-2",
+                        if back {
+                            Button {
+                                variant: ButtonVariant::Outline,
+                                tone: ButtonTone::Neutral,
+                                size: ButtonSize::Small,
+                                label: crate::text::said(Text::PagePrevious, locale),
+                                action: press_word(place, &Press::Back),
+                            }
+                        }
+                        if next.is_some() {
+                            Button {
+                                variant: ButtonVariant::Outline,
+                                tone: ButtonTone::Neutral,
+                                size: ButtonSize::Small,
+                                label: crate::text::said(Text::PageNext, locale),
+                                action: press_word(place, &Press::Next),
+                            }
+                        }
+                    }
+                }
+            },
+            Shows::Unknown(said) => rsx! {
+                Paragraph { tone: ParagraphTone::Muted, "{said}" }
+            },
         }
     }
 }
@@ -2182,9 +2208,8 @@ fn shown_as(shows: &Shows) -> String {
         ),
         Shows::Listed { kind, .. } => format!("{kind}:-"),
         Shows::Text(source) => format!("text:{}", source.topic()),
-        Shows::Registries { found, whole, .. } => format!(
-            "registries:{}:{}",
-            found.len(),
+        Shows::Registries { count, whole, .. } => format!(
+            "registries:{count}:{}",
             whole
                 .as_ref()
                 .map_or_else(|| "-".to_owned(), |entry| entry.value.clone())
@@ -2198,6 +2223,73 @@ fn shown_as(shows: &Shows) -> String {
             )
         ),
         Shows::Unknown(_) => "unknown:-".to_owned(),
+    }
+}
+
+/// The registries page: its heading, how many entries the prompt's text
+/// found where it lists fewer than that, the entries it lists, and the one
+/// drawn whole beside them.
+///
+/// **The list and the entry drawn whole each scroll in a box of their own**,
+/// from the design system's `md` breakpoint on, where the page is as tall as
+/// the area it is drawn in ([`ThePage`]): a keyboard walking the list down
+/// scrolls the list alone, so the entry it is on stays in view beside it,
+/// however far down the list it walked. The heading and what the page says of
+/// what it found scroll with the list, so an area too short for them — the
+/// drawer at its share of a short window — still holds the list and the
+/// column whole beside them. The column is a stop of the keyboard, named by
+/// the entry's name, since the system's webview gives a box that scrolls no
+/// stop of its own and an entry may be taller than the column. Narrower, the
+/// column is not drawn, the page is as tall as what it holds and the area
+/// around it scrolls it, and the entry chosen opens alone.
+#[component]
+fn Listed(
+    place: Place,
+    locale: Locale,
+    heading: String,
+    found: Vec<Found>,
+    count: usize,
+    whole: Option<Registered>,
+) -> Element {
+    let more = (count > found.len()).then(|| {
+        crate::text::said_with(
+            Text::PageListed,
+            locale,
+            &[
+                ("shown", &found.len().to_string()),
+                ("found", &count.to_string()),
+            ],
+        )
+    });
+    rsx! {
+        div { class: "flex flex-row gap-8 md:min-h-0 md:flex-1",
+            div { class: "flex flex-1 flex-col gap-4 md:overflow-y-auto",
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                if let Some(more) = more {
+                    Paragraph { tone: ParagraphTone::Muted, "{more}" }
+                }
+                OptionList { name: list_name(place, &Part::Registries), label: heading,
+                    empty_label: crate::text::said(Text::PageNothing, locale),
+                    for one in found {
+                        OptionItem {
+                            value: one.entry.value,
+                            label: one.entry.name,
+                            hits: one.hits,
+                            detail: one.entry.registry,
+                        }
+                    }
+                }
+            }
+            if let Some(entry) = whole {
+                div { class: "hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto",
+                    tabindex: "0",
+                    role: "region",
+                    "aria-label": "{entry.name}",
+                    "data-noctua-whole": "{entry.value}",
+                    Whole { place, entry: entry.clone() }
+                }
+            }
+        }
     }
 }
 
@@ -4247,12 +4339,19 @@ pub(crate) mod tests {
         assert!(found.iter().all(|entry| entry.registry == "Gains"));
     }
 
-    /// The registries page lists every entry the prompt's text finds, best
-    /// first and coloured per word, and draws the entry the system's keyboard
-    /// is on — or the first listed — whole in a column drawn where there is
-    /// room; a text that opens the command list, or is `/`'s, filters
-    /// nothing (§12.7, §12.16).
+    /// The registries page lists the first [`super::LISTED_MAX`] entries the
+    /// prompt's text finds, best first and coloured per word, says how many
+    /// it found where it lists fewer, and draws the entry the system's
+    /// keyboard is on — or the first listed — whole in a column drawn where
+    /// there is room, the list and the column each scrolling in a box of its
+    /// own there; a text that opens the command list, or is `/`'s, filters
+    /// nothing (§12.7, §12.10, §12.16).
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one page, in order: what it lists, what it says of what it found, what it \
+                  draws whole, and the markup that draws them"
+    )]
     pub(crate) fn the_registries_page_is_filtered_by_the_prompt_and_shows_the_entry_chosen_whole() {
         let commands = Commands::from_catalog();
         let page = page(Kind::Dev, Some(super::REGISTRIES), &[]);
@@ -4278,19 +4377,43 @@ pub(crate) mod tests {
             ),
             other => panic!("not the registries page: {other:?}"),
         };
+        let counted = |view: &View| match &view.shows {
+            Shows::Registries { count, .. } => *count,
+            other => panic!("not the registries page: {other:?}"),
+        };
+        assert!(
+            registered().len() > super::LISTED_MAX,
+            "the catalog writes more entries than the page lists at once"
+        );
         let (every, first) = listed(&drawn("", None));
-        assert_eq!(every.len(), registered().len());
+        assert_eq!(every.len(), super::LISTED_MAX);
+        assert_eq!(
+            every
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            registered()[..super::LISTED_MAX]
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect::<Vec<_>>(),
+            "an empty text lists the first entries in their order"
+        );
+        assert_eq!(counted(&drawn("", None)), registered().len());
         assert!(every.iter().all(|(_, hits)| hits.is_none()));
         assert_eq!(first, Some(registered()[0].value.clone()));
         for opener in [";pump", ":pump", "/pump"] {
             assert_eq!(
-                listed(&drawn(opener, None)).0.len(),
+                counted(&drawn(opener, None)),
                 registered().len(),
                 "{opener}"
             );
         }
         let (pumps, whole) = listed(&drawn("pump every", None));
-        assert!(!pumps.is_empty() && pumps.len() < every.len(), "{pumps:?}");
+        let found = counted(&drawn("pump every", None));
+        assert!(
+            !pumps.is_empty() && pumps.len() == found && found < registered().len(),
+            "{pumps:?}"
+        );
         assert_eq!(pumps[0].0, "pump_every_ms", "{pumps:?}");
         assert_eq!(pumps[0].1.as_deref(), Some("0-3|5-9"));
         let pump = registered()
@@ -4298,25 +4421,37 @@ pub(crate) mod tests {
             .find(|entry| entry.name == "pump_every_ms")
             .expect("the pump's limit");
         assert_eq!(whole.as_deref(), Some(pump.value.as_str()));
-        let undo = registered()
-            .iter()
-            .find(|entry| entry.name == "kernel.undo")
-            .expect("undo's entry");
-        assert_ne!(first.as_deref(), Some(undo.value.as_str()));
+        let last = &registered()[super::LISTED_MAX - 1];
+        assert_ne!(first.as_deref(), Some(last.value.as_str()));
         assert_eq!(
-            listed(&drawn("", Some(&undo.value))).1.as_deref(),
-            Some(undo.value.as_str()),
+            listed(&drawn("", Some(&last.value))).1.as_deref(),
+            Some(last.value.as_str()),
             "the entry the keyboard is on is drawn whole"
         );
         assert_eq!(
-            listed(&drawn("pump every", Some(&undo.value))).1.as_deref(),
+            listed(&drawn("pump every", Some(&last.value))).1.as_deref(),
             Some(pump.value.as_str()),
             "an entry the text does not find is not drawn whole"
+        );
+        let past = &registered()[super::LISTED_MAX];
+        assert_eq!(
+            listed(&drawn("", Some(&past.value))).1,
+            first,
+            "an entry found past those listed is not drawn whole"
+        );
+        assert_eq!(
+            listed(&drawn(&past.name, Some(&past.value))).1.as_deref(),
+            Some(past.value.as_str()),
+            "and is, once the text narrowed to it"
         );
         let written = markup(&drawn("pump every", None));
         for part in [
             "noctua-w-registries",
-            "hidden md:flex md:flex-col",
+            "class=\"box-border flex flex-col gap-4 p-4 md:h-full\"",
+            "class=\"flex flex-row gap-8 md:min-h-0 md:flex-1\"",
+            "class=\"flex flex-1 flex-col gap-4 md:overflow-y-auto\"",
+            "class=\"hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto\" \
+             tabindex=\"0\" role=\"region\" aria-label=\"pump_every_ms\"",
             &format!("data-noctua-whole=\"{}\"", pump.value),
             "Limits",
             &format!(
@@ -4327,6 +4462,63 @@ pub(crate) mod tests {
         ] {
             assert!(written.contains(part), "{part}: {written}");
         }
+        assert!(
+            !written.contains("entries found are listed"),
+            "a page listing all it found says nothing of how many: {written}"
+        );
+        // **What it found beyond what it lists is said**, in the window's
+        // locale, and only the entries it lists are drawn.
+        let every = markup(&drawn("", None));
+        assert!(
+            every.contains(&format!(
+                "The first {} of the {} entries found are listed",
+                super::LISTED_MAX,
+                registered().len()
+            )),
+            "{every}"
+        );
+        assert_eq!(
+            every.matches("role=\"option\"").count(),
+            super::LISTED_MAX,
+            "{every}"
+        );
+        // **Every other page is as tall as what it holds**, the area around
+        // it scrolling it.
+        let help = markup(&shown(
+            &super::tests::page(Kind::Help, None, &[]),
+            None,
+            Locale::En,
+        ));
+        assert!(
+            help.contains("class=\"flex flex-col gap-4 p-4\"") && !help.contains("md:h-full"),
+            "{help}"
+        );
+    }
+
+    /// Every entry the registries page holds is listed for its own name and
+    /// its registry's title.
+    ///
+    /// It is among the first [`super::LISTED_MAX`] found for them, so
+    /// narrowing the prompt's text reaches each, however many entries the
+    /// catalog writes and the page lists at once (§12.16).
+    #[test]
+    fn every_entry_is_found_by_its_name_and_its_registry() {
+        let unlisted: Vec<String> = registered()
+            .iter()
+            .filter_map(|entry| {
+                let typed = format!("{} {}", entry.name, entry.registry);
+                let (listed, _) = super::found(&typed, super::LISTED_MAX);
+                (!listed.iter().any(|one| one.entry.value == entry.value))
+                    .then(|| format!("{typed:?} ({})", entry.value))
+            })
+            .collect();
+        assert!(
+            unlisted.is_empty(),
+            "{} entr(ies) are not among the first {} found for their name and their registry's \
+             title, so no text the prompt holds lists them: {unlisted:#?}",
+            unlisted.len(),
+            super::LISTED_MAX
+        );
     }
 
     /// Choosing an entry the registries page lists opens it alone, and only

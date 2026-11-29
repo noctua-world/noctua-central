@@ -441,8 +441,9 @@ a kill planted straight after a pump kept the window shown fails at the next col
 **a hundred shows and a hundred reopenings**, the window hidden by `window.hide` and closed by
 `window.close` in turn, each from the `leader.tap` sent to that frame; **two hundred steps
 of each kind** — a letter typed into the prompt line where it filters nothing, one typed where
-it filters the command list, and the keyboard moved between the prompt line and the
-modeline — each the page's own input, begun at least 50 ms after the one before, and timed
+it filters the command list, one typed where it filters the registries page, open in the
+workspace area, each a scenario of its own, and the keyboard moved between the prompt line
+and the modeline — each the page's own input, begun at least 50 ms after the one before, and timed
 from the input to its response drawn: the time to the response's being in the page, the
 window's own round trip for a filter step included, and the frame that draws it from that
 frame's start, but never the wait for the display's next refresh, which no work shortens;
@@ -467,7 +468,10 @@ is a planted slowdown**: `a_planted_slowdown_fails_the_judgement` slows what thi
 measured past each target by the least that crosses it and holds that target, and no
 other, missed; and a slowdown planted in the window itself — 150 ms before a show is
 applied, 20 ms before a draft is drawn — was measured missing the median of the shows and
-of the reopenings and the filter step's frame. CI keeps `target/bench/` with each system's <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+of the reopenings and the filter step's frame; and the registries page drawing every entry
+it found at each step, as it did before it listed thirty-two at a time
+(`nc_desktop::pages::LISTED_MAX`), was measured at 98 ms at the 95th percentile of its
+filter steps, past its frame. CI keeps `target/bench/` with each system's <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
 run, as `bench-linux`, `bench-macos` and `bench-windows`, once the gate passed — a step
 runs only after the one before it passed, so a failing run's numbers are in its log alone.
 **Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
@@ -6018,7 +6022,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   filtered by the prompt's text wherever it is drawn, while the prompt asks for nothing
   and opens no list (`host::typed_by`), a send of it opening the entry drawn whole
   (`pages::sent_on`, `host::sent_asks`), and the column beside it is the design system's
-  `md` breakpoint's, so a window narrower than that reads an entry by opening it alone;
+  `md` breakpoint's, so a window narrower than that reads an entry by opening it alone.
+  **It lists the first thirty-two the text finds** (`pages::LISTED_MAX`), saying how many it
+  found where that is more, since a filter step draws the list again and every entry drawn
+  at each step missed §12.10's frame; the rest are reached by narrowing the text, which
+  `every_entry_is_found_by_its_name_and_its_registry` holds for every entry by its name and
+  its registry's title, and `a_witness_reads_every_control_a_list_of_the_catalogs_draws`
+  holds every list the catalog grows to fewer controls than a test's witness reads. From
+  the `md` breakpoint on the page is as tall as its area, and the list and the column each
+  scroll in a box of their own, the heading with the list, so a keyboard walking the list
+  keeps the entry drawn whole in view, in the drawer's share as in the workspace area — the
+  window's suite walks it past its first screen and reads the column there, a control a box
+  scrolled above the page read with its middle below zero, and opens it in the drawer;
   the sidebar and the settings, help and dev lists are filtered by nothing yet
   (`NOCTUA.md §12.7`). A denial is drawn on the page for whoever is refused — the
   kernel's suite holds which people, accounts, devices and agents are — and the real

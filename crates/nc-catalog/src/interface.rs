@@ -66,6 +66,8 @@ pub enum Text {
     PageDev,
     /// The text `page.help`.
     PageHelp,
+    /// The text `page.listed`.
+    PageListed,
     /// The text `page.newest`.
     PageNewest,
     /// The text `page.next`.
@@ -146,6 +148,7 @@ impl Text {
         Self::PageCategories,
         Self::PageDev,
         Self::PageHelp,
+        Self::PageListed,
         Self::PageNewest,
         Self::PageNext,
         Self::PageNothing,
@@ -203,6 +206,7 @@ impl Text {
             Self::PageCategories => "page.categories",
             Self::PageDev => "page.dev",
             Self::PageHelp => "page.help",
+            Self::PageListed => "page.listed",
             Self::PageNewest => "page.newest",
             Self::PageNext => "page.next",
             Self::PageNothing => "page.nothing",
@@ -261,6 +265,7 @@ impl Text {
             Self::PageCategories => "interface.page.categories",
             Self::PageDev => "interface.page.dev",
             Self::PageHelp => "interface.page.help",
+            Self::PageListed => "interface.page.listed",
             Self::PageNewest => "interface.page.newest",
             Self::PageNext => "interface.page.next",
             Self::PageNothing => "interface.page.nothing",
@@ -319,6 +324,7 @@ impl Text {
             Self::PageCategories => &[],
             Self::PageDev => &[],
             Self::PageHelp => &[],
+            Self::PageListed => &["shown", "found"],
             Self::PageNewest => &[],
             Self::PageNext => &[],
             Self::PageNothing => &[],
@@ -424,6 +430,9 @@ impl Text {
             }
             Self::PageHelp => {
                 "The help list's heading and its list's name, above every page help shows."
+            }
+            Self::PageListed => {
+                "The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found."
             }
             Self::PageNewest => {
                 "The live log's dev page, on the control that goes to the newest line and follows the log again."

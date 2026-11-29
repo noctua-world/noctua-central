@@ -44,7 +44,8 @@
 //!   is held to say the prompt does not hold it, so a sample's `prompt` is
 //!   the page's word on where the keyboard is and not one it always says.
 //! - **The steps**: a letter typed into the prompt line where it filters
-//!   nothing, one typed where it filters the command list, and the keyboard
+//!   nothing, one typed where it filters the command list, one typed where it
+//!   filters the registries page in the workspace area, and the keyboard
 //!   moved between the prompt line and the modeline, each timed by the page,
 //!   **each answered step held to take no less than the frame that drew it,
 //!   and some frame of each kind held to take time**, so a time that left its
@@ -131,12 +132,21 @@ const READ_EVERY: Duration = Duration::from_millis(20);
 
 /// Every scenario the suite takes samples of, by the word its samples are
 /// written under, in the order it takes them.
-const SCENARIOS: [&str; 7] = ["cold", "show", "reopen", "key", "focus", "filter", "crash"];
+const SCENARIOS: [&str; 8] = [
+    "cold",
+    "show",
+    "reopen",
+    "key",
+    "focus",
+    "filter",
+    "registries",
+    "crash",
+];
 
 /// How many samples of each scenario are taken, in the order of
 /// [`SCENARIOS`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Counts([usize; 7]);
+struct Counts([usize; 8]);
 
 impl Counts {
     /// How many of `scenario`.
@@ -151,7 +161,7 @@ impl Counts {
     /// once, with a count of at least one in decimal digits, and nothing
     /// else; none for any other text.
     fn read(written: &str) -> Option<Self> {
-        let mut counts = [None; 7];
+        let mut counts = [None; 8];
         for word in written.split(' ') {
             let (scenario, count) = word.split_once('=')?;
             let at = SCENARIOS.iter().position(|one| *one == scenario)?;
@@ -163,7 +173,7 @@ impl Counts {
                 return None;
             }
         }
-        let mut read = [0; 7];
+        let mut read = [0; 8];
         for (at, count) in counts.into_iter().enumerate() {
             read[at] = count?;
         }
@@ -174,7 +184,7 @@ impl Counts {
 /// What the gate itself takes, which it judges no time of: one cold start,
 /// two shows and two reopenings, sixteen steps of each kind, and one
 /// reopening after a crash.
-const TRIED: Counts = Counts([1, 2, 2, 16, 16, 16, 1]);
+const TRIED: Counts = Counts([1, 2, 2, 16, 16, 16, 16, 1]);
 
 /// The home a window is handed, under the install's scratch root: `HOME` and
 /// each XDG base directory, made empty before the window starts.
@@ -927,6 +937,43 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         }
     }
     run("prompt.clear", none());
+
+    // **A filter step on the registries page**, open in the workspace area
+    // with the keyboard on the prompt, which asks for nothing: its text
+    // filters the page's entries, each letter the page drawn again by the
+    // window. The page is closed after, so what follows shows what it showed.
+    run(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("dev")),
+            ("topic", Value::text("registries")),
+            ("in", Value::text("workspace")),
+        ]),
+    );
+    run("shell.focus", focused("prompt"));
+    window.until(
+        "the registries page drawn, its keyboard on the prompt",
+        |line| {
+            let words: Vec<&str> = line.strip_prefix("witnessed ")?.split(' ').collect();
+            (words.contains(&"keyboard=prompt")
+                && words.iter().any(|word| {
+                    word.strip_prefix("paged=").is_some_and(|paged| {
+                        paged.split(',').any(|one| one.starts_with("w:registries:"))
+                    })
+                }))
+            .then_some(())
+        },
+    );
+    let took = window.steps("registries", counts.of("registries"));
+    held_to_their_frames("registries", &took);
+    for one in took {
+        samples.push("registries", one.map(|(whole, _)| whole));
+    }
+    run("prompt.clear", none());
+    run(
+        "page.close",
+        Value::object([("in", Value::text("workspace"))]),
+    );
 
     // **Reopened after a crash**: the window the suite started is let go, and
     // the daemon starts its own from now on, as it does for a person — once

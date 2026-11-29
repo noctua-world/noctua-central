@@ -43,6 +43,9 @@ pub enum Step {
     /// A letter typed into the prompt line, or taken back, where it filters
     /// the command list: the list drawn again, filtered by the window.
     Filter,
+    /// A letter typed into the prompt line, or taken back, where it filters
+    /// the registries page: the page drawn again, filtered by the window.
+    Registries,
     /// The keyboard moved between the prompt line and the modeline: the part
     /// that holds it drawn so.
     Focus,
@@ -50,7 +53,7 @@ pub enum Step {
 
 impl Step {
     /// Every kind, in the order the benchmark takes them.
-    pub const ALL: [Self; 3] = [Self::Key, Self::Filter, Self::Focus];
+    pub const ALL: [Self; 4] = [Self::Key, Self::Filter, Self::Registries, Self::Focus];
 
     /// The word it is asked and said by.
     #[must_use]
@@ -58,6 +61,7 @@ impl Step {
         match self {
             Self::Key => "key",
             Self::Filter => "filter",
+            Self::Registries => "registries",
             Self::Focus => "focus",
         }
     }
@@ -272,14 +276,15 @@ pub fn line(heard: Heard) -> String {
 /// step took is the work from its input to its response drawn**: the time
 /// from the input to the response's being in the page — at once for a key
 /// and a focus change, the engine's own; for a filter step, once the window
-/// has drawn the drawer again, filtered by the new text, the round trip
-/// through the window's own process included — and then the time the next
-/// frame took to draw it, from the moment that frame began, which is said
-/// beside the whole, so a whole that is less than its frame is one that left
-/// it out. The wait between the response's being in the page and the frame's
-/// beginning is the display's, which no work shortens, and is not counted. A
-/// filter step the window has not drawn the drawer for within two seconds is
-/// said as answered by nothing.
+/// has drawn again the part the text filters — the drawer, for the command
+/// list, and the workspace area, for the registries page — filtered by the
+/// new text, the round trip through the window's own process included — and
+/// then the time the next frame took to draw it, from the moment that frame
+/// began, which is said beside the whole, so a whole that is less than its
+/// frame is one that left it out. The wait between the response's being in
+/// the page and the frame's beginning is the display's, which no work
+/// shortens, and is not counted. A filter step the window has not drawn its
+/// part for within two seconds is said as answered by nothing.
 pub const SCRIPT: &str = r#"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const bit = (held) => (held ? '1' : '0');
@@ -290,7 +295,10 @@ pub const SCRIPT: &str = r#"(() => {
     channel.port1.onmessage = () => then(began, performance.now());
     channel.port2.postMessage(null);
   });
-  const DRAWER = /^<[a-z]+\s[^>]*\bid="noctua-drawer"/;
+  const DRAWN = new Map([
+    ['filter', /^<[a-z]+\s[^>]*\bid="noctua-drawer"/],
+    ['registries', /^<[a-z]+\s[^>]*\bid="noctua-workspace"/],
+  ]);
   let drawn = null;
   const watch = () => {
     const noctua = window.noctua;
@@ -299,9 +307,9 @@ pub const SCRIPT: &str = r#"(() => {
     const watched = (markup) => {
       draw(markup);
       const then = drawn;
-      if (then !== null && DRAWER.test(markup)) {
+      if (then !== null && then.part.test(markup)) {
         drawn = null;
-        then(performance.now());
+        then.drawn(performance.now());
       }
     };
     watched.benched = true;
@@ -331,14 +339,18 @@ pub const SCRIPT: &str = r#"(() => {
     }
     const began = performance.now();
     const answered = (there) => frame((start, end) => done([there - began + (end - start), end - start]));
-    if (kind === 'filter') {
+    const part = DRAWN.get(kind);
+    if (part) {
       const late = setTimeout(() => {
         drawn = null;
         done(null);
       }, WAIT);
-      drawn = (there) => {
-        clearTimeout(late);
-        answered(there);
+      drawn = {
+        part,
+        drawn: (there) => {
+          clearTimeout(late);
+          answered(there);
+        },
       };
       act();
     } else {
@@ -395,6 +407,13 @@ mod tests {
             })
         );
         assert_eq!(
+            asked("steps registries 16"),
+            Some(Asked {
+                step: Step::Registries,
+                count: 16
+            })
+        );
+        assert_eq!(
             asked(&format!("steps focus {STEPS_MAX}")),
             Some(Asked {
                 step: Step::Focus,
@@ -413,6 +432,7 @@ mod tests {
             "steps key 99999999999999999999",
             "steps Key 1",
             "steps keys 1",
+            "steps registry 1",
             "steps  key 1",
             "steps key 1 ",
             " steps key 1",
@@ -566,6 +586,17 @@ mod tests {
                 "bench step filter -",
             ),
             (
+                "step registries 9000 4000",
+                Heard::Step(
+                    Step::Registries,
+                    Some(Took {
+                        whole: 9000,
+                        frame: 4000,
+                    }),
+                ),
+                "bench step registries 9000 4000",
+            ),
+            (
                 "stepped focus",
                 Heard::Stepped(Step::Focus),
                 "bench stepped focus",
@@ -613,15 +644,26 @@ mod tests {
             "document.execCommand('delete', false)",
             "done([there - began + (end - start), end - start])",
             "us(took[0]) + ' ' + us(took[1])",
+            // A filter step is answered once the part its text filters is
+            // drawn again: the drawer for the command list, the workspace
+            // area for the registries page.
+            "['filter', /^<[a-z]+\\s[^>]*\\bid=\"noctua-drawer\"/],",
+            "['registries', /^<[a-z]+\\s[^>]*\\bid=\"noctua-workspace\"/],",
+            "if (then !== null && then.part.test(markup)) {",
+            "const part = DRAWN.get(kind);",
         ] {
             assert!(super::SCRIPT.contains(needle), "{needle}");
         }
         assert!(super::FRAMED.starts_with("window.noctuaBench.framed("));
-        // The two kinds the script tells apart by their words; a key is any
-        // other.
-        for step in [Step::Filter, Step::Focus] {
+        // The kinds the script tells apart by their words — a focus change,
+        // and each filter step by the part it waits for; a key is any other.
+        assert!(
+            super::SCRIPT.contains(&format!("kind === '{}'", Step::Focus.word())),
+            "a focus change"
+        );
+        for step in [Step::Filter, Step::Registries] {
             assert!(
-                super::SCRIPT.contains(&format!("kind === '{}'", step.word())),
+                super::SCRIPT.contains(&format!("['{}', /^<", step.word())),
                 "{step:?}"
             );
         }

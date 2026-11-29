@@ -271,6 +271,12 @@ params = []
 shown = "The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry."
 
 [[text]]
+id = "page.listed"
+text = "interface.page.listed"
+params = ["shown", "found"]
+shown = "The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found."
+
+[[text]]
 id = "page.back"
 text = "interface.page.back"
 params = []
