@@ -6,7 +6,7 @@
 //! a confirm or a decline once the question has stood to be read — and never
 //! the second press of a double press as the next question's answer — asks
 //! a call made in the window itself there as its own, the window going on
-//! with what it asks while that call waits, draws a question's every argument
+//! with what it asks and the commands it runs while that call waits, draws a question's every argument
 //! whole, draws a plugin's surface where a page shows it and again as the
 //! plugin renders it anew, the keyboard kept in the workspace area holding it, sends a press of its control as `surfaces.activate` and says a
 //! refusal of one on its info line, says to the state the size and the place
@@ -399,6 +399,32 @@ fn message_of(read: &Value) -> String {
     }
 }
 
+/// What a page of the journal `dev.journal.read` answered, `page`, holds:
+/// each entry's command, with how it was decided, the oldest first, and the
+/// sequence the next page starts from.
+fn journaled(page: &Value) -> (Vec<(String, String)>, i64) {
+    let text = |value: Option<&Value>| match value {
+        Some(Value::Text(text)) => text.clone(),
+        _ => String::new(),
+    };
+    let entries = match field(page, "entries") {
+        Some(Value::Array(entries)) => entries
+            .iter()
+            .map(|entry| {
+                (
+                    text(field(entry, "resource").and_then(|resource| field(resource, "command"))),
+                    text(field(entry, "result")),
+                )
+            })
+            .collect(),
+        _ => panic!("a page of the journal holds no entries: {page:?}"),
+    };
+    match field(page, "next") {
+        Some(Value::Integer(next)) => (entries, *next),
+        _ => panic!("a page of the journal says no next: {page:?}"),
+    }
+}
+
 /// The size the witnessed line `line` says the page is, as two numbers.
 fn page_of(line: &str) -> (i64, i64) {
     let (width, height) = word(line, "page").split_once('x').expect("a size");
@@ -558,8 +584,9 @@ fn switching_mcp_on(
 /// in the window as its own, a size the system gives the window taken while
 /// it waits, and declined by Escape; a call to what cannot be undone made
 /// there is asked as its own too, a surface the plugin shows read and drawn
-/// where a page shows it while it waits, and confirmed by Tab and Enter, and
-/// run. A press of the surface's button runs what the button names with the
+/// where a page shows it while it waits, the system's close taken and the
+/// window shown again for the call by a `window.show` of its own while the
+/// call still waits, and confirmed by the pointer, and run. A press of the surface's button runs what the button names with the
 /// text its input holds, a press the kernel refuses is said on the info line,
 /// the workspace area holding the surface takes the keyboard where the state
 /// puts it there, and the surface rendered anew is drawn anew, the keyboard
@@ -999,9 +1026,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // prompt. While its question stands, a surface the plugin shows — the
     // workspace area's page in front, its heading, its input and its two
     // buttons, each control found by its node and never by what it runs — is
-    // read by the window's own `surfaces.read` and drawn under the question;
-    // then Tab and Enter confirm the call and run it, and the prompt it was
-    // made from is cleared once it ran.
+    // read by the window's own `surfaces.read` and drawn under the question,
+    // and the system's close is taken and the window shows itself again for
+    // the call; then the pointer confirms the call and runs it, and the prompt
+    // it was made from is cleared once it ran.
     run("prompt.ask", asking("reference.irreversible.do"));
     printed.fresh();
     run("prompt.set", draft("photo"));
@@ -1050,10 +1078,90 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         1,
         "the window's own call stopped waiting before it was answered"
     );
+
+    // **Asked by the system to close while its own call waits, the window is
+    // hidden, and shows itself again for the call**: the close taken, as
+    // `window.close`, and the question then drawn in a window the state says
+    // is hidden shows it, once for the call, by `window.show` — **a command
+    // the window runs while its own call waits, which waits for nothing**:
+    // the journal holds both before the call is answered or its wait ends.
+    let serial = asked(&own).0;
+    let mut from = match field(
+        &run(
+            "dev.journal.read",
+            Value::object([("max", Value::Integer(1))]),
+        ),
+        "head",
+    ) {
+        Some(Value::Integer(head)) => head + 1,
+        other => panic!("the journal names no newest entry: {other:?}"),
+    };
+    display
+        .ask_to_close(window)
+        .expect("the window is asked to close");
+    let mut since: Vec<(String, String)> = Vec::new();
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let (read, next) = journaled(&run(
+            "dev.journal.read",
+            Value::object([("from", Value::Integer(from))]),
+        ));
+        // Past the two reads this loop makes itself.
+        since.extend(read.into_iter().filter(|(command, _)| {
+            !matches!(command.as_str(), "dev.journal.read" | "confirmations.list")
+        }));
+        from = next;
+        assert_eq!(
+            held(&run("confirmations.list", none())),
+            [serial],
+            "the window's own call stopped waiting before the window showed itself for it \
+             again; the journal holds since the close: {since:?}"
+        );
+        let closed = since
+            .iter()
+            .position(|(command, result)| command == "window.close" && result == "allowed");
+        let shown = since
+            .iter()
+            .rposition(|(command, result)| command == "window.show" && result == "allowed");
+        if closed
+            .zip(shown)
+            .is_some_and(|(closed, shown)| closed < shown)
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window, closed while its own call waits, never showed itself for it again; \
+             the journal holds since the close: {since:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert!(
+        window_of(&run("shell.read", none())).0,
+        "the state says the window shown again for its own call is hidden"
+    );
+
+    // **Confirmed by the pointer** in the window shown again: moved, so what
+    // it then draws is said, its question the same call's, its own.
+    printed.fresh();
+    run(
+        "window.move",
+        Value::object([("x", Value::Integer(40)), ("y", Value::Integer(30))]),
+    );
+    let again = printed.until(
+        "the window's own call asked in the window shown again for it",
+        |line| word(line, "at") == "40,30" && says(line, "shown=1") && shows(line, "question"),
+    );
+    assert!(
+        says(&again, "here=1") && marked(&again) && says(&again, "keyboard=question"),
+        "{again}"
+    );
+    let (asked_again, confirm) = asked(&again);
+    assert_eq!(asked_again, serial, "{again}");
     std::thread::sleep(stands());
     display
-        .press(&[Display::TAB, Display::ENTER])
-        .expect("Tab and Enter are pressed");
+        .click(confirm)
+        .expect("the pointer presses confirming");
     let deadline = Instant::now() + PATIENCE;
     loop {
         let read = run("shell.read", none());

@@ -2220,9 +2220,12 @@ Tab and Enter after it was read for longer than `ipc_silent_after_ms`, a call to
 cannot be undone naming a note whose name is one long word asked with nothing of it cut
 off or scrolled sideways at the least size and at a usual one (the witness's `fits`, which
 holds every element of an open question to its own width), MCP switched on and a call to
-what cannot be undone made from the window's own prompt, each asked there as its own while
-a size the system gives the window and the system's close are taken, the first declined
-by Escape and the second confirmed by the pointer and run, the daemon killed,
+what cannot be undone made from the window's own prompt, each asked there as its own — a
+size the system gives the window taken while the first waits, and while the second does a
+surface read and drawn and the system's close taken, the window then showing itself for
+that call by a `window.show` it runs while the call still waits, which the journal holds
+before the call is answered (`dev.journal.read`) — the first declined by Escape and the
+second confirmed by the pointer and run, the daemon killed,
 the alert line counted down, the daemon restored by the window as a restorer starts it —
 with the variables that name a display taken away, so the desktop it starts is started
 only on the display the first daemon's window announced as it retired (`Asker::runs_in`,
