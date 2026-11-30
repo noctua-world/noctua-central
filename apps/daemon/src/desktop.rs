@@ -338,14 +338,21 @@ impl Desktop {
 ///
 /// **On Linux, a display named**: the environment `announced` when a person's
 /// connection announced one — its variables set over the daemon's — or none
-/// set where the daemon's own, which `own` reads, names a display; and nothing
-/// where neither names one. **On macOS and Windows, none set**: the daemon runs
-/// inside the person's session there, and its children with it.
+/// of its own set where the daemon's own, which `own` reads, names a display;
+/// and nothing where neither names one. **And there `WebKitGTK`'s compositing
+/// mode turned off**, whichever names the display ([`webview_environment`]).
+/// **On macOS and Windows, none set**: the daemon runs inside the person's
+/// session there, and its children with it.
 pub fn environment_for(
     system: System,
     announced: Option<&Graphical>,
     own: &dyn Fn(&str) -> Option<OsString>,
 ) -> Option<Vec<(String, String)>> {
+    let webview = || {
+        webview_environment(system)
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+    };
     match system {
         System::MacOs | System::Windows => Some(Vec::new()),
         System::Linux => {
@@ -354,14 +361,39 @@ pub fn environment_for(
                     announced
                         .pairs()
                         .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                        .chain(webview())
                         .collect(),
                 );
             }
             Graphical::DISPLAYS
                 .iter()
                 .any(|name| own(name).is_some_and(|value| !value.is_empty()))
-                .then(Vec::new)
+                .then(|| webview().collect())
         }
+    }
+}
+
+/// The variables the system's webview is started with in a desktop on
+/// `system`, set over whatever else it is started with: **on Linux,
+/// `WebKitGTK`'s compositing mode off**, and none elsewhere.
+///
+/// **A window kept hidden is shown at once there only so.** Compositing,
+/// `WebKitGTK` sets its drawing up on the GPU's context when the window is
+/// first shown, not when it is made, so the window the daemon keeps ready
+/// paid that at its first show — about 300 ms where the GPU is drawn by
+/// software, as under `Xvfb` and on the hosted Linux runner, and 62 ms
+/// against 18 on a machine's own GPU, measured as a reopening after a crash
+/// (`NOCTUA.md §12.10`). The desktop draws its pages as a document drawn by
+/// the CPU then, which is what they are. **Its own variables cannot be set by
+/// the desktop itself**, since setting a process's environment while it runs
+/// is `unsafe` and the desktop forbids `unsafe`, nor through `wry`, which
+/// offers no setting for it; so whatever starts a desktop sets them: the
+/// daemon here, and the window's benchmark as the daemon does.
+#[must_use]
+pub const fn webview_environment(system: System) -> &'static [(&'static str, &'static str)] {
+    match system {
+        System::Linux => &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1")],
+        System::MacOs | System::Windows => &[],
     }
 }
 
@@ -988,8 +1020,10 @@ mod tests {
     /// **Linux names a display or starts nothing**: the environment announced
     /// is set whole, whatever the daemon's names; with none announced, the
     /// daemon's own is enough where it names an X or a Wayland display, and
-    /// one naming neither — or naming one empty — starts nothing. macOS and
-    /// Windows start one as the daemon was started, announced or not.
+    /// one naming neither — or naming one empty — starts nothing. Either way
+    /// `WebKitGTK`'s compositing mode is turned off there, after what was
+    /// announced, so nothing announced turns it on again. macOS and Windows
+    /// start one as the daemon was started, announced or not.
     #[test]
     fn a_desktop_is_started_where_a_window_could_be_shown_in_the_environment_announced() {
         let announced = Graphical::new([
@@ -1002,21 +1036,26 @@ mod tests {
         let wayland = |name: &str| (name == "WAYLAND_DISPLAY").then(|| OsString::from("w-0"));
         let empty = |name: &str| (name == "DISPLAY").then(OsString::new);
         let other = |name: &str| (name == "XAUTHORITY").then(|| OsString::from("/a"));
+        let compositing_off = || ("WEBKIT_DISABLE_COMPOSITING_MODE".to_owned(), "1".to_owned());
         let set = Some(vec![
             ("WAYLAND_DISPLAY".to_owned(), "wayland-1".to_owned()),
             ("XDG_RUNTIME_DIR".to_owned(), "/run/u".to_owned()),
+            compositing_off(),
         ]);
         for own in [&none as &dyn Fn(&str) -> Option<OsString>, &x, &other] {
             assert_eq!(
                 environment_for(System::Linux, Some(&announced), own),
                 set,
-                "what was announced is set whole"
+                "what was announced is set whole, and compositing turned off after it"
             );
         }
-        assert_eq!(environment_for(System::Linux, None, &x), Some(Vec::new()));
+        assert_eq!(
+            environment_for(System::Linux, None, &x),
+            Some(vec![compositing_off()])
+        );
         assert_eq!(
             environment_for(System::Linux, None, &wayland),
-            Some(Vec::new())
+            Some(vec![compositing_off()])
         );
         for own in [&none as &dyn Fn(&str) -> Option<OsString>, &empty, &other] {
             assert_eq!(
@@ -1033,6 +1072,10 @@ mod tests {
                     "{system:?}"
                 );
             }
+            assert!(
+                super::webview_environment(system).is_empty(),
+                "the window's benchmark starts {system:?}'s as the daemon does"
+            );
         }
     }
 }

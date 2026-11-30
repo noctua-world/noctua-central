@@ -284,7 +284,9 @@ impl Drop for Desktop {
 
 impl Desktop {
     /// `binary` started with `--bench` on `display`, handed `home`, its
-    /// standard input and its standard error piped.
+    /// standard input and its standard error piped, and its webview started
+    /// as the daemon starts a desktop's (`nc_daemon::desktop::webview_environment`),
+    /// so the window timed is drawn as the one the daemon starts.
     fn start(binary: &Path, display: &nc_platform::testing::Display, home: &Home) -> Self {
         nc_platform::process::keep_standard_handles_from_children()
             .expect("this process's standard handles are kept from its children");
@@ -295,6 +297,11 @@ impl Desktop {
         )]
         let mut command = Command::new(binary);
         home.handed_to(display.handed_to(&mut command))
+            .envs(
+                nc_daemon::desktop::webview_environment(nc_platform::clipboard::SYSTEM)
+                    .iter()
+                    .copied(),
+            )
             .arg("--bench")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

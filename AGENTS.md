@@ -455,6 +455,16 @@ to its record (`nc_platform::process::Verified`), and the one the daemon started
 its place, once its witness says it is hidden, is shown by `leader.tap`, timed to its frame
 as read off its standard error's file, read again each millisecond while the frame is
 waited for.
+**The window the suite starts is started as the daemon starts a desktop**: its webview's
+variables are the ones `nc_daemon::desktop::webview_environment` names, on Linux
+`WebKitGTK`'s compositing mode off, without which a window kept hidden paid about 300 ms
+at its first show where the GPU is drawn by software — measured on the hosted Linux runner
+as reopenings after a crash at 560 to 590 ms, and at 25 to 37 with it off. **And a window
+asks its daemon again 25 ms after a watch refused because the kernel does not run yet**
+(`nc_desktop::client::again_once`), for a heartbeat at most, where it waited the heartbeat:
+a cold start whose window asked before the kernel ran was two seconds late, measured on the
+hosted Windows runner at 3.2 s, the kernel's state reaching the window at 2.9 s against the
+kernel's running at 1.2, and the slowest of five at 1.0 s once it asked again soon.
 **How many it takes is written once**, as `TAKEN` in `xtask/src/bench.rs`, which the suite
 is told by `NC_DESKTOP_BENCH_TAKES` and takes, and a scenario holding any other count is
 refused before a target is judged.
@@ -5851,9 +5861,19 @@ rather than anything decided for the project, and each is a maintainer's to reop
   before it is not timed; the wait for the display's next refresh is counted nowhere; and
   WebKitGTK times a page to whole milliseconds, so a step's time there is a whole number
   of them. The daemon measured over is the suite's own binary, built as the tests are, and
-  the window measured is the release profile's alone. What the three systems' runners
-  measure is known once they have run it: every number written here was measured on a
-  development machine, under its own `Xvfb`.
+  the window measured is the release profile's alone. **The hosted runners do not hold
+  every target**, measured there with the window started as the daemon starts one and
+  asking again soon (the benchmark, above), the full counts taken: Windows' held each;
+  Linux's, drawn by software on four cores, missed the frame of a filter step at 19 ms
+  at the 95th percentile and of a step on the registries page at 38 to 43 ms; and
+  macOS's, on a virtual machine with no GPU of its own, missed reopenings after a crash
+  at 215 to 772 ms at the 95th percentile from one run to the next, a window shown there
+  first paying for its first drawing as Linux's did, and the frame of a focus change, a
+  filter step and a registries step at 18 to 22 ms, its cold starts taking 1.5 to 3.0 s
+  from one run to the next. So
+  `cargo xtask check --bench` fails on those two runners. Every number written above but
+  these and the ones named as the hosted runners' was measured on a development machine,
+  under its own `Xvfb`.
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as
@@ -6045,7 +6065,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   breakpoint, the sidebar shown), and in the drawer, at the share it keeps until a person
   sets one, from a window 270 pixels tall (measured under `Xvfb` from 250, and by no suite
   on macOS or Windows, where the window's suite presses no key; a shorter one's drawer is
-  shorter than the column, which runs past its bottom); a taller footer — the info line
+  still taller than the column but not than the column and the page's space above it, so
+  the column runs past the drawer's bottom until the drawer's own scroll brings it into
+  view, its name whole there too); a taller footer — the info line
   expanded over a long message, a prompt of several lines — takes what it grew from the
   room the two share, so each holds it from a window taller by as much. Where the drawer
   holds other pages too, a tab panel is as tall as its content and adds no space above what

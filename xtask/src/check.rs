@@ -20233,7 +20233,7 @@ mod the_frozen_path_rule {
         ("daemon/a_recycled_pid_is_never_signalled.rs", 9, 3),
         ("daemon/agent_sessions.rs", 66, 3),
         ("daemon/channels_side_by_side.rs", 13, 5),
-        ("daemon/desktop.rs", 46, 5),
+        ("daemon/desktop.rs", 47, 5),
         ("daemon/device.rs", 22, 5),
         ("daemon/environment.rs", 33, 27),
         ("daemon/every_command_from_the_cli.rs", 47, 2),
@@ -20256,10 +20256,10 @@ mod the_frozen_path_rule {
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
         ("desktop/bench.rs", 23, 2),
-        ("desktop/client.rs", 31, 1),
+        ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
-        ("desktop/following_the_daemon.rs", 11, 2),
+        ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 101, 4),
         ("desktop/host.rs", 235, 15),
         ("desktop/keys.rs", 29, 3),
@@ -23284,8 +23284,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 967 scratches this tree
-    /// builds, 879 of the 967 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 968 scratches this tree
+    /// builds, 880 of the 968 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23380,7 +23380,7 @@ mod the_frozen_path_rule {
         ("daemon/the_binary_prepares_a_profile.rs", 2, 2),
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 2, 1),
-        ("desktop/following_the_daemon.rs", 7, 7),
+        ("desktop/following_the_daemon.rs", 8, 8),
         ("desktop/host.rs", 2, 2),
         ("desktop/main.rs", 2, 2),
         ("desktop/the_window_opens_hidden.rs", 2, 2),
@@ -26462,7 +26462,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26930;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26938;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26481,7 +26481,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9099;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9097;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26515,7 +26515,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [466, 57, 88, 91, 130];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [469, 57, 89, 92, 130];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26532,7 +26532,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35320;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35352;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26550,7 +26550,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1124;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1128;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26586,8 +26586,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1124 of 35,320 are accepted by the first-line
-    /// rule alone, and 832 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1128 of 35,352 are accepted by the first-line
+    /// rule alone, and 837 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26608,8 +26608,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **466 ascending sorts, 57 descending, 88
-    /// swaps, 91 rotations and 130 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **469 ascending sorts, 57 descending, 89
+    /// swaps, 92 rotations and 130 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -39218,7 +39218,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3986] = [
+    static OPERATORS: [(&str, &str, &str); 3993] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -50754,6 +50754,21 @@ Options:
         ),
         (
             "daemon_desktop",
+            "environment_for",
+            "compositing is turned off after what was announced",
+        ),
+        (
+            "daemon_desktop",
+            "environment_for",
+            "compositing is turned off where the daemon's own display is used",
+        ),
+        (
+            "daemon_desktop",
+            "webview_environment",
+            "a desktop on Linux is started with WebKitGTK's compositing off",
+        ),
+        (
+            "daemon_desktop",
             "wanted",
             "a desktop that runs is not started again",
         ),
@@ -54602,6 +54617,22 @@ Options:
             "a lost daemon is asked again after the heartbeat",
         ),
         ("desktop_client", "kept", "a refusal keeps the connection"),
+        (
+            "desktop_client",
+            "again_once",
+            "a daemon whose kernel does not run yet is asked again soon",
+        ),
+        (
+            "desktop_client",
+            "again_once",
+            "only a kernel not running yet is asked again soon",
+        ),
+        (
+            "desktop_client",
+            "again_once",
+            "soon for a heartbeat from the first in a row",
+        ),
+        ("desktop_client", "again_once", "another loss ends the row"),
         (
             "desktop_seat",
             "told",

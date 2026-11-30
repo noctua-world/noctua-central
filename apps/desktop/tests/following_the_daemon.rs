@@ -7,11 +7,15 @@
 //! interface sent is handed back, so what it asked is held as well as what it
 //! read. No daemon process is started.
 
+use core::time::Duration;
+use std::time::Instant;
+
 use nc_canon::Value;
 use nc_desktop::client::{
-    Asker, Flow, Heard, Standing, again_after, environment, follow, found_dead, secret_from,
-    watch_wait,
+    Asker, Flow, Heard, NOT_RUNNING_YET_AGAIN, Standing, again_after, again_once, environment,
+    follow, found_dead, secret_from, watch_wait,
 };
+use nc_ipc::client::Unasked;
 use nc_ipc::testing::{Scratch, Script, Scripted};
 use nc_ipc::{Answer, Note, Refusal, RefusalKind, Request, Token};
 
@@ -167,6 +171,135 @@ fn no_daemon_is_lost_and_asked_again() {
         if lost == 2 { Flow::Stop } else { Flow::Go }
     }));
     assert_eq!(lost, 2);
+}
+
+/// A daemon that answered a watch that its kernel does not run yet is lost,
+/// and asked again soon rather than after the heartbeat, so a window started
+/// with its daemon is drawn from the state its kernel holds once it runs:
+/// twice not running, then the state, all within one heartbeat.
+#[test]
+fn a_daemon_whose_kernel_does_not_run_yet_is_asked_again_soon() {
+    let installed = Scratch::new("soon");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let not_yet = || {
+        Answer::Refused(Refusal {
+            code: nc_catalog::ErrorCode::DaemonNotRunning,
+            kind: RefusalKind::Unavailable,
+            sentence: "the daemon is recovering and does not run its kernel yet".to_owned(),
+        })
+    };
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![
+                vec![not_yet()],
+                vec![not_yet()],
+                vec![changed(1, Some(state(2)))],
+            ],
+        },
+    );
+    let mut heard: Vec<String> = Vec::new();
+    let mut first_lost = None;
+    let mut drawn = None;
+    runtime().block_on(follow(&installed.found, &mut |one| {
+        if matches!(one, Heard::Lost(_)) && first_lost.is_none() {
+            first_lost = Some(Instant::now());
+        }
+        let stop = matches!(one, Heard::Changed(_));
+        if stop {
+            drawn = Some(Instant::now());
+        }
+        heard.push(written(&one));
+        if stop { Flow::Stop } else { Flow::Go }
+    }));
+    assert_eq!(
+        heard,
+        [
+            "reached".to_owned(),
+            "lost".to_owned(),
+            "reached".to_owned(),
+            "lost".to_owned(),
+            "reached".to_owned(),
+            format!("changed 1 {}", state(2).to_canonical()),
+        ]
+    );
+    let waited = drawn.expect("drawn") - first_lost.expect("lost");
+    assert!(
+        waited < again_after(),
+        "a daemon whose kernel did not run yet was asked again only after {waited:?}, a \
+         heartbeat or more"
+    );
+    let wait_ms = u64::try_from(watch_wait().as_millis()).expect("a wait");
+    let watch = Request::Watch {
+        seen: None,
+        wait_ms,
+    };
+    assert_eq!(
+        daemon.heard(),
+        [watch.clone(), watch.clone(), watch],
+        "each connection made again watches having seen nothing"
+    );
+}
+
+/// How soon the daemon is asked again: soon after each answer that its
+/// kernel does not run yet, for a heartbeat from the first of them in a row,
+/// and after the heartbeat once that heartbeat passed and for every other
+/// loss, which ends the row.
+#[test]
+fn a_kernel_not_running_yet_is_asked_again_soon_for_a_heartbeat_at_most() {
+    let refused = |code| {
+        Unasked::Refused(Refusal {
+            code,
+            kind: RefusalKind::Unavailable,
+            sentence: String::new(),
+        })
+    };
+    let not_yet = refused(nc_catalog::ErrorCode::DaemonNotRunning);
+    let heartbeat = again_after();
+    assert!(
+        NOT_RUNNING_YET_AGAIN * 10 <= heartbeat,
+        "soon is a small part of a heartbeat"
+    );
+    let first = Instant::now();
+    let mut since = None;
+    assert_eq!(
+        again_once(&not_yet, &mut since, first),
+        NOT_RUNNING_YET_AGAIN
+    );
+    assert_eq!(since, Some(first), "the row begins at its first answer");
+    assert_eq!(
+        again_once(
+            &not_yet,
+            &mut since,
+            first + (heartbeat.saturating_sub(Duration::from_millis(1)))
+        ),
+        NOT_RUNNING_YET_AGAIN,
+        "soon, within a heartbeat of the first"
+    );
+    assert_eq!(
+        again_once(&not_yet, &mut since, first + heartbeat),
+        heartbeat,
+        "a heartbeat after the first, as any loss"
+    );
+    for other in [
+        refused(nc_catalog::ErrorCode::DaemonStopping),
+        Unasked::Unread(String::new()),
+    ] {
+        assert_eq!(
+            again_once(&other, &mut since, first + heartbeat),
+            heartbeat,
+            "{other:?}"
+        );
+        assert_eq!(since, None, "another loss ends the row: {other:?}");
+    }
+    assert_eq!(
+        again_once(&not_yet, &mut since, first + heartbeat * 2),
+        NOT_RUNNING_YET_AGAIN,
+        "a row begun again"
+    );
 }
 
 /// A command is dispatched as asked, and its answer handed back; a note the
