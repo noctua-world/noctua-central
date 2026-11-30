@@ -86,10 +86,25 @@ const SCROLLED: usize = 8;
 /// It is the height `NOCTUA.md §12.16` says the drawer, at the share it keeps
 /// until a person sets one and with the footer at its least, holds the column
 /// drawn whole beside the list as tall as the entry's name from. Under `Xvfb`
-/// the drawer was measured holding it from 300 pixels, and not at 290; the
-/// twenty more are room for a system that draws a line of type taller, which
-/// no suite measures, since this one presses keys on Linux alone.
-const SHORT: i64 = 320;
+/// the drawer was measured holding it from 250 pixels, alone and among other
+/// pages, and not at 240 alone; the twenty more are room for a system that
+/// draws a line of type taller, which no suite measures, since this one
+/// presses keys on Linux alone.
+const SHORT: i64 = 270;
+
+/// A window wide enough to draw the registries page's column on every system.
+///
+/// It is past the design system's `md` breakpoint, 48 rem, which is 768
+/// pixels at 16 to the rem and 800 under `Xvfb`, where the suite's halving
+/// finds it.
+const WIDE: i64 = 1_024;
+
+/// How many of the catalog's names the suite reads at the column's top.
+///
+/// They are the longest, read in the workspace area of the narrowest window
+/// that draws the column, at the least height, the sidebar shown and the
+/// drawer open below it.
+const LONGEST: usize = 8;
 
 /// A point of the screen inside the window at every size.
 ///
@@ -298,6 +313,43 @@ fn chosen(line: &str, found: &str) -> bool {
     word(line, "pageable")
         .split(';')
         .any(|one| one.starts_with(&format!("{found}*@")))
+}
+
+/// Waits for the window to stop moving what its pages draw.
+///
+/// A drawer asked to slide open moves them over frames, so a message is said
+/// again and again, the window drawing again and saying where its pages'
+/// controls are, until it says the same twice; the message stays said, one
+/// line on the info line.
+fn settled(
+    window: &mut Desktop,
+    ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+) {
+    let deadline = Instant::now() + PATIENCE;
+    let mut earlier = None;
+    let mut said = 0_u32;
+    loop {
+        said += 1;
+        ask(
+            "info.say",
+            Value::object([("text", Value::text(format!("settled {said}")))]),
+        )
+        .expect("a message said");
+        let line = window.until("the window drawn again", |_| true);
+        let now = (
+            word(&line, "paged").to_owned(),
+            word(&line, "pageable").to_owned(),
+        );
+        if earlier.as_ref() == Some(&now) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window never stopped moving its pages: {line}"
+        );
+        earlier = Some(now);
+        std::thread::sleep(READ_EVERY);
+    }
 }
 
 /// An empty object: a command's arguments where it takes none.
@@ -784,6 +836,83 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
          out of view in the window at its least height: {least}"
     );
     assert!(whole(&least), "{least}");
+    // **And however many lines its name takes**: with the sidebar shown, in
+    // the narrowest window the column is drawn in, a long name breaks onto
+    // a second line, and the column, as short there as the least height and
+    // the drawer leave it, still holds it whole at its top. That width is
+    // found by halving, since a system draws the `md` breakpoint at the width
+    // its type is scaled to; then each of the catalog's longest names is
+    // listed by the prompt's text and the keyboard put on it.
+    ask("sidebar.show", none()).expect("the sidebar shown");
+    let (mut narrow, mut wide) = (i64::from(nc_catalog::KERNEL.shell_window_min_width), WIDE);
+    let mut drawn_at = |width: i64| {
+        ask("window.resize", sized(width, lowest)).expect("the window resized");
+        let line = window.until("the window resized", |line| {
+            word(line, "page") == format!("{width}x{lowest}") && registries_of(line).is_some()
+        });
+        registries_of(&line).is_some_and(|(_, _, seen)| seen != "-")
+    };
+    assert!(
+        drawn_at(wide) && !drawn_at(narrow),
+        "the column is drawn {WIDE} pixels wide and not at the least width"
+    );
+    while wide - narrow > 1 {
+        let width = i64::midpoint(narrow, wide);
+        if drawn_at(width) {
+            wide = width;
+        } else {
+            narrow = width;
+        }
+    }
+    // The halving may have left the window at that width already, so the
+    // window is drawn again by a message said rather than by the resize.
+    ask("window.resize", sized(wide, lowest))
+        .expect("the window at its narrowest with the column, and its least height");
+    settled(&mut window, &mut ask);
+    let mut longest: Vec<&nc_desktop::pages::Registered> =
+        nc_desktop::pages::registered().iter().collect();
+    longest.sort_by_key(|entry| std::cmp::Reverse(entry.name.chars().count()));
+    for entry in longest.into_iter().take(LONGEST) {
+        ask(
+            "prompt.set",
+            Value::object([(
+                "text",
+                Value::text(format!("{} {}", entry.name, entry.registry)),
+            )]),
+        )
+        .expect("the prompt listing the entry");
+        ask(
+            "shell.hover",
+            Value::object([
+                ("by", Value::text("keyboard")),
+                ("target", Value::text(&entry.value)),
+            ]),
+        )
+        .expect("the keyboard on the entry");
+        let long = window.until("the entry of a long name drawn whole", |line| {
+            whole_of(line).as_ref() == Some(&entry.value)
+        });
+        let (_, _, seen) = registries_of(&long).expect("the workspace area's registries page");
+        assert!(
+            word(&long, "page") == format!("{wide}x{lowest}")
+                && word(&long, "shows").split(',').any(|one| one == "sidebar"),
+            "{long}"
+        );
+        assert_eq!(
+            seen, "1",
+            "`{}`, drawn whole beside the workspace area's list with the sidebar shown, the \
+             window {wide} pixels wide, the narrowest with the column, and at its least height, \
+             the drawer open below it, is cut by the column: {long}",
+            entry.name
+        );
+        assert!(whole(&long), "{long}");
+    }
+    ask("prompt.clear", none()).expect("the prompt cleared");
+    ask("info.clear", none()).expect("the message cleared");
+    ask("sidebar.hide", none()).expect("the sidebar hidden");
+    window.until("the sidebar hidden", |line| {
+        !word(line, "shows").split(',').any(|one| one == "sidebar")
+    });
     for _ in 0..2 {
         ask("page.close", Value::object([("in", Value::text("drawer"))]))
             .expect("a page of the drawer closed");

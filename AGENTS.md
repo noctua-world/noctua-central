@@ -6035,22 +6035,29 @@ rather than anything decided for the project, and each is a maintainer's to reop
   opens at its top for each entry it comes to hold, however far it was scrolled for the one
   before (`page::SCRIPT`, which reads the entry off `data-noctua-whole`), so a keyboard
   walking the list keeps the entry drawn whole in view, its name whole at the column's top.
-  With the footer at its least — the info line folded, the prompt one line — that holds in
-  the workspace area at every height the window takes, the drawer open below it or not, and
-  in the drawer, at the share it keeps until a person sets one, from a window 320 pixels
-  tall (measured under `Xvfb` from 300, and by no suite on macOS or Windows, where the
-  window's suite presses no key; a shorter one's drawer draws the column shorter than the
-  name); a taller footer — the info line expanded over a long message, a prompt of several
-  lines — takes what it grew from the room the two share, so each holds it from a window
-  taller by as much. Where the drawer holds other pages too, a tab panel is as tall as its
-  content and adds no space above what it holds (`drawer::TheDrawer`), so the page is as
-  tall there as in a drawer holding it alone. The window's suite walks it past its first
-  screen and reads the column there, a control a box scrolled above the page read with its
-  middle below zero, scrolls the column in the least height the window takes and walks the
-  list back to the entry before, reading its name at the column's top, opens it in the
-  drawer alone of a window 320 pixels tall and in a drawer holding a help page there,
-  walking it, and reads the workspace area's in the least height the window takes, the
-  drawer open below it;
+  The column is never shorter than the name, however many lines it breaks onto: the list
+  asks the row for no height of its own (`contain-size`) and the column for the name's
+  alone, what the entry holds below the name standing in a box of no height whose overflow
+  the column scrolls (`pages::Whole`). With the footer at its least — the info line folded,
+  the prompt one line — that holds in the workspace area at every height the window takes,
+  the sidebar shown or not and the drawer open below it or not, for a name of two lines at
+  most, as the catalog's longest are where the column is narrowest (the window at the `md`
+  breakpoint, the sidebar shown), and in the drawer, at the share it keeps until a person
+  sets one, from a window 270 pixels tall (measured under `Xvfb` from 250, and by no suite
+  on macOS or Windows, where the window's suite presses no key; a shorter one's drawer is
+  shorter than the column, which runs past its bottom); a taller footer — the info line
+  expanded over a long message, a prompt of several lines — takes what it grew from the
+  room the two share, so each holds it from a window taller by as much. Where the drawer
+  holds other pages too, a tab panel is as tall as its content and adds no space above what
+  it holds (`drawer::TheDrawer`), so the page is as tall there as in a drawer holding it
+  alone. The window's suite walks it past its first screen and reads the column there, a
+  control a box scrolled above the page read with its middle below zero, scrolls the column
+  in the least height the window takes and walks the list back to the entry before,
+  reading its name at the column's top, opens it in the drawer alone of a window 270 pixels
+  tall and in a drawer holding a help page there, walking it, and reads the workspace
+  area's in the least height the window takes, the drawer open below it — and there, the
+  sidebar shown and the window at the narrowest width that draws the column, which it finds
+  by halving, the catalog's eight longest names;
   the sidebar and the settings, help and dev lists are filtered by nothing yet
   (`NOCTUA.md §12.7`). A denial is drawn on the page for whoever is refused — the
   kernel's suite holds which people, accounts, devices and agents are — and the real

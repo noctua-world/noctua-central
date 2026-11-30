@@ -13593,8 +13593,8 @@ WEAKENINGS = [
      "                .or_else(|| found.first())",
      "                .or_else(|| None)"),
     ("desktop_pages", "Listed", "an entry is drawn whole beside the list only where there is room",
-     "\"hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto\"",
-     "\"flex flex-col flex-1 gap-2 md:overflow-y-auto\""),
+     "\"hidden md:flex md:flex-col flex-1 md:overflow-y-auto\"",
+     "\"flex flex-col flex-1 md:overflow-y-auto\""),
     ("desktop_pages", "entries_of", "a table under an entry makes entries of its members alone",
      "                                        .is_none_or(|member| named.starts_with(member))",
      "                                        .is_none_or(|_| true)"),
@@ -13677,11 +13677,11 @@ WEAKENINGS = [
      "    let filled = matches!(shows, Shows::Registries { .. });",
      "    let filled = true;"),
     ("desktop_pages", "Listed", "the list and the column fill the height of the page",
-     "\"flex flex-row gap-8 md:min-h-0 md:flex-1\"",
+     "\"flex flex-row gap-8 md:flex-1\"",
      "\"flex flex-row gap-8\""),
     ("desktop_pages", "Listed", "the list scrolls in a box of its own beside the entry drawn whole",
-     "\"flex flex-1 flex-col gap-4 md:overflow-y-auto\"",
-     "\"flex flex-1 flex-col gap-4\""),
+     "\"flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto\"",
+     "\"flex flex-1 flex-col gap-4 md:contain-size\""),
     ("desktop_pages", "Listed", "the column drawn whole is a stop of the keyboard",
      "                    tabindex: \"0\",\n",
      ""),
@@ -13715,7 +13715,7 @@ WEAKENINGS = [
     # beside it open their boxes with none, so the drawer's share of a short
     # window holds the entry's name whole. Killed by `drawer::`'s panels test
     # and `pages::`' registries tests; the window's own suite walks the page in
-    # the drawer of a window 320 pixels tall.
+    # the drawer of a window 270 pixels tall.
     ("desktop_drawer", "TheDrawer", "a tab panel adds no space above what it holds",
      "TabPanel { name: TABS, value, class: \"h-full pbs-0\",",
      "TabPanel { name: TABS, value, class: \"h-full\","),
@@ -13729,8 +13729,8 @@ WEAKENINGS = [
      "                Whole { place, entry, beside: false }",
      "                Whole { place, entry, beside: true }"),
     ("desktop_pages", "Whole", "an entry's name beside the list opens the column with no space above it",
-     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0\", Code { \"{name}\" } }",
-     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { \"{name}\" } }"),
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0 mbe-0\", Code { \"{name}\" } }",
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbe-0\", Code { \"{name}\" } }"),
     # Repair of the column beside the registries page's list kept at the scroll
     # a person gave it: a draw that brings it to another entry scrolls it back
     # to its top. Killed by `page::`'s script test; the window's own suite
@@ -13741,6 +13741,22 @@ WEAKENINGS = [
     ("desktop_page", "SCRIPT", "a column's scroll is said as it stands",
      "        return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));",
      "        return ':' + Math.round(0) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));"),
+    # Repair of the column beside the registries page's list cutting a name
+    # that breaks onto two lines: the row is no shorter than the entry's name,
+    # since the list asks it for no height of its own and the column for the
+    # name's alone, what the entry holds below the name in a box of no height.
+    # Killed by `pages::`' registries tests; the window's own suite reads the
+    # catalog's longest names with the sidebar shown in the narrowest window
+    # that draws the column, at its least height and the drawer open.
+    ("desktop_pages", "Listed", "the list asks the row it stands in for no height of its own",
+     "\"flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto\"",
+     "\"flex flex-1 flex-col gap-4 md:overflow-y-auto\""),
+    ("desktop_pages", "Whole", "an entry's name beside the list leaves no space below it in the column",
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0 mbe-0\", Code { \"{name}\" } }",
+     "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0\", Code { \"{name}\" } }"),
+    ("desktop_pages", "Whole", "what an entry holds below its name beside the list asks the column for no height",
+     "            div { class: \"h-0\",\n",
+     "            div { class: \"\",\n"),
 ]
 
 # **Every member tree, as `MEMBER_TREES` in `xtask/src/members.rs` names them**,

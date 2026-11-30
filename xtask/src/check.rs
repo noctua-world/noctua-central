@@ -20276,7 +20276,7 @@ mod the_frozen_path_rule {
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 56, 6),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
-        ("desktop/the_window_draws_its_pages.rs", 33, 3),
+        ("desktop/the_window_draws_its_pages.rs", 36, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -26462,7 +26462,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26924;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26930;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26532,7 +26532,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35305;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35320;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26586,7 +26586,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1124 of 35,305 are accepted by the first-line
+    /// rules the gates apply: **1124 of 35,320 are accepted by the first-line
     /// rule alone, and 832 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -39218,7 +39218,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3983] = [
+    static OPERATORS: [(&str, &str, &str); 3986] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -57182,6 +57182,21 @@ Options:
             "desktop_page",
             "SCRIPT",
             "a column's scroll is said as it stands",
+        ),
+        (
+            "desktop_pages",
+            "Listed",
+            "the list asks the row it stands in for no height of its own",
+        ),
+        (
+            "desktop_pages",
+            "Whole",
+            "an entry's name beside the list leaves no space below it in the column",
+        ),
+        (
+            "desktop_pages",
+            "Whole",
+            "what an entry holds below its name beside the list asks the column for no height",
         ),
     ];
 

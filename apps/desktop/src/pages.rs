@@ -2245,24 +2245,34 @@ fn shown_as(shows: &Shows) -> String {
 /// and **the column opens at its top for each entry it comes to hold**,
 /// however far a person scrolled it for the one before, the page's script
 /// reading which entry it holds off `data-noctua-whole`
-/// (`crate::page::SCRIPT`), so the column holds the entry's name whole
-/// wherever it is as tall as the name's line. With the footer at its least,
-/// its info line folded and its prompt one line, that is in the workspace
-/// area at every height the window takes, the drawer open below it or not,
-/// and in the drawer, at the share it keeps until a person sets one, from a
-/// window 320 pixels tall, alone in it or among other pages. A taller footer
+/// (`crate::page::SCRIPT`). **And the column is never shorter than the
+/// entry's name**, however many lines the name breaks onto in it: the list
+/// asks the row for no height of its own (`contain-size`) and the column for
+/// the name's alone, what the entry holds below the name standing in a box of
+/// no height whose overflow the column scrolls ([`Whole`]), and the row is no
+/// shorter than what it holds asks. So the column holds the entry's name
+/// whole wherever its area holds the name below the page's own space. With
+/// the footer at its least, its info line folded and its prompt one line,
+/// that is in the workspace area at every height the window takes, the
+/// sidebar shown or not and the drawer open below it or not, for a name of
+/// two lines at most — as the catalog's longest are where the column is
+/// narrowest, the window at the `md` breakpoint and the sidebar shown — and
+/// in the drawer, at the share it keeps until a person sets one, from a
+/// window 270 pixels tall, alone in it or among other pages. A taller footer
 /// — the info line expanded over a long message, a prompt of several lines —
 /// takes what it grew from the room the two share (`crate::drawer`), so each
 /// holds it from a window taller by as much. The window's suite reads the
-/// workspace area's at the least height, scrolled and walked, and walks the
-/// drawer's at 320, on Linux alone, where it presses keys: under `Xvfb` the
-/// drawer was measured holding it from 300, and no suite measures it on
-/// macOS or Windows. A shorter drawer draws the column shorter than the name,
-/// the rest of it reached by the column's own scroll. The column is a stop of
-/// the keyboard, named by the entry's name, since the system's webview gives
-/// a box that scrolls no stop of its own and an entry may be taller than the
-/// column. Narrower, the column is not drawn, the page is as tall as what it
-/// holds and the area around it scrolls it, and the entry chosen opens alone.
+/// workspace area's at the least height, scrolled and walked, and there the
+/// catalog's eight longest names with the sidebar shown in the narrowest
+/// window that draws the column, and walks the drawer's at 270, on Linux
+/// alone, where it presses keys: under `Xvfb` the drawer was measured holding
+/// it from 250, and no suite measures it on macOS or Windows. A shorter
+/// drawer is shorter than the column, which stays as tall as the name and
+/// runs past the drawer's bottom. The column is a stop of the keyboard, named
+/// by the entry's name, since the system's webview gives a box that scrolls
+/// no stop of its own and an entry may be taller than the column. Narrower,
+/// the column is not drawn, the page is as tall as what it holds and the area
+/// around it scrolls it, and the entry chosen opens alone.
 #[component]
 fn Listed(
     place: Place,
@@ -2283,8 +2293,8 @@ fn Listed(
         )
     });
     rsx! {
-        div { class: "flex flex-row gap-8 md:min-h-0 md:flex-1",
-            div { class: "flex flex-1 flex-col gap-4 md:overflow-y-auto",
+        div { class: "flex flex-row gap-8 md:flex-1",
+            div { class: "flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto",
                 Heading { level: HeadingLevel::_1, size: HeadingSize::H2, class: "mbs-0", "{heading}" }
                 if let Some(more) = more {
                     Paragraph { tone: ParagraphTone::Muted, "{more}" }
@@ -2302,7 +2312,7 @@ fn Listed(
                 }
             }
             if let Some(entry) = whole {
-                div { class: "hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto",
+                div { class: "hidden md:flex md:flex-col flex-1 md:overflow-y-auto",
                     tabindex: "0",
                     role: "region",
                     "aria-label": "{entry.name}",
@@ -2322,8 +2332,13 @@ fn Listed(
 /// **Drawn `beside` the list, its name opens the column with no space above
 /// it**: the design system's heading holds a space of its own above it,
 /// about as tall as the heading, with which a column the drawer's share
-/// leaves short drew the entry's name out of view ([`Listed`]). Drawn alone,
-/// it opens its page as every page's heading does.
+/// leaves short drew the entry's name out of view ([`Listed`]). **And with
+/// none below it**, everything else it holds in a box of no height after it,
+/// which the column's scroll reaches as it reaches any of its overflow: so
+/// what the column asks of the row it stands in is the name's height alone,
+/// however many lines the name breaks onto, and the row is never shorter
+/// than the name. Drawn alone, it opens its page as every page's heading
+/// does.
 #[component]
 fn Whole(place: Place, entry: Registered, beside: bool) -> Element {
     let Registered {
@@ -2333,12 +2348,7 @@ fn Whole(place: Place, entry: Registered, beside: bool) -> Element {
         holds,
     } = entry;
     let at = value.replace('/', "-");
-    rsx! {
-        if beside {
-            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: "mbs-0", Code { "{name}" } }
-        } else {
-            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { "{name}" } }
-        }
+    let rest = rsx! {
         Paragraph { tone: ParagraphTone::Muted, "{registry}" }
         for (index, held) in holds.into_iter().enumerate() {
             match held {
@@ -2375,6 +2385,17 @@ fn Whole(place: Place, entry: Registered, beside: bool) -> Element {
                     CodeBlock { code: text, language: (!info.is_empty()).then_some(info) }
                 },
             }
+        }
+    };
+    rsx! {
+        if beside {
+            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: "mbs-0 mbe-0", Code { "{name}" } }
+            div { class: "h-0",
+                div { class: "flex flex-col gap-2 pbs-8", {rest} }
+            }
+        } else {
+            Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { "{name}" } }
+            {rest}
         }
     }
 }
@@ -4479,18 +4500,24 @@ pub(crate) mod tests {
         for part in [
             "noctua-w-registries",
             "class=\"box-border flex flex-col gap-4 p-4 md:h-full\"",
-            "class=\"flex flex-row gap-8 md:min-h-0 md:flex-1\"",
-            "class=\"flex flex-1 flex-col gap-4 md:overflow-y-auto\"",
-            "class=\"hidden md:flex md:flex-col flex-1 gap-2 md:overflow-y-auto\" \
+            // The row is as tall as the entry's name at least: the list
+            // asks it for no height of its own, and the column for the name's
+            // alone.
+            "class=\"flex flex-row gap-8 md:flex-1\"",
+            "class=\"flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto\"",
+            "class=\"hidden md:flex md:flex-col flex-1 md:overflow-y-auto\" \
              tabindex=\"0\" role=\"region\" aria-label=\"pump_every_ms\"",
             &format!("data-noctua-whole=\"{}\"", pump.value),
             // The list's heading and the entry's name each open their box
-            // with no space above them: the column starts with the name.
+            // with no space above them: the column starts with the name, and
+            // the name leaves no space below it either, what the entry holds
+            // after it standing in a box of no height.
             "md:overflow-y-auto\"><h1 class=\"nd-heading mbs-0\"",
             &format!(
-                "data-noctua-whole=\"{}\"><h2 class=\"nd-heading mbs-0\"",
+                "data-noctua-whole=\"{}\"><h2 class=\"nd-heading mbs-0 mbe-0\"",
                 pump.value
             ),
+            "</h2><div class=\"h-0\"><div class=\"flex flex-col gap-2 pbs-8\"><p",
             "Limits",
             &format!(
                 "data-noctua-page=\"registries:{}:{}\"",
@@ -4616,7 +4643,9 @@ pub(crate) mod tests {
         // Alone, its name opens its page as every page's heading does, the
         // design system's space above it kept.
         assert!(
-            written.contains("<h2 class=\"nd-heading\"") && !written.contains("mbs-0"),
+            written.contains("<h2 class=\"nd-heading\"")
+                && !written.contains("mbs-0")
+                && !written.contains("class=\"h-0\""),
             "{written}"
         );
         assert_eq!(
