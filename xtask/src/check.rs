@@ -20265,7 +20265,7 @@ mod the_frozen_path_rule {
         ("desktop/host.rs", 237, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
-        ("desktop/main.rs", 32, 6),
+        ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
@@ -26463,7 +26463,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26964;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26977;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26482,7 +26482,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9105;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9106;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26533,7 +26533,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35427;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35446;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26587,7 +26587,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1133 of 35,427 are accepted by the first-line
+    /// rules the gates apply: **1133 of 35,446 are accepted by the first-line
     /// rule alone, and 842 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -39220,7 +39220,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4003] = [
+    static OPERATORS: [(&str, &str, &str); 4008] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -53956,6 +53956,31 @@ Options:
             "desktop_main",
             "starts_again",
             "an invocation not answered is never run again",
+        ),
+        (
+            "desktop_main",
+            "again_as",
+            "the run again is started with a desktop's variables",
+        ),
+        (
+            "desktop_main",
+            "again_as",
+            "the run again is asked what this process was asked",
+        ),
+        (
+            "desktop_main",
+            "ran_again",
+            "a run again is answered with its own exit code",
+        ),
+        (
+            "desktop_main",
+            "ran_again",
+            "an exit code no byte holds is passed on as none",
+        ),
+        (
+            "desktop_main",
+            "ran_again",
+            "a run again with no exit code to pass on is refused",
         ),
         ("desktop_mirror", "id", "an identifier is one at least"),
         (

@@ -321,10 +321,10 @@ pub const FSYNC_STOPS_SHORT_OF_THE_DISK: bool = cfg!(target_os = "macos");
 /// and by the desktop where its starter did not**: the desktop cannot set
 /// them on itself, since setting a running process's environment is
 /// `unsafe`, nor through `wry`, which has no setting for them; so the daemon
-/// starts each desktop with them, the window's suites start theirs as the
-/// daemon does, and the desktop's binary started without them — a probe run
-/// by hand — starts itself again with them, so every window it opens is
-/// drawn as the one that ships.
+/// starts each desktop with them, the window's suites but the probe's start
+/// theirs as the daemon does, and the desktop's binary started without them —
+/// a probe run by hand, as the probe's suite starts it — starts itself again
+/// with them, so every window it opens is drawn as the one that ships.
 #[must_use]
 pub const fn webview_environment(
     system: clipboard::System,

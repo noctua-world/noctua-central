@@ -32,12 +32,15 @@
 //! started with (`nc_platform::webview_environment` — on Linux `WebKitGTK`'s
 //! compositing off), and a process started without one of them — a probe run
 //! by hand — answers nothing itself and runs this executable again with them
-//! set, answering with its exit code. A probe whose windows were opened
-//! without them is exit code 1, naming each, so a probe never answers for an
-//! engine the interface does not run in.
+//! set, answering with its exit code, or with 1 and why where it ended with
+//! none this process can pass on. A probe whose windows were opened without
+//! them is exit code 1, naming each, so a probe never answers for an engine
+//! the interface does not run in.
 //!
 //! **Which invocation is answered, and with which exit code, is decided by
-//! functions this file's own tests call**, so a weakening of either is judged
+//! functions this file's own tests call** — a run again's too: what it is
+//! asked and with which variables ([`again_as`]), and the exit code its end
+//! is answered with ([`ran_again`]) — so a weakening of either is judged
 //! without running the binary.
 
 #![windows_subsystem = "windows"]
@@ -71,7 +74,7 @@ fn main() -> ExitCode {
         |name| std::env::var_os(name),
     );
     let (code, line) = if starts_again(&arguments, &unset) {
-        again(&arguments, &unset)
+        ran_again(again(&arguments, &unset), &unset)
     } else {
         let (code, line) = answer(&arguments, std::env::current_exe, &unset);
         (code, Some(line))
@@ -112,55 +115,81 @@ fn set_as(unset: &[(&str, &str)]) -> String {
         .join(", ")
 }
 
-/// The exit code this executable answers `arguments` with, run again with
-/// each variable of `unset` set at its value, as the daemon starts a desktop,
-/// on this process's own standard streams — so what it says is its own — or
-/// 1 and why it could not be run again or ended with no exit code.
+/// How this executable, run again by [`again`], ended, for [`ran_again`].
+#[derive(Debug)]
+enum Ended {
+    /// The system could not say which executable this is.
+    Unnamed(std::io::Error),
+    /// It could not be run.
+    Unrun(std::io::Error),
+    /// It ran: its exit code, if it has one, and how the system says it ended.
+    Ran(Option<i32>, String),
+}
+
+/// This executable run again with a desktop's variables, and how it ended.
+///
+/// It is run with `arguments` and each variable of `unset` at its value
+/// ([`again_as`]), and waited for.
 ///
 /// **It runs once**: the process run again holds every variable at its
 /// value, so [`starts_again`] answers no there.
+fn again(arguments: &[OsString], unset: &[(&str, &str)]) -> Ended {
+    let executable = match std::env::current_exe() {
+        Ok(executable) => executable,
+        Err(error) => return Ended::Unnamed(error),
+    };
+    match again_as(executable, arguments, unset).status() {
+        Ok(status) => Ended::Ran(status.code(), status.to_string()),
+        Err(error) => Ended::Unrun(error),
+    }
+}
+
+/// `executable` to be run again as the daemon starts a desktop.
+///
+/// It is asked what this process was asked, `arguments`, with each variable
+/// of `unset` set at its value and every other this process's own, on this
+/// process's own standard streams, so what it says is its own.
 #[expect(
     clippy::disallowed_methods,
     reason = "this binary run again as the daemon starts a desktop, on this process's own \
               streams: what it writes is what this process would have written"
 )]
-fn again(arguments: &[OsString], unset: &[(&str, &str)]) -> (u8, Option<String>) {
-    let executable = match std::env::current_exe() {
-        Ok(executable) => executable,
-        Err(error) => {
-            return (
-                REFUSED,
-                Some(format!(
-                    "noctua-desktop: the system could not say which executable this is, to run \
-                     it again with {}: {error}",
-                    set_as(unset)
-                )),
-            );
-        }
-    };
-    match std::process::Command::new(executable)
-        .args(arguments)
-        .envs(unset.iter().copied())
-        .status()
-    {
-        Ok(status) => match status.code().and_then(|code| u8::try_from(code).ok()) {
-            Some(code) => (code, None),
-            None => (
-                REFUSED,
-                Some(format!(
-                    "noctua-desktop: run again with {}, it ended with no exit code: {status}",
-                    set_as(unset)
-                )),
+fn again_as(
+    executable: PathBuf,
+    arguments: &[OsString],
+    unset: &[(&str, &str)],
+) -> std::process::Command {
+    let mut command = std::process::Command::new(executable);
+    command.args(arguments).envs(unset.iter().copied());
+    command
+}
+
+/// What this process answers once this executable, run again, has `ended`.
+///
+/// Its own exit code and no line, since what it had to say it said itself;
+/// or 1 and why, naming each variable of `unset` it was run again with,
+/// where it could not be run or ended with no exit code this process can
+/// pass on — killed by a signal, or with a code no byte holds.
+fn ran_again(ended: Ended, unset: &[(&str, &str)]) -> (u8, Option<String>) {
+    let why = match ended {
+        Ended::Ran(code, status) => match code.and_then(|code| u8::try_from(code).ok()) {
+            Some(code) => return (code, None),
+            None => format!(
+                "run again with {}, it ended with no exit code this process can pass on: \
+                 {status}",
+                set_as(unset)
             ),
         },
-        Err(error) => (
-            REFUSED,
-            Some(format!(
-                "noctua-desktop: could not run itself again with {}: {error}",
-                set_as(unset)
-            )),
+        Ended::Unnamed(error) => format!(
+            "the system could not say which executable this is, to run it again with {}: \
+             {error}",
+            set_as(unset)
         ),
-    }
+        Ended::Unrun(error) => {
+            format!("could not run itself again with {}: {error}", set_as(unset))
+        }
+    };
+    (REFUSED, Some(format!("noctua-desktop: {why}")))
 }
 
 /// An invocation this build answers.
@@ -453,7 +482,7 @@ fn say(line: &str) {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::path::PathBuf;
 
     use nc_desktop::host::{Exercised, Probed, Seen};
@@ -898,5 +927,82 @@ mod tests {
             super::set_as(&[("ONE", "1"), ("TWO", "two")]),
             "`ONE=1`, `TWO=two`"
         );
+    }
+
+    /// This executable run again is asked what this process was asked.
+    ///
+    /// Each variable a desktop is started with is set at its value, and
+    /// nothing else is set: without them it would start itself again in turn.
+    #[test]
+    fn the_run_again_is_asked_the_same_with_a_desktops_variables() {
+        let unset = [("TWO", "two"), ("ONE", "1")];
+        for asked in [&[][..], &["--probe"], &["--bench"]] {
+            let command = super::again_as(PathBuf::from("noctua-desktop"), &words(asked), &unset);
+            assert_eq!(command.get_program(), "noctua-desktop", "{asked:?}");
+            assert_eq!(command.get_args().collect::<Vec<_>>(), asked, "{asked:?}");
+            let mut set: Vec<_> = command.get_envs().collect();
+            set.sort_unstable();
+            assert_eq!(
+                set,
+                [
+                    (OsStr::new("ONE"), Some(OsStr::new("1"))),
+                    (OsStr::new("TWO"), Some(OsStr::new("two"))),
+                ],
+                "{asked:?}"
+            );
+        }
+    }
+
+    /// A run again is answered with its own exit code, whatever it is.
+    ///
+    /// And with no line, what it had to say being said. One that could not be
+    /// run, or ended with no exit code a process can pass on — killed by a
+    /// signal, or with a code no byte holds — is exit code 1, saying why and
+    /// with which variables it was run.
+    #[test]
+    fn a_run_again_is_answered_with_its_own_exit_code() {
+        let unset = [("WEBKIT_DISABLE_COMPOSITING_MODE", "1")];
+        for code in [0_u8, 1, 2, 101, 255] {
+            assert_eq!(
+                super::ran_again(
+                    super::Ended::Ran(Some(i32::from(code)), format!("exit status: {code}")),
+                    &unset
+                ),
+                (code, None),
+                "{code}"
+            );
+        }
+        for (ended, said) in [
+            (
+                super::Ended::Ran(None, "signal: 9 (SIGKILL)".to_owned()),
+                "run again with `WEBKIT_DISABLE_COMPOSITING_MODE=1`, it ended with no exit code \
+                 this process can pass on: signal: 9 (SIGKILL)",
+            ),
+            (
+                super::Ended::Ran(Some(256), "exit status: 256".to_owned()),
+                "it ended with no exit code this process can pass on: exit status: 256",
+            ),
+            (
+                super::Ended::Ran(Some(-1_073_741_819), "exit code: 0xc0000005".to_owned()),
+                "it ended with no exit code this process can pass on: exit code: 0xc0000005",
+            ),
+            (
+                super::Ended::Unrun(std::io::Error::from(std::io::ErrorKind::NotFound)),
+                "could not run itself again with `WEBKIT_DISABLE_COMPOSITING_MODE=1`: ",
+            ),
+            (
+                super::Ended::Unnamed(std::io::Error::from(std::io::ErrorKind::NotFound)),
+                "the system could not say which executable this is, to run it again with \
+                 `WEBKIT_DISABLE_COMPOSITING_MODE=1`: ",
+            ),
+        ] {
+            let (code, line) = super::ran_again(ended, &unset);
+            assert_eq!(code, 1, "{said}: {line:?}");
+            let line = line.unwrap_or_default();
+            assert!(
+                line.starts_with("noctua-desktop: ") && line.contains(said),
+                "{said}: {line}"
+            );
+        }
     }
 }
