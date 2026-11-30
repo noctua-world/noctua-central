@@ -13731,6 +13731,16 @@ WEAKENINGS = [
     ("desktop_pages", "Whole", "an entry's name beside the list opens the column with no space above it",
      "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, class: \"mbs-0\", Code { \"{name}\" } }",
      "Heading { level: HeadingLevel::_2, size: HeadingSize::H3, Code { \"{name}\" } }"),
+    # Repair of the column beside the registries page's list kept at the scroll
+    # a person gave it: a draw that brings it to another entry scrolls it back
+    # to its top. Killed by `page::`'s script test; the window's own suite
+    # scrolls the column and walks the list back to the entry before.
+    ("desktop_page", "SCRIPT", "a column drawn for another entry opens at its top",
+     "    if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') !== next.getAttribute('data-noctua-whole')) live.scrollTop = 0;",
+     "    if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') !== next.getAttribute('data-noctua-whole')) live.scrollTop = live.scrollTop;"),
+    ("desktop_page", "SCRIPT", "a column's scroll is said as it stands",
+     "        return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));",
+     "        return ':' + Math.round(0) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));"),
 ]
 
 # **Every member tree, as `MEMBER_TREES` in `xtask/src/members.rs` names them**,

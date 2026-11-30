@@ -295,6 +295,12 @@ pub const DRAFT: &str = "draft";
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
 /// naming no element of the page is taken off whatever holds it — the prompt
 /// that named a list a draw closed.
+///
+/// **A column drawn for another entry opens at its top**: an element that
+/// says which entry it draws whole (`data-noctua-whole`, the registries
+/// page's column, `crate::pages`) and is brought to another is scrolled back
+/// to its start, since it is the element kept, and the scroll a person gave
+/// it for the entry before would hold the next one's name above its top.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
@@ -577,6 +583,7 @@ pub const SCRIPT: &str = r"(() => {
     for (let at = after.length; at < before.length; at += 1) {
       if (lives[at]) lives[at].remove();
     }
+    if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') !== next.getAttribute('data-noctua-whole')) live.scrollTop = 0;
   };
   window.noctua = {
     draw(markup) {
@@ -784,8 +791,13 @@ pub const SCRIPT: &str = r"(() => {
         const start = column.firstElementChild;
         return ':' + bit(whole(column) && start !== null && whole(start));
       };
+      const scrolled = (page) => {
+        const column = page.querySelector('[data-noctua-whole]');
+        if (!column || !rendered(column)) return '';
+        return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));
+      };
       const paged = Array.from(root.querySelectorAll(PAGES)).filter(rendered)
-        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page') + beside(one));
+        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page') + beside(one) + scrolled(one));
       const drew = (capture) => {
         const recorded = capture.querySelector(':scope > input[type=hidden]');
         return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
@@ -1197,7 +1209,13 @@ pub(crate) mod tests {
             "const column = page.querySelector('[data-noctua-whole]');",
             "if (!rendered(column)) return ':-';",
             "return ':' + bit(whole(column) && start !== null && whole(start));",
-            "one.getAttribute('data-noctua-page') + beside(one));",
+            // And how far that column is scrolled from its top, and can be.
+            "return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, \
+             Math.round(column.scrollHeight - column.clientHeight));",
+            "one.getAttribute('data-noctua-page') + beside(one) + scrolled(one));",
+            // A column drawn for another entry opens at its top.
+            "if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') \
+             !== next.getAttribute('data-noctua-whole')) live.scrollTop = 0;",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }

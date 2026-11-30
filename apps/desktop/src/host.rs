@@ -332,7 +332,9 @@ pub struct Witnessed {
     ///
     /// After a page that draws an entry whole beside its list comes `:1`
     /// where that column and its start stand wholly in view, `:0` where they
-    /// do not, and `:-` where the column is not drawn.
+    /// do not, and `:-` where the column is not drawn; and after a column
+    /// drawn, how far it is scrolled from its top and how far it can be, each
+    /// as `:<pixels>` in CSS pixels.
     pub paged: Vec<String>,
     /// Every control of those pages, by what it is found by — an option as
     /// `<list>=<value>`, a `*` after it where it is the list's answer; a
@@ -5348,12 +5350,14 @@ pub(crate) mod tests {
     /// Its middle is written below zero where it is left of the page's corner
     /// or above it — a list walked down, its first options above the page's
     /// top, or a surface taller than its area — so the line a test reads
-    /// stays whole; and a middle in any other shape is refused as before.
+    /// stays whole; and a middle in any other shape is refused as before. A
+    /// page beside it says how far the column it draws an entry whole in is
+    /// scrolled and can be, which is read as written.
     #[test]
     fn a_control_scrolled_out_of_view_is_read_with_its_middle_below_zero() {
         let seen = said(
             "seen 800 600 1 1 1 1 workspace footer,workspace 3@-5,-6 surface-1#/@-7,8 en/light \
-             w:registries:960:limits/0:1 \
+             w:registries:960:limits/0:1:0:33 \
              noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433",
         );
         let Some(Said::Seen(seen)) = seen else {
@@ -5361,7 +5365,7 @@ pub(crate) mod tests {
         };
         assert_eq!(seen.asked, Some((3, (-5, -6))));
         assert_eq!(seen.pressable, [("surface-1#/".to_owned(), (-7, 8))]);
-        assert_eq!(seen.paged, ["w:registries:960:limits/0:1"]);
+        assert_eq!(seen.paged, ["w:registries:960:limits/0:1:0:33"]);
         assert_eq!(
             seen.pageable,
             [

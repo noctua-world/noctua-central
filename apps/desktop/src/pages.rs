@@ -2242,19 +2242,27 @@ fn shown_as(shows: &Shows) -> String {
 /// what it found scroll with the list, so an area too short for them still
 /// holds the list and the column whole beside them. **The list's heading and
 /// the entry's name each open their box with no space above them** ([`Whole`]),
-/// so the column holds the entry's name whole wherever it is as tall as the
-/// name's line: in the workspace area at every height the window takes, the
-/// drawer open below it or not, and in the drawer, at the share it keeps
-/// until a person sets one, from a window 320 pixels tall, alone in it or
-/// among other pages — the window's suite reads the workspace area's at the
-/// least height and walks the drawer's at 320, and under `Xvfb` the drawer
-/// holds it from 300. A shorter drawer draws the column shorter than the
-/// name, the rest of it reached by the column's own scroll. The column is a
-/// stop of the keyboard, named by the entry's name, since the system's webview
-/// gives a box that scrolls no stop of its own and an entry may be taller
-/// than the column. Narrower, the column is not drawn, the page is as tall as
-/// what it holds and the area around it scrolls it, and the entry chosen
-/// opens alone.
+/// and **the column opens at its top for each entry it comes to hold**,
+/// however far a person scrolled it for the one before, the page's script
+/// reading which entry it holds off `data-noctua-whole`
+/// (`crate::page::SCRIPT`), so the column holds the entry's name whole
+/// wherever it is as tall as the name's line. With the footer at its least,
+/// its info line folded and its prompt one line, that is in the workspace
+/// area at every height the window takes, the drawer open below it or not,
+/// and in the drawer, at the share it keeps until a person sets one, from a
+/// window 320 pixels tall, alone in it or among other pages. A taller footer
+/// — the info line expanded over a long message, a prompt of several lines —
+/// takes what it grew from the room the two share (`crate::drawer`), so each
+/// holds it from a window taller by as much. The window's suite reads the
+/// workspace area's at the least height, scrolled and walked, and walks the
+/// drawer's at 320, on Linux alone, where it presses keys: under `Xvfb` the
+/// drawer was measured holding it from 300, and no suite measures it on
+/// macOS or Windows. A shorter drawer draws the column shorter than the name,
+/// the rest of it reached by the column's own scroll. The column is a stop of
+/// the keyboard, named by the entry's name, since the system's webview gives
+/// a box that scrolls no stop of its own and an entry may be taller than the
+/// column. Narrower, the column is not drawn, the page is as tall as what it
+/// holds and the area around it scrolls it, and the entry chosen opens alone.
 #[component]
 fn Listed(
     place: Place,

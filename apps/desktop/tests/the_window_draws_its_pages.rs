@@ -63,18 +63,32 @@ const SHIFT: u8 = 50;
 const KEY_K: u8 = 45;
 /// The arrow down.
 const DOWN: u8 = 116;
+/// The arrow up.
+const UP: u8 = 111;
+/// Home.
+const HOME: u8 = 110;
 
 /// How many options of the registries page the keyboard walks down: past the
 /// first screen of a window 600 pixels tall, whose list shows a dozen.
 const WALKED: usize = 24;
 
+/// How many arrows down the keyboard presses on the column beside the list
+/// to read the rest of an entry.
+///
+/// Each is let go at once, and `WebKitGTK` scrolls a box for as long as an
+/// arrow is held, so each scrolls it a few pixels — 24 for the eight,
+/// measured under `Xvfb` — and a pixel takes the entry's name off the
+/// column's top.
+const SCROLLED: usize = 8;
+
 /// The height of the window the registries page is walked in the drawer of.
 ///
-/// It is the least from which the drawer, at the share it keeps until a
-/// person sets one, leaves the column drawn whole beside the list as tall as
-/// the entry's name (`NOCTUA.md §12.16`). Under `Xvfb` the drawer holds it
-/// from 300 pixels; the twenty more are room for a system that draws a line
-/// of type taller.
+/// It is the height `NOCTUA.md §12.16` says the drawer, at the share it keeps
+/// until a person sets one and with the footer at its least, holds the column
+/// drawn whole beside the list as tall as the entry's name from. Under `Xvfb`
+/// the drawer was measured holding it from 300 pixels, and not at 290; the
+/// twenty more are room for a system that draws a line of type taller, which
+/// no suite measures, since this one presses keys on Linux alone.
 const SHORT: i64 = 320;
 
 /// A point of the screen inside the window at every size.
@@ -222,6 +236,18 @@ fn registries_in(line: &str, at: char) -> Option<(usize, Option<String>, String)
     let whole = parts.next()?;
     let seen = parts.next().unwrap_or_default().to_owned();
     Some((count, (whole != "-").then(|| whole.to_owned()), seen))
+}
+
+/// How far the workspace area's registries page has scrolled its column.
+///
+/// It is how far from its top, and how far it can be, in CSS pixels, as the
+/// witnessed line `line` says; nothing where it draws no column.
+fn scrolled(line: &str) -> Option<(u32, u32)> {
+    let said = word(line, "paged")
+        .split(',')
+        .find_map(|one| one.strip_prefix("w:registries:"))?;
+    let mut parts = said.split(':').skip(3);
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
 
 /// Every entry the witnessed line `line` says the registries page drawn in
@@ -544,6 +570,120 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     });
     ask("prompt.clear", none()).expect("the prompt cleared");
 
+    // **And the column opens at its top for each entry it comes to hold**:
+    // scrolled by the keyboard to read the rest of one entry, it does not
+    // hold the next one the list is walked to at that scroll, its name above
+    // the column's top. In the least height the window takes (§12.19), where
+    // the column is shortest, the list is walked from its first entry to two
+    // listed one after the other that the column holds only by scrolling;
+    // the second is scrolled, and the walk back up to the first reads its
+    // name whole at the column's top.
+    let lowest = i64::from(nc_catalog::KERNEL.shell_window_min_height);
+    ask("window.resize", sized(800, lowest)).expect("the window at its least height");
+    let low = window.until(
+        "the registries page in the window at its least height",
+        |line| word(line, "page") == format!("800x{lowest}") && registries_of(line).is_some(),
+    );
+    let entries = listed(&low, 'w');
+    let whole_of = |line: &str| registries_of(line).and_then(|(_, whole, _)| whole);
+    // The keyboard's entry moved off the first listed, so Home, once Tab put
+    // the keyboard in the list, is a move the window draws.
+    ask(
+        "shell.hover",
+        Value::object([
+            ("by", Value::text("keyboard")),
+            ("target", Value::text(&entries[1])),
+        ]),
+    )
+    .expect("the keyboard on the second entry");
+    window.until("the second entry drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[1])
+    });
+    // The pointer brought inside the short window, as for the drawer below.
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    display
+        .press(&[Display::TAB, HOME])
+        .expect("Tab into the list, and Home");
+    let mut drawn = window.until("the first entry drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[0])
+    });
+    let mut at = 0;
+    let mut before = 0;
+    loop {
+        let (_, room) = scrolled(&drawn).expect("the column beside the list");
+        if at > 0 && before > 0 && room > 0 {
+            break;
+        }
+        assert!(
+            at + 1 < entries.len(),
+            "no two entries listed one after the other are taller than the column: {drawn}"
+        );
+        before = room;
+        at += 1;
+        display.press(&[DOWN]).expect("the arrow down");
+        drawn = window.until("the next entry drawn whole", |line| {
+            whole_of(line).as_ref() == Some(&entries[at])
+        });
+    }
+    display.press(&[Display::TAB]).expect("Tab to the column");
+    for _ in 0..SCROLLED {
+        display.press(&[DOWN]).expect("the arrow down");
+    }
+    // A message said again and again, so the window draws again and says how
+    // far the column now is, until it says the same twice: the webview
+    // scrolls a box after the keys reach it, and may scroll it over frames.
+    let deadline = Instant::now() + PATIENCE;
+    let mut earlier = None;
+    for said in 0_u32.. {
+        ask(
+            "info.say",
+            Value::object([("text", Value::text(format!("scrolled {said}")))]),
+        )
+        .expect("a message said");
+        let line = window.until("the window drawn again", |_| true);
+        let now = scrolled(&line)
+            .map(|(top, _)| top)
+            .filter(|_| whole_of(&line).as_ref() == Some(&entries[at]));
+        if now.is_some_and(|top| top > 0) && now == earlier {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the column was never scrolled by the keyboard: {line}"
+        );
+        earlier = now;
+        std::thread::sleep(READ_EVERY);
+    }
+    display
+        .chord(&[SHIFT], Display::TAB)
+        .expect("Shift and Tab back to the list");
+    display.press(&[UP]).expect("the arrow up");
+    let back = window.until("the entry before drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[at - 1])
+    });
+    let (_, _, seen) = registries_of(&back).expect("the registries page");
+    assert_eq!(
+        (seen.as_str(), scrolled(&back).map(|(top, _)| top)),
+        ("1", Some(0)),
+        "the entry walked to once the column was scrolled is drawn at that scroll, its name \
+         out of view: {back}"
+    );
+    ask("info.clear", none()).expect("the message cleared");
+
     // **And in the drawer of a short window**, as tall as the drawer's share,
     // the entry drawn whole beside the list stands in view there too.
     ask("window.resize", sized(800, SHORT)).expect("the window made short");
@@ -628,7 +768,6 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // **And the workspace area's, in the least height the window takes**
     // (§12.19), the drawer open below it: the entry drawn whole beside the
     // list stands in view there still.
-    let lowest = i64::from(nc_catalog::KERNEL.shell_window_min_height);
     ask("window.resize", sized(800, lowest)).expect("the window at its least height");
     let least = window.until(
         "the registries pages in the window at its least height",
