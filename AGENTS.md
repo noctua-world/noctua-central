@@ -5866,11 +5866,20 @@ rather than anything decided for the project, and each is a maintainer's to reop
   asking again soon (the benchmark, above), the full counts taken: Windows' held each;
   Linux's, drawn by software on four cores, missed the frame of a filter step at 19 ms
   at the 95th percentile and of a step on the registries page at 38 to 43 ms; and
-  macOS's, on a virtual machine with no GPU of its own, missed reopenings after a crash
-  at 215 to 772 ms at the 95th percentile from one run to the next, a window shown there
-  first paying for its first drawing as Linux's did, and the frame of a focus change, a
-  filter step and a registries step at 18 to 22 ms, its cold starts taking 1.5 to 3.0 s
-  from one run to the next. So
+  macOS's, on a virtual machine with no GPU of its own, was measured asking again soon
+  only with WebKit's occlusion detection turned off as well, which a probe did and the
+  window does not: so, in four runs, it missed the frame of a filter step at 17 to 39 ms
+  at the 95th percentile and of a registries step at 18 to 33 ms, and in one of them of a
+  key at 19, a focus change holding at 15 to 16; it missed reopenings after a crash at
+  215 and 772 ms at the 95th percentile in the two runs that changed nothing more, a
+  window shown there first paying for its first drawing as Linux's did, and held them at
+  47 and 49 ms in the two whose hidden window was also drawn once out of sight, which
+  does not ship either; and its cold starts took 1.5 to 3.2 s from one run to the next.
+  Without asking again soon or either of those — the window as it ships there but for
+  asking again soon, which changes only a start whose window meets a kernel not running
+  yet — one run missed reopenings after a crash at 552 ms at the 95th percentile, the
+  frame of a focus change at 18 ms, of a filter step at 19 and of a registries step at
+  22, and a cold start at 2.003 s. So
   `cargo xtask check --bench` fails on those two runners. Every number written above but
   these and the ones named as the hosted runners' was measured on a development machine,
   under its own `Xvfb`.
@@ -6064,10 +6073,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   most, as the catalog's longest are where the column is narrowest (the window at the `md`
   breakpoint, the sidebar shown), and in the drawer, at the share it keeps until a person
   sets one, from a window 270 pixels tall (measured under `Xvfb` from 250, and by no suite
-  on macOS or Windows, where the window's suite presses no key; a shorter one's drawer is
-  still taller than the column but not than the column and the page's space above it, so
-  the column runs past the drawer's bottom until the drawer's own scroll brings it into
-  view, its name whole there too); a taller footer — the info line
+  on macOS or Windows, where the window's suite presses no key; in a window shorter than
+  the one the drawer holds it from, below 250 pixels under `Xvfb`, the drawer is still
+  taller than the column but not than the column and the page's space above it, so the
+  column runs past the drawer's bottom until the drawer's own scroll brings it into view,
+  its name whole there too); a taller footer — the info line
   expanded over a long message, a prompt of several lines — takes what it grew from the
   room the two share, so each holds it from a window taller by as much. Where the drawer
   holds other pages too, a tab panel is as tall as its content and adds no space above what

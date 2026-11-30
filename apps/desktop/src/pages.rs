@@ -2266,15 +2266,17 @@ fn shown_as(shows: &Shows) -> String {
 /// catalog's eight longest names with the sidebar shown in the narrowest
 /// window that draws the column, and walks the drawer's at 270, on Linux
 /// alone, where it presses keys: under `Xvfb` the drawer was measured holding
-/// it from 250, and no suite measures it on macOS or Windows. A shorter
-/// drawer is still taller than the column, but not than the column and the
-/// page's own space above it, so the column, as tall as the name still, runs
-/// past the drawer's bottom until the drawer's own box is scrolled to it,
-/// which holds the name whole there too. The column is a stop of the
-/// keyboard, named by the entry's name, since the system's webview gives a
-/// box that scrolls no stop of its own and an entry may be taller than the
-/// column. Narrower, the column is not drawn, the page is as tall as what it
-/// holds and the area around it scrolls it, and the entry chosen opens alone.
+/// it from 250, and no suite measures it on macOS or Windows. In a window
+/// shorter than the one the drawer holds it from, below 250 pixels under
+/// `Xvfb`, the drawer is still taller than the column, but not than the
+/// column and the page's own space above it, so the column, as tall as the
+/// name still, runs past the drawer's bottom until the drawer's own box is
+/// scrolled to it, which holds the name whole there too. The column is a
+/// stop of the keyboard, named by the entry's name, since the system's
+/// webview gives a box that scrolls no stop of its own and an entry may be
+/// taller than the column. Narrower, the column is not drawn, the page is as
+/// tall as what it holds and the area around it scrolls it, and the entry
+/// chosen opens alone.
 #[component]
 fn Listed(
     place: Place,
