@@ -44,7 +44,7 @@
 //! Linux makes through GTK and macOS and Windows on the window's handle; and
 //! the variables a desktop's webview is started with
 //! ([`webview_environment`]), outside the feature, for the daemon that starts
-//! one.
+//! one and for a desktop started without them, which starts itself again.
 //!
 //! **And a program registered with this system's service manager**
 //! ([`service`]), for an installer and the tests that stand in for one: its
@@ -304,21 +304,27 @@ pub const FSYNC_STOPS_SHORT_OF_THE_DISK: bool = cfg!(target_os = "macos");
 /// **A window kept hidden is shown at once there only so** (`NOCTUA.md
 /// §12.10`). Compositing, `WebKitGTK` sets its drawing up on the GPU when a
 /// window is first shown, not when it is made, so the window the daemon keeps
-/// ready paid that at its first show: about 350 ms where the GPU is drawn by
-/// software, as under `Xvfb` with `LIBGL_ALWAYS_SOFTWARE=1` and on the hosted
-/// Linux runner, measured as a reopening after a crash, and 65 ms against 17
-/// on a machine's own GPU. **What it costs**: the page is drawn by the CPU
+/// ready paid that at its first show, measured as a reopening after a crash:
+/// about 350 ms on a development machine under `Xvfb` with
+/// `LIBGL_ALWAYS_SOFTWARE=1` on four cores (366 to 369 ms at the median
+/// against 16 to 17 with it off), about 540 to 610 ms on the hosted Linux
+/// runner, which draws by software too (569 and 637 to 644 ms at the median
+/// against 31 to 32, in the two runs that took both), and 65 ms against 17 on
+/// a machine's own GPU. **What it costs**: the page is drawn by the CPU
 /// into one surface, so no part of it is moved on the GPU, and a 3D scene is
 /// drawn flat — measured on `WebKitGTK` 2.52, a face set 100 pixels back in
 /// one with `transform-style: preserve-3d` keeps its whole size instead of
 /// shrinking with its depth. The desktop draws no 3D scene.
 ///
 /// **Compiled in every build, outside `webview`**, since the daemon, which
-/// starts a desktop, links no webview. **Set by whatever starts a desktop**:
-/// the desktop cannot set it on itself, since setting a running process's
-/// environment is `unsafe`, nor through `wry`, which has no setting for it;
-/// so the daemon starts each desktop with it, and the window's suites start
-/// theirs as the daemon does.
+/// starts a desktop, links no webview. **Set by whatever starts a desktop,
+/// and by the desktop where its starter did not**: the desktop cannot set
+/// them on itself, since setting a running process's environment is
+/// `unsafe`, nor through `wry`, which has no setting for them; so the daemon
+/// starts each desktop with them, the window's suites start theirs as the
+/// daemon does, and the desktop's binary started without them — a probe run
+/// by hand — starts itself again with them, so every window it opens is
+/// drawn as the one that ships.
 #[must_use]
 pub const fn webview_environment(
     system: clipboard::System,
@@ -1307,8 +1313,9 @@ mod tests {
     /// **Held for every system on every system**, since the answer is a
     /// value of the system named and not of the one this runs on: a window
     /// started on Linux with compositing on pays for its drawing at its first
-    /// show, which a reopening after a crash measured at about 350 ms where
-    /// the GPU is drawn by software.
+    /// show, which a reopening after a crash measured at about 350 ms on a
+    /// development machine drawing by software, and at about 540 to 610 ms on
+    /// the hosted Linux runner.
     #[test]
     fn a_desktop_on_linux_is_started_with_compositing_off() {
         use super::clipboard::System;

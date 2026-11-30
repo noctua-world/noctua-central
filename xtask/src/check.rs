@@ -20265,7 +20265,7 @@ mod the_frozen_path_rule {
         ("desktop/host.rs", 237, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
-        ("desktop/main.rs", 24, 6),
+        ("desktop/main.rs", 32, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 22, 1),
@@ -20473,7 +20473,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 45, 3),
+        ("xtask/bench.rs", 46, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -26463,7 +26463,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26952;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26964;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26482,7 +26482,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9095;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9105;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26499,7 +26499,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3120;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3123;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26516,7 +26516,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [471, 57, 88, 91, 130];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [475, 57, 88, 91, 131];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26533,7 +26533,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35395;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35427;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26551,7 +26551,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1128;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1133;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26587,8 +26587,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1128 of 35,395 are accepted by the first-line
-    /// rule alone, and 837 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1133 of 35,427 are accepted by the first-line
+    /// rule alone, and 842 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26609,8 +26609,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **471 ascending sorts, 57 descending, 88
-    /// swaps, 91 rotations and 130 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **475 ascending sorts, 57 descending, 88
+    /// swaps, 91 rotations and 131 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26620,7 +26620,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3120 of
+    /// this tree offers, **3123 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39220,7 +39220,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3998] = [
+    static OPERATORS: [(&str, &str, &str); 4003] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -53937,6 +53937,26 @@ Options:
             "probed",
             "the light and the dark painting the same fails the probe",
         ),
+        (
+            "desktop_main",
+            "probed",
+            "a probe whose windows were opened unlike a desktop fails",
+        ),
+        (
+            "desktop_main",
+            "unset",
+            "a variable at another value is unset",
+        ),
+        (
+            "desktop_main",
+            "starts_again",
+            "a process started without a desktop's variables runs again",
+        ),
+        (
+            "desktop_main",
+            "starts_again",
+            "an invocation not answered is never run again",
+        ),
         ("desktop_mirror", "id", "an identifier is one at least"),
         (
             "desktop_mirror",
@@ -56944,6 +56964,11 @@ Options:
             "bench",
             "SAID_EACH_LINE",
             "the samples are said twenty to a line",
+        ),
+        (
+            "bench",
+            "tenths",
+            "a time is said at the tenth at or above it",
         ),
         (
             "bench",

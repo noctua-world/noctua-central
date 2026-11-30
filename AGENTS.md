@@ -169,7 +169,8 @@ backend services — everything `NOCTUA.md §1` describes. What is in it today:
   and the prompt line — drawn from it, and what the window asks sent as a command or a
   note: a control's command, and the prompt's text (`NOCTUA.md §12.1`, §12.3). Its binary
   is `noctua-desktop`, which answers `--probe`, asking with no daemon whether a system can
-  host the interface.
+  host the interface — as the window that ships: started by hand without the variables
+  the daemon starts a desktop with, the binary runs itself again with them.
 
 It is one repository on purpose (`NOCTUA.md §10.1`): those parts share the command
 catalog, the policy pack, the generated types and the journal format. `NOCTUA.md §10.2`
@@ -461,18 +462,28 @@ of the next window's, measured on the hosted Linux runner, and waited for its fi
 until it failed (`a_file_made_anew_where_one_was_read_is_read_from_its_start`).
 **Every window a suite starts is started as the daemon starts a desktop**: its webview's
 variables are the ones `nc_platform::webview_environment` names, which the daemon starts
-every desktop with and the window's suites start theirs with — on Linux `WebKitGTK`'s
-compositing mode off, without which a window kept hidden paid about 350 ms at its first
-show where the GPU is drawn by software: measured on the hosted Linux runner as reopenings
-after a crash at 560 to 590 ms, and at 25 to 37 with it off; and here, under `Xvfb` with
-`LIBGL_ALWAYS_SOFTWARE=1` on four cores, at 366 to 369 ms at the median, a target missed,
-against 16 to 17 with it off, and at 65 against 17 on this machine's GPU. It costs every
-page drawn by the CPU, and a 3D scene drawn flat (What is deliberately not claimed).
-**On macOS a window's page is never slowed while its window is hidden**
-(`host::attributes`, `wry`'s background throttling off, on macOS 14 and later): a probe
-on the hosted macOS runner measured three of ten cold starts visible half a second after
-the window was shown while `WKWebView` slowed the page it held hidden, and none with it not
-slowed, the slowest of five at 1.56 and 1.65 s against 2.22 and 2.19; a hidden window's
+every desktop with and the window's suites start theirs with — but the probe's, which
+starts the binary without them as a person runs it by hand, and the binary started so runs
+itself again with them (`starts_again` in `apps/desktop/src/main.rs`), so the probe
+answers for the window that ships and fails where its windows were opened without them —
+on Linux `WebKitGTK`'s compositing mode off, without which a window kept hidden paid for
+its drawing at its first show where the GPU is drawn by software, measured as reopenings
+after a crash: about 350 ms here, under `Xvfb` with `LIBGL_ALWAYS_SOFTWARE=1` on four
+cores, at 366 to 369 ms at the median, a target missed, against 16 to 17 with it off; and
+about 540 to 610 ms on the hosted Linux runner, at 569 and 637 to 644 ms at the median
+against 31 to 32 with it off in the two runs that took both, its median with it on 385 to
+644 ms from one run there to the next; and 65 against 17 on this machine's GPU. It costs
+every page drawn by the CPU, and a 3D scene drawn flat (What is deliberately not claimed).
+**On macOS 14 and later a window's page is never slowed while its window is hidden**
+(`host::attributes`, `wry`'s background throttling off, which it sets nowhere else: an
+earlier macOS keeps `WKWebView`'s own scheduling of a hidden page), kept for a window
+hidden longer than any benchmark keeps one — the window kept ready, hidden until the
+Leader is pressed — which `wry`'s documentation of the setting says a webview may suspend
+until it is shown again; **and no effect of it is measured**: a probe on the hosted macOS
+runner took three runs of five cold starts with the hidden page slowed and three without,
+and the first frame once shown came about half a second late in two of fifteen each way
+— and one more, slowed, was drawn in time and heard by the window half a second later —
+the slowest of each run at 1.77 to 2.22 s slowed and at 1.56 to 2.25 s not; a hidden window's
 page runs at its full rate for it. **And a window
 asks its daemon again 25 ms after a watch refused because the kernel does not run yet**
 (`nc_desktop::client::again_once`), for a heartbeat at most, where it waited the heartbeat:
@@ -5898,10 +5909,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   yet — one run missed reopenings after a crash at 552 ms at the 95th percentile, the
   frame of a focus change at 18 ms, of a filter step at 19 and of a registries step at
   22, and a cold start at 2.003 s. The window as it ships never slows a hidden page on
-  macOS (`host::attributes`), which a probe measured there alone, on the faster of the
-  two machines that runner hands out, holding the slowest of five cold starts at 1.56
-  and 1.65 s against 2.22 and 2.19; that runner has not run the window as it ships, with
-  asking again soon as well. So
+  macOS 14 and later (`host::attributes`), and no effect of that is measured: a probe on
+  the faster of the two machines that runner hands out drew a cold start's first frame
+  about half a second late once shown in two of fifteen with the hidden page slowed and in
+  two of fifteen without, the slowest of each run of five at 1.77 to 2.22 s and at 1.56
+  to 2.25 s; the other machine ran it only with WebKit's occlusion detection off as
+  well, the slowest of five at 2.42 s; whether a page hidden longer than a benchmark
+  keeps one — the window kept ready — is shown later when slowed is measured nowhere; and
+  that runner has not run the window as it ships, with asking again soon as well. So
   `cargo xtask check --bench` fails on those two runners. Every number written above but
   these and the ones named as the hosted runners' was measured on a development machine,
   under its own `Xvfb`.

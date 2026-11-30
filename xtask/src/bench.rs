@@ -418,14 +418,20 @@ pub(crate) fn summary(judged: &[Judged]) -> String {
     text
 }
 
-/// Microseconds as milliseconds, to a tenth.
+/// Microseconds as milliseconds, to the tenth at or above them.
 fn ms(microseconds: u64) -> String {
     format!("{} ms", tenths(microseconds))
 }
 
-/// Microseconds as a number of milliseconds, to a tenth.
+/// Microseconds as a number of milliseconds, to the tenth at or above them.
+///
+/// **Never below the time**, so a time past a limit of whole tenths is never
+/// said as that limit: cut to the tenth below, a filter step of 16 050 µs was
+/// said as `16.0` against its target of 16.0 ms, and a sample past it read as
+/// one that held.
 fn tenths(microseconds: u64) -> String {
-    format!("{}.{}", microseconds / 1000, microseconds % 1000 / 100)
+    let tenths = microseconds.div_ceil(100);
+    format!("{}.{}", tenths / 10, tenths % 10)
 }
 
 /// How many samples a line of [`missed_samples`] says.
@@ -433,7 +439,8 @@ const SAID_EACH_LINE: usize = 20;
 
 /// The samples of each scenario a target of `judged` missed, as the log says
 /// them: every one, in the order the suite took them — from `taken` — in
-/// milliseconds to a tenth, `-` for one nothing answered, a scenario once
+/// milliseconds to the tenth at or above them ([`tenths`]), `-` for one
+/// nothing answered, a scenario once
 /// however many of its targets it missed, [`SAID_EACH_LINE`] to a line;
 /// nothing where every target held.
 ///
@@ -959,12 +966,45 @@ mod tests {
         assert_eq!(lines[10], "filter\tp95\t4\t21440\t16000\tmissed");
         assert_eq!(
             said(&judged[1]),
-            "show p50 9.4 ms, within 100.0 ms — 4 sample(s), 9.4 ms to 9.4 ms"
+            "show p50 9.5 ms, within 100.0 ms — 4 sample(s), 9.5 ms to 9.5 ms"
         );
         assert_eq!(
             said(&judged[8]),
-            "filter p95 21.4 ms, past 16.0 ms — 4 sample(s), 21.4 ms to 21.4 ms"
+            "filter p95 21.5 ms, past 16.0 ms — 4 sample(s), 21.5 ms to 21.5 ms"
         );
+    }
+
+    /// A time is said at the tenth of a millisecond at or above it, so one
+    /// past a target is never said as its limit, and one at the limit is
+    /// said as it.
+    #[test]
+    fn a_time_past_its_target_is_never_said_as_its_limit() {
+        let past = judged(&taken(1_000, 4, Some(("filter", 15_050))), &every(4)).expect("judged");
+        assert!(!past[8].held(), "{:?}", past[8]);
+        assert_eq!(
+            said(&past[8]),
+            "filter p95 16.1 ms, past 16.0 ms — 4 sample(s), 16.1 ms to 16.1 ms"
+        );
+        let at = judged(&taken(1_000, 4, Some(("filter", 15_000))), &every(4)).expect("judged");
+        assert!(at[8].held(), "{:?}", at[8]);
+        assert_eq!(
+            said(&at[8]),
+            "filter p95 16.0 ms, within 16.0 ms — 4 sample(s), 16.0 ms to 16.0 ms"
+        );
+        for (microseconds, tenths) in [
+            (0, "0.0"),
+            (1, "0.1"),
+            (100, "0.1"),
+            (101, "0.2"),
+            (16_000, "16.0"),
+            (16_001, "16.1"),
+            (16_050, "16.1"),
+            (16_099, "16.1"),
+            (16_100, "16.1"),
+            (2_000_000, "2000.0"),
+        ] {
+            assert_eq!(super::tenths(microseconds), tenths, "{microseconds} µs");
+        }
     }
 
     /// A target missed has its scenario's samples said, every one, in the
@@ -983,7 +1023,7 @@ mod tests {
         crashed.push(("crash".to_owned(), vec![Some(250_000), Some(9_050), None]));
         assert_eq!(
             missed_samples(&judged(&crashed, &every(3)).expect("judged"), &crashed),
-            ["crash samples 1 to 3, in the order taken, in ms: 250.0 9.0 -"],
+            ["crash samples 1 to 3, in the order taken, in ms: 250.0 9.1 -"],
             "both of the crash's targets missed, and its samples said once"
         );
         let mut slow = taken(1_000, 45, None);

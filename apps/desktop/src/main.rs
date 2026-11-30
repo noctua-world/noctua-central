@@ -27,6 +27,15 @@
 //! console beside the window; what it says goes to the standard error its
 //! starter handed it, and nowhere where none was.
 //!
+//! **Every window it opens is drawn as the one that ships, whoever started
+//! it**: the daemon starts a desktop with the variables its webview is
+//! started with (`nc_platform::webview_environment` — on Linux `WebKitGTK`'s
+//! compositing off), and a process started without one of them — a probe run
+//! by hand — answers nothing itself and runs this executable again with them
+//! set, answering with its exit code. A probe whose windows were opened
+//! without them is exit code 1, naming each, so a probe never answers for an
+//! engine the interface does not run in.
+//!
 //! **Which invocation is answered, and with which exit code, is decided by
 //! functions this file's own tests call**, so a weakening of either is judged
 //! without running the binary.
@@ -35,7 +44,7 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 use core::time::Duration;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -52,12 +61,106 @@ const REFUSED: u8 = 1;
 /// the slowest system measured took seconds to do.
 const PROBE_WITHIN: Duration = Duration::from_secs(60);
 
-/// Reads the invocation, runs it, and answers with its exit code.
+/// Reads the invocation, runs it — in this executable run again, where this
+/// process was started without a variable its webview is started with — and
+/// answers with its exit code.
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let (code, line) = answer(&arguments, std::env::current_exe);
-    say(&line);
+    let unset = unset(
+        nc_platform::webview_environment(nc_platform::clipboard::SYSTEM),
+        |name| std::env::var_os(name),
+    );
+    let (code, line) = if starts_again(&arguments, &unset) {
+        again(&arguments, &unset)
+    } else {
+        let (code, line) = answer(&arguments, std::env::current_exe, &unset);
+        (code, Some(line))
+    };
+    if let Some(line) = line {
+        say(&line);
+    }
     ExitCode::from(code)
+}
+
+/// Of `wanted`, each variable `found` does not give at its value, with that
+/// value: what this process was started without of what the daemon starts a
+/// desktop with.
+fn unset<'a>(
+    wanted: &'a [(&'a str, &'a str)],
+    found: impl Fn(&str) -> Option<OsString>,
+) -> Vec<(&'a str, &'a str)> {
+    wanted
+        .iter()
+        .copied()
+        .filter(|(name, value)| found(name).as_deref() != Some(OsStr::new(value)))
+        .collect()
+}
+
+/// Whether `arguments` are answered by this executable run again: an
+/// invocation this build answers, in a process started without a variable of
+/// `unset`.
+fn starts_again(arguments: &[OsString], unset: &[(&str, &str)]) -> bool {
+    asked(arguments).is_some() && !unset.is_empty()
+}
+
+/// `unset` as a sentence names it: each variable at its value.
+fn set_as(unset: &[(&str, &str)]) -> String {
+    unset
+        .iter()
+        .map(|(name, value)| format!("`{name}={value}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The exit code this executable answers `arguments` with, run again with
+/// each variable of `unset` set at its value, as the daemon starts a desktop,
+/// on this process's own standard streams — so what it says is its own — or
+/// 1 and why it could not be run again or ended with no exit code.
+///
+/// **It runs once**: the process run again holds every variable at its
+/// value, so [`starts_again`] answers no there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this binary run again as the daemon starts a desktop, on this process's own \
+              streams: what it writes is what this process would have written"
+)]
+fn again(arguments: &[OsString], unset: &[(&str, &str)]) -> (u8, Option<String>) {
+    let executable = match std::env::current_exe() {
+        Ok(executable) => executable,
+        Err(error) => {
+            return (
+                REFUSED,
+                Some(format!(
+                    "noctua-desktop: the system could not say which executable this is, to run \
+                     it again with {}: {error}",
+                    set_as(unset)
+                )),
+            );
+        }
+    };
+    match std::process::Command::new(executable)
+        .args(arguments)
+        .envs(unset.iter().copied())
+        .status()
+    {
+        Ok(status) => match status.code().and_then(|code| u8::try_from(code).ok()) {
+            Some(code) => (code, None),
+            None => (
+                REFUSED,
+                Some(format!(
+                    "noctua-desktop: run again with {}, it ended with no exit code: {status}",
+                    set_as(unset)
+                )),
+            ),
+        },
+        Err(error) => (
+            REFUSED,
+            Some(format!(
+                "noctua-desktop: could not run itself again with {}: {error}",
+                set_as(unset)
+            )),
+        ),
+    }
 }
 
 /// An invocation this build answers.
@@ -82,12 +185,14 @@ fn asked(arguments: &[OsString]) -> Option<Asked> {
     }
 }
 
-/// The exit code and the line `arguments` are answered with; `executable` is
-/// asked which binary this is only for the interface, which reads the install
-/// beside it.
+/// The exit code and the line `arguments` are answered with, in a process
+/// started without the variables in `unset` of those a desktop is started
+/// with; `executable` is asked which binary this is only for the interface,
+/// which reads the install beside it.
 fn answer(
     arguments: &[OsString],
     executable: impl FnOnce() -> std::io::Result<PathBuf>,
+    unset: &[(&str, &str)],
 ) -> (u8, String) {
     match asked(arguments) {
         None => (
@@ -98,7 +203,7 @@ fn answer(
              it for a test's install measured for the benchmark"
                 .to_owned(),
         ),
-        Some(Asked::Probe) => probed(nc_desktop::host::probe(PROBE_WITHIN)),
+        Some(Asked::Probe) => probed(nc_desktop::host::probe(PROBE_WITHIN), unset),
         Some(asked @ (Asked::Run | Asked::Bench)) => {
             let executable = match executable() {
                 Ok(executable) => executable,
@@ -272,13 +377,24 @@ fn wrong_with(mode: &str, seen: &Seen, wrong: &mut Vec<String>) {
 /// its focus, a draft written, the drawer drawn and taken by the design
 /// system's scripts, standing below the footer inside the window with its
 /// content scrolling, and a tab and a rail's control said; 1 naming each that
-/// did not, or why no window was opened.
-fn probed(probe: Result<Probed, Unopened>) -> (u8, String) {
+/// did not, or why no window was opened. **And 1 where the windows were
+/// opened without a variable of `unset`**, naming each, since a desktop is
+/// never started so: what such a probe saw is of an engine the interface
+/// does not run in — on Linux, `WebKitGTK` compositing.
+fn probed(probe: Result<Probed, Unopened>, unset: &[(&str, &str)]) -> (u8, String) {
     let probed = match probe {
         Ok(probed) => probed,
         Err(unopened) => return (REFUSED, format!("noctua-desktop: {unopened}")),
     };
-    let mut wrong = Vec::new();
+    let mut wrong: Vec<String> = unset
+        .iter()
+        .map(|(name, value)| {
+            format!(
+                "the windows were opened without `{name}={value}`, which every desktop is \
+                 started with"
+            )
+        })
+        .collect();
     wrong_with("light", &probed.light, &mut wrong);
     wrong_with("dark", &probed.dark, &mut wrong);
     for (mode, seen, backdrop) in [
@@ -411,7 +527,7 @@ mod tests {
     /// three it does, and asks nothing of the system.
     #[test]
     fn an_invocation_this_build_does_not_answer_is_exit_code_2() {
-        let (code, line) = super::answer(&words(&["--hidden"]), never);
+        let (code, line) = super::answer(&words(&["--hidden"]), never, &[]);
         assert_eq!(code, 2, "{line}");
         assert!(
             line.contains("`noctua-desktop`, which runs the interface"),
@@ -428,16 +544,18 @@ mod tests {
     fn the_interface_outside_an_install_is_exit_code_1() {
         let scratch = Scratch::new("outside");
         let executable = scratch.executable();
-        let (code, line) = super::answer(&[], || Ok(executable.clone()));
+        let (code, line) = super::answer(&[], || Ok(executable.clone()), &[]);
         let refused = nc_channel::found::beside(&executable).expect_err("no manifest is there");
         assert_eq!(code, 1, "{line}");
         assert_eq!(line, format!("noctua-desktop: {refused}"));
-        let (code, line) = super::answer(&[], || {
-            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
-        });
+        let (code, line) = super::answer(
+            &[],
+            || Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+            &[],
+        );
         assert_eq!(code, 1, "{line}");
         assert!(line.contains("could not say which executable"), "{line}");
-        let (code, line) = super::answer(&words(&["--bench"]), || Ok(executable.clone()));
+        let (code, line) = super::answer(&words(&["--bench"]), || Ok(executable.clone()), &[]);
         assert_eq!(code, 1, "{line}");
         assert_eq!(line, format!("noctua-desktop: {refused}"));
     }
@@ -501,7 +619,7 @@ mod tests {
     #[test]
     fn a_probe_passes_only_when_every_part_held() {
         let passing = passing();
-        let (code, line) = super::probed(Ok(passing));
+        let (code, line) = super::probed(Ok(passing), &[]);
         assert_eq!(code, 0, "{line}");
         assert!(
             line.contains("each footer and drawer doing what they are for"),
@@ -552,7 +670,7 @@ mod tests {
                     "asked to be smaller",
                 ),
             ] {
-                let (code, line) = super::probed(Ok(probed));
+                let (code, line) = super::probed(Ok(probed), &[]);
                 assert_eq!(code, 1, "{mode}, {said}: {line}");
                 assert!(
                     line.contains(&format!("in the {mode}")) && line.contains(said),
@@ -623,7 +741,7 @@ mod tests {
                         .expect("a part") = false;
                     }
                 }
-                let (code, line) = super::probed(Ok(probed));
+                let (code, line) = super::probed(Ok(probed), &[]);
                 assert_eq!(code, 1, "{mode}, {said}: {line}");
                 assert!(
                     line.contains(&format!("in the {mode}")) && line.contains(said),
@@ -691,14 +809,94 @@ mod tests {
                 "the same in the light and in the dark",
             ),
         ] {
-            let (code, line) = super::probed(Ok(probed));
+            let (code, line) = super::probed(Ok(probed), &[]);
             assert_eq!(code, 1, "{said}: {line}");
             assert!(line.contains(said), "{said}: {line}");
         }
-        let (code, line) = super::probed(Err(nc_desktop::host::Unopened::Thread(
-            std::io::Error::from(std::io::ErrorKind::OutOfMemory),
-        )));
+        let (code, line) = super::probed(
+            Err(nc_desktop::host::Unopened::Thread(std::io::Error::from(
+                std::io::ErrorKind::OutOfMemory,
+            ))),
+            &[],
+        );
         assert_eq!(code, 1, "{line}");
         assert!(line.contains("was not started"), "{line}");
+    }
+
+    /// A probe whose windows were opened without a variable every desktop is
+    /// started with is exit code 1, naming each, however the rest held.
+    #[test]
+    fn a_probe_passes_only_when_its_windows_were_opened_as_a_desktop_is() {
+        let (code, line) = super::probed(
+            Ok(passing()),
+            &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1"), ("TWO", "two")],
+        );
+        assert_eq!(code, 1, "{line}");
+        for named in ["`WEBKIT_DISABLE_COMPOSITING_MODE=1`", "`TWO=two`"] {
+            assert!(
+                line.contains(&format!("the windows were opened without {named}")),
+                "{line}"
+            );
+        }
+    }
+
+    /// A variable a desktop is started with is unset where it is absent or
+    /// holds another value, and set only at its own.
+    #[test]
+    fn a_variable_is_set_only_at_its_value() {
+        /// The variables a desktop is started with, in this test.
+        const WANTED: [(&str, &str); 2] = [("ONE", "1"), ("TWO", "two")];
+        let found = |given: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                given
+                    .iter()
+                    .find(|(named, _)| *named == name)
+                    .map(|(_, value)| OsString::from(value))
+            }
+        };
+        let none: [(&str, &str); 0] = [];
+        assert_eq!(
+            super::unset(&WANTED, found(&[("TWO", "two"), ("ONE", "1")])),
+            none
+        );
+        assert_eq!(
+            super::unset(&WANTED, found(&[("TWO", "two")])),
+            [("ONE", "1")]
+        );
+        assert_eq!(
+            super::unset(&WANTED, found(&[("ONE", "0"), ("TWO", "two")])),
+            [("ONE", "1")]
+        );
+        assert_eq!(
+            super::unset(&WANTED, found(&[("ONE", ""), ("TWO", "Two")])),
+            WANTED
+        );
+        assert_eq!(super::unset(&WANTED, found(&[])), WANTED);
+        assert_eq!(super::unset(&none, found(&[("ONE", "1")])), none);
+    }
+
+    /// Every invocation this build answers is answered by this executable
+    /// run again where a variable a desktop is started with is unset, and by
+    /// this process where none is; one it does not answer is never run again.
+    #[test]
+    fn a_process_started_without_a_desktops_variables_runs_again() {
+        let unset = [("WEBKIT_DISABLE_COMPOSITING_MODE", "1")];
+        for answered in [&[][..], &["--probe"], &["--bench"]] {
+            assert!(
+                super::starts_again(&words(answered), &unset),
+                "{answered:?}"
+            );
+            assert!(!super::starts_again(&words(answered), &[]), "{answered:?}");
+        }
+        for unanswered in [&["--hidden"][..], &["--probe", "--probe"], &[""]] {
+            assert!(
+                !super::starts_again(&words(unanswered), &unset),
+                "{unanswered:?}"
+            );
+        }
+        assert_eq!(
+            super::set_as(&[("ONE", "1"), ("TWO", "two")]),
+            "`ONE=1`, `TWO=two`"
+        );
     }
 }

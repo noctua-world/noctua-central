@@ -1182,15 +1182,20 @@ const OBSERVES: &str = "(() => {\
 
 /// What every window's webview is built with but its pages: what it keeps,
 /// as `kept` says — nothing of its own — and **its page never slowed nor
-/// suspended while its window is hidden**: on macOS 14 and later, the
+/// suspended while its window is hidden, on macOS 14 and later**: the
 /// scheduling `WKWebView` gives a page it does not show set to none. `wry`
-/// sets it there alone, since `WebKitGTK` and `WebView2` have no such setting.
+/// sets it there alone: an earlier macOS keeps `WKWebView`'s own scheduling
+/// of a hidden page, and `WebKitGTK` and `WebView2` have no such setting.
 ///
-/// **A window kept hidden is shown sooner so** (`NOCTUA.md §12.10`): measured
-/// on the hosted macOS runner by a probe, three of ten cold starts were
-/// visible half a second after the window was shown while `WKWebView` slowed the
-/// page it held hidden, and none with it not slowed, the slowest of five
-/// taking 1.56 and 1.65 s against 2.22 and 2.19. **What it costs**: a hidden
+/// **Kept for a window hidden longer than any benchmark keeps one**: `wry`'s
+/// documentation of the setting says a webview slows a hidden page's timers
+/// and may suspend it, after about five minutes, until it is shown again, and
+/// the window the daemon keeps ready stays hidden until the Leader is pressed.
+/// **No effect of it is measured** (`NOCTUA.md §12.10`): on the hosted macOS
+/// runner a probe took three runs of five cold starts with the hidden page
+/// slowed and three without, and the first frame once shown came about half
+/// a second late in two of fifteen each way, the slowest of each run at 1.77
+/// to 2.22 s slowed and 1.56 to 2.25 s not. **What it costs**: a hidden
 /// window's page runs as a shown one does, its timers and its work at their
 /// full rate.
 fn attributes(kept: &mut nc_platform::webview::Kept) -> wry::WebViewAttributes<'_> {
@@ -4624,13 +4629,15 @@ pub(crate) mod tests {
     use crate::footer::Action;
     use crate::mirror::{Fact, Mirror, Region};
 
-    /// Every window's webview keeps nothing of its own and is never slowed
-    /// nor suspended while its window is hidden.
+    /// Every window's webview keeps nothing of its own and is built never to
+    /// be slowed nor suspended while its window is hidden, a setting
+    /// `WKWebView` takes on macOS 14 and later.
     ///
-    /// **What a hidden window shown first pays where it is**: measured on the
-    /// hosted macOS runner, a page `WKWebView` slowed while hidden was visible half
-    /// a second after the window was shown, in three cold starts of ten, and
-    /// in none once it was not slowed (`NOCTUA.md §12.10`).
+    /// **What that changes is not measured** (`NOCTUA.md §12.10`): on the
+    /// hosted macOS runner, a probe's cold starts drew their first frame once
+    /// shown about half a second late in two of fifteen with the hidden page
+    /// slowed and in two of fifteen without; it is kept for a window hidden
+    /// longer than the benchmark keeps one (`super::attributes`).
     #[test]
     fn a_page_is_never_slowed_while_its_window_is_hidden() {
         let mut kept = nc_platform::webview::Kept::in_folder(std::path::Path::new("webview"));
