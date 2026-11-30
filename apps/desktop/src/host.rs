@@ -1180,6 +1180,25 @@ const OBSERVES: &str = "(() => {\
         window.ipc.postMessage('viewport ' + window.innerWidth + ' ' + window.innerHeight));\
 })();";
 
+/// What every window's webview is built with but its pages: what it keeps,
+/// as `kept` says — nothing of its own — and **its page never slowed nor
+/// suspended while its window is hidden**: on macOS 14 and later, the
+/// scheduling `WKWebView` gives a page it does not show set to none. `wry`
+/// sets it there alone, since `WebKitGTK` and `WebView2` have no such setting.
+///
+/// **A window kept hidden is shown sooner so** (`NOCTUA.md §12.10`): measured
+/// on the hosted macOS runner by a probe, three of ten cold starts were
+/// visible half a second after the window was shown while `WKWebView` slowed the
+/// page it held hidden, and none with it not slowed, the slowest of five
+/// taking 1.56 and 1.65 s against 2.22 and 2.19. **What it costs**: a hidden
+/// window's page runs as a shown one does, its timers and its work at their
+/// full rate.
+fn attributes(kept: &mut nc_platform::webview::Kept) -> wry::WebViewAttributes<'_> {
+    let mut attributes = kept.attributes();
+    attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);
+    attributes
+}
+
 /// A window opened on `target`, hidden and undecorated, in the theme `mode`
 /// asks for — the system's resolved as the window reads it — its webview
 /// handed the document in `context`'s locale, its footer the first run's
@@ -1226,8 +1245,7 @@ pub fn open(
     let origin = crate::assets::origin();
     let allowed = origin.clone();
     let mut kept = nc_platform::webview::Kept::in_folder(profile);
-    let mut builder = kept
-        .builder()
+    let mut builder = wry::WebViewBuilder::new_with_attributes(attributes(&mut kept))
         .with_custom_protocol(crate::assets::SCHEME.to_owned(), move |_, request| {
             crate::assets::response(crate::assets::answer(
                 request.method().as_str(),
@@ -4605,6 +4623,31 @@ pub(crate) mod tests {
     use crate::drawer::List;
     use crate::footer::Action;
     use crate::mirror::{Fact, Mirror, Region};
+
+    /// Every window's webview keeps nothing of its own and is never slowed
+    /// nor suspended while its window is hidden.
+    ///
+    /// **What a hidden window shown first pays where it is**: measured on the
+    /// hosted macOS runner, a page `WKWebView` slowed while hidden was visible half
+    /// a second after the window was shown, in three cold starts of ten, and
+    /// in none once it was not slowed (`NOCTUA.md §12.10`).
+    #[test]
+    fn a_page_is_never_slowed_while_its_window_is_hidden() {
+        let mut kept = nc_platform::webview::Kept::in_folder(std::path::Path::new("webview"));
+        let attributes = super::attributes(&mut kept);
+        assert!(
+            matches!(
+                attributes.background_throttling,
+                Some(wry::BackgroundThrottlingPolicy::Disabled)
+            ),
+            "a hidden window's page is slowed: {:?}",
+            attributes.background_throttling
+        );
+        assert!(
+            attributes.incognito,
+            "the webview keeps something of its own"
+        );
+    }
 
     /// A state as the kernel writes one, its windows shown as `shown` says.
     fn state(shown: &[bool]) -> Value {

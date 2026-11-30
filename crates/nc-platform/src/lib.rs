@@ -41,7 +41,10 @@
 //!
 //! **And the webview the desktop interface is drawn in** (`webview`, behind
 //! the feature of that name): the one call that puts it into a window, which
-//! Linux makes through GTK and macOS and Windows on the window's handle.
+//! Linux makes through GTK and macOS and Windows on the window's handle; and
+//! the variables a desktop's webview is started with
+//! ([`webview_environment`]), outside the feature, for the daemon that starts
+//! one.
 //!
 //! **And a program registered with this system's service manager**
 //! ([`service`]), for an installer and the tests that stand in for one: its
@@ -292,6 +295,39 @@ pub const PRIVATE_FILE: &str = imp::PRIVATE_FILE;
 /// in full must be asked for more: true on macOS, where `F_FULLFSYNC` is
 /// what reaches the platter.
 pub const FSYNC_STOPS_SHORT_OF_THE_DISK: bool = cfg!(target_os = "macos");
+
+/// The variables the system's webview is started with in the desktop
+/// interface on `system`, set over whatever else it is started with: **on
+/// Linux, `WebKitGTK`'s compositing mode off**
+/// (`WEBKIT_DISABLE_COMPOSITING_MODE`), and none elsewhere.
+///
+/// **A window kept hidden is shown at once there only so** (`NOCTUA.md
+/// §12.10`). Compositing, `WebKitGTK` sets its drawing up on the GPU when a
+/// window is first shown, not when it is made, so the window the daemon keeps
+/// ready paid that at its first show: about 350 ms where the GPU is drawn by
+/// software, as under `Xvfb` with `LIBGL_ALWAYS_SOFTWARE=1` and on the hosted
+/// Linux runner, measured as a reopening after a crash, and 65 ms against 17
+/// on a machine's own GPU. **What it costs**: the page is drawn by the CPU
+/// into one surface, so no part of it is moved on the GPU, and a 3D scene is
+/// drawn flat — measured on `WebKitGTK` 2.52, a face set 100 pixels back in
+/// one with `transform-style: preserve-3d` keeps its whole size instead of
+/// shrinking with its depth. The desktop draws no 3D scene.
+///
+/// **Compiled in every build, outside `webview`**, since the daemon, which
+/// starts a desktop, links no webview. **Set by whatever starts a desktop**:
+/// the desktop cannot set it on itself, since setting a running process's
+/// environment is `unsafe`, nor through `wry`, which has no setting for it;
+/// so the daemon starts each desktop with it, and the window's suites start
+/// theirs as the daemon does.
+#[must_use]
+pub const fn webview_environment(
+    system: clipboard::System,
+) -> &'static [(&'static str, &'static str)] {
+    match system {
+        clipboard::System::Linux => &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1")],
+        clipboard::System::MacOs | clipboard::System::Windows => &[],
+    }
+}
 
 /// What this system has that a suite needs: asked by the suite before it
 /// runs, and by the gate to name each suite that stands aside.
@@ -1263,6 +1299,26 @@ mod tests {
             expected,
             "what this system lacks for a suite is not what it is written to lack"
         );
+    }
+
+    /// A desktop's webview is started on Linux with `WebKitGTK`'s
+    /// compositing mode off, and with nothing set on macOS and Windows.
+    ///
+    /// **Held for every system on every system**, since the answer is a
+    /// value of the system named and not of the one this runs on: a window
+    /// started on Linux with compositing on pays for its drawing at its first
+    /// show, which a reopening after a crash measured at about 350 ms where
+    /// the GPU is drawn by software.
+    #[test]
+    fn a_desktop_on_linux_is_started_with_compositing_off() {
+        use super::clipboard::System;
+        assert_eq!(
+            super::webview_environment(System::Linux),
+            [("WEBKIT_DISABLE_COMPOSITING_MODE", "1")]
+        );
+        for system in [System::MacOs, System::Windows] {
+            assert_eq!(super::webview_environment(system), [], "{system:?}");
+        }
     }
 
     /// A directory held once is held: a second hold waits until the first

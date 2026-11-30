@@ -340,21 +340,22 @@ impl Desktop {
 /// connection announced one — its variables set over the daemon's — or none
 /// of its own set where the daemon's own, which `own` reads, names a display;
 /// and nothing where neither names one. **And there `WebKitGTK`'s compositing
-/// mode turned off**, whichever names the display ([`webview_environment`]).
-/// **On macOS and Windows, none set**: the daemon runs inside the person's
-/// session there, and its children with it.
+/// mode turned off**, whichever names the display, after it, so nothing
+/// announced turns it on again (`nc_platform::webview_environment`). **On
+/// macOS and Windows, none set** but what that names there, which is nothing:
+/// the daemon runs inside the person's session there, and its children with it.
 pub fn environment_for(
     system: System,
     announced: Option<&Graphical>,
     own: &dyn Fn(&str) -> Option<OsString>,
 ) -> Option<Vec<(String, String)>> {
     let webview = || {
-        webview_environment(system)
+        nc_platform::webview_environment(system)
             .iter()
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
     };
     match system {
-        System::MacOs | System::Windows => Some(Vec::new()),
+        System::MacOs | System::Windows => Some(webview().collect()),
         System::Linux => {
             if let Some(announced) = announced {
                 return Some(
@@ -370,30 +371,6 @@ pub fn environment_for(
                 .any(|name| own(name).is_some_and(|value| !value.is_empty()))
                 .then(|| webview().collect())
         }
-    }
-}
-
-/// The variables the system's webview is started with in a desktop on
-/// `system`, set over whatever else it is started with: **on Linux,
-/// `WebKitGTK`'s compositing mode off**, and none elsewhere.
-///
-/// **A window kept hidden is shown at once there only so.** Compositing,
-/// `WebKitGTK` sets its drawing up on the GPU's context when the window is
-/// first shown, not when it is made, so the window the daemon keeps ready
-/// paid that at its first show — about 300 ms where the GPU is drawn by
-/// software, as under `Xvfb` and on the hosted Linux runner, and 62 ms
-/// against 18 on a machine's own GPU, measured as a reopening after a crash
-/// (`NOCTUA.md §12.10`). The desktop draws its pages as a document drawn by
-/// the CPU then, which is what they are. **Its own variables cannot be set by
-/// the desktop itself**, since setting a process's environment while it runs
-/// is `unsafe` and the desktop forbids `unsafe`, nor through `wry`, which
-/// offers no setting for it; so whatever starts a desktop sets them: the
-/// daemon here, and the window's benchmark as the daemon does.
-#[must_use]
-pub const fn webview_environment(system: System) -> &'static [(&'static str, &'static str)] {
-    match system {
-        System::Linux => &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1")],
-        System::MacOs | System::Windows => &[],
     }
 }
 
@@ -1072,10 +1049,6 @@ mod tests {
                     "{system:?}"
                 );
             }
-            assert!(
-                super::webview_environment(system).is_empty(),
-                "the window's benchmark starts {system:?}'s as the daemon does"
-            );
         }
     }
 }

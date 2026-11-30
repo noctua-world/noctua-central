@@ -8204,7 +8204,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1137] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1138] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -9369,6 +9369,7 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1137] = [
     "the desktop's binary did not build in the release profile",
     "the release build said it made no `noctua-desktop`, so nothing was measured",
     "the window's benchmark suite failed, so nothing was judged",
+    "{scenario} samples {first} to {}, in the order taken, in ms: {}",
 ];
 
 /// The verdicts the source is able to push, read out of `xtask/src/`.
@@ -20233,7 +20234,7 @@ mod the_frozen_path_rule {
         ("daemon/a_recycled_pid_is_never_signalled.rs", 9, 3),
         ("daemon/agent_sessions.rs", 66, 3),
         ("daemon/channels_side_by_side.rs", 13, 5),
-        ("daemon/desktop.rs", 47, 5),
+        ("daemon/desktop.rs", 46, 5),
         ("daemon/device.rs", 22, 5),
         ("daemon/environment.rs", 33, 27),
         ("daemon/every_command_from_the_cli.rs", 47, 2),
@@ -20261,7 +20262,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 235, 15),
+        ("desktop/host.rs", 237, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 24, 6),
@@ -20274,7 +20275,7 @@ mod the_frozen_path_rule {
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_in_time.rs", 56, 6),
+        ("desktop/the_window_answers_in_time.rs", 57, 6),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
         ("desktop/the_window_draws_its_pages.rs", 36, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
@@ -20442,7 +20443,7 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 16, 11),
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/leader.rs", 52, 8),
-        ("nc-platform/lib.rs", 114, 26),
+        ("nc-platform/lib.rs", 116, 26),
         ("nc-platform/macos.rs", 16, 10),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
@@ -20472,7 +20473,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 41, 3),
+        ("xtask/bench.rs", 45, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -26462,7 +26463,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26938;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26952;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26481,7 +26482,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9097;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9095;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26498,7 +26499,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3121;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3120;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26515,7 +26516,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [469, 57, 89, 92, 130];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [471, 57, 88, 91, 130];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26532,7 +26533,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35352;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35395;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26586,7 +26587,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1128 of 35,352 are accepted by the first-line
+    /// rules the gates apply: **1128 of 35,395 are accepted by the first-line
     /// rule alone, and 837 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26608,8 +26609,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **469 ascending sorts, 57 descending, 89
-    /// swaps, 92 rotations and 130 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **471 ascending sorts, 57 descending, 88
+    /// swaps, 91 rotations and 130 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26619,7 +26620,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3121 of
+    /// this tree offers, **3120 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -31076,12 +31077,13 @@ mod the_frozen_path_rule {
     /// record byte-identical — the same swap the census beside this one is
     /// written in pairs to catch, one level in. The condition is computed for
     /// every site either way, so it is kept.
-    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 126] = [
+    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 127] = [
         ("—", "line"),
         ("—", "line"),
         ("Err(problem) =>", "&problem"),
         ("if one.held()", "&said(one"),
         ("else", "&said(one"),
+        ("—", "&line"),
         ("—", "&what_a_run_wrote(compiled.files.len("),
         (
             "if let Some(reserved) = reserved",
@@ -39218,7 +39220,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 3993] = [
+    static OPERATORS: [(&str, &str, &str); 3998] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -44781,6 +44783,11 @@ Options:
             "platform",
             "probe_name",
             "each open makes a probe of its own",
+        ),
+        (
+            "platform",
+            "webview_environment",
+            "a desktop on Linux is started with WebKitGTK's compositing off",
         ),
         (
             "local_schema",
@@ -50764,11 +50771,6 @@ Options:
         ),
         (
             "daemon_desktop",
-            "webview_environment",
-            "a desktop on Linux is started with WebKitGTK's compositing off",
-        ),
-        (
-            "daemon_desktop",
             "wanted",
             "a desktop that runs is not started again",
         ),
@@ -54138,6 +54140,11 @@ Options:
         ("desktop_assets", "status", "a path not found is 404"),
         (
             "desktop_host",
+            "attributes",
+            "a hidden window's page is never slowed",
+        ),
+        (
+            "desktop_host",
             "said",
             "only the closed set is read from the webview",
         ),
@@ -56918,6 +56925,26 @@ Options:
         ),
         ("bench", "held", "a target holds at its limit"),
         ("bench", "judged", "a statistic nothing answered is no time"),
+        (
+            "bench",
+            "missed_samples",
+            "a missed target's samples are said, and a held one's are not",
+        ),
+        (
+            "bench",
+            "missed_samples",
+            "a scenario's samples are said once",
+        ),
+        (
+            "bench",
+            "missed_samples",
+            "a sample nothing answered is said as such",
+        ),
+        (
+            "bench",
+            "SAID_EACH_LINE",
+            "the samples are said twenty to a line",
+        ),
         (
             "bench",
             "read",

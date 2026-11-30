@@ -143,7 +143,8 @@ impl Drop for Desktop {
 
 impl Desktop {
     /// `binary` started on `display`, its home and every base directory
-    /// under `home`, its standard error piped.
+    /// under `home`, its standard error piped, and its webview started as the
+    /// daemon starts a desktop's (`nc_platform::webview_environment`).
     fn start(binary: &Path, display: &Display, home: &Path) -> Self {
         nc_platform::process::keep_standard_handles_from_children()
             .expect("this process's standard handles are kept from its children");
@@ -167,6 +168,11 @@ impl Desktop {
         }
         command
             .env("MESA_SHADER_CACHE_DISABLE", "true")
+            .envs(
+                nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
+                    .iter()
+                    .copied(),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());

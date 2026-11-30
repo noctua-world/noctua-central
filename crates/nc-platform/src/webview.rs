@@ -105,14 +105,14 @@ impl Kept {
         Self(cfg!(windows).then(|| wry::WebContext::new(Some(folder.to_path_buf()))))
     }
 
-    /// A builder of a webview that keeps nothing of its own: in private, and
-    /// handed the folder where one is kept.
-    pub fn builder(&mut self) -> wry::WebViewBuilder<'_> {
-        match self.0.as_mut() {
-            Some(context) => wry::WebViewBuilder::new_with_web_context(context),
-            None => wry::WebViewBuilder::new(),
-        }
-        .with_incognito(true)
+    /// What a webview that keeps nothing of its own is built with: in
+    /// private, and handed the folder where one is kept; every other
+    /// attribute the system's own, for its caller to set.
+    pub fn attributes(&mut self) -> wry::WebViewAttributes<'_> {
+        let mut attributes = wry::WebViewAttributes::default();
+        attributes.context = self.0.as_mut();
+        attributes.incognito = true;
+        attributes
     }
 }
 

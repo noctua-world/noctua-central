@@ -420,7 +420,55 @@ pub(crate) fn summary(judged: &[Judged]) -> String {
 
 /// Microseconds as milliseconds, to a tenth.
 fn ms(microseconds: u64) -> String {
-    format!("{}.{} ms", microseconds / 1000, microseconds % 1000 / 100)
+    format!("{} ms", tenths(microseconds))
+}
+
+/// Microseconds as a number of milliseconds, to a tenth.
+fn tenths(microseconds: u64) -> String {
+    format!("{}.{}", microseconds / 1000, microseconds % 1000 / 100)
+}
+
+/// How many samples a line of [`missed_samples`] says.
+const SAID_EACH_LINE: usize = 20;
+
+/// The samples of each scenario a target of `judged` missed, as the log says
+/// them: every one, in the order the suite took them — from `taken` — in
+/// milliseconds to a tenth, `-` for one nothing answered, a scenario once
+/// however many of its targets it missed, [`SAID_EACH_LINE`] to a line;
+/// nothing where every target held.
+///
+/// **A failing run's samples are in its log alone**: CI keeps
+/// [`DIRECTORY`] once the gate passed, and a step runs only once the one
+/// before it passed, so a run that missed a target keeps no file. Its
+/// statistic and its spread say neither which samples were slow nor when —
+/// the first of the cold starts, say, or every reopening after a crash — and
+/// that is what tells a slow machine from a slow window.
+pub(crate) fn missed_samples(judged: &[Judged], taken: &[Taken]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut said: Vec<&str> = Vec::new();
+    for one in judged.iter().filter(|one| !one.held()) {
+        let scenario = one.target.scenario;
+        if said.contains(&scenario) {
+            continue;
+        }
+        said.push(scenario);
+        let Some((_, samples)) = taken.iter().find(|(seen, _)| seen == scenario) else {
+            continue;
+        };
+        for (line, some) in samples.chunks(SAID_EACH_LINE).enumerate() {
+            let first = line * SAID_EACH_LINE + 1;
+            let each: Vec<String> = some
+                .iter()
+                .map(|sample| sample.map_or_else(|| "-".to_owned(), tenths))
+                .collect();
+            lines.push(format!(
+                "{scenario} samples {first} to {}, in the order taken, in ms: {}",
+                first + some.len() - 1,
+                each.join(" ")
+            ));
+        }
+    }
+    lines
 }
 
 /// The sentence a target judged is said in: its scenario, statistic and
@@ -562,8 +610,8 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
     let judged = std::fs::read_to_string(directory.join(SAMPLES))
         .map_err(|error| format!("`{DIRECTORY}/{SAMPLES}` could not be read: {error}"))
         .and_then(|text| read(&text))
-        .and_then(|taken| judged(&taken, &TAKEN));
-    let judged = match judged {
+        .and_then(|taken| judged(&taken, &TAKEN).map(|judged| (taken, judged)));
+    let (taken, judged) = match judged {
         Ok(judged) => judged,
         Err(problem) => {
             ui::failure(&problem);
@@ -585,6 +633,9 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
             failures.push("a startup or response target was missed".to_owned());
         }
     }
+    for line in missed_samples(&judged, &taken) {
+        ui::detail(&line);
+    }
     ui::detail(&format!(
         "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in \
          `{DIRECTORY}/{SUMMARY}`"
@@ -595,8 +646,8 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
 mod tests {
     use super::Ranked::{Took, Unanswered};
     use super::{
-        SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken, at_rank, judged, read, said,
-        summary, takes,
+        SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken, at_rank, judged,
+        missed_samples, read, said, summary, takes,
     };
 
     /// The targets are §12.10's table, as it states them, and no other
@@ -913,6 +964,43 @@ mod tests {
         assert_eq!(
             said(&judged[8]),
             "filter p95 21.4 ms, past 16.0 ms — 4 sample(s), 21.4 ms to 21.4 ms"
+        );
+    }
+
+    /// A target missed has its scenario's samples said, every one, in the
+    /// order the suite took them, `-` for one nothing answered, a scenario
+    /// once however many of its targets it missed, twenty to a line; and a
+    /// run whose every target held says none.
+    #[test]
+    fn a_missed_target_says_its_samples_in_the_order_taken() {
+        let held = taken(1_000, 3, None);
+        assert_eq!(
+            missed_samples(&judged(&held, &every(3)).expect("judged"), &held),
+            Vec::<String>::new()
+        );
+        let mut crashed = taken(1_000, 3, None);
+        crashed.retain(|(scenario, _)| scenario != "crash");
+        crashed.push(("crash".to_owned(), vec![Some(250_000), Some(9_050), None]));
+        assert_eq!(
+            missed_samples(&judged(&crashed, &every(3)).expect("judged"), &crashed),
+            ["crash samples 1 to 3, in the order taken, in ms: 250.0 9.0 -"],
+            "both of the crash's targets missed, and its samples said once"
+        );
+        let mut slow = taken(1_000, 45, None);
+        slow.retain(|(scenario, _)| scenario != "filter");
+        slow.push((
+            "filter".to_owned(),
+            (1..=45).map(|at| Some(at * 1_000)).collect(),
+        ));
+        let lines = missed_samples(&judged(&slow, &every(45)).expect("judged"), &slow);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(
+            lines[0].starts_with("filter samples 1 to 20, in the order taken, in ms: 1.0 2.0 "),
+            "{lines:?}"
+        );
+        assert_eq!(
+            lines[2],
+            "filter samples 41 to 45, in the order taken, in ms: 41.0 42.0 43.0 44.0 45.0"
         );
     }
 }

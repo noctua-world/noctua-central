@@ -454,12 +454,26 @@ run `nc_daemon::desktop::RESTARTED_AFTER`, is killed through the door that holds
 to its record (`nc_platform::process::Verified`), and the one the daemon started at once in
 its place, once its witness says it is hidden, is shown by `leader.tap`, timed to its frame
 as read off its standard error's file, read again each millisecond while the frame is
-waited for.
-**The window the suite starts is started as the daemon starts a desktop**: its webview's
-variables are the ones `nc_daemon::desktop::webview_environment` names, on Linux
-`WebKitGTK`'s compositing mode off, without which a window kept hidden paid about 300 ms
-at its first show where the GPU is drawn by software — measured on the hosted Linux runner
-as reopenings after a crash at 560 to 590 ms, and at 25 to 37 with it off. **And a window
+waited for — and read from its start once it no longer begins with what was read of it,
+since the daemon makes that file anew for each window it starts, and ext4 gave the new
+one the number of the one before: a reader that knew the file by its number read nothing
+of the next window's, measured on the hosted Linux runner, and waited for its first line
+until it failed (`a_file_made_anew_where_one_was_read_is_read_from_its_start`).
+**Every window a suite starts is started as the daemon starts a desktop**: its webview's
+variables are the ones `nc_platform::webview_environment` names, which the daemon starts
+every desktop with and the window's suites start theirs with — on Linux `WebKitGTK`'s
+compositing mode off, without which a window kept hidden paid about 350 ms at its first
+show where the GPU is drawn by software: measured on the hosted Linux runner as reopenings
+after a crash at 560 to 590 ms, and at 25 to 37 with it off; and here, under `Xvfb` with
+`LIBGL_ALWAYS_SOFTWARE=1` on four cores, at 366 to 369 ms at the median, a target missed,
+against 16 to 17 with it off, and at 65 against 17 on this machine's GPU. It costs every
+page drawn by the CPU, and a 3D scene drawn flat (What is deliberately not claimed).
+**On macOS a window's page is never slowed while its window is hidden**
+(`host::attributes`, `wry`'s background throttling off, on macOS 14 and later): a probe
+on the hosted macOS runner measured three of ten cold starts visible half a second after
+the window was shown while `WKWebView` slowed the page it held hidden, and none with it not
+slowed, the slowest of five at 1.56 and 1.65 s against 2.22 and 2.19; a hidden window's
+page runs at its full rate for it. **And a window
 asks its daemon again 25 ms after a watch refused because the kernel does not run yet**
 (`nc_desktop::client::again_once`), for a heartbeat at most, where it waited the heartbeat:
 a cold start whose window asked before the kernel ran was two seconds late, measured on the
@@ -483,7 +497,11 @@ it found at each step, as it did before it listed thirty-two at a time
 (`nc_desktop::pages::LISTED_MAX`), was measured at 98 ms at the 95th percentile of its
 filter steps, past its frame. CI keeps `target/bench/` with each system's <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
 run, as `bench-linux`, `bench-macos` and `bench-windows`, once the gate passed — a step
-runs only after the one before it passed, so a failing run's numbers are in its log alone.
+runs only after the one before it passed, so a failing run's numbers are in its log alone,
+**and a target missed has its scenario's samples said there**, every one in the order
+taken, twenty to a line (`bench::missed_samples`): which samples were slow, and when — the
+first cold start alone, or every reopening after a crash — tells a slow machine from a
+slow window, and the statistic and its spread do not.
 **Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
 sixteen steps of each kind and one reopening after a crash, writing nothing and judging no time: it holds that every sample
 is taken, so the benchmark cannot rot between the runs that judge it — and, in every run, the
@@ -5879,10 +5897,21 @@ rather than anything decided for the project, and each is a maintainer's to reop
   asking again soon, which changes only a start whose window meets a kernel not running
   yet — one run missed reopenings after a crash at 552 ms at the 95th percentile, the
   frame of a focus change at 18 ms, of a filter step at 19 and of a registries step at
-  22, and a cold start at 2.003 s. So
+  22, and a cold start at 2.003 s. The window as it ships never slows a hidden page on
+  macOS (`host::attributes`), which a probe measured there alone, on the faster of the
+  two machines that runner hands out, holding the slowest of five cold starts at 1.56
+  and 1.65 s against 2.22 and 2.19; that runner has not run the window as it ships, with
+  asking again soon as well. So
   `cargo xtask check --bench` fails on those two runners. Every number written above but
   these and the ones named as the hosted runners' was measured on a development machine,
   under its own `Xvfb`.
+- **A 3D scene drawn in depth on Linux.** Every desktop is started there with
+  `WebKitGTK`'s compositing mode off (`nc_platform::webview_environment`), and without it
+  the engine draws a 3D scene flat: measured on `WebKitGTK` 2.52, a face set 100 pixels
+  back in a scene with `transform-style: preserve-3d` keeps its whole size, where with
+  compositing on it shrinks with its depth. The desktop draws no 3D scene yet; the 3D
+  layout mode (`NOCTUA.md §12.13`) and the design system's `Lineage` will need a window
+  drawn with compositing on, which nothing here asks for.
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as

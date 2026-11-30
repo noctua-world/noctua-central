@@ -113,6 +113,13 @@ fn the_window_opens_hidden_paints_its_theme_first_and_closes() {
         probe.env(variable, &temporary);
     }
     probe.env("MESA_SHADER_CACHE_DISABLE", "true");
+    // Its webview started as the daemon starts a desktop's, so the window
+    // probed is drawn as the one that ships.
+    probe.envs(
+        nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
+            .iter()
+            .copied(),
+    );
     let display = nc_platform::testing::Display::for_a_window().expect("a display");
     let ran = display
         .handed_to(&mut probe)

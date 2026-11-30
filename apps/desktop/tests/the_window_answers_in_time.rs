@@ -80,7 +80,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::io::{BufRead as _, Read as _, Seek as _, Write as _};
+use std::io::{BufRead as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
@@ -285,7 +285,7 @@ impl Drop for Desktop {
 impl Desktop {
     /// `binary` started with `--bench` on `display`, handed `home`, its
     /// standard input and its standard error piped, and its webview started
-    /// as the daemon starts a desktop's (`nc_daemon::desktop::webview_environment`),
+    /// as the daemon starts a desktop's (`nc_platform::webview_environment`),
     /// so the window timed is drawn as the one the daemon starts.
     fn start(binary: &Path, display: &nc_platform::testing::Display, home: &Home) -> Self {
         nc_platform::process::keep_standard_handles_from_children()
@@ -298,7 +298,7 @@ impl Desktop {
         let mut command = Command::new(binary);
         home.handed_to(display.handed_to(&mut command))
             .envs(
-                nc_daemon::desktop::webview_environment(nc_platform::clipboard::SYSTEM)
+                nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
                     .iter()
                     .copied(),
             )
@@ -426,13 +426,23 @@ impl Desktop {
 /// standard error is, `<log>/desktop.err`, as it grows: each whole line with
 /// the moment it was read, and the file read from its start again once the
 /// daemon made it anew for the next window it started.
+///
+/// **A file made anew is told by what it holds, never by its name or its
+/// number**: the daemon removes the file and makes it again for each window
+/// it starts, and a file system may give the new one the number the one
+/// before had — ext4 did, measured on the hosted Linux runner, where a reader
+/// that knew a file by its device and its number went on reading the new one
+/// from where it was in the old, past the end of a shorter file, and never
+/// read the line the window it is from began with. A window says the
+/// process it is before anything else of its own (`nc_desktop::bench::began`),
+/// so the file of the next window never begins with what was read of the one
+/// before.
 struct Printed {
     /// The file.
     path: PathBuf,
-    /// Which file it was when last read, as the system names one.
-    file: Option<(u64, u64)>,
-    /// How much of it was read.
-    read: u64,
+    /// What was read of it so far: a file that does not begin with this is
+    /// one made anew.
+    kept: String,
     /// The end of the last line read, where it was not whole yet.
     partial: String,
     /// The lines read and not yet looked at, each with the moment it was
@@ -449,36 +459,28 @@ impl Printed {
     fn at(path: &Path) -> Self {
         Self {
             path: path.to_owned(),
-            file: None,
-            read: 0,
+            kept: String::new(),
             partial: String::new(),
             unseen: std::collections::VecDeque::new(),
             heard: Vec::new(),
         }
     }
 
-    /// The whole lines printed since the last reading, kept unseen.
+    /// The whole lines printed since the last reading, kept unseen: the
+    /// file read whole, and from its start where it no longer begins with
+    /// what was read of it, the daemon having made it anew.
     fn read(&mut self) {
-        let Ok(file) = nc_platform::testing::identity(&self.path) else {
+        let Ok(text) = std::fs::read_to_string(&self.path) else {
             return;
         };
-        if self.file != Some(file) {
-            self.file = Some(file);
-            self.read = 0;
+        if !text.starts_with(self.kept.as_str()) {
+            self.kept.clear();
             self.partial.clear();
         }
-        let Ok(mut opened) = std::fs::File::open(&self.path) else {
-            return;
-        };
-        let mut text = String::new();
-        if opened.seek(std::io::SeekFrom::Start(self.read)).is_err()
-            || opened.read_to_string(&mut text).is_err()
-        {
-            return;
-        }
         let now = Instant::now();
-        self.read += u64::try_from(text.len()).unwrap_or(0);
-        self.partial.push_str(&text);
+        let printed = &text[self.kept.len()..];
+        self.kept.push_str(printed);
+        self.partial.push_str(printed);
         while let Some(end) = self.partial.find('\n') {
             let line: String = self.partial.drain(..=end).collect();
             self.unseen.push_back((now, line.trim_end().to_owned()));
@@ -1057,4 +1059,58 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             "a sample was not answered: {samples:?}"
         ),
     }
+}
+
+/// A file the daemon made anew is read from its start, though it is the
+/// same file as the system names one — as ext4 gave the next window's
+/// `desktop.err` the number of the one before, measured on the hosted Linux
+/// runner — whether it is shorter than what was read of the one before or
+/// longer; and a file that grew is read on from where it was.
+///
+/// A reader that knew the file by its device and its number went on reading
+/// the new one from where it was in the old, read nothing of a shorter one,
+/// and the benchmark waited for the line a window began with until it
+/// failed; one that read again only a file shorter than what it had read
+/// would skip the start of a longer one.
+#[test]
+fn a_file_made_anew_where_one_was_read_is_read_from_its_start() {
+    let this = std::env::current_exe().expect("this test binary");
+    let installed = Installed::new(&this);
+    let path = installed.root().join("desktop.err");
+    let mut printed = Printed::at(&path);
+    let mut read = |text: &str| -> Vec<String> {
+        // Written in place: the same file, as the system names one.
+        std::fs::write(&path, text).expect("the file is written");
+        printed.read();
+        printed.unseen.drain(..).map(|(_, line)| line).collect()
+    };
+    let first = "noctua-desktop: bench began {\"pid\":1}\nnoctua-desktop: witnessed shown=0\n";
+    assert_eq!(
+        read(first),
+        [
+            "noctua-desktop: bench began {\"pid\":1}",
+            "noctua-desktop: witnessed shown=0"
+        ]
+    );
+    assert_eq!(
+        read(&format!("{first}noctua-desktop: bench framed prompt=1\n")),
+        ["noctua-desktop: bench framed prompt=1"],
+        "a file that grew is read on from where it was"
+    );
+    assert_eq!(
+        read("noctua-desktop: bench began {\"pid\":2}\n"),
+        ["noctua-desktop: bench began {\"pid\":2}"],
+        "a file made anew, shorter, is read from its start"
+    );
+    assert_eq!(
+        read(
+            "noctua-desktop: bench began {\"pid\":3}\nnoctua-desktop: witnessed shown=0 \
+             keyboard=prompt\n"
+        ),
+        [
+            "noctua-desktop: bench began {\"pid\":3}",
+            "noctua-desktop: witnessed shown=0 keyboard=prompt"
+        ],
+        "a file made anew, longer, is read from its start"
+    );
 }
