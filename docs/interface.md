@@ -7,6 +7,176 @@ Every text the desktop interface says that is no command's and no error's: a lin
 
 What a command is called, and what a refusal says, are their own registries': `docs/commands.md` and `docs/errors.md`.
 
+## `agents.column.agent`
+
+The page of the person's agents, as the head of the table's column of each agent's identifier.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.agent` | Identifier | Identificador |
+
+## `agents.column.budget`
+
+The page of the person's agents, as the head of the table's column of each agent's budget.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.budget` | Budget | Orçamento |
+
+## `agents.column.granted`
+
+The page of the person's agents, as the head of the table's column of the features each agent is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.granted` | Granted | Concedido |
+
+## `agents.column.label`
+
+The page of the person's agents, as the head of the table's column of each agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.label` | Label | Rótulo |
+
+## `agents.field.budget`
+
+The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.budget` | Budget, a whole number | Orçamento, um número inteiro |
+
+## `agents.field.feature`
+
+The flow that grants an agent a feature, as the name of the field that holds the feature.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.feature` | Feature | Recurso |
+
+## `agents.field.label`
+
+The flow that makes an agent, as the name of the field that holds the agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.label` | Label | Rótulo |
+
+## `agents.field.minutes`
+
+The flow that grants an agent a feature, as the name of the field that holds how many minutes the grant runs, a whole number.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.minutes` | Minutes, a whole number | Minutos, um número inteiro |
+
+## `agents.field.reason`
+
+The flow that grants an agent a feature, as the name of the field that holds why it is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.reason` | Reason | Motivo |
+
+## `agents.grant-for`
+
+The page of the person's agents, on the control of an agent's row that begins the flow granting it a feature, and as that flow's heading, named by the agent's label.
+
+Parameters: `{label}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.grant-for` | Grant {label} a feature | Conceder um recurso a {label} |
+
+## `agents.none`
+
+The page of the person's agents, in place of the table of them, where the person made none.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.none` | You have made no agent yet. | Você ainda não criou nenhum agente. |
+
+## `agents.revoke-for`
+
+The page of the person's agents, on the control of an agent's row that ends every grant it holds, named by the agent's label.
+
+Parameters: `{label}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.revoke-for` | Revoke {label}'s access | Revogar o acesso de {label} |
+
+## `agents.task.budget`
+
+The flow that makes an agent, as the name of its task that asks for the agent's budget.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.budget` | Give it a budget | Dê um orçamento |
+
+## `agents.task.feature`
+
+The flow that grants an agent a feature, as the name of its task that asks for the feature.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.feature` | Choose a feature | Escolha um recurso |
+
+## `agents.task.label`
+
+The flow that makes an agent, as the name of its task that asks for the agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.label` | Name it | Dê um nome |
+
+## `agents.task.minutes`
+
+The flow that grants an agent a feature, as the name of its task that asks for how many minutes the grant runs.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.minutes` | Choose how long | Escolha por quanto tempo |
+
+## `agents.task.reason`
+
+The flow that grants an agent a feature, as the name of its task that asks why it is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.reason` | Say why | Diga por quê |
+
 ## `alert.countdown-one`
 
 The daemon alert line's countdown, with one second left.
@@ -187,6 +357,76 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.connection.online` | Online | Conectado |
 
+## `flow.back`
+
+A flow of small tasks on a page, on the control that goes back one task.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.back` | Back | Voltar |
+
+## `flow.cancel`
+
+A flow of small tasks on a page, on the control that leaves the flow, keeping nothing of it.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.cancel` | Cancel | Cancelar |
+
+## `flow.continue`
+
+A flow of small tasks on a page, on the control that finishes the task on the left.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.continue` | Continue | Continuar |
+
+## `flow.done`
+
+A flow of small tasks on a page, after the name of each task done, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.done` | done | concluída |
+
+## `flow.pending`
+
+A flow of small tasks on a page, after the name of each task still to come, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.pending` | not started | não iniciada |
+
+## `flow.progress`
+
+A flow of small tasks on a page, in place of the list of its tasks where its box is narrow, and describing the task's heading.
+
+Parameters: `{current}`, `{total}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.progress` | Task {current} of {total} | Tarefa {current} de {total} |
+
+## `flow.tasks`
+
+A flow of small tasks on a page, as the name of the numbered list of its tasks.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.tasks` | Tasks | Tarefas |
+
 ## `help.not-drawn`
 
 A help page for an entry's manual text written in Typst, which the window does not draw.
@@ -366,6 +606,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.list.nothing-matches` | Nothing matches | Nada corresponde |
+
+## `page.agents`
+
+The heading of the page of the person's agents, among the settings, and its row in the settings list.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.agents` | Your agents | Seus agentes |
 
 ## `page.back`
 

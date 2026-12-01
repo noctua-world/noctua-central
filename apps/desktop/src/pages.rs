@@ -12,6 +12,7 @@
 //! |---|---|---|
 //! | `settings` | the categories the settings are listed under, on the left, and on the right the settings of the one chosen — the first, until another is | `page.into` with a category; `page.open` with a setting |
 //! | `settings` on a setting | that one setting, drawn from its set's argument schema over what its read answered ([`fields`]) | its `settings.<setting>.set`, with the read's answer changed where the person changed it |
+//! | `settings` on the person's agents | what `agents.list` answered, a table of the agents with a control on each row to grant it a feature and one to revoke it, and one to make an agent; or, gone into one, the flow of small tasks that makes an agent or grants one a feature ([`Flowing`]) | `page.into` with the flow; `agents.revoke` with the row's agent; in a flow, `page.flow`'s fact as a note for each change, and `agents.create` or `agents.grant` with what its controls hold once its last task is finished, or `page.back` to leave it |
 //! | `help` | every page an install carries that the help pages list, and every entry's wiki text | `page.open` with the page |
 //! | `help` on a page | the page, drawn from the one reader's tree through the design system's `Prose` | `page.open` with a page it links |
 //! | `dev` | every read of `dev.` the registry holds, the registries page, and every page generated from a registry | `page.open` with the page |
@@ -48,6 +49,24 @@
 //! (`crate::commands::marked`); a list the text leaves empty says nothing
 //! matches; and the row the prompt walks, which a send opens, is marked by
 //! the window (`crate::host::walked`, [`View::walk`]).
+//!
+//! **The page of the person's agents** (`NOCTUA.md §12.15`, Stage 15's
+//! hand-off): `agents.list` as a table, every agent a row naming its label,
+//! its identifier, its budget and what it is granted, with a control that
+//! revokes it — `agents.revoke` with no feature, ending every grant it holds —
+//! and one that begins the flow granting it a feature, and a control that
+//! begins the flow making an agent. **Each flow is the design system's
+//! `TaskFlow`** (`NOCTUA.md §10.10`), one control to a task — a label then a
+//! budget, or a feature, a time and a reason — and **resumable**: where it
+//! stands is the interface's state, the page's flow (`page.flow`), which the
+//! window says as a note's fact as a person types and moves through it
+//! ([`flow_fact`]), so a window opened again, after a reload or once the
+//! daemon started again, draws the flow where it stood. Its last task finished runs
+//! `agents.create` or `agents.grant` with what its controls hold, as the
+//! person and at the top of a call tree like every command the window runs,
+//! and the page goes back from the flow once it ran — a refusal said on the
+//! info line, as every refusal of what the window runs is, the flow kept
+//! where it stood to be put right.
 //!
 //! **A help page is drawn from the one reader's tree, never as markup of its
 //! own** (`nc_markdown`, `NOCTUA.md §12.16`): each block and each inline is a
@@ -120,10 +139,10 @@ use nc_catalog::interface::Text;
 use nc_markdown::{Block, Inline, Target};
 use noctua_design::{
     Blockquote, Button, ButtonSize, ButtonTone, ButtonVariant, Code, CodeBlock, Divider, Em,
-    Heading, HeadingLevel, HeadingSize, IconDrawing, KeyCapture, KeyCaptureKeyboard, List,
+    Heading, HeadingLevel, HeadingSize, IconDrawing, Input, KeyCapture, KeyCaptureKeyboard, List,
     ListItem, ListKind, Log, LogLine, MessageBar, OptionItem, OptionList, Paragraph, ParagraphTone,
     Prose, ProseMeasure, Strong, Switch, Table, TableCell, TableHeaderCell, TableRow, TableSection,
-    TableSectionKind,
+    TableSectionKind, TaskFlow,
 };
 
 use crate::commands::{Command, Commands};
@@ -172,6 +191,21 @@ pub const REGISTRIES: &str = "registries";
 
 /// The dev page's topic the page of the person's steps is opened on.
 pub const HISTORY: &str = "history";
+
+/// The settings page's topic the page of the person's agents is opened on,
+/// which the kernel knows wherever it holds [`AGENTS_READ`].
+pub const AGENTS: &str = "agents";
+
+/// The read the page of the person's agents shows: every agent they made.
+pub const AGENTS_READ: &str = "agents.list";
+
+/// The sub-page the page of the person's agents goes into for the flow that
+/// makes an agent.
+pub const CREATE: &str = "create";
+
+/// What the sub-page the page of the person's agents goes into for the flow
+/// granting an agent a feature opens with, the agent's identifier after it.
+pub const GRANTING: &str = "grant.";
 
 /// The read the page of the person's steps shows: the step the next undo
 /// takes back and every step an undo can reach, as the kernel and its
@@ -570,6 +604,9 @@ pub enum Topic {
     Registries(Option<String>),
     /// The page of the person's steps.
     History,
+    /// The page of the person's agents, and the sub-page it went into last:
+    /// a flow's, [`CREATE`] or [`GRANTING`] and an agent.
+    Agents(Option<String>),
     /// A dev page over a read of `dev.`: the command, and where the page of
     /// rows starts, for a read that takes `from` and a page that went into
     /// one.
@@ -654,6 +691,7 @@ pub fn topic_of(page: &Page, commands: &Commands) -> Option<Topic> {
     let topic = page.topic.as_deref();
     Some(match (page.kind, topic) {
         (Kind::Settings, None) => Topic::Settings(page.trail.last().cloned()),
+        (Kind::Settings, Some(AGENTS)) => Topic::Agents(page.trail.last().cloned()),
         (Kind::Settings, Some(setting)) => Topic::Setting(setting.to_owned()),
         (Kind::Help, None) => Topic::Help,
         (Kind::Help, Some(topic)) => Source::page(topic)
@@ -716,6 +754,9 @@ pub fn read_of(topic: &Topic, commands: &Commands) -> Option<(String, Value)> {
         Topic::History => commands
             .named(HISTORY_READ)
             .map(|_| (HISTORY_READ.to_owned(), empty())),
+        Topic::Agents(_) => commands
+            .named(AGENTS_READ)
+            .map(|_| (AGENTS_READ.to_owned(), empty())),
         _ => None,
     }
 }
@@ -805,6 +846,9 @@ pub struct Kept {
     refused: Option<Refusal>,
     /// How many refusals of a capture's chord this page was told of.
     refusals: u64,
+    /// The command the last task of a flow the page went into ran, until it
+    /// has ended ([`Kept::finishing`]).
+    finishing: Option<String>,
 }
 
 /// A chord a key capture recorded that the kernel refused: drawn on the
@@ -854,15 +898,32 @@ impl Kept {
         self.page
     }
 
+    /// The window ran `command` for the last task of a flow the page went
+    /// into: once it ended unrefused, the page goes back from the flow
+    /// ([`Kept::ran`]).
+    pub fn finishing(&mut self, command: &str) {
+        self.finishing = Some(command.to_owned());
+    }
+
     /// A command the window ran, `command`, has ended — refused, as the info
     /// line said, where `refused` holds what it said: it is stale, since what
     /// it answers may have moved; and where it was the set a key capture's
     /// chord ran, the refusal is that capture's, or none stands once the set
     /// was not refused. **Whether a binding was added**: the set the capture
     /// that adds one ran, not refused — which the page then goes back from
-    /// the command it chose, so the row that adds is ready for the next.
+    /// the command it chose, so the row that adds is ready for the next —
+    /// **and whether a flow was finished**: the command its last task ran,
+    /// not refused, which the page goes back from as well, a refused one
+    /// leaving the flow where it stood to be put right.
     pub fn ran(&mut self, command: &str, refused: Option<&str>) -> bool {
         self.stale();
+        if self
+            .finishing
+            .take_if(|finishing| finishing == command)
+            .is_some()
+        {
+            return refused.is_none();
+        }
         let Some((path, _)) = self.capturing.take_if(|(_, set)| set == command) else {
             return false;
         };
@@ -1180,6 +1241,16 @@ pub enum Shows {
         /// What it shows of the steps, once `kernel.history` answered; the
         /// refusal, where it was refused.
         steps: Option<Result<Stepped, String>>,
+    },
+    /// The page of the person's agents.
+    Agents {
+        /// Its heading.
+        heading: String,
+        /// Every agent they made, once `agents.list` answered; the refusal,
+        /// where it was refused.
+        listed: Option<Result<Vec<Agent>, String>>,
+        /// The flow the page went into, where it went into one.
+        flowing: Option<Flowing>,
     },
     /// A dev page over a read.
     Read {
@@ -1517,6 +1588,12 @@ pub fn view(
             heading: crate::text::said(Text::PageHistory, locale),
             steps: refused(answer).map(|read| read.map(|value| stepped(&value, locale))),
         },
+        Topic::Agents(within) => agents_shown(
+            (within.as_deref(), page.flow.as_ref()),
+            refused(answer),
+            commands,
+            locale,
+        ),
         Topic::Unknown => Shows::Unknown(crate::text::said(Text::PageNothing, locale)),
     };
     View {
@@ -1661,7 +1738,8 @@ pub fn identity(view: &View) -> Option<crate::footer::Identity> {
         Shows::Settings { heading, .. }
         | Shows::Listed { heading, .. }
         | Shows::Registries { heading, .. }
-        | Shows::History { heading, .. } => heading.clone(),
+        | Shows::History { heading, .. }
+        | Shows::Agents { heading, .. } => heading.clone(),
         Shows::Registered(entry) => entry.name.clone(),
         Shows::Setting { title, .. } | Shows::Read { title, .. } => title.clone(),
         Shows::Text(source) => source.title(),
@@ -1744,10 +1822,384 @@ fn settings_shown(within: Option<&str>, commands: &Commands, typed: &str, locale
                         )
                     })
                 })
+                .chain(agents_row(chosen.as_deref(), commands, locale))
                 .collect::<Vec<_>>(),
             typed,
         ),
     }
+}
+
+/// The settings list's row of the page of the person's agents, under the
+/// category `agents.list` is listed under, where the registry holds it: named
+/// by the page's heading, its second line `agents.list`'s line, found by the
+/// heading in every language and as `kernel.find` finds `agents.list`.
+fn agents_row(chosen: Option<&str>, commands: &Commands, locale: Locale) -> Option<Findable> {
+    let list = commands.named(AGENTS_READ)?;
+    chosen.filter(|chosen| is_under(list, chosen))?;
+    let mut fields: Vec<(nc_fuzzy::Role, String)> = Locale::ALL
+        .iter()
+        .map(|one| {
+            (
+                nc_fuzzy::Role::Name,
+                crate::text::said(Text::PageAgents, *one),
+            )
+        })
+        .collect();
+    fields.extend(command_fields(list));
+    Some((
+        Entry {
+            value: AGENTS.to_owned(),
+            label: crate::text::said(Text::PageAgents, locale),
+            detail: Some(texts_of(Some(list), AGENTS_READ, locale).1),
+            ..Entry::default()
+        },
+        fields,
+    ))
+}
+
+/// The page of the person's agents: what `agents.list` came to, `listed`,
+/// and the flow it went into, `within`, standing where `flow` says, over the
+/// commands `commands` the registry holds, in `locale`.
+fn agents_shown(
+    (within, flow): (Option<&str>, Option<&crate::mirror::Flow>),
+    listed: Option<Result<Value, String>>,
+    commands: &Commands,
+    locale: Locale,
+) -> Shows {
+    let listed = listed.map(|read| read.map(|value| agents_of(&value)));
+    let known = match &listed {
+        Some(Ok(agents)) => agents.as_slice(),
+        _ => &[],
+    };
+    Shows::Agents {
+        heading: crate::text::said(Text::PageAgents, locale),
+        flowing: within.and_then(|within| flowing(within, flow, known, commands, locale)),
+        listed,
+    }
+}
+
+/// A task of a flow as it is declared: its name, its control, what the
+/// control is called, and whether it holds a whole number.
+type Declared = (Text, &'static str, Text, bool);
+
+/// One agent the person made, as the page of their agents lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Agent {
+    /// Its identifier, which `agents.grant` and `agents.revoke` name it by.
+    pub agent: String,
+    /// Its label.
+    pub label: String,
+    /// Its budget, as written.
+    pub budget: String,
+    /// Every feature it holds a grant on, in the order listed.
+    pub granted: Vec<String>,
+}
+
+/// Every agent `agents.list`'s answer, `value`, lists, in its order; an
+/// agent whose identifier is no word is left out, since nothing could name it
+/// back.
+#[must_use]
+pub fn agents_of(value: &Value) -> Vec<Agent> {
+    let Some(Value::Array(agents)) = field(value, "agents") else {
+        return Vec::new();
+    };
+    agents
+        .iter()
+        .filter_map(|agent| {
+            let named = text_of(field(agent, "agent"));
+            is_a_name(&named).then(|| Agent {
+                label: text_of(field(agent, "label")),
+                budget: text_of(field(agent, "budget")),
+                granted: match field(agent, "grants") {
+                    Some(Value::Array(grants)) => grants
+                        .iter()
+                        .map(|grant| text_of(field(grant, "feature")))
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                agent: named,
+            })
+        })
+        .collect()
+}
+
+/// Whether `name` is what an agent, a feature or a control is named by in a
+/// word a page says: letters, digits and `-_.:`, of at most 64.
+fn is_a_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
+}
+
+/// One task of a flow of the page of the person's agents: its name, and the
+/// one control it asks for, an argument of the command the flow ends in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    /// Its name, the task's heading.
+    pub name: String,
+    /// Its control's name: the argument it fills.
+    pub control: String,
+    /// What its control is called.
+    pub label: String,
+    /// Whether its control holds a whole number.
+    pub number: bool,
+    /// The most characters its control takes, from the command's schema.
+    pub most: Option<u64>,
+}
+
+/// A flow of small tasks the page of the person's agents went into
+/// (`NOCTUA.md §10.10`): the command it ends in, its tasks, and where it
+/// stands — the task it is on, the tasks done and what each control holds —
+/// as the interface's state holds it, or on its first task with nothing done
+/// where the state holds none yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flowing {
+    /// The command its last task runs: `agents.create` or `agents.grant`.
+    pub command: String,
+    /// Its heading.
+    pub title: String,
+    /// The agent it grants a feature, where it grants one.
+    pub agent: Option<String>,
+    /// Its tasks, in order.
+    pub tasks: Vec<Task>,
+    /// Where it stands.
+    pub stands: crate::mirror::Flow,
+}
+
+/// The flow the sub-page `within` of the page of the person's agents is,
+/// standing where `flow` says, over the agents `known` lists, the commands
+/// `commands` the registry holds, in `locale`; nothing for a sub-page that is
+/// no flow, or one whose command the registry does not hold.
+fn flowing(
+    within: &str,
+    flow: Option<&crate::mirror::Flow>,
+    known: &[Agent],
+    commands: &Commands,
+    locale: Locale,
+) -> Option<Flowing> {
+    let (command, agent, tasks): (&str, Option<String>, &[Declared]) = if within == CREATE {
+        (
+            "agents.create",
+            None,
+            &[
+                (
+                    Text::AgentsTaskLabel,
+                    "label",
+                    Text::AgentsFieldLabel,
+                    false,
+                ),
+                (
+                    Text::AgentsTaskBudget,
+                    "budget",
+                    Text::AgentsFieldBudget,
+                    true,
+                ),
+            ],
+        )
+    } else {
+        let agent = within
+            .strip_prefix(GRANTING)
+            .filter(|agent| is_a_name(agent))?;
+        (
+            "agents.grant",
+            Some(agent.to_owned()),
+            &[
+                (
+                    Text::AgentsTaskFeature,
+                    "feature",
+                    Text::AgentsFieldFeature,
+                    false,
+                ),
+                (
+                    Text::AgentsTaskMinutes,
+                    "minutes",
+                    Text::AgentsFieldMinutes,
+                    true,
+                ),
+                (
+                    Text::AgentsTaskReason,
+                    "reason",
+                    Text::AgentsFieldReason,
+                    false,
+                ),
+            ],
+        )
+    };
+    let schema = commands
+        .named(command)
+        .and_then(|declared| nc_canon::parse(&declared.schema).ok())?;
+    let most = |control: &str, number: bool| {
+        let property =
+            field(&schema, "properties").and_then(|properties| field(properties, control));
+        let bound = property
+            .and_then(|property| field(property, if number { "maximum" } else { "maxLength" }));
+        match bound {
+            Some(Value::Integer(bound)) if number => u64::try_from(bound.to_string().len()).ok(),
+            Some(Value::Integer(bound)) => u64::try_from(*bound).ok(),
+            _ => None,
+        }
+    };
+    let title = match &agent {
+        None => texts_of(commands.named(command), command, locale).0,
+        Some(agent) => crate::text::said_with(
+            Text::AgentsGrantFor,
+            locale,
+            &[(
+                "label",
+                known
+                    .iter()
+                    .find(|one| one.agent == *agent)
+                    .map_or(agent.as_str(), |one| one.label.as_str()),
+            )],
+        ),
+    };
+    Some(Flowing {
+        command: command.to_owned(),
+        title,
+        agent,
+        tasks: tasks
+            .iter()
+            .map(|(name, control, label, number)| Task {
+                name: crate::text::said(*name, locale),
+                control: (*control).to_owned(),
+                label: crate::text::said(*label, locale),
+                number: *number,
+                most: most(control, *number),
+            })
+            .collect(),
+        stands: flow.cloned().unwrap_or(crate::mirror::Flow {
+            task: 1,
+            done: Vec::new(),
+            draft: Vec::new(),
+        }),
+    })
+}
+
+impl Flowing {
+    /// The task it is on, counted from 1, held to its tasks.
+    #[must_use]
+    pub fn task(&self) -> u32 {
+        let total = u32::try_from(self.tasks.len()).unwrap_or(u32::MAX);
+        self.stands.task.clamp(1, total.max(1))
+    }
+
+    /// Its draft with the control of the task it is on holding `typed`'s
+    /// text for it, where `typed` names that control; nothing where `typed`
+    /// names any other control.
+    fn with_typed(&self, typed: &[(String, String)]) -> Option<Vec<(String, String)>> {
+        let control = &self
+            .tasks
+            .get(usize::try_from(self.task()).ok()?.checked_sub(1)?)?
+            .control;
+        let mut draft = self.stands.draft.clone();
+        for (name, text) in typed {
+            if name != control {
+                return None;
+            }
+            match draft.iter_mut().find(|(named, _)| named == name) {
+                Some(held) => held.1.clone_from(text),
+                None => draft.push((name.clone(), text.clone())),
+            }
+        }
+        Some(draft)
+    }
+
+    /// The arguments its command runs with: each task's control as its
+    /// draft holds it — a whole number written as one as a number, every
+    /// other text as written, for the kernel to judge — and the agent it
+    /// grants a feature to.
+    fn arguments(&self, draft: &[(String, String)]) -> Value {
+        let mut fields: Vec<(&str, Value)> = self
+            .tasks
+            .iter()
+            .map(|task| {
+                let text = draft
+                    .iter()
+                    .find(|(name, _)| *name == task.control)
+                    .map_or("", |(_, text)| text.as_str());
+                let value = match text.parse::<i64>() {
+                    Ok(number) if task.number => Value::Integer(number),
+                    _ => Value::text(text),
+                };
+                (task.control.as_str(), value)
+            })
+            .collect();
+        if let Some(agent) = &self.agent {
+            fields.push(("agent", Value::text(agent.as_str())));
+        }
+        Value::object(fields)
+    }
+}
+
+/// Where the flow `view` draws stands once `word` is taken — what a note
+/// says as `page.flow`'s fact (`crate::mirror::Fact::Flow`), as a person types
+/// in it and moves through it: a control of its task changed, the control
+/// holding what was typed; its task finished, but for its last, the next task
+/// on with this one done; or a task done or the one before gone back to,
+/// what was typed kept. Nothing for any other word, a flow `view` does not
+/// draw, or a control its task does not hold.
+///
+/// **A fact, never a command, so the flow moves in the order it was said**:
+/// a note's facts about one page each replace the one before it on its way
+/// (`crate::mirror`), where a command sent after a note still in flight could
+/// be taken first and the note put the flow back on the task before it. The
+/// CLI reaches the same change by `page.flow`.
+#[must_use]
+pub fn flow_fact(view: &View, word: &Word) -> Option<crate::mirror::Fact> {
+    let Shows::Agents {
+        flowing: Some(flowing),
+        ..
+    } = &view.shows
+    else {
+        return None;
+    };
+    let Word::Flow { act, .. } = word else {
+        return None;
+    };
+    let task = flowing.task();
+    let stands = match act {
+        Flowed::Draft(typed) => crate::mirror::Flow {
+            task,
+            done: flowing.stands.done.clone(),
+            draft: flowing.with_typed(typed)?,
+        },
+        Flowed::Finish(typed) if usize::try_from(task).ok()? < flowing.tasks.len() => {
+            let mut done = flowing.stands.done.clone();
+            if !done.contains(&task) {
+                done.push(task);
+                done.sort_unstable();
+            }
+            crate::mirror::Flow {
+                task: task + 1,
+                done,
+                draft: flowing.with_typed(typed)?,
+            }
+        }
+        Flowed::Go(to) if *to >= 1 && (*to < task || flowing.stands.done.contains(to)) => {
+            crate::mirror::Flow {
+                task: *to,
+                ..flowing.stands.clone()
+            }
+        }
+        _ => return None,
+    };
+    Some(crate::mirror::Fact::Flow {
+        page: view.page,
+        flow: stands,
+    })
+}
+
+/// What finishing the last task of the flow `flowing`, its control holding
+/// `typed`, runs: its command with what every control holds; nothing for a
+/// task before its last, which moves the flow by a fact ([`flow_fact`]).
+fn finished(flowing: &Flowing, typed: &[(String, String)]) -> Option<(String, Value)> {
+    if usize::try_from(flowing.task()).ok()? < flowing.tasks.len() {
+        return None;
+    }
+    let draft = flowing.with_typed(typed)?;
+    Some((flowing.command.clone(), flowing.arguments(&draft)))
 }
 
 /// The help list, in `locale`: every page an install carries that help
@@ -1924,6 +2376,25 @@ pub enum Press {
     Back,
     /// A help page a page links, by its topic.
     Open(String),
+    /// The flow that makes an agent, begun.
+    Make,
+    /// The flow granting an agent a feature, begun: the agent.
+    Grant(String),
+    /// Every grant an agent holds, ended: the agent.
+    Revoke(String),
+}
+
+/// What a person did in a flow of small tasks a page draws, as the design
+/// system's `TaskFlow` says it (`task-flow.js`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Flowed {
+    /// A control of the task it is on changed: what the controls hold, each
+    /// by its name.
+    Draft(Vec<(String, String)>),
+    /// The task it is on was finished, its controls holding this.
+    Finish(Vec<(String, String)>),
+    /// A task done, or the one before, was gone back to: its number.
+    Go(u32),
 }
 
 /// What the page says a person did on a page of these three kinds.
@@ -1956,6 +2427,43 @@ pub enum Word {
         /// What it recorded.
         chord: String,
     },
+    /// A person acted in a flow of small tasks.
+    Flow {
+        /// Where.
+        place: Place,
+        /// What they did.
+        act: Flowed,
+    },
+}
+
+/// The name a flow of small tasks a page drawn in `place` is given: what its
+/// events carry it by, and what its controls' ids open with.
+#[must_use]
+pub fn flow_name(place: Place) -> String {
+    format!("noctua-{}-flow", letter(place))
+}
+
+/// The place a flow named `name` is drawn in; nothing for any other name.
+#[must_use]
+pub fn flow_of(name: &str) -> Option<Place> {
+    place_of(name.strip_prefix("noctua-")?.strip_suffix("-flow")?)
+}
+
+/// The name a control of a flow drawn in `place` is given in the page, for
+/// the argument `control`: the place's letter before it, so the two places a
+/// page may be drawn in never share an element's id.
+#[must_use]
+pub fn control_name(place: Place, control: &str) -> String {
+    format!("{}-{control}", letter(place))
+}
+
+/// The argument a control of a flow drawn in `place` named `name` in the
+/// page fills; nothing for a name of another place or no name at all.
+#[must_use]
+pub fn control_of(place: Place, name: &str) -> Option<String> {
+    name.strip_prefix(&format!("{}-", letter(place)))
+        .filter(|control| is_a_name(control))
+        .map(str::to_owned)
 }
 
 /// The letter a place is written with in a name the page carries.
@@ -2045,6 +2553,9 @@ pub fn press_word(place: Place, press: &Press) -> String {
         Press::Next => "next".to_owned(),
         Press::Back => "back".to_owned(),
         Press::Open(topic) => format!("open:{topic}"),
+        Press::Make => "make".to_owned(),
+        Press::Grant(agent) => format!("grant:{agent}"),
+        Press::Revoke(agent) => format!("revoke:{agent}"),
     };
     format!("page:{}:{pressed}", letter(place))
 }
@@ -2059,8 +2570,13 @@ pub fn pressed_of(word: &str) -> Option<(Place, Press)> {
     let press = match press {
         "next" => Press::Next,
         "back" => Press::Back,
+        "make" => Press::Make,
         _ => {
-            if let Some(path) = press.strip_prefix("toggle:") {
+            if let Some(agent) = press.strip_prefix("grant:") {
+                Press::Grant(Some(agent).filter(|agent| is_a_name(agent))?.to_owned())
+            } else if let Some(agent) = press.strip_prefix("revoke:") {
+                Press::Revoke(Some(agent).filter(|agent| is_a_name(agent))?.to_owned())
+            } else if let Some(path) = press.strip_prefix("toggle:") {
                 Press::Toggle(Some(path).filter(|path| is_a_path(path))?.to_owned())
             } else {
                 let topic = press.strip_prefix("open:")?;
@@ -2631,6 +3147,75 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
             },
             Shows::Text(source),
         ) if links(*source).contains(topic) => Some(open("help", topic)),
+        (
+            word,
+            Shows::Agents {
+                listed, flowing, ..
+            },
+        ) => agents_run(view.page, listed.as_ref(), flowing.as_ref(), word),
+        _ => None,
+    }
+}
+
+/// What `word` runs on the page of the person's agents `page`, listing the
+/// agents `listed` and in the flow `flowing` where it went into one: from the
+/// table, a flow begun or an agent revoked — for an agent it lists alone; in
+/// a flow, its last task finished ([`finished`]) or the flow left
+/// (`page.back`); nothing else — a flow moves through its other tasks by a
+/// fact ([`flow_fact`]).
+fn agents_run(
+    page: u64,
+    listed: Option<&Result<Vec<Agent>, String>>,
+    flowing: Option<&Flowing>,
+    word: &Word,
+) -> Option<(String, Value)> {
+    let into = |topic: &str| {
+        (
+            "page.into".to_owned(),
+            Value::object([("page", identifier(page)), ("topic", Value::text(topic))]),
+        )
+    };
+    let lists = |agent: &str| matches!(listed, Some(Ok(agents)) if agents.iter().any(|one| one.agent == agent));
+    match (word, flowing) {
+        (
+            Word::Pressed {
+                press: Press::Make, ..
+            },
+            None,
+        ) if matches!(listed, Some(Ok(_))) => Some(into(CREATE)),
+        (
+            Word::Pressed {
+                press: Press::Grant(agent),
+                ..
+            },
+            None,
+        ) if lists(agent) => Some(into(&format!("{GRANTING}{agent}"))),
+        (
+            Word::Pressed {
+                press: Press::Revoke(agent),
+                ..
+            },
+            None,
+        ) if lists(agent) => Some((
+            "agents.revoke".to_owned(),
+            Value::object([("agent", Value::text(agent.as_str()))]),
+        )),
+        (
+            Word::Pressed {
+                press: Press::Back, ..
+            },
+            Some(_),
+        ) => Some((
+            "page.back".to_owned(),
+            Value::object([("page", identifier(page))]),
+        )),
+        (
+            Word::Flow {
+                act: Flowed::Finish(typed),
+                ..
+            },
+            Some(flowing),
+        ) => finished(flowing, typed),
         _ => None,
     }
 }
@@ -2984,9 +3569,158 @@ fn Showing(place: Place, page: u64, locale: Locale, empty: String, shows: Shows)
                     None => rsx! {},
                 }
             },
+            Shows::Agents { heading, listed, flowing } => rsx! {
+                match flowing {
+                    Some(flowing) => rsx! {
+                        InFlow { place, locale, flowing }
+                    },
+                    None => rsx! {
+                        Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                        Agents { place, locale, listed }
+                    },
+                }
+            },
             Shows::Unknown(said) => rsx! {
                 Paragraph { tone: ParagraphTone::Muted, "{said}" }
             },
+        }
+    }
+}
+
+/// The person's agents, as `agents.list` answered them: the control that
+/// begins the flow making one, then a table of every agent — its label, its
+/// identifier, its budget and the features it is granted — each row ending
+/// in the control that begins the flow granting it a feature and the one
+/// that revokes it, each named by the agent's label; the refusal where the
+/// read was refused.
+#[component]
+fn Agents(place: Place, locale: Locale, listed: Option<Result<Vec<Agent>, String>>) -> Element {
+    let make = title_of("agents.create", locale);
+    let columns = [
+        Text::AgentsColumnLabel,
+        Text::AgentsColumnAgent,
+        Text::AgentsColumnBudget,
+        Text::AgentsColumnGranted,
+    ]
+    .map(|text| crate::text::said(text, locale));
+    match listed {
+        None => rsx! {},
+        Some(Err(said)) => rsx! {
+            Paragraph { tone: ParagraphTone::Danger, "{said}" }
+        },
+        Some(Ok(agents)) => rsx! {
+            div { class: "flex flex-row flex-wrap gap-2",
+                Button {
+                    variant: ButtonVariant::Outline,
+                    tone: ButtonTone::Neutral,
+                    size: ButtonSize::Small,
+                    label: make,
+                    action: press_word(place, &Press::Make),
+                }
+            }
+            if agents.is_empty() {
+                Paragraph { tone: ParagraphTone::Muted, {crate::text::said(Text::AgentsNone, locale)} }
+            } else {
+                Table {
+                    name: format!("noctua-{}-agents", letter(place)),
+                    caption: crate::text::said(Text::PageAgents, locale),
+                    hide_caption: true,
+                    TableSection { kind: TableSectionKind::Head,
+                        TableRow {
+                            for column in columns {
+                                TableHeaderCell { "{column}" }
+                            }
+                            TableHeaderCell {}
+                        }
+                    }
+                    TableSection { kind: TableSectionKind::Body,
+                        for agent in agents {
+                            TableRow {
+                                TableCell { "{agent.label}" }
+                                TableCell { Code { "{agent.agent}" } }
+                                TableCell { "{agent.budget}" }
+                                TableCell { {agent.granted.join(", ")} }
+                                TableCell {
+                                    div { class: "flex flex-row flex-wrap gap-2",
+                                        Button {
+                                            variant: ButtonVariant::Outline,
+                                            tone: ButtonTone::Neutral,
+                                            size: ButtonSize::Small,
+                                            label: crate::text::said_with(Text::AgentsGrantFor, locale, &[("label", &agent.label)]),
+                                            action: press_word(place, &Press::Grant(agent.agent.clone())),
+                                        }
+                                        Button {
+                                            variant: ButtonVariant::Outline,
+                                            tone: ButtonTone::Danger,
+                                            size: ButtonSize::Small,
+                                            label: crate::text::said_with(Text::AgentsRevokeFor, locale, &[("label", &agent.label)]),
+                                            action: press_word(place, &Press::Revoke(agent.agent.clone())),
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    }
+}
+
+/// A flow of small tasks the page of the person's agents went into: its
+/// heading, the design system's `TaskFlow` on the task it stands on — its one
+/// control holding what the state holds of it, named so the two places a page
+/// is drawn in never share an id ([`control_name`]) — and the control that
+/// leaves it, `page.back`.
+#[component]
+fn InFlow(place: Place, locale: Locale, flowing: Flowing) -> Element {
+    let task = flowing.task();
+    let names: Vec<String> = flowing.tasks.iter().map(|task| task.name.clone()).collect();
+    let done = flowing
+        .stands
+        .done
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let asked = usize::try_from(task)
+        .ok()
+        .and_then(|at| at.checked_sub(1))
+        .and_then(|at| flowing.tasks.get(at))
+        .cloned();
+    rsx! {
+        Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{flowing.title}" }
+        TaskFlow {
+            name: flow_name(place),
+            tasks: names.join("\n"),
+            current: task.to_string(),
+            done,
+            list_label: crate::text::said(Text::FlowTasks, locale),
+            progress_label: crate::text::said(Text::FlowProgress, locale),
+            done_label: crate::text::said(Text::FlowDone, locale),
+            pending_label: crate::text::said(Text::FlowPending, locale),
+            continue_label: crate::text::said(Text::FlowContinue, locale),
+            back_label: crate::text::said(Text::FlowBack, locale),
+            if let Some(asked) = asked {
+                Input {
+                    name: control_name(place, &asked.control),
+                    label: asked.label,
+                    value: flowing.stands.holds(&asked.control).unwrap_or_default().to_owned(),
+                    required: true,
+                    maxlength: asked.most.map(|most| most.to_string()),
+                    pattern: asked.number.then(|| "[0-9]+".to_owned()),
+                    autocomplete: "off",
+                }
+            }
+        }
+        div { class: "flex flex-row flex-wrap gap-2",
+            Button {
+                variant: ButtonVariant::Transparent,
+                tone: ButtonTone::Neutral,
+                size: ButtonSize::Small,
+                label: crate::text::said(Text::FlowCancel, locale),
+                action: press_word(place, &Press::Back),
+            }
         }
     }
 }
@@ -3029,6 +3763,26 @@ fn shown_as(shows: &Shows) -> String {
             "history:{}",
             read(matches!(steps, Some(Ok(_))), matches!(steps, Some(Err(_))))
         ),
+        Shows::Agents {
+            listed, flowing, ..
+        } => {
+            let read = read(
+                matches!(listed, Some(Ok(_))),
+                matches!(listed, Some(Err(_))),
+            );
+            match flowing {
+                Some(flowing) => format!(
+                    "agents:{read}:{}:{}",
+                    if flowing.agent.is_some() {
+                        "grant"
+                    } else {
+                        "create"
+                    },
+                    flowing.task()
+                ),
+                None => format!("agents:{read}"),
+            }
+        }
         Shows::Unknown(_) => "unknown:-".to_owned(),
     }
 }
@@ -3839,9 +4593,9 @@ pub(crate) mod tests {
     use nc_catalog::interface::Text;
 
     use super::{
-        Answer, Blocks, Entry, FOLLOWS_EVERY, Field, Held, Kept, Part, Press, Registered, Shows,
-        Source, Topic, View, Word, edited, entries_of, fields, followed, markup, read_of,
-        registered, removed, runs, settings_of, slug_of, topic_of, view,
+        AGENTS, Answer, Blocks, Entry, FOLLOWS_EVERY, Field, Flowed, Held, Kept, Part, Press,
+        Registered, Shows, Source, Topic, View, Word, edited, entries_of, fields, flow_fact,
+        followed, markup, read_of, registered, removed, runs, settings_of, slug_of, topic_of, view,
     };
     use crate::commands::{Command, Commands, Texts};
     use crate::mirror::{Kind, Page, Place};
@@ -3854,6 +4608,7 @@ pub(crate) mod tests {
             topic: topic.map(str::to_owned),
             trail: trail.iter().map(|one| (*one).to_owned()).collect(),
             scroll: 0,
+            flow: None,
         }
     }
 
@@ -4015,8 +4770,13 @@ pub(crate) mod tests {
             let Shows::Settings { settings, .. } = &gone.shows else {
                 panic!("not the settings list");
             };
+            // Every setting, then the page of the person's agents, listed
+            // under the category `agents.list` is.
+            let (agents, listed) = settings.split_last().expect("the list holds rows");
+            assert_eq!(agents.value, AGENTS);
+            assert_eq!(agents.label, "Your agents");
             assert_eq!(
-                settings
+                listed
                     .iter()
                     .map(|entry| format!("settings.{}.set", entry.value))
                     .collect::<Vec<_>>(),
@@ -4597,6 +5357,7 @@ pub(crate) mod tests {
                     topic: Some(page.name.to_owned()),
                     trail: Vec::new(),
                     scroll: 0,
+                    flow: None,
                 },
                 None,
                 Locale::PtBR,
@@ -6049,6 +6810,309 @@ pub(crate) mod tests {
     /// An answer `text` is.
     fn answered(text: &str) -> Answer {
         Answer::Answered(nc_canon::parse(text).expect("an answer"))
+    }
+
+    /// What `agents.list` answers for two agents, the first granted the
+    /// interface.
+    const TWO_AGENTS: &str = r#"{"agents":[{"agent":"agaaaaaaaaaa","budget":10,"grants":[{"feature":"interface","grant":"g1","reason":"r","valid_from":"2026-01-01T00:00:00Z","valid_until":"2026-01-02T00:00:00Z"}],"label":"Helper <one>"},{"agent":"agbbbbbbbbbb","budget":3,"grants":[],"label":"Second"}]}"#;
+
+    /// The page of the person's agents lists every agent `agents.list`
+    /// answered, a table naming each agent's label, its identifier, its
+    /// budget and what it is granted, each row ending in the control that
+    /// begins the flow granting it a feature and the one that revokes it,
+    /// each named by its label — and a press of either, or of the control
+    /// that begins the flow making one, runs what it names for an agent the
+    /// table lists alone.
+    #[test]
+    fn the_agents_page_lists_every_agent_and_runs_what_its_controls_name() {
+        let list = page(Kind::Settings, Some(AGENTS), &[]);
+        let commands = Commands::from_catalog();
+        assert_eq!(topic_of(&list, &commands), Some(Topic::Agents(None)));
+        assert_eq!(
+            read_of(&Topic::Agents(None), &commands),
+            Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new())
+            ))
+        );
+        let answer = answered(TWO_AGENTS);
+        for (locale, grant, revoke) in [
+            (
+                Locale::En,
+                "Grant Second a feature",
+                "Revoke Second&#39;s access",
+            ),
+            (
+                Locale::PtBR,
+                "Conceder um recurso a Second",
+                "Revogar o acesso de Second",
+            ),
+        ] {
+            let drawn = shown(&list, Some(&answer), locale);
+            let written = markup(&drawn);
+            assert!(
+                written.contains("data-noctua-page=\"agents:answered\""),
+                "{written}"
+            );
+            for said in [
+                "Helper &#60;one&#62;",
+                "agaaaaaaaaaa",
+                ">10<",
+                ">interface<",
+                "data-nd-action=\"page:w:grant:agbbbbbbbbbb\"",
+                "data-nd-action=\"page:w:revoke:agaaaaaaaaaa\"",
+                "data-nd-action=\"page:w:make\"",
+                grant,
+            ] {
+                assert!(written.contains(said), "{said}: {written}");
+            }
+            assert!(
+                written.contains(revoke) || written.contains(&revoke.replace("&#39;", "'")),
+                "{revoke}: {written}"
+            );
+        }
+        let drawn = shown(&list, Some(&answer), Locale::En);
+        let press = |press: Press| {
+            runs(
+                &drawn,
+                Some(&answer),
+                &Word::Pressed {
+                    place: Place::Workspace,
+                    press,
+                },
+            )
+        };
+        let into = |topic: &str| {
+            Some((
+                "page.into".to_owned(),
+                Value::object([("page", Value::Integer(4)), ("topic", Value::text(topic))]),
+            ))
+        };
+        assert_eq!(press(Press::Make), into("create"));
+        assert_eq!(
+            press(Press::Grant("agbbbbbbbbbb".to_owned())),
+            into("grant.agbbbbbbbbbb")
+        );
+        assert_eq!(
+            press(Press::Revoke("agaaaaaaaaaa".to_owned())),
+            Some((
+                "agents.revoke".to_owned(),
+                Value::object([("agent", Value::text("agaaaaaaaaaa"))])
+            ))
+        );
+        assert_eq!(press(Press::Revoke("agzzzzzzzzzz".to_owned())), None);
+        assert_eq!(press(Press::Grant("agzzzzzzzzzz".to_owned())), None);
+        let none = shown(&list, Some(&answered(r#"{"agents":[]}"#)), Locale::PtBR);
+        assert!(
+            markup(&none).contains("Você ainda não criou nenhum agente."),
+            "{}",
+            markup(&none)
+        );
+        let denied = format!("[{}] no", nc_catalog::ErrorCode::PolicyDenied.code());
+        let refused = shown(&list, Some(&Answer::Refused(denied.clone())), Locale::En);
+        assert!(markup(&refused).contains(&denied));
+        assert_eq!(
+            runs(
+                &refused,
+                None,
+                &Word::Pressed {
+                    place: Place::Workspace,
+                    press: Press::Make
+                }
+            ),
+            None,
+            "nothing is begun over a refused list"
+        );
+    }
+
+    /// A flow of the agents page moves by a fact and its last task runs its
+    /// command.
+    ///
+    /// **Where the state holds it, the flow is drawn**: the task it stands
+    /// on, the tasks done, and its control holding what the draft holds —
+    /// what makes it resumable. A change typed is the fact of the flow with
+    /// that control holding it; a task finished is the fact on the next, this
+    /// one done; a task done gone back to, the fact on it, nothing typed lost;
+    /// a control its task does not hold moves nothing; the last task finished
+    /// runs `agents.create` or `agents.grant` with every control's text, a
+    /// whole number as one; and the control that leaves runs `page.back`.
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one flow, through each of its steps in turn, and the grant's after it"
+    )]
+    fn a_flow_moves_by_its_facts_and_its_last_task_runs_its_command() {
+        use crate::mirror::{Fact, Flow};
+        let typed = |name: &str, text: &str| vec![(name.to_owned(), text.to_owned())];
+        let mut making = page(Kind::Settings, Some(AGENTS), &["create"]);
+        let answer = answered(TWO_AGENTS);
+        let drawn = shown(&making, Some(&answer), Locale::En);
+        let written = markup(&drawn);
+        assert!(
+            written.contains("data-noctua-page=\"agents:answered:create:1\"")
+                && written.contains("data-nd-task-flow=\"noctua-w-flow\"")
+                && written.contains("name=\"w-label\"")
+                && written.contains("Name it")
+                && written.contains("Make an agent"),
+            "{written}"
+        );
+        let fact = |view: &View, act: Flowed| {
+            flow_fact(
+                view,
+                &Word::Flow {
+                    place: Place::Workspace,
+                    act,
+                },
+            )
+        };
+        let flow = |task: u32, done: &[u32], draft: &[(&str, &str)]| Flow {
+            task,
+            done: done.to_vec(),
+            draft: draft
+                .iter()
+                .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+                .collect(),
+        };
+        assert_eq!(
+            fact(&drawn, Flowed::Draft(typed("label", "Ana"))),
+            Some(Fact::Flow {
+                page: 4,
+                flow: flow(1, &[], &[("label", "Ana")]),
+            })
+        );
+        assert_eq!(fact(&drawn, Flowed::Draft(typed("budget", "3"))), None);
+        assert_eq!(
+            fact(&drawn, Flowed::Finish(typed("label", "Ana"))),
+            Some(Fact::Flow {
+                page: 4,
+                flow: flow(2, &[1], &[("label", "Ana")]),
+            })
+        );
+        assert_eq!(fact(&drawn, Flowed::Go(2)), None, "a task not reached yet");
+        assert_eq!(
+            runs(
+                &drawn,
+                Some(&answer),
+                &Word::Flow {
+                    place: Place::Workspace,
+                    act: Flowed::Finish(typed("label", "Ana")),
+                }
+            ),
+            None,
+            "a task before the last runs no command"
+        );
+        // **Resumed where the state holds it**: on its last task, the first
+        // done, its control drawn holding what the draft holds.
+        making.flow = Some(flow(2, &[1], &[("label", "Ana"), ("budget", "12")]));
+        let resumed = shown(&making, Some(&answer), Locale::En);
+        let written = markup(&resumed);
+        assert!(
+            written.contains("data-noctua-page=\"agents:answered:create:2\"")
+                && written.contains("data-nd-current=\"2\"")
+                && written.contains("data-nd-done=\"1\"")
+                && written.contains("name=\"w-budget\"")
+                && written.contains("value=\"12\""),
+            "{written}"
+        );
+        assert_eq!(
+            fact(&resumed, Flowed::Go(1)),
+            Some(Fact::Flow {
+                page: 4,
+                flow: flow(1, &[1], &[("label", "Ana"), ("budget", "12")]),
+            })
+        );
+        let ran = |view: &View, word: Word| runs(view, Some(&answer), &word);
+        assert_eq!(
+            ran(
+                &resumed,
+                Word::Flow {
+                    place: Place::Workspace,
+                    act: Flowed::Finish(typed("budget", "40")),
+                }
+            ),
+            Some((
+                "agents.create".to_owned(),
+                Value::object([
+                    ("label", Value::text("Ana")),
+                    ("budget", Value::Integer(40)),
+                ])
+            ))
+        );
+        assert_eq!(
+            fact(&resumed, Flowed::Finish(typed("budget", "40"))),
+            None,
+            "the last task moves the flow by no fact"
+        );
+        assert_eq!(
+            ran(
+                &resumed,
+                Word::Flow {
+                    place: Place::Workspace,
+                    act: Flowed::Finish(typed("budget", "many")),
+                }
+            )
+            .map(|(_, arguments)| arguments.to_canonical()),
+            Some(r#"{"budget":"many","label":"Ana"}"#.to_owned()),
+            "a text that is no whole number is the kernel's to refuse"
+        );
+        assert_eq!(
+            ran(
+                &resumed,
+                Word::Pressed {
+                    place: Place::Workspace,
+                    press: Press::Back,
+                }
+            ),
+            Some((
+                "page.back".to_owned(),
+                Value::object([("page", Value::Integer(4))])
+            ))
+        );
+        // **Granting**: named by the agent's label, its last task running
+        // `agents.grant` with the agent.
+        let mut granting = page(Kind::Settings, Some(AGENTS), &["grant.agbbbbbbbbbb"]);
+        granting.flow = Some(flow(
+            3,
+            &[1, 2],
+            &[("feature", "interface"), ("minutes", "60")],
+        ));
+        let drawn = shown(&granting, Some(&answer), Locale::En);
+        assert!(
+            markup(&drawn).contains("Grant Second a feature"),
+            "{}",
+            markup(&drawn)
+        );
+        assert_eq!(
+            ran(
+                &drawn,
+                Word::Flow {
+                    place: Place::Workspace,
+                    act: Flowed::Finish(typed("reason", "to help")),
+                }
+            ),
+            Some((
+                "agents.grant".to_owned(),
+                Value::object([
+                    ("feature", Value::text("interface")),
+                    ("minutes", Value::Integer(60)),
+                    ("reason", Value::text("to help")),
+                    ("agent", Value::text("agbbbbbbbbbb")),
+                ])
+            ))
+        );
+        // **A flow's last task, its command ended**: the page goes back from
+        // the flow once it ran unrefused, and stays where it stood refused.
+        let invalid = format!(
+            "[{}] no",
+            nc_catalog::ErrorCode::ValidationArgumentsInvalid.code()
+        );
+        for (refused, back) in [(None, true), (Some(invalid.as_str()), false)] {
+            let mut kept = Kept::default();
+            kept.finishing("agents.create");
+            assert!(!kept.ran("page.flow", None), "another command ended");
+            assert_eq!(kept.ran("agents.create", refused), back);
+            assert!(!kept.ran("agents.create", None), "once");
+        }
     }
 
     /// The code a chord a system keeps is warned of with, and a binding on

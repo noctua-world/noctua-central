@@ -266,6 +266,17 @@ const ROWS: &[Row] = &[
     ran("page.open", &["--kind", "help"]),
     ran("page.into", &["--topic", "cli"]),
     ran("page.scroll", &["--to", "120"]),
+    ran(
+        "page.flow",
+        &[
+            "--task",
+            "2",
+            "--done",
+            "1",
+            "--draft",
+            r#"{"name":"label","text":"assistant"}"#,
+        ],
+    ),
     ran("page.back", &[]),
     ran("page.next", &[]),
     ran("page.previous", &[]),

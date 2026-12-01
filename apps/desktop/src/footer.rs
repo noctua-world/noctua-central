@@ -14,7 +14,7 @@
 //! | Line | What it shows | What it runs |
 //! |---|---|---|
 //! | modeline | the glyph that opens the sidebar, the focused page's glyph and title as the page declares them, then the channel where it is not production, the connection state and the drawer indicator (§12.5) | `sidebar.show`, `drawer.expand` |
-//! | info line | the info glyph, then the message said on it, or what a seat's pointer or keyboard is on; expanded, the message and every hover, each on a line of its own (§12.6) | `info.expand`, `info.collapse` |
+//! | info line | the info glyph, then the notice said on it, or what a seat's pointer or keyboard is on; expanded, the notice and every hover, each on a line of its own (§12.6) | `info.expand`, `info.collapse` |
 //! | prompt line | the design system's `Prompt` — its chevron, a real text area with a block cursor drawn by the design system's own script, no placeholder, and its send control at its end (§12.7) | `prompt.set`, said as a note; the send control sends as Enter does |
 //!
 //! **Every control runs a command, named by its command's display name**
@@ -46,9 +46,14 @@
 //! module's own, the utilities weighing over the design system's rules
 //! (`xtask/src/tailwind.rs`).
 //!
-//! **Decided here, where `NOCTUA.md` is silent**: the message said on the
-//! info line takes the line while it is there, and a hover shows again once
-//! it is cleared; of a seat's two hands the one that moved last is shown, or
+//! **Only a notice is announced** (§12.6): the message said on the info line
+//! is the design system's `FooterLine` notice, a polite live region of its
+//! own, drawn after the info glyph and taking the line while it is there; what
+//! a seat's pointer or keyboard is on is the line's content, which no screen
+//! reader is told of as it changes — a hover is no notice. **Decided here,
+//! where `NOCTUA.md` is silent**: the notice takes the line while it is there,
+//! and a hover shows again once it is cleared; of a seat's two hands the one
+//! that moved last is shown, or
 //! the other where the last holds nothing; the line with one line's room shows
 //! the first seat, in the state's order, that is on something; and a hover on
 //! a registered command shows its display name and its line, any other
@@ -202,22 +207,18 @@ pub struct Hover {
     pub about: About,
 }
 
-/// One row of the info line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Row {
-    /// The message said on it.
-    Message(String),
-    /// A hover.
-    Hover(Hover),
-}
-
 /// The info line (§12.6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
     /// Whether it is expanded.
     pub expanded: bool,
-    /// What it shows, a row each: one at most while it is one line.
-    pub rows: Vec<Row>,
+    /// The notice said on it, which is announced: the message `info.say`
+    /// set. It takes the line from the hovers while the line is one line,
+    /// and comes first once it is expanded.
+    pub notice: Option<String>,
+    /// What seats are on, a row each — never announced: the first seat's
+    /// latest while the line is one line, every seat's both hands expanded.
+    pub rows: Vec<Hover>,
     /// `info.expand`'s display name, the chevron's while the line is one
     /// line.
     pub expand: String,
@@ -289,25 +290,23 @@ fn latest(seat: &Seat) -> Option<(By, &str)> {
     }
 }
 
-/// The info line's rows: while it is one line, the message, or else the
-/// first seat's latest hover; expanded, the message and then every seat's
-/// hovers, the pointer's before the keyboard's.
-fn rows(shell: &Shell, locale: Locale) -> Vec<Row> {
+/// The info line's hovers: while it is one line, the first seat's latest
+/// hover, which the notice puts away while there is one; expanded, every
+/// seat's hovers, the pointer's before the keyboard's.
+fn rows(shell: &Shell, locale: Locale) -> Vec<Hover> {
     let several = shell.seats.len() > 1;
-    let hover = |number: u64, by: By, target: &str| {
-        Row::Hover(Hover {
-            seat: several.then(|| {
-                crate::text::said_with(
-                    Worded::SeatNumbered,
-                    locale,
-                    &[("seat", &number.to_string())],
-                )
-            }),
-            by,
-            about: about(target, locale),
-        })
+    let hover = |number: u64, by: By, target: &str| Hover {
+        seat: several.then(|| {
+            crate::text::said_with(
+                Worded::SeatNumbered,
+                locale,
+                &[("seat", &number.to_string())],
+            )
+        }),
+        by,
+        about: about(target, locale),
     };
-    let mut rows: Vec<Row> = shell.message.iter().cloned().map(Row::Message).collect();
+    let mut rows = Vec::new();
     if shell.expanded {
         for (number, seat) in &shell.seats {
             for (by, target) in [(By::Pointer, &seat.hover), (By::Keyboard, &seat.selection)] {
@@ -316,11 +315,10 @@ fn rows(shell: &Shell, locale: Locale) -> Vec<Row> {
                 }
             }
         }
-    } else if rows.is_empty()
-        && let Some((number, (by, target))) = shell
-            .seats
-            .iter()
-            .find_map(|(number, seat)| latest(seat).map(|latest| (*number, latest)))
+    } else if let Some((number, (by, target))) = shell
+        .seats
+        .iter()
+        .find_map(|(number, seat)| latest(seat).map(|latest| (*number, latest)))
     {
         rows.push(hover(number, by, target));
     }
@@ -353,6 +351,7 @@ pub fn view(shell: Option<&Shell>, context: Context) -> View {
         drawer,
         info: Info {
             expanded: shell.is_some_and(|shell| shell.expanded),
+            notice: shell.and_then(|shell| shell.message.clone()),
             rows: shell.map(|shell| rows(shell, locale)).unwrap_or_default(),
             expand: title_of(Action::ExpandInfo.command(), locale),
             collapse: title_of(Action::CollapseInfo.command(), locale),
@@ -449,6 +448,15 @@ pub fn TheFooter(view: View) -> Element {
 /// The info line: its glyph first, then a row for each of what it shows,
 /// and the chevron that expands it and collapses it again (§12.6).
 ///
+/// **The notice is the design system's `FooterLine` notice, and it alone is
+/// announced**: the line is `live`, so its notice part is a polite
+/// `role="status"` on the page while it is empty, and a notice written into
+/// it later is read out; the hovers are the line's content, outside it. The
+/// line draws the info glyph before the notice, so the content opens with its
+/// own only while no notice is said — one line tall, the notice puts the
+/// content away until it is gone, and expanded it comes first, the hovers
+/// under it.
+///
 /// **Expanded, the box its rows scroll in is a stop of the keyboard**, a
 /// region named by the line's own name: a window with less room than the
 /// line holds scrolls the rest inside it (§12.19), and the system's webview
@@ -461,11 +469,13 @@ pub fn TheFooter(view: View) -> Element {
 fn InfoLine(info: Info) -> Element {
     let Info {
         expanded,
+        notice,
         rows,
         expand,
         collapse,
         named,
     } = info;
+    let glyph = notice.is_none();
     let action = if expanded {
         Action::CollapseInfo
     } else {
@@ -488,15 +498,20 @@ fn InfoLine(info: Info) -> Element {
             collapse_label: collapse,
             action: action.command(),
             live: true,
+            notice,
             div {
                 class: "max-h-full flex-1 overflow-x-hidden overflow-y-auto",
                 tabindex: stop,
                 role,
                 "aria-label": label,
-                InfoRow { expanded,
-                    Icon { icon: IconDrawing::INFO, size: IconSize::Small }
-                    if let Some(row) = first {
-                        Said { row }
+                if glyph || first.is_some() {
+                    InfoRow { expanded,
+                        if glyph {
+                            Icon { icon: IconDrawing::INFO, size: IconSize::Small }
+                        }
+                        if let Some(row) = first {
+                            Said { row }
+                        }
                     }
                 }
                 for row in rest {
@@ -527,30 +542,26 @@ fn InfoRow(expanded: bool, children: Element) -> Element {
     }
 }
 
-/// One row of the info line, as it is said: a message, or a hover — its
-/// seat's name where there are several, its hand's glyph, and what it is on,
-/// each a part of its row ([`InfoRow`]).
+/// One hover of the info line, as it is drawn: its seat's name where there
+/// are several, its hand's glyph, and what it is on, each a part of its row
+/// ([`InfoRow`]).
 #[component]
-fn Said(row: Row) -> Element {
-    match row {
-        Row::Message(message) => rsx! {
-            Text { size: TextSize::Caption, "{message}" }
-        },
-        Row::Hover(Hover { seat, by, about }) => rsx! {
-            if let Some(seat) = seat {
-                Text { size: TextSize::Caption, tone: TextTone::Muted, numeric: true, "{seat}" }
-            }
-            Icon { icon: glyph_of(by), size: IconSize::Small }
-            match about {
-                About::Command { title, line } => rsx! {
-                    Text { size: TextSize::Caption, weight: TextWeight::Medium, "{title}" }
-                    Text { size: TextSize::Caption, tone: TextTone::Muted, "{line}" }
-                },
-                About::Said(target) => rsx! {
-                    Text { size: TextSize::Caption, "{target}" }
-                },
-            }
-        },
+fn Said(row: Hover) -> Element {
+    let Hover { seat, by, about } = row;
+    rsx! {
+        if let Some(seat) = seat {
+            Text { size: TextSize::Caption, tone: TextTone::Muted, numeric: true, "{seat}" }
+        }
+        Icon { icon: glyph_of(by), size: IconSize::Small }
+        match about {
+            About::Command { title, line } => rsx! {
+                Text { size: TextSize::Caption, weight: TextWeight::Medium, "{title}" }
+                Text { size: TextSize::Caption, tone: TextTone::Muted, "{line}" }
+            },
+            About::Said(target) => rsx! {
+                Text { size: TextSize::Caption, "{target}" }
+            },
+        }
     }
 }
 
@@ -893,8 +904,8 @@ mod tests {
     use nc_channel::Channel;
 
     use super::{
-        About, Action, Context, Drawing, Hover, Identity, Info, Row, Typed, View, about, draft,
-        draw, markup, title_of, view, within,
+        About, Action, Context, Drawing, Hover, Identity, Info, Typed, View, about, draft, draw,
+        markup, title_of, view, within,
     };
     use crate::mirror::{By, Drawer, Place, Seat, Shell};
 
@@ -1309,27 +1320,103 @@ mod tests {
     // -- §12.6 the info line ------------------------------------------------
 
     /// The info line always opens with the info glyph: with nothing to say,
-    /// with a message, and with a hover.
+    /// with a notice, and with a hover — the notice's, which the line draws
+    /// before it, or the content's own where no notice is said.
     #[test]
     fn the_info_line_opens_with_the_info_glyph() {
         let mut said = first_run();
         said.message = Some("Saved.".to_owned());
         let mut hovered = first_run();
         hovered.seats.insert(1, seat(By::Pointer, Some("x"), None));
-        for shell in [None, Some(first_run()), Some(said), Some(hovered)] {
+        let mut both = said.clone();
+        both.seats.insert(1, seat(By::Pointer, Some("x"), None));
+        for shell in [
+            None,
+            Some(first_run()),
+            Some(said),
+            Some(hovered),
+            Some(both),
+        ] {
+            let noticed = shell.as_ref().is_some_and(|shell| shell.message.is_some());
             let written = markup(&view(shell.as_ref(), production(Locale::En)));
             let info = line(&written, "info");
             assert_eq!(glyphs(info).first(), Some(&"info"), "{info}");
             let content = info
-                .split_once("<div class=\"nd-footer-line-content\" role=\"status\">")
+                .split_once("<div class=\"nd-footer-line-content\">")
                 .map(|(_, content)| content)
-                .expect("a live content");
-            assert!(
-                content.starts_with(
-                    "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
-                ),
-                "{content}"
+                .expect("the line's content");
+            assert_eq!(
+                glyphs(content).first() == Some(&"info"),
+                !noticed,
+                "the content opens with the info glyph where no notice is said: {info}"
             );
+            if !noticed {
+                assert!(
+                    content.starts_with(
+                        "<div class=\"max-h-full flex-1 overflow-x-hidden overflow-y-auto\"><div class=\"flex items-center gap-x-1\"><svg"
+                    ),
+                    "{content}"
+                );
+            }
+        }
+    }
+
+    /// Only a notice is announced (§12.6): the message said on the line is
+    /// the design system's notice, in a polite live region that is on the page
+    /// while it is empty, so a notice written later is read out; what a seat
+    /// is on is the line's content, which no live region holds, so a hover is
+    /// never read out as it changes.
+    #[test]
+    fn a_notice_is_announced_and_a_hover_never_is() {
+        const STATUS: &str = "<div class=\"nd-footer-line-notice\" role=\"status\">";
+        let mut said = everything();
+        said.expanded = false;
+        let mut hovered = everything();
+        hovered.message = None;
+        for (shell, notice) in [
+            (said.clone(), Some("Saved.")),
+            (hovered, None),
+            (first_run(), None),
+        ] {
+            for expanded in [false, true] {
+                let mut shell = shell.clone();
+                shell.expanded = expanded;
+                let built = view(Some(&shell), production(Locale::En));
+                assert_eq!(built.info.notice.as_deref(), notice);
+                let written = markup(&built);
+                let info = line(&written, "info");
+                assert_eq!(info.matches("role=\"status\"").count(), 1, "{info}");
+                assert!(!info.contains("aria-live"), "{info}");
+                let (_, status) = info.split_once(STATUS).expect("the line's notice, live");
+                let (status, content) = status
+                    .split_once("<div class=\"nd-footer-line-content\">")
+                    .expect("the content after the notice");
+                assert_eq!(
+                    status.contains("Saved."),
+                    notice.is_some(),
+                    "the notice is said in the live region: {info}"
+                );
+                assert!(
+                    !content.contains("Saved.") && !content.contains("role=\"status\""),
+                    "the content holds no notice and no live region: {info}"
+                );
+                assert_eq!(
+                    info.contains("data-nd-notice=\"true\""),
+                    notice.is_some(),
+                    "{info}"
+                );
+                let hands = |written: &str| {
+                    glyphs(written)
+                        .iter()
+                        .any(|glyph| ["mouse-pointer-2", "keyboard"].contains(glyph))
+                };
+                assert_eq!(
+                    hands(content),
+                    !shell.seats.is_empty(),
+                    "the hovers are the content's: {info}"
+                );
+                assert!(!hands(status), "{info}");
+            }
         }
     }
 
@@ -1382,7 +1469,7 @@ mod tests {
             for expanded in [true, false] {
                 let mut shell = first_run();
                 shell.expanded = expanded;
-                shell.message = Some("Saved.".to_owned());
+                shell.seats.insert(1, seat(By::Pointer, Some("x"), None));
                 let written = markup(&view(Some(&shell), production(locale)));
                 let scroller = if expanded {
                     format!(
@@ -1401,10 +1488,11 @@ mod tests {
         }
     }
 
-    /// What the info line shows: the message said on it — over any hover
-    /// while it is one line — and otherwise what a seat's pointer hovers or
-    /// its keyboard selection is on, a registered command by its display name
-    /// and its line in the window's locale, anything else as it was said.
+    /// What the info line shows: the notice said on it — which puts any
+    /// hover away while it is one line — and otherwise what a seat's pointer
+    /// hovers or its keyboard selection is on, a registered command by its
+    /// display name and its line in the window's locale, anything else as it
+    /// was said.
     #[test]
     fn the_info_line_shows_the_message_or_what_a_seat_is_on() {
         let mut shell = first_run();
@@ -1413,12 +1501,16 @@ mod tests {
             .seats
             .insert(1, seat(By::Pointer, Some("drawer.expand"), None));
         let built = view(Some(&shell), production(Locale::PtBR));
-        assert_eq!(built.info.rows, [Row::Message("Saved <now>.".to_owned())]);
+        assert_eq!(built.info.notice.as_deref(), Some("Saved <now>."));
         let written = markup(&built);
         let info = line(&written, "info");
         assert!(
             info.contains("Saved &#60;now&#62;.") && !info.contains("<now>"),
             "{info}"
+        );
+        assert!(
+            info.contains("data-nd-notice=\"true\""),
+            "the notice puts the hover away: {info}"
         );
         shell.message = None;
         for (locale, title) in [
@@ -1426,7 +1518,8 @@ mod tests {
             (Locale::PtBR, "Expandir a gaveta"),
         ] {
             let built = view(Some(&shell), production(locale));
-            let Some(Row::Hover(hover)) = built.info.rows.first() else {
+            assert_eq!(built.info.notice, None);
+            let Some(hover) = built.info.rows.first() else {
                 panic!("a hover: {:?}", built.info.rows);
             };
             assert_eq!(hover.about, about("drawer.expand", locale));
@@ -1480,11 +1573,11 @@ mod tests {
             let expected = if by == By::Pointer { hover } else { selection };
             assert_eq!(
                 built.info.rows,
-                [Row::Hover(Hover {
+                [Hover {
                     seat: None,
                     by,
                     about: About::Said(expected.expect("a target").to_owned()),
-                })],
+                }],
                 "{latest:?} {hover:?} {selection:?}"
             );
             let written = markup(&built);
@@ -1501,11 +1594,11 @@ mod tests {
             let built = view(Some(&idle), production(locale));
             assert_eq!(
                 built.info.rows,
-                [Row::Hover(Hover {
+                [Hover {
                     seat: Some(named.to_owned()),
                     by: By::Keyboard,
                     about: About::Said("second".to_owned()),
-                })],
+                }],
                 "the first seat on something, named in the window's locale"
             );
             let written = markup(&built);
@@ -1530,8 +1623,8 @@ mod tests {
 
     /// The chevron at the line's end runs `info.expand` while the line is one
     /// line and `info.collapse` once it is expanded, each named by its
-    /// display name; expanded, the line shows the message and both hovers of
-    /// every seat, each on a line of its own with its glyph.
+    /// display name; expanded, the line shows the notice and then both hovers
+    /// of every seat, each on a line of its own with its glyph.
     #[test]
     fn the_chevron_expands_the_info_line_to_every_hover() {
         for locale in Locale::ALL {
@@ -1555,10 +1648,16 @@ mod tests {
                 assert_eq!(Action::of(action).map(Action::command), Some(action));
             }
             let built = view(Some(&shell), production(*locale));
-            assert_eq!(built.info.rows.len(), 4, "{:?}", built.info.rows);
+            assert_eq!(built.info.notice.as_deref(), Some("Saved."));
+            assert_eq!(built.info.rows.len(), 3, "{:?}", built.info.rows);
             let written = markup(&built);
             let info = line(&written, "info");
-            assert_eq!(info.matches(ROWS).count(), 4, "{info}");
+            assert_eq!(info.matches(ROWS).count(), 3, "{info}");
+            let notice = info.find("Saved.").expect("the notice");
+            let hover = info
+                .find("data-nd-icon=\"mouse-pointer-2\"")
+                .expect("a hover");
+            assert!(notice < hover, "the notice comes first: {info}");
             assert_eq!(
                 glyphs(info),
                 [
@@ -1582,13 +1681,7 @@ mod tests {
         shell.expanded = true;
         for (locale, word) in [(Locale::En, "Seat"), (Locale::PtBR, "Posto")] {
             let rows = view(Some(&shell), production(locale)).info.rows;
-            let seats: Vec<Option<String>> = rows
-                .iter()
-                .map(|row| match row {
-                    Row::Hover(hover) => hover.seat.clone(),
-                    Row::Message(_) => None,
-                })
-                .collect();
+            let seats: Vec<Option<String>> = rows.iter().map(|hover| hover.seat.clone()).collect();
             let named = |number: u64| Some(format!("{word} {number}"));
             assert_eq!(seats, [named(1), named(1), named(2)]);
             let written = drawn(&shell, production(locale));
@@ -1602,11 +1695,7 @@ mod tests {
         }
         shell.seats.remove(&2);
         let rows = view(Some(&shell), production(Locale::En)).info.rows;
-        assert!(
-            rows.iter()
-                .all(|row| matches!(row, Row::Hover(hover) if hover.seat.is_none())),
-            "{rows:?}"
-        );
+        assert!(rows.iter().all(|hover| hover.seat.is_none()), "{rows:?}");
     }
 
     // -- §12.7 the prompt line ----------------------------------------------
@@ -1699,10 +1788,9 @@ mod tests {
         (
             "12.1",
             "Several interface windows may at",
-            Held::Partly(
-                crate::host::tests::this_window_is_the_states_first_shown_as_it_says,
-                "a second desktop attached to the same daemon and drawing the same state, by a \
-                 suite against a real daemon later in Stage 16",
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_follows_its_daemon.rs",
+                "the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat",
             ),
         ),
         (
@@ -1953,7 +2041,7 @@ mod tests {
         (
             "12.6",
             "momentary notifications.",
-            Held::By(the_info_line_shows_the_message_or_what_a_seat_is_on),
+            Held::By(a_notice_is_announced_and_a_hover_never_is),
         ),
         (
             "12.6",
@@ -2217,12 +2305,9 @@ mod tests {
         (
             "12.11",
             "Esc closes the drawer page that ",
-            Held::Partly(
-                crate::host::tests::the_prompts_list_chooses_completes_and_runs,
-                "going back one sub-page is the kernel's `drawer.back`, held in \
-                 `crates/nc-kernel/src/shell.rs`; the page's script saying Esc on the drawer \
-                 is exercised in a real window by no test yet: the probe tells its page no \
-                 keys, and the real window's suite presses none",
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_draws_its_pages.rs",
+                "the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting",
             ),
         ),
         (
@@ -2290,11 +2375,9 @@ mod tests {
         (
             "12.17",
             "It offers restore now, which sta",
-            Held::Partly(
-                crate::host::tests::an_answer_to_a_held_call_is_no_command,
-                "the control's word is read as the offer the line makes, and what it runs is \
-                 `nc_ipc::alert`'s own test's; a press of it in a real window, starting the \
-                 install's own CLI, is driven by no suite yet",
+            Held::Elsewhere(
+                "apps/desktop/tests/the_window_answers_what_waits.rs",
+                "the_desktop_its_daemon_started_answers_what_waits_and_restores_it",
             ),
         ),
         (
@@ -2915,6 +2998,7 @@ mod tests {
                 drawer: None,
                 info: Info {
                     expanded: false,
+                    notice: None,
                     rows: Vec::new(),
                     expand: title_of("info.expand", Locale::PtBR),
                     collapse: title_of("info.collapse", Locale::PtBR),

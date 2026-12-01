@@ -215,8 +215,10 @@ pub const DRAFT: &str = "draft";
 /// group, `*` after it where it is on, and a key
 /// capture by its name and the chord in force, then `/` and the
 /// chord it draws instead where it draws the one it recorded, and `=refused`
-/// while a refusal stands on it; and every seat's state, by the element it is
-/// on.
+/// while a refusal stands on it — then the prompt's send control as `send`,
+/// and the alert line's control as `alert=`, the word of what the line says
+/// (`data-noctua-alert`), its offer and whether it counts down, each by the
+/// middle of it; and every seat's state, by the element it is on.
 ///
 /// **What a person does on a settings, a help or a dev page is said as what
 /// it chose** (`crate::pages`): an option of a page's list as any list's is,
@@ -225,7 +227,12 @@ pub const DRAFT: &str = "draft";
 /// design system's `Switch` — by the group it is named, which is that action;
 /// and a chord a key capture
 /// recorded — the design system's `nd-key-capture-change` — as `capture`, the
-/// capture's name and the chord, or the name alone for one emptied. **And a
+/// capture's name and the chord, or the name alone for one emptied; and what a
+/// person does in a flow of small tasks — the design system's `TaskFlow`,
+/// whose script says each change and makes none — as `flow`, the flow's name,
+/// then `draft` or `finish` and each control's name and text written as
+/// `encodeURIComponent` writes them, `<name>=<text>`, or `go` and the task gone
+/// back to (`crate::host`'s `flowed`). **And a
 /// key capture listening hears every key that reaches the page**: while one
 /// listens, the window's own hearing below takes no key, so every key but
 /// Escape is recorded — a key of the menu's table among them — **and Escape
@@ -477,6 +484,17 @@ pub const SCRIPT: &str = r"(() => {
     const { name, value } = event.detail;
     if (typeof name === 'string' && typeof value === 'string') say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);
   });
+  const flowSaid = (act) => (event) => {
+    const { name, draft } = event.detail;
+    if (typeof name !== 'string' || !Array.isArray(draft)) return;
+    say(['flow', name, act, ...draft.map(([control, text]) => encodeURIComponent(control) + '=' + encodeURIComponent(text))].join(' '));
+  };
+  document.addEventListener('nd-task-flow-draft', flowSaid('draft'));
+  document.addEventListener('nd-task-flow-finish', flowSaid('finish'));
+  document.addEventListener('nd-task-flow-go', (event) => {
+    const { name, task } = event.detail;
+    if (typeof name === 'string' && Number.isInteger(task)) say('flow ' + name + ' go ' + task);
+  });
   document.addEventListener('nd-option-choose', (event) => {
     if (event.detail.value !== null) say('choose ' + event.detail.name + ' ' + event.detail.value);
   });
@@ -663,7 +681,8 @@ pub const SCRIPT: &str = r"(() => {
   const drawn = new Map();
   const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
-  const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName;
+  const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName
+    && (one.nodeName !== 'INPUT' || one.getAttribute('name') === other.getAttribute('name'));
   const bring = (live, was, next) => {
     for (const { name, value } of Array.from(next.attributes)) {
       if (was.getAttribute(name) !== value) live.setAttribute(name, value);
@@ -920,7 +939,7 @@ pub const SCRIPT: &str = r"(() => {
         return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
           + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '');
       };
-      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
+      const pageable = [...Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
         .filter(rendered).map((one) => {
           const list = one.closest('[role=listbox]');
           const capture = one.closest('[data-nd-key-capture]');
@@ -930,7 +949,11 @@ pub const SCRIPT: &str = r"(() => {
               : one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + (one.getAttribute('aria-checked') === 'true' ? '*' : '')
                 : one.getAttribute('data-nd-action');
           return found + '@' + middleOf(one);
-        });
+        }),
+        ...Array.from(root.querySelectorAll('footer .nd-prompt-send')).filter(rendered).map((one) => 'send@' + middleOf(one)),
+        ...Array.from(root.querySelectorAll('#noctua-over[data-noctua-alert] .nd-message-bar [data-nd-action]')).filter(rendered)
+          .map((one) => 'alert=' + one.closest('#noctua-over').getAttribute('data-noctua-alert') + ':' + one.getAttribute('data-nd-action')
+            + ':' + (one.closest('.nd-message-bar').hasAttribute('data-nd-deadline') ? '1' : '0') + '@' + middleOf(one))];
       const hex = (text) => Array.from(text).map((one) => one.codePointAt(0).toString(16)).join('.');
       const labelled = [
         ...Array.from(root.querySelectorAll('[data-nd-option-list=leader] [role=option][data-nd-value]')).filter(rendered)
@@ -966,10 +989,13 @@ pub const SCRIPT: &str = r"(() => {
 /// shown, puts the keyboard on declining and says how it closed, and to
 /// `message-bar.js`, which counts the alert line down to its deadline — both
 /// taken back before a draw, so an element a draw turns from the line into a
-/// question, or back, is handed to the script of what it became.
+/// question, or back, is handed to the script of what it became; and a flow
+/// of small tasks to `task-flow.js`, which says every change a person makes in
+/// it and moves the keyboard to a task's heading when the task changes.
 ///
 /// A drawer's behaviour is never taken back, so where the focus came into it
-/// from is still known when a draw collapses it.
+/// from is still known when a draw collapses it — nor a flow's, so whether the
+/// person was in it is still known when a draw changes its task.
 pub const ENHANCES: &str = r#"
 import { enhancePrompts } from "./dist/prompt.js";
 enhancePrompts();
@@ -983,8 +1009,10 @@ import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
 import { enhanceKeyCaptures, releaseKeyCaptures } from "./dist/key-capture.js";
 enhanceKeyCaptures();
+import { enhanceTaskFlows } from "./dist/task-flow.js";
+enhanceTaskFlows();
 window.noctua.relabel = () => enhanceKeyCaptures();
-window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); };
+window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); enhanceTaskFlows(root); };
 window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
@@ -1193,6 +1221,7 @@ pub(crate) mod tests {
                     "./dist/dialog.js",
                     "./dist/message-bar.js",
                     "./dist/key-capture.js",
+                    "./dist/task-flow.js",
                 ],
                 "{written}"
             );
@@ -1447,6 +1476,27 @@ pub(crate) mod tests {
         );
     }
 
+    /// The script says what a person does in a flow of small tasks as the
+    /// design system's `task-flow.js` says it: each change and each task
+    /// finished as `flow`, the flow's name, the act and every control's name
+    /// and text written as `encodeURIComponent` writes them, and a task gone
+    /// back to by its number — and a control whose name changed is drawn as
+    /// another element, so what a person typed into one task's control is
+    /// never left in the next's.
+    #[test]
+    fn the_script_says_what_a_person_does_in_a_flow() {
+        for said in [
+            "say(['flow', name, act, ...draft.map(([control, text]) => \
+             encodeURIComponent(control) + '=' + encodeURIComponent(text))].join(' '));",
+            "document.addEventListener('nd-task-flow-draft', flowSaid('draft'));",
+            "document.addEventListener('nd-task-flow-finish', flowSaid('finish'));",
+            "say('flow ' + name + ' go ' + task);",
+            "&& (one.nodeName !== 'INPUT' || one.getAttribute('name') === other.getAttribute('name'));",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
+    }
+
     /// The script says the words the window reads — the scale, that the
     /// document loaded once it and every sheet it links have loaded, the
     /// command a control runs, and the prompt's text whole — and the module
@@ -1521,7 +1571,8 @@ pub(crate) mod tests {
             "enhanceOptionLists();",
             "enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); \
              enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
-             enhanceDialogs(root); enhanceKeyCaptures(root); };",
+             enhanceDialogs(root); enhanceKeyCaptures(root); enhanceTaskFlows(root); };",
+            "enhanceTaskFlows();",
             "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
              releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };",
             "enhanceKeyCaptures();",
@@ -1532,6 +1583,7 @@ pub(crate) mod tests {
             ("drawer.js", "export function enhanceDrawers("),
             ("key-capture.js", "export function enhanceKeyCaptures("),
             ("key-capture.js", "export function releaseKeyCaptures("),
+            ("task-flow.js", "export function enhanceTaskFlows("),
             ("tabs.js", "export function enhanceTabs("),
             ("tabs.js", "export function releaseTabs("),
             ("roving.js", "export function enhanceRoving("),

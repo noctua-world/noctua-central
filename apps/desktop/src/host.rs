@@ -685,6 +685,10 @@ pub struct Windowed {
     /// Whether the question it draws asks about a call of its own
     /// (`crate::over::here`), and so says it was asked in this window.
     pub here: bool,
+    /// How many of the screen's pixels one CSS pixel of its page is, in
+    /// thousandths, as the page said it: what a test's press turns a place
+    /// in the page into a place on the screen by.
+    pub scale: Option<u32>,
 }
 
 /// The line a test's install prints of what its window and its page show:
@@ -704,6 +708,9 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     let at = window
         .at
         .map_or_else(|| "-".to_owned(), |(x, y)| format!("{x},{y}"));
+    let scale = window
+        .scale
+        .map_or_else(|| "-".to_owned(), |scale| scale.to_string());
     let mark = if seen.marked { "!" } else { "" };
     let asked = seen.asked.map_or_else(
         || "-".to_owned(),
@@ -732,8 +739,9 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
             .join(",")
     };
     format!(
-        "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
-         page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
+        "witnessed shown={} decorated={} attached={} here={} at={at} scale={scale} \
+         drawn={drawn:016x} page={}x{} fits={} lines={} reachable={} styled={} keyboard={} \
+         shows={} asked={asked} \
          pressable={pressable} root={} paged={} pageable={pageable} scrolled={scrolled} \
          labelled={} seats={}",
         bit(window.shown),
@@ -885,6 +893,55 @@ fn activated(rest: &str) -> Option<Said> {
         })
 }
 
+/// What `flow`'s words after it, `rest`, say: a flow of small tasks a page
+/// draws, by its name ([`crate::pages::flow_of`]), then `draft` or `finish`
+/// and each control of its task as its name and its text, `<name>=<text>`,
+/// each written as `encodeURIComponent` writes it — each name one the flow's
+/// place gives a control ([`crate::pages::control_of`]) and named once, no
+/// more of them than a flow has tasks, their names and texts within
+/// `shell_flow_bytes` together — or `go` and a task's number; nothing for
+/// words of any other shape.
+fn flowed(rest: &str) -> Option<Said> {
+    use crate::pages::Flowed;
+    let mut words = rest.split(' ');
+    let place = crate::pages::flow_of(words.next()?)?;
+    let act = match words.next()? {
+        "go" => {
+            let task = number(words.next()?)?;
+            if words.next().is_some() {
+                return None;
+            }
+            Flowed::Go(task)
+        }
+        act @ ("draft" | "finish") => {
+            let mut typed: Vec<(String, String)> = Vec::new();
+            let mut bytes = 0_u64;
+            for word in words {
+                let (name, text) = word.split_once('=')?;
+                let control = crate::pages::control_of(place, &decoded(name)?)?;
+                let text = decoded(text)?;
+                if typed.iter().any(|(had, _)| *had == control) {
+                    return None;
+                }
+                bytes = bytes.checked_add(u64::try_from(control.len() + text.len()).ok()?)?;
+                typed.push((control, text));
+            }
+            if bytes > nc_catalog::KERNEL.shell_flow_bytes
+                || u32::try_from(typed.len()).ok()? > nc_catalog::KERNEL.shell_flow_tasks_max
+            {
+                return None;
+            }
+            if act == "draft" {
+                Flowed::Draft(typed)
+            } else {
+                Flowed::Finish(typed)
+            }
+        }
+        _ => return None,
+    };
+    Some(Said::Page(crate::pages::Word::Flow { place, act }))
+}
+
 /// What `message`, from the webview's channel, says; nothing for a message
 /// of any other shape — the words are split at single spaces, and nothing
 /// else separates or surrounds them, but for a draft, whose text is the
@@ -899,6 +956,9 @@ pub fn said(message: &str) -> Option<Said> {
     }
     if let Some(rest) = message.strip_prefix("activate ") {
         return activated(rest);
+    }
+    if let Some(rest) = message.strip_prefix("flow ") {
+        return flowed(rest);
     }
     if let Some(rest) = message.strip_prefix("choose ") {
         if let Some((place, part, value)) = page_option(rest) {
@@ -1909,6 +1969,7 @@ fn probed_drawer(locale: nc_catalog::Locale) -> crate::drawer::View {
         topic: None,
         trail: Vec::new(),
         scroll: 0,
+        flow: None,
     };
     let shell = Shell {
         windows: Vec::new(),
@@ -2004,7 +2065,7 @@ fn exercise(context: Context) -> String {
     let drawer = probed_drawer(context.locale);
     let mut view = crate::footer::view(None, context);
     view.info.expanded = true;
-    view.info.rows = vec![crate::footer::Row::Message(PROBED_MESSAGE.to_owned())];
+    view.info.notice = Some(PROBED_MESSAGE.to_owned());
     let closed = crate::footer::View {
         controls: None,
         ..view.clone()
@@ -4051,15 +4112,36 @@ impl Running<'_> {
             }
             Word::Picked { place, .. }
             | Word::Pressed { place, .. }
-            | Word::Captured { place, .. } => *place,
+            | Word::Captured { place, .. }
+            | Word::Flow { place, .. } => *place,
         };
         let at = slot(place);
+        // **A flow of small tasks moves by a fact**, said as a note in the
+        // order it moved (`crate::pages::flow_fact`); its last task finished
+        // runs its command, and the page goes back from the flow once that
+        // ran unrefused (`crate::pages::Kept::finishing`).
+        if let Some(fact) = self.paged[at]
+            .as_ref()
+            .and_then(|view| crate::pages::flow_fact(view, word))
+        {
+            self.said(fact);
+            return;
+        }
         let ran = self.paged[at]
             .as_ref()
             .and_then(|view| crate::pages::runs(view, self.pages[at].answer(), word));
         if let Some((command, arguments)) = ran {
             if let Word::Captured { path, .. } = word {
                 self.pages[at].capturing(path, &command);
+            }
+            if matches!(
+                word,
+                Word::Flow {
+                    act: crate::pages::Flowed::Finish(_),
+                    ..
+                }
+            ) {
+                self.pages[at].finishing(&command);
             }
             self.run(&command, arguments, false);
         }
@@ -4187,6 +4269,7 @@ impl Running<'_> {
                 attached: self.standing == Standing::Attached,
                 here: self.question.is_some()
                     && self.pending.as_ref().is_some_and(|pending| pending.here),
+                scale: opened.thousandths,
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
         }
@@ -4233,7 +4316,14 @@ impl Running<'_> {
         let locale = self.context.locale;
         let typed = typed_by(shell.is_some_and(|shell| shell.asking.is_some()), &draft);
         let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
-            let page = page?;
+            // The page's flow as this window said it, over the state's
+            // (`crate::mirror::Mirror::flow`), so what a person typed is
+            // drawn before the daemon takes it.
+            let flowed = crate::mirror::Page {
+                flow: self.mirror.flow(page?.id).cloned(),
+                ..page?.clone()
+            };
+            let page = &flowed;
             let topic = crate::pages::topic_of(page, &self.commands)?;
             let kept = &self.pages[slot(place)];
             let mut view = crate::pages::view(
@@ -5450,6 +5540,7 @@ pub(crate) mod tests {
             topic: topic.map(str::to_owned),
             trail: Vec::new(),
             scroll: 0,
+            flow: None,
         };
         let topic = crate::pages::topic_of(&page, &commands).expect("a page of these kinds");
         crate::pages::view(
@@ -6313,12 +6404,61 @@ pub(crate) mod tests {
         assert_eq!((note.command(), note.arguments()), (None, None));
     }
 
+    /// What a person does in a flow of small tasks is read in one shape: a
+    /// flow's name, then `draft` or `finish` and each control of its place by
+    /// its name and its text as `encodeURIComponent` writes them, or `go` and
+    /// a task's number — a control of the other place's, named twice, a name
+    /// that is none or a text that is no `encodeURIComponent`'s, a draft past
+    /// `shell_flow_bytes`, and any other act or count of words read as
+    /// nothing.
+    #[test]
+    fn what_a_person_does_in_a_flow_is_read_in_one_shape() {
+        use crate::mirror::Place;
+        use crate::pages::{Flowed, Word};
+        let flowed = |place: Place, act: Flowed| Some(Said::Page(Word::Flow { place, act }));
+        let one = |name: &str, text: &str| vec![(name.to_owned(), text.to_owned())];
+        assert_eq!(
+            said("flow noctua-w-flow draft w-label=Ana%20%3C1%3E"),
+            flowed(Place::Workspace, Flowed::Draft(one("label", "Ana <1>")))
+        );
+        assert_eq!(
+            said("flow noctua-d-flow finish d-budget=12"),
+            flowed(Place::Drawer, Flowed::Finish(one("budget", "12")))
+        );
+        assert_eq!(
+            said("flow noctua-w-flow draft"),
+            flowed(Place::Workspace, Flowed::Draft(Vec::new()))
+        );
+        assert_eq!(
+            said("flow noctua-w-flow go 2"),
+            flowed(Place::Workspace, Flowed::Go(2))
+        );
+        let long = "a".repeat(usize::try_from(nc_catalog::KERNEL.shell_flow_bytes).expect("small"));
+        for refused in [
+            "flow noctua-x-flow draft w-label=a".to_owned(),
+            "flow commands draft w-label=a".to_owned(),
+            "flow noctua-w-flow draft d-label=a".to_owned(),
+            "flow noctua-w-flow draft w-label=a w-label=b".to_owned(),
+            "flow noctua-w-flow draft w-la%20bel=a".to_owned(),
+            "flow noctua-w-flow draft w-label=%zz".to_owned(),
+            "flow noctua-w-flow draft w-label".to_owned(),
+            format!("flow noctua-w-flow draft w-label={long}"),
+            "flow noctua-w-flow go".to_owned(),
+            "flow noctua-w-flow go 2 3".to_owned(),
+            "flow noctua-w-flow go two".to_owned(),
+            "flow noctua-w-flow submit w-label=a".to_owned(),
+        ] {
+            assert_eq!(said(&refused), None, "{refused}");
+        }
+    }
+
     /// The webview's channel is read for the closed set of messages, each
     /// written one way, and nothing else is one.
     #[test]
     pub(crate) fn only_the_closed_set_is_read_from_the_webview() {
         assert_eq!(said(crate::page::LOADED), Some(Said::Loaded));
         assert_eq!(said(crate::page::DREW), Some(Said::Drew));
+
         assert_eq!(
             said("first-frame 1 2 3 255"),
             Some(Said::FirstFrame([1, 2, 3, 255]))
@@ -6911,6 +7051,7 @@ pub(crate) mod tests {
                 topic: topic.map(str::to_owned),
                 trail: Vec::new(),
                 scroll: 0,
+                flow: None,
             };
             let topic = crate::pages::topic_of(&page, &commands).expect("a list");
             for locale in nc_catalog::Locale::ALL.iter().copied() {
@@ -6999,10 +7140,12 @@ pub(crate) mod tests {
             at: Some((-4, 60)),
             attached: true,
             here: false,
+            scale: Some(1042),
         };
         assert_eq!(
             witnessed_line(window, 0xab, &seen),
-            "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 drawn=00000000000000ab \
+            "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 scale=1042 \
+             drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
              shows=footer,drawer asked=9!@440,253 \
              pressable=surface-3#/children/0@20,30;surface-3#/@5,6 root=pt-BR/dark \
@@ -7032,10 +7175,11 @@ pub(crate) mod tests {
             at: None,
             attached: false,
             here: true,
+            scale: None,
         };
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
-            "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
+            "witnessed shown=0 decorated=1 attached=0 here=1 at=- scale=- drawn=ffffffffffffffff \
              page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
              root=pt-BR/dark paged=- pageable=- scrolled=- labelled=- seats=-"

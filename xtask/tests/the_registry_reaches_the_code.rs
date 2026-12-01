@@ -2669,6 +2669,11 @@ fn the_interfaces_limits_are_the_ones_declared(catalog: &Catalog) {
         generated.shell_drawer_share_max,
         declared.shell_drawer_share_max
     );
+    assert_eq!(
+        generated.shell_flow_tasks_max,
+        declared.shell_flow_tasks_max
+    );
+    assert_eq!(generated.shell_flow_bytes, declared.shell_flow_bytes);
     assert_eq!(generated.dev_page_max, declared.dev_page_max);
 }
 
@@ -2770,7 +2775,7 @@ fn the_kernels_limits_are_the_ones_the_registry_declares() {
     // written out above and never published.
     assert_eq!(
         declared.each().len(),
-        59,
+        61,
         "a kernel limit was added or lost"
     );
 }

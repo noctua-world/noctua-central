@@ -1127,9 +1127,10 @@ fn kernel(catalog: &Catalog) -> String {
          `shell_drawer_pages_max` of them in the drawer, each `shell_trail_max` \
          sub-pages deep at most, `shell_seats_max` seats, a prompt's draft and an info \
          line's message of `shell_text_bytes` each, a window no smaller than \
-         `shell_window_min_width` by `shell_window_min_height` and a drawer of at most \
+         `shell_window_min_width` by `shell_window_min_height`, a drawer of at most \
          `shell_drawer_share_max` percent of the height it shares with the workspace \
-         area; and a page of what the dev pages read (`§12.16`) — the plugins loaded, \
+         area, and a flow of small tasks a page holds of at most `shell_flow_tasks_max` \
+         tasks, its draft of `shell_flow_bytes`; and a page of what the dev pages read (`§12.16`) — the plugins loaded, \
          the daemon's own log, the journal — to `dev_page_max` rows, and to half of \
          `payload_bytes` where that is fewer. **`agents.list`'s answer is not held \
          to `payload_bytes`**: the widest list of agents a profile of the shipped world can \

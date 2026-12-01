@@ -2728,6 +2728,24 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Open the dev pages", "Abrir as páginas de dev"],
     ),
     (
+        "command.page.flow.description",
+        [
+            "Set where a page's flow of small tasks stands, so it resumes where it was.",
+            "Guardar onde está o fluxo de tarefas de uma página, para retomá-lo.",
+        ],
+    ),
+    (
+        "command.page.flow.paragraph",
+        [
+            "Sets where a flow of small tasks on a page stands — the page in focus, unless you name another: the task it is on, the tasks done and the text each of its controls holds — so every window shows it there and it resumes after a reload or a restart. Going into a sub-page of the page, or back from one, ends the flow.",
+            "Define onde está um fluxo de pequenas tarefas numa página — a página em foco, a menos que você indique outra: a tarefa em que está, as tarefas concluídas e o texto de cada um de seus controles — para que todas as janelas o mostrem ali e ele retome depois de recarregar ou reiniciar. Entrar numa subpágina da página, ou voltar de uma, encerra o fluxo.",
+        ],
+    ),
+    (
+        "command.page.flow.title",
+        ["Keep a page's flow", "Guardar o fluxo de uma página"],
+    ),
+    (
         "command.page.focus.description",
         [
             "Show a page that is open, in the workspace area or in the drawer.",
@@ -4961,6 +4979,53 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Google Chrome", "Google Chrome"],
     ),
     (
+        "interface.agents.column.agent",
+        ["Identifier", "Identificador"],
+    ),
+    ("interface.agents.column.budget", ["Budget", "Orçamento"]),
+    ("interface.agents.column.granted", ["Granted", "Concedido"]),
+    ("interface.agents.column.label", ["Label", "Rótulo"]),
+    (
+        "interface.agents.field.budget",
+        ["Budget, a whole number", "Orçamento, um número inteiro"],
+    ),
+    ("interface.agents.field.feature", ["Feature", "Recurso"]),
+    ("interface.agents.field.label", ["Label", "Rótulo"]),
+    (
+        "interface.agents.field.minutes",
+        ["Minutes, a whole number", "Minutos, um número inteiro"],
+    ),
+    ("interface.agents.field.reason", ["Reason", "Motivo"]),
+    (
+        "interface.agents.grant-for",
+        ["Grant {label} a feature", "Conceder um recurso a {label}"],
+    ),
+    (
+        "interface.agents.none",
+        [
+            "You have made no agent yet.",
+            "Você ainda não criou nenhum agente.",
+        ],
+    ),
+    (
+        "interface.agents.revoke-for",
+        ["Revoke {label}'s access", "Revogar o acesso de {label}"],
+    ),
+    (
+        "interface.agents.task.budget",
+        ["Give it a budget", "Dê um orçamento"],
+    ),
+    (
+        "interface.agents.task.feature",
+        ["Choose a feature", "Escolha um recurso"],
+    ),
+    ("interface.agents.task.label", ["Name it", "Dê um nome"]),
+    (
+        "interface.agents.task.minutes",
+        ["Choose how long", "Escolha por quanto tempo"],
+    ),
+    ("interface.agents.task.reason", ["Say why", "Diga por quê"]),
+    (
         "interface.alert.countdown-one",
         [
             "Restoring in {count} second",
@@ -5035,6 +5100,16 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ),
     ("interface.connection.offline", ["Offline", "Sem conexão"]),
     ("interface.connection.online", ["Online", "Conectado"]),
+    ("interface.flow.back", ["Back", "Voltar"]),
+    ("interface.flow.cancel", ["Cancel", "Cancelar"]),
+    ("interface.flow.continue", ["Continue", "Continuar"]),
+    ("interface.flow.done", ["done", "concluída"]),
+    ("interface.flow.pending", ["not started", "não iniciada"]),
+    (
+        "interface.flow.progress",
+        ["Task {current} of {total}", "Tarefa {current} de {total}"],
+    ),
+    ("interface.flow.tasks", ["Tasks", "Tarefas"]),
     (
         "interface.help.not-drawn",
         [
@@ -5098,6 +5173,7 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         "interface.list.nothing-matches",
         ["Nothing matches", "Nada corresponde"],
     ),
+    ("interface.page.agents", ["Your agents", "Seus agentes"]),
     ("interface.page.back", ["Back", "Voltar"]),
     ("interface.page.categories", ["Categories", "Categorias"]),
     ("interface.page.dev", ["Dev pages", "Páginas de dev"]),
@@ -5782,6 +5858,9 @@ pub const KEYS: &[&str] = &[
     "command.page.dev.description",
     "command.page.dev.paragraph",
     "command.page.dev.title",
+    "command.page.flow.description",
+    "command.page.flow.paragraph",
+    "command.page.flow.title",
     "command.page.focus.description",
     "command.page.focus.paragraph",
     "command.page.focus.title",
@@ -6119,6 +6198,23 @@ pub const KEYS: &[&str] = &[
     "external-identifier.google-chrome.description",
     "external-identifier.google-chrome.paragraph",
     "external-identifier.google-chrome.title",
+    "interface.agents.column.agent",
+    "interface.agents.column.budget",
+    "interface.agents.column.granted",
+    "interface.agents.column.label",
+    "interface.agents.field.budget",
+    "interface.agents.field.feature",
+    "interface.agents.field.label",
+    "interface.agents.field.minutes",
+    "interface.agents.field.reason",
+    "interface.agents.grant-for",
+    "interface.agents.none",
+    "interface.agents.revoke-for",
+    "interface.agents.task.budget",
+    "interface.agents.task.feature",
+    "interface.agents.task.label",
+    "interface.agents.task.minutes",
+    "interface.agents.task.reason",
     "interface.alert.countdown-one",
     "interface.alert.countdown-other",
     "interface.alert.not-running",
@@ -6137,6 +6233,13 @@ pub const KEYS: &[&str] = &[
     "interface.confirm.irreversible",
     "interface.connection.offline",
     "interface.connection.online",
+    "interface.flow.back",
+    "interface.flow.cancel",
+    "interface.flow.continue",
+    "interface.flow.done",
+    "interface.flow.pending",
+    "interface.flow.progress",
+    "interface.flow.tasks",
     "interface.help.not-drawn",
     "interface.history.barrier",
     "interface.history.by-agent",
@@ -6155,6 +6258,7 @@ pub const KEYS: &[&str] = &[
     "interface.history.unrecorded",
     "interface.leader.bind",
     "interface.list.nothing-matches",
+    "interface.page.agents",
     "interface.page.back",
     "interface.page.categories",
     "interface.page.dev",
@@ -6814,6 +6918,13 @@ const TAGS: &[(&str, [&[&str]; 2])] = &[
                 "leader d",
                 "interface",
             ],
+        ],
+    ),
+    (
+        "command.page.flow.tags",
+        [
+            &["flow", "tasks", "draft", "resume", "interface"],
+            &["fluxo", "tarefas", "rascunho", "retomar", "interface"],
         ],
     ),
     (

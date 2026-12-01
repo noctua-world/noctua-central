@@ -1573,6 +1573,56 @@ Arguments:
   none
 ```
 
+## `page.flow`
+
+In `en`:
+
+```text
+page.flow — Keep a page's flow
+Set where a page's flow of small tasks stands, so it resumes where it was.
+
+Sets where a flow of small tasks on a page stands — the page in focus, unless you name another: the task it is on, the tasks done and the text each of its controls holds — so every window shows it there and it resumes after a reload or a restart. Going into a sub-page of the page, or back from one, ends the flow.
+
+Categories: none
+Tags: flow, tasks, draft, resume, interface
+
+Usage:
+  noctua page.flow [arguments]
+  noctua page.flow -- '<one JSON object>'
+
+Arguments:
+  --page <whole number, at least 1>
+  --in <one of: workspace, drawer>
+  --window <whole number, at least 1>
+  --task <whole number, from 1 to 16>  required
+  --done <whole number, from 1 to 16>  (repeated, once for each item, at most 16 items)
+  --draft <a JSON object>  (repeated, once for each item, at most 16 items)
+```
+
+In `pt-BR`:
+
+```text
+page.flow — Guardar o fluxo de uma página
+Guardar onde está o fluxo de tarefas de uma página, para retomá-lo.
+
+Define onde está um fluxo de pequenas tarefas numa página — a página em foco, a menos que você indique outra: a tarefa em que está, as tarefas concluídas e o texto de cada um de seus controles — para que todas as janelas o mostrem ali e ele retome depois de recarregar ou reiniciar. Entrar numa subpágina da página, ou voltar de uma, encerra o fluxo.
+
+Categories: none
+Tags: fluxo, tarefas, rascunho, retomar, interface
+
+Usage:
+  noctua page.flow [arguments]
+  noctua page.flow -- '<one JSON object>'
+
+Arguments:
+  --page <whole number, at least 1>
+  --in <one of: workspace, drawer>
+  --window <whole number, at least 1>
+  --task <whole number, from 1 to 16>  required
+  --done <whole number, from 1 to 16>  (repeated, once for each item, at most 16 items)
+  --draft <a JSON object>  (repeated, once for each item, at most 16 items)
+```
+
 ## `page.focus`
 
 In `en`:

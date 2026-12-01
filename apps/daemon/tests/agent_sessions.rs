@@ -936,6 +936,7 @@ const FITTING: &[(&str, &str)] = &[
     ("page.back", "{}"),
     ("page.close", "{}"),
     ("page.dev", "{}"),
+    ("page.flow", r#"{"task":1}"#),
     ("page.focus", r#"{"page":1}"#),
     ("page.help", "{}"),
     ("page.into", r#"{"topic":"a"}"#),

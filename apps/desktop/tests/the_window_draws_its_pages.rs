@@ -105,6 +105,26 @@ const DOWN: u8 = 116;
 const UP: u8 = 111;
 /// Home.
 const HOME: u8 = 110;
+/// `Q`.
+const KEY_Q: u8 = 24;
+/// The left Super.
+const SUPER: u8 = 133;
+/// `W`.
+const KEY_W: u8 = 25;
+/// `I`.
+const KEY_I: u8 = 31;
+/// `R`.
+const KEY_R: u8 = 27;
+/// `F`.
+const KEY_F: u8 = 41;
+/// `C`.
+const KEY_C: u8 = 54;
+/// `0`.
+const DIGIT_0: u8 = 19;
+/// `5`.
+const DIGIT_5: u8 = 14;
+/// Backspace.
+const BACKSPACE: u8 = 22;
 
 /// How many options of the registries page the keyboard walks down: past the
 /// first screen of a window 600 pixels tall, whose list shows a dozen.
@@ -333,10 +353,11 @@ fn whole(line: &str) -> bool {
 }
 
 /// Where the middle of the control of a page found by `found` is on the
-/// screen — the window's corner and the control's place in its page, one CSS
-/// pixel being one of the screen's on a display of the test's own — where
-/// the witnessed line `line` says the page draws one: an option or a button
-/// by what it is found by, and a key capture by its name and what it holds.
+/// screen — the window's corner and the control's place in its page, each
+/// CSS pixel as many of the screen's as the page's scale says — where the
+/// witnessed line `line` says the page draws one: an option or a button by
+/// what it is found by, a key capture by its name and what it holds, and the
+/// prompt's send control as `send`.
 fn control_at(line: &str, found: &str) -> Option<(i16, i16)> {
     let middle = word(line, "pageable").split(';').find_map(|one| {
         let (named, middle) = one.rsplit_once('@')?;
@@ -348,7 +369,9 @@ fn control_at(line: &str, found: &str) -> Option<(i16, i16)> {
     };
     let (left, top) = pair(word(line, "at"))?;
     let (across, down) = pair(middle)?;
-    Some((left + across, top + down))
+    let scale: i32 = word(line, "scale").parse().unwrap_or(1_000);
+    let scaled = |pixels: i16| i16::try_from((i32::from(pixels) * scale + 500) / 1_000).ok();
+    Some((left + scaled(across)?, top + scaled(down)?))
 }
 
 /// Every row the witnessed line `line` says the list `list` of a page draws,
@@ -460,6 +483,27 @@ fn settled(
     }
 }
 
+/// The keyboard put on `region` as the CLI puts it, through another region
+/// first, so its last move is one the window draws whatever held it before.
+fn keyboard_to(
+    window: &mut Desktop,
+    ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+    region: &str,
+) {
+    let other = if region == "modeline" {
+        "prompt"
+    } else {
+        "modeline"
+    };
+    for one in [other, region] {
+        ask("shell.focus", Value::object([("region", Value::text(one))]))
+            .expect("the keyboard moved");
+        window.until(&format!("its keyboard on the {one}"), |line| {
+            word(line, "keyboard") == one
+        });
+    }
+}
+
 /// An empty object: a command's arguments where it takes none.
 fn none() -> Value {
     Value::object(Vec::<(&str, Value)>::new())
@@ -491,6 +535,66 @@ fn drawer_holds(read: &Value) -> usize {
     {
         Some(Value::Array(ref pages)) => pages.len(),
         _ => 0,
+    }
+}
+
+/// Where the flow of small tasks of the settings page on `topic` stands, as
+/// `shell.read` answers it in `read`: its task, and what each of its controls
+/// holds; nothing where the page holds no flow.
+fn flow_of(read: &Value, topic: &str) -> Option<(i64, Vec<(String, String)>)> {
+    let Some(Value::Array(ref pages)) =
+        field_of(read, "shell").and_then(|shell| field_of(&shell, "pages"))
+    else {
+        return None;
+    };
+    let page = pages
+        .iter()
+        .find(|page| field_of(page, "topic") == Some(Value::text(topic)))?;
+    let flow = field_of(page, "flow")?;
+    let Some(Value::Integer(task)) = field_of(&flow, "task") else {
+        return None;
+    };
+    let draft = match field_of(&flow, "draft") {
+        Some(Value::Array(ref controls)) => controls
+            .iter()
+            .filter_map(
+                |control| match (field_of(control, "name"), field_of(control, "text")) {
+                    (Some(Value::Text(ref name)), Some(Value::Text(ref text))) => {
+                        Some((name.clone(), text.clone()))
+                    }
+                    _ => None,
+                },
+            )
+            .collect(),
+        _ => Vec::new(),
+    };
+    Some((task, draft))
+}
+
+/// Every agent `agents.list` answered, `read`, as its identifier, its label,
+/// its budget and how many grants it holds.
+fn agents_in(read: &Value) -> Vec<(String, String, i64, usize)> {
+    match field_of(read, "agents") {
+        Some(Value::Array(ref agents)) => agents
+            .iter()
+            .filter_map(|agent| {
+                match (
+                    field_of(agent, "agent"),
+                    field_of(agent, "label"),
+                    field_of(agent, "budget"),
+                    field_of(agent, "grants"),
+                ) {
+                    (
+                        Some(Value::Text(ref agent)),
+                        Some(Value::Text(ref label)),
+                        Some(Value::Integer(budget)),
+                        Some(Value::Array(ref grants)),
+                    ) => Some((agent.clone(), label.clone(), budget, grants.len())),
+                    _ => None,
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -1110,6 +1214,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         topic: None,
         trail: Vec::new(),
         scroll: 0,
+        flow: None,
     };
     let topic = nc_desktop::pages::topic_of(&list, &commands).expect("the settings list");
     let found: Vec<(String, Vec<String>)> = nc_desktop::pages::view(
@@ -1515,6 +1620,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         topic: Some("menu-keys".to_owned()),
         trail: Vec::new(),
         scroll: 0,
+        flow: None,
     };
     let topic = nc_desktop::pages::topic_of(&menu_keys, &commands).expect("a setting");
     let answered = nc_desktop::pages::Answer::Answered(read);
@@ -1628,4 +1734,504 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
                 .any(|one| one.starts_with("warned:w.chords.") && one.ends_with(".key=1"))
     });
     assert!(whole(&chords), "{chords}");
+
+    // **Every kind of page whole in the smallest window** (§12.19,
+    // acceptance criterion 10): the settings list, a setting of a closed set
+    // of words, one of a yes or a no, the chords' switches, a dev page over a
+    // read, the journal's page refused her — a record a guardian alone reads,
+    // its denial drawn where its answer would be — an entry of a registry
+    // opened alone and the page of the person's agents — each laid out
+    // inside the window, every control reached by a touch and by the
+    // keyboard. The page of her steps and the menu's keys' key captures are
+    // held so above, and the journal answered by the suite whose person is a
+    // guardian (`the_window_follows_its_daemon.rs`).
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    for (kind, topic, what) in [
+        ("settings", None, "settings:-"),
+        ("settings", Some("appearance"), "setting:answered"),
+        ("settings", Some("mcp"), "setting:answered"),
+        ("settings", Some("chords"), "setting:answered"),
+        ("dev", Some("limits"), "read:answered"),
+        ("dev", Some("journal"), "read:refused"),
+        ("settings", Some("agents"), "agents:answered"),
+    ] {
+        let mut opening = vec![
+            ("kind", Value::text(kind)),
+            ("in", Value::text("workspace")),
+        ];
+        if let Some(topic) = topic {
+            opening.push(("topic", Value::text(topic)));
+        }
+        ask("page.open", Value::object(opening)).expect("a page opened");
+        let least = window.until(
+            &format!("{kind} {topic:?} in the smallest window"),
+            |line| {
+                paged(line, what)
+                    && word(line, "page") == "320x240"
+                    && topic.is_none_or(|topic| {
+                        !matches!(kind, "settings")
+                            || topic == "agents"
+                            || word(line, "pageable") != "-"
+                    })
+            },
+        );
+        assert!(whole(&least), "{kind} {topic:?}: {least}");
+    }
+    ask("page.open", opened("dev", "registries")).expect("the registries page opened");
+    let listing = window.until("the registries page in the smallest window", |line| {
+        registries_of(line).is_some() && word(line, "page") == "320x240"
+    });
+    let entry = listed(&listing, 'w')
+        .first()
+        .cloned()
+        .expect("an entry listed");
+    let registries = scroll_of(
+        &ask("shell.read", none()).expect("the state read"),
+        "dev",
+        "registries",
+    )
+    .expect("the registries page")
+    .0;
+    ask(
+        "page.into",
+        Value::object([
+            (
+                "page",
+                Value::Integer(i64::try_from(registries).expect("small")),
+            ),
+            ("topic", Value::text(&entry)),
+        ]),
+    )
+    .expect("the entry opened alone");
+    let alone = window.until(
+        "an entry of a registry alone, in the smallest window",
+        |line| paged(line, &format!("entry:{entry}")) && word(line, "page") == "320x240",
+    );
+    assert!(whole(&alone), "{alone}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window back at its size", |line| {
+        word(line, "page") == "800x600"
+    });
+
+    // **A setting walked by the keyboard alone, and read back** (acceptance
+    // criterion 10): the keyboard put on the workspace area as the CLI puts
+    // it, Tab onto the appearance's choices, the arrow up to the mode above
+    // the one in force and Enter choosing it — no pointer — and the set
+    // written, the window drawn in it.
+    ask("page.open", opened("settings", "appearance")).expect("a setting opened");
+    window.until("the appearance's page, dark", |line| {
+        paged(line, "setting:answered") && chosen(line, "noctua-w-field-mode=dark")
+    });
+    keyboard_to(&mut window, &mut ask, "workspace");
+    display.press(&[Display::TAB]).expect("Tab is pressed");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[UP, Display::ENTER])
+        .expect("the arrow up and Enter pressed");
+    let deadline = Instant::now() + PATIENCE;
+    while ask("settings.appearance.read", none())
+        .expect("the appearance read")
+        .to_canonical()
+        != r#"{"mode":"light"}"#
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the mode walked to by the keyboard alone was never written; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    window.until("the window drawn light, chosen by the keyboard", |line| {
+        word(line, "root") == "pt-BR/light" && chosen(line, "noctua-w-field-mode=light")
+    });
+
+    // **The prompt's send control pressed sends the prompt** (§12.7), as
+    // Enter does: the settings list filtered by the prompt's text, and the
+    // pointer on the send control at the prompt's end opening the row the
+    // prompt walks — the language's page.
+    ask(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("settings")),
+            ("in", Value::text("workspace")),
+        ]),
+    )
+    .expect("the settings list opened");
+    ask("prompt.set", Value::object([("text", Value::text("lang"))])).expect("the text written");
+    // Where the send control is once the window stopped moving it.
+    let mut earlier = String::new();
+    let mut aimed = 0_u32;
+    let filtering = loop {
+        aimed += 1;
+        ask(
+            "info.say",
+            Value::object([("text", Value::text(format!("aiming {aimed}")))]),
+        )
+        .expect("a message said");
+        let line = window.until(
+            "the prompt's send control over the list it filters",
+            |line| control_at(line, "send").is_some() && paged(line, "settings:-"),
+        );
+        let at = format!("{:?}", control_at(&line, "send"));
+        if at == earlier {
+            break line;
+        }
+        earlier = at;
+        std::thread::sleep(READ_EVERY);
+    };
+    // The pointer brought over the control first, as a hand brings it, and
+    // the window let draw what it is over before the press.
+    let pressed_send = control_at(&filtering, "send").expect("the send control");
+    display.point(pressed_send).expect("the pointer over send");
+    std::thread::sleep(STANDS);
+    display
+        .click(pressed_send)
+        .expect("the pointer's press on send");
+    window.until(
+        "the language's page, the row the prompt's send control opened",
+        |line| paged(line, "setting:answered") && chosen(line, "noctua-w-field-language=pt-BR"),
+    );
+    ask("prompt.clear", none()).expect("the prompt cleared");
+
+    // **Esc on a page in the drawer goes back from it** (§12.11): the
+    // settings list opened in the drawer, the keyboard on it, and Escape
+    // closing it, as `drawer.back` does a page gone into nothing.
+    ask(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("settings")),
+            ("in", Value::text("drawer")),
+        ]),
+    )
+    .expect("the settings list opened in the drawer");
+    window.until("the settings list in the drawer", |line| {
+        word(line, "paged")
+            .split(',')
+            .any(|one| one == "d:settings:-")
+    });
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("drawer"))]),
+    )
+    .expect("the keyboard on the drawer");
+    window.until("its keyboard on the drawer", |line| {
+        word(line, "keyboard") == "drawer"
+    });
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape pressed on the drawer");
+    let deadline = Instant::now() + PATIENCE;
+    while drawer_holds(&ask("shell.read", none()).expect("the state read")) > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "Escape on the drawer's page never went back from it"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // **The Leader held with `Q` closes the page in front** (§12.8): a help
+    // page in front of the workspace area, the pointer brought inside the
+    // window, where a display with no window manager sends the keys, and the
+    // Leader's chord held as `Q` is pressed — the binding of the chords'
+    // table, `page.close`.
+    ask("page.open", opened("help", "cli")).expect("a help page opened");
+    window.until("the help page in front", |line| paged(line, "text:cli"));
+    keyboard_to(&mut window, &mut ask, "prompt");
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the page's margin");
+    window.until("its keyboard on the workspace area", |line| {
+        word(line, "keyboard") == "workspace"
+    });
+    let shows_help = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        scroll_of(
+            &ask("shell.read", none()).expect("the state read"),
+            "help",
+            "cli",
+        )
+        .is_some()
+    };
+    assert!(shows_help(&mut ask), "the help page is open");
+    // The chords' table as the switch above left it: `Q`'s row may say the
+    // chord modifier is held as well, which a hand then holds after the
+    // Leader, as the binding reads.
+    let with_chord = rows_of(&mut ask)
+        .into_iter()
+        .find(|(key, _)| key == "KeyQ")
+        .map(|(_, chord)| chord)
+        .expect("Q is bound with the Leader held");
+    let modifier = match field_of(
+        &ask("settings.chord.read", none()).expect("the chord modifier read"),
+        "chord",
+    ) {
+        Some(Value::Text(ref word)) if word == "Shift" => SHIFT,
+        Some(Value::Text(ref word)) if word == "Control" => CONTROL,
+        Some(Value::Text(ref word)) if word == "Alt" => ALT,
+        Some(Value::Text(ref word)) if word == "Super" => SUPER,
+        other => panic!("a chord modifier of no key here: {other:?}"),
+    };
+    display
+        .down(&[CONTROL, ALT, KEY_K])
+        .expect("the Leader held");
+    std::thread::sleep(READ_EVERY);
+    if with_chord {
+        display.down(&[modifier]).expect("the chord modifier held");
+    }
+    display
+        .press(&[KEY_Q])
+        .expect("Q pressed with the Leader held");
+    let held: Vec<u8> = if with_chord {
+        vec![modifier, KEY_K, ALT, CONTROL]
+    } else {
+        vec![KEY_K, ALT, CONTROL]
+    };
+    display.up(&held).expect("the Leader let go");
+    let deadline = Instant::now() + PATIENCE;
+    while shows_help(&mut ask) {
+        assert!(
+            Instant::now() < deadline,
+            "the Leader held with Q never closed the page in front; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // **The Leader, `w`, then the window's own action**, the first of the
+    // `w` list's — hide (§12.9, acceptance criterion 4 by keybinding): the
+    // Leader tapped onto the prompt line, tapped again to open the leader
+    // menu, `W` opening the `w` list, Home onto its first, hide, Enter
+    // choosing it, and Enter again sending what the prompt then asks of it.
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the Leader pressed");
+    window.until("its keyboard on the prompt by the Leader", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the Leader pressed again");
+    window.until("the leader menu", |line| {
+        word(line, "keyboard") == "drawer" && !labelled(line).is_empty()
+    });
+    display.press(&[KEY_W]).expect("W pressed in the menu");
+    window.until("the w list, its keyboard on it", |line| {
+        word(line, "keyboard") == "drawer" && labelled(line).is_empty()
+    });
+    display
+        .press(&[HOME, Display::ENTER])
+        .expect("Home onto hide, and Enter");
+    // Hide takes a window, which the prompt then asks for, the keyboard on
+    // it; Enter sends it as it stands, naming none — this window.
+    window.until("the prompt asking for hide's window", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display.press(&[Display::ENTER]).expect("Enter sends hide");
+    let shown_in_state =
+        |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| match field_of(
+            &ask("shell.read", none()).expect("the state read"),
+            "shell",
+        )
+        .and_then(|shell| field_of(&shell, "windows"))
+        {
+            Some(Value::Array(ref windows)) => {
+                windows.first().and_then(|window| field_of(window, "shown"))
+                    == Some(Value::Bool(true))
+            }
+            _ => false,
+        };
+    let deadline = Instant::now() + PATIENCE;
+    while shown_in_state(&mut ask) {
+        assert!(
+            Instant::now() < deadline,
+            "the w list's hide never hid the window; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    ask("leader.tap", none()).expect("the Leader tapped");
+    window.until("the window shown again", |line| word(line, "shown") == "1");
+
+    // **The page of her agents** (§12.15, Stage 15's hand-off): an agent
+    // made by the flow of small tasks the page goes into — her label typed
+    // and finished by Enter, the flow kept by the state as she typed and
+    // moved, so a window started again draws it where it stood; a budget the
+    // kernel refuses said on the info line, the flow kept on its task; and
+    // the budget put right, the agent made, listed on the page, granted a
+    // feature by its row's flow and revoked by its row's control.
+    ask("page.open", opened("settings", "agents")).expect("the page of her agents opened");
+    let agents = window.until("the page of her agents", |line| {
+        paged(line, "agents:answered") && control_at(line, "page:w:make").is_some()
+    });
+    assert!(whole(&agents), "{agents}");
+    let made_before = agents_in(&ask("agents.list", none()).expect("her agents read")).len();
+    display
+        .click(control_at(&agents, "page:w:make").expect("the control that makes one"))
+        .expect("the pointer's press on make");
+    window.until("the flow making an agent, on its first task", |line| {
+        paged(line, "agents:answered:create:1")
+    });
+    let tabbed_in =
+        |window: &mut Desktop,
+         ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+            keyboard_to(window, ask, "workspace");
+            display
+                .press(&[Display::TAB])
+                .expect("Tab onto the task's control");
+            std::thread::sleep(READ_EVERY);
+        };
+    tabbed_in(&mut window, &mut ask);
+    display.press(&[KEY_A, KEY_N]).expect("her label typed");
+    let drafted = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+                   wanted: &(i64, Vec<(String, String)>)| {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let held = flow_of(
+                &ask("shell.read", none()).expect("the state read"),
+                "agents",
+            );
+            if held.as_ref() == Some(wanted) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the flow never stood at {wanted:?} in the state: {held:?}"
+            );
+            std::thread::sleep(READ_EVERY);
+        }
+    };
+    drafted(&mut ask, &(1, vec![("label".to_owned(), "an".to_owned())]));
+    display
+        .press(&[Display::ENTER])
+        .expect("Enter finishes the task");
+    drafted(&mut ask, &(2, vec![("label".to_owned(), "an".to_owned())]));
+    drop(window);
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home-flow"));
+    let resumed = window.until(
+        "the flow on its second task, in a window started again",
+        |line| {
+            word(line, "shown") == "1"
+                && !word(line, "page").starts_with("0x")
+                && paged(line, "agents:answered:create:2")
+        },
+    );
+    assert!(whole(&resumed), "{resumed}");
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the flow in the smallest window", |line| {
+        paged(line, "agents:answered:create:2") && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window back at its size", |line| {
+        word(line, "page") == "800x600"
+    });
+    tabbed_in(&mut window, &mut ask);
+    display
+        .press(&[DIGIT_0, Display::ENTER])
+        .expect("a budget of nothing");
+    let invalid = nc_catalog::ErrorCode::ValidationArgumentsInvalid.code();
+    let deadline = Instant::now() + PATIENCE;
+    while !message_of(&ask("shell.read", none()).expect("the state read")).contains(invalid) {
+        assert!(
+            Instant::now() < deadline,
+            "the budget refused was never said: {}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(
+        flow_of(
+            &ask("shell.read", none()).expect("the state read"),
+            "agents"
+        )
+        .map(|(task, _)| task),
+        Some(2),
+        "a refusal left the flow"
+    );
+    display
+        .press(&[BACKSPACE, DIGIT_5, Display::ENTER])
+        .expect("the budget put right");
+    let deadline = Instant::now() + PATIENCE;
+    let made = loop {
+        let listed = agents_in(&ask("agents.list", none()).expect("her agents read"));
+        if listed.len() > made_before {
+            break listed.last().cloned().expect("the agent made");
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the agent was never made; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    };
+    assert_eq!((made.1.as_str(), made.2), ("an", 5), "{made:?}");
+    let listing = window.until("the page of her agents listing it", |line| {
+        paged(line, "agents:answered")
+            && control_at(line, &format!("page:w:grant:{}", made.0)).is_some()
+    });
+    display
+        .click(control_at(&listing, &format!("page:w:grant:{}", made.0)).expect("its grant"))
+        .expect("the pointer's press on grant");
+    window.until("the flow granting it a feature", |line| {
+        paged(line, "agents:answered:grant:1")
+    });
+    tabbed_in(&mut window, &mut ask);
+    display
+        .press(&[
+            KEY_I,
+            KEY_N,
+            KEY_T,
+            KEY_E,
+            KEY_R,
+            KEY_F,
+            KEY_A,
+            KEY_C,
+            KEY_E,
+            Display::ENTER,
+        ])
+        .expect("the feature typed");
+    window.until("the flow on its second task", |line| {
+        paged(line, "agents:answered:grant:2")
+    });
+    tabbed_in(&mut window, &mut ask);
+    display
+        .press(&[DIGIT_5, Display::ENTER])
+        .expect("the minutes typed");
+    window.until("the flow on its third task", |line| {
+        paged(line, "agents:answered:grant:3")
+    });
+    tabbed_in(&mut window, &mut ask);
+    display
+        .press(&[KEY_A, KEY_N, Display::ENTER])
+        .expect("the reason typed");
+    let granted = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        agents_in(&ask("agents.list", none()).expect("her agents read"))
+            .into_iter()
+            .find(|agent| agent.0 == made.0)
+            .map(|agent| agent.3)
+    };
+    let deadline = Instant::now() + PATIENCE;
+    while granted(&mut ask) != Some(1) {
+        assert!(
+            Instant::now() < deadline,
+            "the grant was never made; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    let listing = window.until("the page of her agents, the grant listed", |line| {
+        paged(line, "agents:answered")
+            && control_at(line, &format!("page:w:revoke:{}", made.0)).is_some()
+    });
+    display
+        .click(control_at(&listing, &format!("page:w:revoke:{}", made.0)).expect("its revoke"))
+        .expect("the pointer's press on revoke");
+    let deadline = Instant::now() + PATIENCE;
+    while granted(&mut ask) != Some(0) {
+        assert!(
+            Instant::now() < deadline,
+            "the agent was never revoked; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
 }

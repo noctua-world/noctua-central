@@ -20372,23 +20372,23 @@ mod the_frozen_path_rule {
         ("desktop/commands.rs", 42, 6),
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
-        ("desktop/footer.rs", 103, 4),
-        ("desktop/host.rs", 279, 15),
+        ("desktop/footer.rs", 103, 5),
+        ("desktop/host.rs", 281, 15),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
-        ("desktop/mirror.rs", 114, 22),
+        ("desktop/mirror.rs", 120, 23),
         ("desktop/over.rs", 40, 2),
-        ("desktop/page.rs", 26, 1),
-        ("desktop/pages.rs", 194, 3),
+        ("desktop/page.rs", 27, 1),
+        ("desktop/pages.rs", 224, 4),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 17, 2),
         ("desktop/surface.rs", 83, 19),
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 68, 8),
-        ("desktop/the_window_answers_what_waits.rs", 42, 3),
-        ("desktop/the_window_draws_its_pages.rs", 54, 3),
+        ("desktop/the_window_answers_what_waits.rs", 43, 3),
+        ("desktop/the_window_draws_its_pages.rs", 67, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -20523,7 +20523,7 @@ mod the_frozen_path_rule {
         ("nc-kernel/registry.rs", 67, 25),
         ("nc-kernel/session.rs", 35, 7),
         ("nc-kernel/settings.rs", 62, 2),
-        ("nc-kernel/shell.rs", 245, 39),
+        ("nc-kernel/shell.rs", 255, 41),
         ("nc-kernel/supervisor.rs", 58, 12),
         ("nc-kernel/the_decision_point.rs", 357, 96),
         ("nc-kernel/the_reference_plugin_activates.rs", 15, 0),
@@ -20559,7 +20559,7 @@ mod the_frozen_path_rule {
         ("nc-platform/macos.rs", 36, 31),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
-        ("nc-platform/testing.rs", 53, 7),
+        ("nc-platform/testing.rs", 56, 7),
         ("nc-platform/unix.rs", 108, 4),
         ("nc-platform/webview.rs", 12, 5),
         ("nc-platform/windows.rs", 158, 15),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27754;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27902;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9594;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9681;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3300;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3330;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [559, 65, 105, 109, 134];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [576, 66, 107, 111, 135];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 36861;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37039;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1272;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1296;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1272 of 36,861 are accepted by the first-line
-    /// rule alone, and 972 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1296 of 37,039 are accepted by the first-line
+    /// rule alone, and 995 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **559 ascending sorts, 65 descending, 105
-    /// swaps, 109 rotations and 134 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **576 ascending sorts, 66 descending, 107
+    /// swaps, 111 rotations and 135 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26733,7 +26733,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3300 of
+    /// this tree offers, **3330 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39352,7 +39352,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4172] = [
+    static OPERATORS: [(&str, &str, &str); 4182] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -46143,6 +46143,26 @@ Options:
             "kernel_shell",
             "footer_let_go",
             "a keyboard coming back shows nothing a tap did not",
+        ),
+        (
+            "kernel_shell",
+            "page_flow",
+            "a flow's tasks done are each kept once",
+        ),
+        (
+            "kernel_shell",
+            "page_flow",
+            "a flow's draft past its bytes is refused",
+        ),
+        (
+            "kernel_shell",
+            "page_into",
+            "going into a sub-page ends the page's flow",
+        ),
+        (
+            "kernel_shell",
+            "topic_is_known",
+            "the person's agents are a settings page on their own topic alone",
         ),
         (
             "kernel_shell",
@@ -54380,8 +54400,13 @@ Options:
         ("desktop_footer", "rows", "expanded, every hover is shown"),
         (
             "desktop_footer",
-            "rows",
-            "a message takes the one line's room",
+            "view",
+            "the message is the line's notice, announced",
+        ),
+        (
+            "desktop_footer",
+            "InfoLine",
+            "the content opens with its own glyph only where no notice is said",
         ),
         (
             "desktop_footer",
@@ -57073,6 +57098,31 @@ Options:
             "desktop_host",
             "activated",
             "the texts of a press are bounded together",
+        ),
+        (
+            "desktop_host",
+            "flowed",
+            "a control of a flow is one its place names",
+        ),
+        (
+            "desktop_host",
+            "flowed",
+            "a control of a flow is named once",
+        ),
+        (
+            "desktop_pages",
+            "finished",
+            "a task before a flow's last runs no command",
+        ),
+        (
+            "desktop_pages",
+            "flow_fact",
+            "a flow goes back only to a task done or one before",
+        ),
+        (
+            "desktop_pages",
+            "agents_run",
+            "an agent revoked is one the table lists",
         ),
         (
             "desktop_host",

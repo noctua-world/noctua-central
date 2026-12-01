@@ -495,6 +495,39 @@ impl Display {
         self.faked(&inputs)
     }
 
+    /// Puts each of `keys` down, in order, and lets none go, as a hand holds
+    /// keys before it presses another with them: through `XTEST`, as
+    /// [`Self::press`] presses a key. [`Self::up`] lets them go.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn down(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys.iter().map(|key| (2, *key, (0, 0))).collect();
+        self.faked(&inputs)
+    }
+
+    /// Lets each of `keys` go, in order, as [`Self::down`] put them down.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn up(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys.iter().map(|key| (3, *key, (0, 0))).collect();
+        self.faked(&inputs)
+    }
+
+    /// Moves this display's pointer to `at`, in the screen's pixels from its
+    /// corner, pressing nothing, as a hand brings its mouse over a control
+    /// before it presses it: through `XTEST`, as [`Self::click`] moves it.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn point(&self, at: (i16, i16)) -> io::Result<()> {
+        self.faked(&[(6, 0, at)])
+    }
+
     /// Moves this display's pointer to `at`, in the screen's pixels from its
     /// corner, and presses its first button there and lets it go, as a hand
     /// on its mouse would: through `XTEST`, as [`Self::press`] presses a

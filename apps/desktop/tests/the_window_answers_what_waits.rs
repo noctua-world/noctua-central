@@ -295,6 +295,30 @@ fn shows(line: &str, part: &str) -> bool {
     word(line, "shows").split(',').any(|shown| shown == part)
 }
 
+/// The alert line the witnessed line `line` says the window draws: what it
+/// says, by its word (`nc_ipc::alert::Said::word`), what its control offers,
+/// by its word, whether it counts down, and where its control's middle is on
+/// the screen; nothing where it draws none.
+fn alert_of(line: &str) -> Option<(String, String, bool, (i16, i16))> {
+    let (found, middle) = word(line, "pageable")
+        .split(';')
+        .find_map(|one| one.strip_prefix("alert=")?.rsplit_once('@'))?;
+    let mut parts = found.split(':');
+    let (said, offer, counting) = (parts.next()?, parts.next()?, parts.next()?);
+    let (left, top) = pair(word(line, "at"))?;
+    let (across, down) = pair(middle)?;
+    // Each CSS pixel as many of the screen's as the page's scale says: the
+    // line is the window's lowest part, where one to one would press above it.
+    let scale: i32 = word(line, "scale").parse().unwrap_or(1_000);
+    let scaled = |pixels: i16| i16::try_from((i32::from(pixels) * scale + 500) / 1_000).ok();
+    Some((
+        said.to_owned(),
+        offer.to_owned(),
+        counting == "1",
+        (left + scaled(across)?, top + scaled(down)?),
+    ))
+}
+
 /// Whether the witnessed line `line` shows no question, the window attached
 /// and the keyboard on the prompt line, where the state puts it.
 fn answered(line: &str) -> bool {
@@ -655,6 +679,23 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
             this.display()
         )
         .expect("the restorer is written");
+    }
+    // **The install's CLI, as the alert line's offer runs it**: `start`, which
+    // takes the `stopped` mark away and starts the daemon as a restorer does,
+    // the restorer above — and refuses any other verb.
+    let starter = nc_ipc::alert::Run::start(layout);
+    {
+        use std::io::Write as _;
+        let mut script = nc_platform::create_private_executable(&starter.program).expect("the CLI");
+        write!(
+            script,
+            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\nrm -f '{}'\nexec '{}' {}\n",
+            nc_ipc::alert::START,
+            layout.stopped.display(),
+            restorer.program.display(),
+            nc_ipc::alert::RESTORED
+        )
+        .expect("the CLI is written");
     }
     let display = Display::for_a_window().expect("a display");
     let variables = environment(&display, installed.root());
@@ -1394,11 +1435,90 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         old.read_to_string(&mut said).expect("what it printed");
     }
 
-    // **The daemon restored is stopped**, its mark written first as `noctua
-    // stop` writes it, so the window that outlives it says stopped and
-    // restores nothing; and the display's end ends that window.
+    // **Restored on demand** (§12.17, acceptance criterion 8): the daemon
+    // restored, ended with no mark written — as a crash leaves it — is said
+    // not running, its control offering to restore it now and the line
+    // counting down; the pointer's press on that control runs the install's
+    // CLI's `start`, which starts it at once, long before the countdown would
+    // — and the window it retires announces where it runs, the daemon started
+    // starting its own there, which attaches.
+    printed.fresh();
+    runtime.block_on(async {
+        let mut connection = nc_ipc::client::connect(&found)
+            .await
+            .expect("the daemon restored answers");
+        drop(connection.ask(&nc_ipc::Request::Stop).await);
+    });
+    let lost_again = Instant::now();
+    let offering = printed.until("its line offering to restore now", |line| {
+        alert_of(line).is_some_and(|(said, offer, counting, _)| {
+            said == "not-running" && offer == "restore" && counting
+        })
+    });
+    let (.., restore_now) = alert_of(&offering).expect("the line's control");
+    display
+        .click(restore_now)
+        .expect("the pointer's press on restore now");
+    printed.until(
+        "the daemon started by restore now, its desktop attached",
+        |line| says(line, "attached=1") && !shows(line, "alert"),
+    );
+    assert!(
+        lost_again.elapsed()
+            < Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
+        "restore now waited for the countdown"
+    );
+    assert!(!layout.stopped.is_file(), "the start left the mark");
+
+    // **After an explicit stop it says stopped, offers start and counts
+    // nothing down** (§12.17): the daemon stopped, its mark written first as
+    // `noctua stop` writes it, so the window that outlives it says stopped —
+    // its word, the start offer, no countdown — and restores nothing, past
+    // the countdown and well past it; and the pointer's press on start runs
+    // the install's CLI's `start`, which takes the mark away and starts the
+    // daemon, whose desktop attaches.
+    printed.fresh();
     drop(stops_it);
     assert!(layout.stopped.is_file(), "the mark was not written");
-    printed.until("its line saying stopped", |line| shows(line, "alert"));
+    let stopped = printed.until("its line saying stopped", |line| {
+        alert_of(line).is_some_and(|(said, ..)| said == "stopped")
+    });
+    let (_, offer, counting, start) = alert_of(&stopped).expect("the line's control");
+    assert_eq!(
+        (offer.as_str(), counting),
+        ("start", false),
+        "a stopped daemon's line offers start and counts nothing down: {stopped}"
+    );
+    std::thread::sleep(Duration::from_millis(
+        nc_catalog::DAEMON.interface_restore_countdown_ms + 3_000,
+    ));
+    let since = printed.since();
+    // Every line drawn meanwhile still the stopped line: a daemon restored
+    // would take it away, and a countdown would be drawn on it.
+    assert!(
+        since.iter().all(
+            |line| alert_of(line).is_some_and(|(said, offer, counting, _)| {
+                said == "stopped" && offer == "start" && !counting
+            })
+        ),
+        "a stopped daemon was restored, or its line counted down: {since:?}"
+    );
+    assert!(
+        runtime.block_on(nc_ipc::client::connect(&found)).is_err(),
+        "a stopped daemon answers"
+    );
+    let stops_it = Restored {
+        found: found.clone(),
+    };
+    display.click(start).expect("the pointer's press on start");
+    printed.until(
+        "the daemon started by start, its desktop attached",
+        |line| says(line, "attached=1") && !shows(line, "alert"),
+    );
+    assert!(!layout.stopped.is_file(), "start left the mark");
+
+    // The daemon started is stopped as the suite leaves, and the display's
+    // end ends the window that outlives it.
+    drop(stops_it);
     drop(display);
 }

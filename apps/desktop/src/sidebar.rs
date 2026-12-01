@@ -304,6 +304,7 @@ pub(crate) mod tests {
             topic: topic.map(str::to_owned),
             trail: Vec::new(),
             scroll: 0,
+            flow: None,
         }
     }
 

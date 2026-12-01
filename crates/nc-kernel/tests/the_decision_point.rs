@@ -10489,6 +10489,7 @@ const FITTING: &[(&str, &str)] = &[
     ("page.back", "{}"),
     ("page.close", "{}"),
     ("page.dev", "{}"),
+    ("page.flow", r#"{"task":1}"#),
     ("page.focus", r#"{"page":1}"#),
     ("page.help", "{}"),
     ("page.into", r#"{"topic":"a"}"#),
@@ -11983,7 +11984,7 @@ async fn a_change_of_the_interface_the_journal_did_not_take_is_never_made() {
 /// keyboard on the prompt line and its pointer on the modeline, the draft,
 /// the first page opened scrolled, and the size and the place a gesture of
 /// the system's gave the window.
-const EVERY_FACT: &str = r#"{"draft":{"text":"ab"},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"place":{"x":-12,"y":34},"scroll":{"page":2,"to":120},"size":{"height":480,"width":640}}"#;
+const EVERY_FACT: &str = r#"{"draft":{"text":"ab"},"flow":{"done":[1],"draft":[{"name":"label","text":"x"}],"page":2,"task":2},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"place":{"x":-12,"y":34},"scroll":{"page":2,"to":120},"size":{"height":480,"width":640}}"#;
 
 /// The note `text` holds.
 fn noted(text: &str) -> Value {
@@ -11995,7 +11996,7 @@ fn noted(text: &str) -> Value {
 ///
 /// **Against the commands themselves**: the state a note of every fact leaves
 /// is the state `prompt.set`, `shell.focus`, `shell.hover`, `page.scroll`,
-/// `window.move` and `window.resize` leave, dispatched with the same
+/// `page.flow`, `window.move` and `window.resize` leave, dispatched with the same
 /// arguments on a kernel opened alike — at the next revision, which a
 /// receiver of the moves is told, and with no entry more in the journal. The
 /// same note again moves nothing and tells nothing.
@@ -12017,6 +12018,10 @@ async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere(
             r#"{"by":"pointer","seat":2,"target":"modeline"}"#,
         ),
         ("page.scroll", r#"{"page":2,"to":120}"#),
+        (
+            "page.flow",
+            r#"{"done":[1],"draft":[{"name":"label","text":"x"}],"page":2,"task":2}"#,
+        ),
         ("window.move", r#"{"x":-12,"y":34}"#),
         ("window.resize", r#"{"height":480,"width":640}"#),
     ] {

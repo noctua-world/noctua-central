@@ -959,6 +959,25 @@ mutating = false
 args_schema = """
 {"type":"object","properties":{"page":{"type":"integer","minimum":1},"in":{"type":"string","enum":["workspace","drawer"]},"window":{"type":"integer","minimum":1},"to":{"type":"integer","minimum":0,"maximum":4294967295}},"required":["to"],"additionalProperties":false}"""
 
+# A flow of small tasks a page holds a person in (`NOCTUA.md §10.10`): the task
+# it is on, the tasks done and the text of each of its controls, kept in the
+# interface's state so it resumes after a reload and a restart. Going into a
+# sub-page of the page, or back from one, ends it. A note says it as a fact
+# while a person types (`flow`); its bounds are `[kernel] shell_flow_tasks_max`
+# and `shell_flow_bytes`, the draft's names words.
+[[command]]
+name = "page.flow"
+title = "command.page.flow.title"
+description = "command.page.flow.description"
+paragraph = "command.page.flow.paragraph"
+tags = "command.page.flow.tags"
+action = "Write"
+resource_selector = "feature:interface"
+reversibility = "read"
+mutating = false
+args_schema = """
+{"type":"object","properties":{"page":{"type":"integer","minimum":1},"in":{"type":"string","enum":["workspace","drawer"]},"window":{"type":"integer","minimum":1},"task":{"type":"integer","minimum":1,"maximum":16},"done":{"type":"array","maxItems":16,"items":{"type":"integer","minimum":1,"maximum":16}},"draft":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"text":{"type":"string","maxLength":1024}},"required":["name","text"],"additionalProperties":false}}},"required":["task"],"additionalProperties":false}"""
+
 [[command]]
 name = "drawer.collapse"
 title = "command.drawer.collapse.title"

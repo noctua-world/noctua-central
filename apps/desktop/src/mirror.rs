@@ -227,6 +227,71 @@ pub struct Page {
     pub trail: Vec<String>,
     /// How far it is scrolled.
     pub scroll: u32,
+    /// Where a flow of small tasks it holds a person in stands, once one
+    /// began on the sub-page it is on (`page.flow`).
+    pub flow: Option<Flow>,
+}
+
+/// A flow of small tasks a page holds a person in, as the daemon holds it
+/// (`NOCTUA.md §10.10`): what brings it back where it was after a reload or a
+/// restart.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Flow {
+    /// The task it is on, counted from 1.
+    pub task: u32,
+    /// The tasks done, by their numbers.
+    pub done: Vec<u32>,
+    /// What each of its controls holds, by the control's name.
+    pub draft: Vec<(String, String)>,
+}
+
+impl Flow {
+    /// What the control `name` holds; nothing where the draft holds none.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> Option<&str> {
+        self.draft
+            .iter()
+            .find(|(named, _)| named == name)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// The flow `value` writes.
+    fn written(value: &Value) -> Result<Self, Unread> {
+        let mut fields = Fields::of("a page's flow", value)?;
+        let task = fields.count("task")?;
+        let done = fields
+            .list("done")?
+            .iter()
+            .map(|one| match one {
+                Value::Integer(one) => u32::try_from(*one).map_err(|_| {
+                    Unread("a page's flow's `done` holds what is no task's number".to_owned())
+                }),
+                _ => Err(Unread(
+                    "a page's flow's `done` holds what is no task's number".to_owned(),
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let draft = fields
+            .list("draft")?
+            .iter()
+            .map(|one| {
+                let control = || {
+                    let mut control = Fields::of("a control of a page's flow", one)?;
+                    let name = control.text("name")?;
+                    let text = control.text("text")?;
+                    control.done()?;
+                    Ok::<_, Unread>((name, text))
+                };
+                control().map_err(|Unread(why)| {
+                    Unread(format!(
+                        "a page's flow's `draft` holds a control not read: {why}"
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, Unread>>()?;
+        fields.done()?;
+        Ok(Self { task, done, draft })
+    }
 }
 
 /// The drawer, as the daemon holds it.
@@ -623,6 +688,10 @@ impl Page {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let scroll = fields.count("scroll")?;
+        let flow = match fields.optional("flow") {
+            None => None,
+            Some(flow) => Some(Flow::written(flow)?),
+        };
         fields.done()?;
         Ok(Self {
             id,
@@ -630,6 +699,7 @@ impl Page {
             topic,
             trail,
             scroll,
+            flow,
         })
     }
 }
@@ -971,6 +1041,14 @@ pub enum Fact {
         /// How far.
         to: u32,
     },
+    /// Where a page's flow of small tasks stands as a person types in it:
+    /// `page.flow`.
+    Flow {
+        /// The page.
+        page: u64,
+        /// Where it stands.
+        flow: Flow,
+    },
     /// The size a window's page is, in CSS pixels, as its system's own
     /// gesture left it: `window.resize`.
     Size {
@@ -1000,6 +1078,8 @@ enum About {
     Hover(u64, Hand),
     /// A page's scroll.
     Scroll(u64),
+    /// A page's flow.
+    Flow(u64),
     /// A window's size.
     Size(u64),
     /// A window's place.
@@ -1025,6 +1105,7 @@ impl Fact {
             Self::Focus { .. } => "focus",
             Self::Hover { .. } => "hover",
             Self::Scroll { .. } => "scroll",
+            Self::Flow { .. } => "flow",
             Self::Size { .. } => "size",
             Self::Place { .. } => "place",
         }
@@ -1051,6 +1132,33 @@ impl Fact {
             Self::Scroll { page, to } => {
                 Value::object([("page", id(*page)), ("to", Value::Integer(i64::from(*to)))])
             }
+            Self::Flow { page, flow } => Value::object([
+                ("page", id(*page)),
+                ("task", Value::Integer(i64::from(flow.task))),
+                (
+                    "done",
+                    Value::Array(
+                        flow.done
+                            .iter()
+                            .map(|one| Value::Integer(i64::from(*one)))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "draft",
+                    Value::Array(
+                        flow.draft
+                            .iter()
+                            .map(|(name, text)| {
+                                Value::object([
+                                    ("name", Value::text(name.as_str())),
+                                    ("text", Value::text(text.as_str())),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
+            ]),
             Self::Size {
                 window,
                 size: (width, height),
@@ -1080,6 +1188,7 @@ impl Fact {
                 },
             ),
             Self::Scroll { page, .. } => About::Scroll(*page),
+            Self::Flow { page, .. } => About::Flow(*page),
             Self::Size { window, .. } => About::Size(*window),
             Self::Place { window, .. } => About::Place(*window),
         }
@@ -1300,6 +1409,20 @@ impl Mirror {
         }
     }
 
+    /// Where `page`'s flow of small tasks stands: as this window said, or as
+    /// the state holds it; nothing where neither holds one.
+    #[must_use]
+    pub fn flow(&self, page: u64) -> Option<&Flow> {
+        match self.said.get(&About::Flow(page)) {
+            Some((Fact::Flow { flow, .. }, _)) => Some(flow),
+            _ => self
+                .shell
+                .as_ref()
+                .and_then(|shell| shell.pages.get(&page))
+                .and_then(|page| page.flow.as_ref()),
+        }
+    }
+
     /// Where `seat`'s keyboard is: as this window said, or as the state
     /// holds it.
     #[must_use]
@@ -1414,6 +1537,33 @@ pub(crate) mod tests {
         ])])
     }
 
+    /// A flow of small tasks on its second task, its first done, its draft
+    /// one control's text.
+    fn a_flow() -> Value {
+        Value::object([
+            ("task", Value::Integer(2)),
+            ("done", Value::Array(vec![Value::Integer(1)])),
+            (
+                "draft",
+                Value::Array(vec![Value::object([
+                    ("name", Value::text("label")),
+                    ("text", Value::text("Ana")),
+                ])]),
+            ),
+        ])
+    }
+
+    /// A page of `kind` numbered `id`, on no topic, scrolled nowhere and
+    /// holding no flow.
+    fn a_bare_page(id: i64, kind: &str) -> Value {
+        Value::object([
+            ("id", Value::Integer(id)),
+            ("kind", Value::text(kind)),
+            ("trail", Value::Array(Vec::new())),
+            ("scroll", Value::Integer(0)),
+        ])
+    }
+
     /// A state holding every field the kernel writes, each at a value the
     /// first run's state does not hold, so a field read wrongly cannot pass
     /// for its default.
@@ -1449,19 +1599,10 @@ pub(crate) mod tests {
                         ("topic", Value::text("mcp")),
                         ("trail", Value::Array(vec![Value::text("on")])),
                         ("scroll", Value::Integer(120)),
+                        ("flow", a_flow()),
                     ]),
-                    Value::object([
-                        ("id", Value::Integer(4)),
-                        ("kind", Value::text("home")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
-                    Value::object([
-                        ("id", Value::Integer(5)),
-                        ("kind", Value::text("leader")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
+                    a_bare_page(4, "home"),
+                    a_bare_page(5, "leader"),
                 ]),
             ),
             (
@@ -1610,6 +1751,22 @@ pub(crate) mod tests {
         assert_eq!(settings.topic.as_deref(), Some("mcp"));
         assert_eq!(settings.trail, vec!["on".to_owned()]);
         assert_eq!(settings.scroll, 120);
+        assert_eq!(
+            settings.flow,
+            Some(super::Flow {
+                task: 2,
+                done: vec![1],
+                draft: vec![("label".to_owned(), "Ana".to_owned())],
+            })
+        );
+        assert_eq!(
+            shell.pages[&3]
+                .flow
+                .as_ref()
+                .and_then(|flow| flow.holds("label")),
+            Some("Ana")
+        );
+        assert_eq!(shell.pages[&4].flow, None);
         assert_eq!(
             (shell.pages[&4].kind, shell.pages[&5].kind),
             (Kind::Home, Kind::Leader)
@@ -1793,6 +1950,17 @@ pub(crate) mod tests {
             (&["pages", "0"], "kind", Value::text("terminal")),
             (&["pages", "0"], "scroll", Value::Integer(-1)),
             (&["pages", "0"], "scroll", Value::Integer(1 << 32)),
+            (&["pages", "0", "flow"], "task", Value::Integer(-1)),
+            (
+                &["pages", "0", "flow"],
+                "done",
+                Value::Array(vec![Value::text("1")]),
+            ),
+            (
+                &["pages", "0", "flow"],
+                "draft",
+                Value::Array(vec![Value::object([("name", Value::text("a"))])]),
+            ),
             (
                 &["pages", "0"],
                 "trail",
@@ -2159,6 +2327,18 @@ pub(crate) mod tests {
                 Fact::Scroll { page: 7, to: 900 },
                 "scroll",
                 r#"{"page":7,"to":900}"#,
+            ),
+            (
+                Fact::Flow {
+                    page: 7,
+                    flow: super::Flow {
+                        task: 2,
+                        done: vec![1],
+                        draft: vec![("label".to_owned(), "Ana".to_owned())],
+                    },
+                },
+                "flow",
+                r#"{"done":[1],"draft":[{"name":"label","text":"Ana"}],"page":7,"task":2}"#,
             ),
             (
                 Fact::Size {

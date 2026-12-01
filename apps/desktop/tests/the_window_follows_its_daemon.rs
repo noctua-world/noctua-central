@@ -446,6 +446,75 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         "{opened:?}"
     );
 
+    // **A second window attached to the same daemon draws the same state**
+    // (§12.1): a second desktop started on the display, as a person may run
+    // one, draws what the first draws — its markup, by its digest — and a
+    // message the CLI says is drawn alike by both.
+    let elsewhere = installed.root().join("second");
+    nc_platform::create_private_directory(&elsewhere).expect("a second scratch");
+    let mut second = Desktop::start(&desktop, &display, &Home::under(&elsewhere));
+    second.until("a second window drawing what the first draws", |seen| {
+        seen.get("shown") == "1" && seen.get("drawn") == opened.get("drawn")
+    });
+    run(
+        "info.say",
+        Value::object([("text", Value::text("both windows"))]),
+    );
+    let said = window.until("the first window drawing the message", |seen| {
+        laid_out(seen) && seen.get("drawn") != opened.get("drawn")
+    });
+    second.until("the second window drawing what the first draws", |seen| {
+        seen.get("drawn") == said.get("drawn")
+    });
+    run("info.clear", none());
+    window.until("the first window drawing the message cleared", |seen| {
+        seen.get("drawn") == opened.get("drawn")
+    });
+    drop(second);
+
+    // **The journal's page whole in the smallest window** (§12.16, §12.19):
+    // a page of the journal, which its guardian reads, laid out inside the
+    // window at its least, every control reached; then closed, and the
+    // window at the size it had.
+    let usual = shown.get("page").to_owned();
+    run(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("dev")),
+            ("topic", Value::text("journal")),
+            ("in", Value::text("workspace")),
+        ]),
+    );
+    let sized = |size: &str| {
+        let (width, height) = size.split_once('x').expect("a size");
+        Value::object([
+            ("width", Value::Integer(width.parse().expect("a width"))),
+            ("height", Value::Integer(height.parse().expect("a height"))),
+        ])
+    };
+    run("window.resize", sized("320x240"));
+    let least = window.until("the journal's page in the smallest window", |seen| {
+        seen.get("page") == "320x240"
+            && seen
+                .get("paged")
+                .split(',')
+                .any(|one| one == "w:read:answered")
+    });
+    assert_eq!(
+        (
+            least.get("fits"),
+            least.get("lines"),
+            least.get("reachable")
+        ),
+        ("1", "1", "1"),
+        "{least:?}"
+    );
+    run("page.close", none());
+    run("window.resize", sized(&usual));
+    window.until("the window at its size again, the journal closed", |seen| {
+        seen.get("page") == usual && seen.get("drawn") == opened.get("drawn")
+    });
+
     // **The keyboard given up to the workspace area**, where a click on
     // nothing in it gives it: the window gives its keyboard up to nothing,
     // and a tap then puts it back on the prompt line rather than open the

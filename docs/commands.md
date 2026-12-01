@@ -776,6 +776,26 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 {"type":"object","properties":{},"additionalProperties":false}
 ```
 
+## `page.flow`
+
+| | |
+|---|---|
+| Action | `Write` |
+| Resource selector | `feature:interface` |
+| Mutating | no |
+| Can it be undone | nothing to undo — it makes no step, so undo passes over it (§11.5) |
+
+| | en | pt-BR |
+|---|---|---|
+| Display name | Keep a page's flow | Guardar o fluxo de uma página |
+| Line description | Set where a page's flow of small tasks stands, so it resumes where it was. | Guardar onde está o fluxo de tarefas de uma página, para retomá-lo. |
+| Paragraph | Sets where a flow of small tasks on a page stands — the page in focus, unless you name another: the task it is on, the tasks done and the text each of its controls holds — so every window shows it there and it resumes after a reload or a restart. Going into a sub-page of the page, or back from one, ends the flow. | Define onde está um fluxo de pequenas tarefas numa página — a página em foco, a menos que você indique outra: a tarefa em que está, as tarefas concluídas e o texto de cada um de seus controles — para que todas as janelas o mostrem ali e ele retome depois de recarregar ou reiniciar. Entrar numa subpágina da página, ou voltar de uma, encerra o fluxo. |
+| Tags | flow, tasks, draft, resume, interface | fluxo, tarefas, rascunho, retomar, interface |
+
+```json
+{"type":"object","properties":{"page":{"type":"integer","minimum":1},"in":{"type":"string","enum":["workspace","drawer"]},"window":{"type":"integer","minimum":1},"task":{"type":"integer","minimum":1,"maximum":16},"done":{"type":"array","maxItems":16,"items":{"type":"integer","minimum":1,"maximum":16}},"draft":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"text":{"type":"string","maxLength":1024}},"required":["name","text"],"additionalProperties":false}}},"required":["task"],"additionalProperties":false}
+```
+
 ## `page.focus`
 
 | | |

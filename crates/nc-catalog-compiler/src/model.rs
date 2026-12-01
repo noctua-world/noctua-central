@@ -399,6 +399,11 @@ pub struct KernelLimits {
     /// How much of the height the drawer shares with the workspace area it
     /// may take.
     pub shell_drawer_share_max: u32,
+    /// How many tasks one flow of small tasks a page holds may have.
+    pub shell_flow_tasks_max: u32,
+    /// How much text one flow's draft may hold, its controls' names and
+    /// texts together.
+    pub shell_flow_bytes: u64,
     /// How many rows one page of what the dev pages read may hold.
     pub dev_page_max: u32,
 }
@@ -530,6 +535,8 @@ impl KernelLimits {
             shell_window_min_width,
             shell_window_min_height,
             shell_drawer_share_max,
+            shell_flow_tasks_max,
+            shell_flow_bytes,
             dev_page_max,
         } = *self;
         let wide = |name, value, unit, bounds| NamedLimit {
@@ -882,6 +889,17 @@ impl KernelLimits {
                 bounds: "How much of the height the drawer shares with the workspace area it \
                          may take",
             },
+            narrow(
+                "shell_flow_tasks_max",
+                shell_flow_tasks_max,
+                "How many tasks one flow of small tasks a page holds may have",
+            ),
+            wide(
+                "shell_flow_bytes",
+                shell_flow_bytes,
+                Unit::Bytes,
+                "How much text one flow's draft may hold, its controls' names and texts together",
+            ),
             narrow(
                 "dev_page_max",
                 dev_page_max,

@@ -12,6 +12,40 @@
 /// Every text of the interface's own this platform declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Text {
+    /// The text `agents.column.agent`.
+    AgentsColumnAgent,
+    /// The text `agents.column.budget`.
+    AgentsColumnBudget,
+    /// The text `agents.column.granted`.
+    AgentsColumnGranted,
+    /// The text `agents.column.label`.
+    AgentsColumnLabel,
+    /// The text `agents.field.budget`.
+    AgentsFieldBudget,
+    /// The text `agents.field.feature`.
+    AgentsFieldFeature,
+    /// The text `agents.field.label`.
+    AgentsFieldLabel,
+    /// The text `agents.field.minutes`.
+    AgentsFieldMinutes,
+    /// The text `agents.field.reason`.
+    AgentsFieldReason,
+    /// The text `agents.grant-for`.
+    AgentsGrantFor,
+    /// The text `agents.none`.
+    AgentsNone,
+    /// The text `agents.revoke-for`.
+    AgentsRevokeFor,
+    /// The text `agents.task.budget`.
+    AgentsTaskBudget,
+    /// The text `agents.task.feature`.
+    AgentsTaskFeature,
+    /// The text `agents.task.label`.
+    AgentsTaskLabel,
+    /// The text `agents.task.minutes`.
+    AgentsTaskMinutes,
+    /// The text `agents.task.reason`.
+    AgentsTaskReason,
     /// The text `alert.countdown-one`.
     AlertCountdownOne,
     /// The text `alert.countdown-other`.
@@ -48,6 +82,20 @@ pub enum Text {
     ConnectionOffline,
     /// The text `connection.online`.
     ConnectionOnline,
+    /// The text `flow.back`.
+    FlowBack,
+    /// The text `flow.cancel`.
+    FlowCancel,
+    /// The text `flow.continue`.
+    FlowContinue,
+    /// The text `flow.done`.
+    FlowDone,
+    /// The text `flow.pending`.
+    FlowPending,
+    /// The text `flow.progress`.
+    FlowProgress,
+    /// The text `flow.tasks`.
+    FlowTasks,
     /// The text `help.not-drawn`.
     HelpNotDrawn,
     /// The text `history.barrier`.
@@ -84,6 +132,8 @@ pub enum Text {
     LeaderBind,
     /// The text `list.nothing-matches`.
     ListNothingMatches,
+    /// The text `page.agents`.
+    PageAgents,
     /// The text `page.back`.
     PageBack,
     /// The text `page.categories`.
@@ -167,6 +217,23 @@ pub enum Text {
 impl Text {
     /// Every text, in id order.
     pub const ALL: &'static [Self] = &[
+        Self::AgentsColumnAgent,
+        Self::AgentsColumnBudget,
+        Self::AgentsColumnGranted,
+        Self::AgentsColumnLabel,
+        Self::AgentsFieldBudget,
+        Self::AgentsFieldFeature,
+        Self::AgentsFieldLabel,
+        Self::AgentsFieldMinutes,
+        Self::AgentsFieldReason,
+        Self::AgentsGrantFor,
+        Self::AgentsNone,
+        Self::AgentsRevokeFor,
+        Self::AgentsTaskBudget,
+        Self::AgentsTaskFeature,
+        Self::AgentsTaskLabel,
+        Self::AgentsTaskMinutes,
+        Self::AgentsTaskReason,
         Self::AlertCountdownOne,
         Self::AlertCountdownOther,
         Self::AlertNotRunning,
@@ -185,6 +252,13 @@ impl Text {
         Self::ConfirmIrreversible,
         Self::ConnectionOffline,
         Self::ConnectionOnline,
+        Self::FlowBack,
+        Self::FlowCancel,
+        Self::FlowContinue,
+        Self::FlowDone,
+        Self::FlowPending,
+        Self::FlowProgress,
+        Self::FlowTasks,
         Self::HelpNotDrawn,
         Self::HistoryBarrier,
         Self::HistoryByAgent,
@@ -203,6 +277,7 @@ impl Text {
         Self::HistoryUnrecorded,
         Self::LeaderBind,
         Self::ListNothingMatches,
+        Self::PageAgents,
         Self::PageBack,
         Self::PageCategories,
         Self::PageDev,
@@ -248,6 +323,23 @@ impl Text {
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
+            Self::AgentsColumnAgent => "agents.column.agent",
+            Self::AgentsColumnBudget => "agents.column.budget",
+            Self::AgentsColumnGranted => "agents.column.granted",
+            Self::AgentsColumnLabel => "agents.column.label",
+            Self::AgentsFieldBudget => "agents.field.budget",
+            Self::AgentsFieldFeature => "agents.field.feature",
+            Self::AgentsFieldLabel => "agents.field.label",
+            Self::AgentsFieldMinutes => "agents.field.minutes",
+            Self::AgentsFieldReason => "agents.field.reason",
+            Self::AgentsGrantFor => "agents.grant-for",
+            Self::AgentsNone => "agents.none",
+            Self::AgentsRevokeFor => "agents.revoke-for",
+            Self::AgentsTaskBudget => "agents.task.budget",
+            Self::AgentsTaskFeature => "agents.task.feature",
+            Self::AgentsTaskLabel => "agents.task.label",
+            Self::AgentsTaskMinutes => "agents.task.minutes",
+            Self::AgentsTaskReason => "agents.task.reason",
             Self::AlertCountdownOne => "alert.countdown-one",
             Self::AlertCountdownOther => "alert.countdown-other",
             Self::AlertNotRunning => "alert.not-running",
@@ -266,6 +358,13 @@ impl Text {
             Self::ConfirmIrreversible => "confirm.irreversible",
             Self::ConnectionOffline => "connection.offline",
             Self::ConnectionOnline => "connection.online",
+            Self::FlowBack => "flow.back",
+            Self::FlowCancel => "flow.cancel",
+            Self::FlowContinue => "flow.continue",
+            Self::FlowDone => "flow.done",
+            Self::FlowPending => "flow.pending",
+            Self::FlowProgress => "flow.progress",
+            Self::FlowTasks => "flow.tasks",
             Self::HelpNotDrawn => "help.not-drawn",
             Self::HistoryBarrier => "history.barrier",
             Self::HistoryByAgent => "history.by-agent",
@@ -284,6 +383,7 @@ impl Text {
             Self::HistoryUnrecorded => "history.unrecorded",
             Self::LeaderBind => "leader.bind",
             Self::ListNothingMatches => "list.nothing-matches",
+            Self::PageAgents => "page.agents",
             Self::PageBack => "page.back",
             Self::PageCategories => "page.categories",
             Self::PageDev => "page.dev",
@@ -330,6 +430,23 @@ impl Text {
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
+            Self::AgentsColumnAgent => "interface.agents.column.agent",
+            Self::AgentsColumnBudget => "interface.agents.column.budget",
+            Self::AgentsColumnGranted => "interface.agents.column.granted",
+            Self::AgentsColumnLabel => "interface.agents.column.label",
+            Self::AgentsFieldBudget => "interface.agents.field.budget",
+            Self::AgentsFieldFeature => "interface.agents.field.feature",
+            Self::AgentsFieldLabel => "interface.agents.field.label",
+            Self::AgentsFieldMinutes => "interface.agents.field.minutes",
+            Self::AgentsFieldReason => "interface.agents.field.reason",
+            Self::AgentsGrantFor => "interface.agents.grant-for",
+            Self::AgentsNone => "interface.agents.none",
+            Self::AgentsRevokeFor => "interface.agents.revoke-for",
+            Self::AgentsTaskBudget => "interface.agents.task.budget",
+            Self::AgentsTaskFeature => "interface.agents.task.feature",
+            Self::AgentsTaskLabel => "interface.agents.task.label",
+            Self::AgentsTaskMinutes => "interface.agents.task.minutes",
+            Self::AgentsTaskReason => "interface.agents.task.reason",
             Self::AlertCountdownOne => "interface.alert.countdown-one",
             Self::AlertCountdownOther => "interface.alert.countdown-other",
             Self::AlertNotRunning => "interface.alert.not-running",
@@ -348,6 +465,13 @@ impl Text {
             Self::ConfirmIrreversible => "interface.confirm.irreversible",
             Self::ConnectionOffline => "interface.connection.offline",
             Self::ConnectionOnline => "interface.connection.online",
+            Self::FlowBack => "interface.flow.back",
+            Self::FlowCancel => "interface.flow.cancel",
+            Self::FlowContinue => "interface.flow.continue",
+            Self::FlowDone => "interface.flow.done",
+            Self::FlowPending => "interface.flow.pending",
+            Self::FlowProgress => "interface.flow.progress",
+            Self::FlowTasks => "interface.flow.tasks",
             Self::HelpNotDrawn => "interface.help.not-drawn",
             Self::HistoryBarrier => "interface.history.barrier",
             Self::HistoryByAgent => "interface.history.by-agent",
@@ -366,6 +490,7 @@ impl Text {
             Self::HistoryUnrecorded => "interface.history.unrecorded",
             Self::LeaderBind => "interface.leader.bind",
             Self::ListNothingMatches => "interface.list.nothing-matches",
+            Self::PageAgents => "interface.page.agents",
             Self::PageBack => "interface.page.back",
             Self::PageCategories => "interface.page.categories",
             Self::PageDev => "interface.page.dev",
@@ -414,6 +539,23 @@ impl Text {
     #[must_use]
     pub const fn params(self) -> &'static [&'static str] {
         match self {
+            Self::AgentsColumnAgent => &[],
+            Self::AgentsColumnBudget => &[],
+            Self::AgentsColumnGranted => &[],
+            Self::AgentsColumnLabel => &[],
+            Self::AgentsFieldBudget => &[],
+            Self::AgentsFieldFeature => &[],
+            Self::AgentsFieldLabel => &[],
+            Self::AgentsFieldMinutes => &[],
+            Self::AgentsFieldReason => &[],
+            Self::AgentsGrantFor => &["label"],
+            Self::AgentsNone => &[],
+            Self::AgentsRevokeFor => &["label"],
+            Self::AgentsTaskBudget => &[],
+            Self::AgentsTaskFeature => &[],
+            Self::AgentsTaskLabel => &[],
+            Self::AgentsTaskMinutes => &[],
+            Self::AgentsTaskReason => &[],
             Self::AlertCountdownOne => &["count"],
             Self::AlertCountdownOther => &["count"],
             Self::AlertNotRunning => &[],
@@ -432,6 +574,13 @@ impl Text {
             Self::ConfirmIrreversible => &[],
             Self::ConnectionOffline => &[],
             Self::ConnectionOnline => &[],
+            Self::FlowBack => &[],
+            Self::FlowCancel => &[],
+            Self::FlowContinue => &[],
+            Self::FlowDone => &[],
+            Self::FlowPending => &[],
+            Self::FlowProgress => &["current", "total"],
+            Self::FlowTasks => &[],
             Self::HelpNotDrawn => &[],
             Self::HistoryBarrier => &[],
             Self::HistoryByAgent => &["agent"],
@@ -450,6 +599,7 @@ impl Text {
             Self::HistoryUnrecorded => &[],
             Self::LeaderBind => &["chord", "command"],
             Self::ListNothingMatches => &[],
+            Self::PageAgents => &[],
             Self::PageBack => &[],
             Self::PageCategories => &[],
             Self::PageDev => &[],
@@ -496,6 +646,57 @@ impl Text {
     #[must_use]
     pub const fn shown(self) -> &'static str {
         match self {
+            Self::AgentsColumnAgent => {
+                "The page of the person's agents, as the head of the table's column of each agent's identifier."
+            }
+            Self::AgentsColumnBudget => {
+                "The page of the person's agents, as the head of the table's column of each agent's budget."
+            }
+            Self::AgentsColumnGranted => {
+                "The page of the person's agents, as the head of the table's column of the features each agent is granted."
+            }
+            Self::AgentsColumnLabel => {
+                "The page of the person's agents, as the head of the table's column of each agent's label."
+            }
+            Self::AgentsFieldBudget => {
+                "The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number."
+            }
+            Self::AgentsFieldFeature => {
+                "The flow that grants an agent a feature, as the name of the field that holds the feature."
+            }
+            Self::AgentsFieldLabel => {
+                "The flow that makes an agent, as the name of the field that holds the agent's label."
+            }
+            Self::AgentsFieldMinutes => {
+                "The flow that grants an agent a feature, as the name of the field that holds how many minutes the grant runs, a whole number."
+            }
+            Self::AgentsFieldReason => {
+                "The flow that grants an agent a feature, as the name of the field that holds why it is granted."
+            }
+            Self::AgentsGrantFor => {
+                "The page of the person's agents, on the control of an agent's row that begins the flow granting it a feature, and as that flow's heading, named by the agent's label."
+            }
+            Self::AgentsNone => {
+                "The page of the person's agents, in place of the table of them, where the person made none."
+            }
+            Self::AgentsRevokeFor => {
+                "The page of the person's agents, on the control of an agent's row that ends every grant it holds, named by the agent's label."
+            }
+            Self::AgentsTaskBudget => {
+                "The flow that makes an agent, as the name of its task that asks for the agent's budget."
+            }
+            Self::AgentsTaskFeature => {
+                "The flow that grants an agent a feature, as the name of its task that asks for the feature."
+            }
+            Self::AgentsTaskLabel => {
+                "The flow that makes an agent, as the name of its task that asks for the agent's label."
+            }
+            Self::AgentsTaskMinutes => {
+                "The flow that grants an agent a feature, as the name of its task that asks for how many minutes the grant runs."
+            }
+            Self::AgentsTaskReason => {
+                "The flow that grants an agent a feature, as the name of its task that asks why it is granted."
+            }
             Self::AlertCountdownOne => "The daemon alert line's countdown, with one second left.",
             Self::AlertCountdownOther => {
                 "The daemon alert line's countdown, with any other number of seconds left."
@@ -543,6 +744,27 @@ impl Text {
             }
             Self::ConnectionOnline => {
                 "The modeline's connection state, spoken for its glyph, while the realm's server is reached."
+            }
+            Self::FlowBack => {
+                "A flow of small tasks on a page, on the control that goes back one task."
+            }
+            Self::FlowCancel => {
+                "A flow of small tasks on a page, on the control that leaves the flow, keeping nothing of it."
+            }
+            Self::FlowContinue => {
+                "A flow of small tasks on a page, on the control that finishes the task on the left."
+            }
+            Self::FlowDone => {
+                "A flow of small tasks on a page, after the name of each task done, for a screen reader."
+            }
+            Self::FlowPending => {
+                "A flow of small tasks on a page, after the name of each task still to come, for a screen reader."
+            }
+            Self::FlowProgress => {
+                "A flow of small tasks on a page, in place of the list of its tasks where its box is narrow, and describing the task's heading."
+            }
+            Self::FlowTasks => {
+                "A flow of small tasks on a page, as the name of the numbered list of its tasks."
             }
             Self::HelpNotDrawn => {
                 "A help page for an entry's manual text written in Typst, which the window does not draw."
@@ -597,6 +819,9 @@ impl Text {
             }
             Self::ListNothingMatches => {
                 "Every list the prompt filters — the command list, the sidebar's and the lists of the settings, the help and the dev pages — while nothing in it matches what the prompt filters it by."
+            }
+            Self::PageAgents => {
+                "The heading of the page of the person's agents, among the settings, and its row in the settings list."
             }
             Self::PageBack => {
                 "An entry of a registry opened alone from the registries page, on the control that goes back to the registries page."

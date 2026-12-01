@@ -917,6 +917,7 @@ pub(crate) mod tests {
                 topic: None,
                 trail: Vec::new(),
                 scroll: 0,
+                flow: None,
             },
         );
         Shell {
@@ -1585,6 +1586,7 @@ pub(crate) mod tests {
                     topic: topic.map(str::to_owned),
                     trail: Vec::new(),
                     scroll: 0,
+                    flow: None,
                 },
             );
             shell.drawer.pages.push(id);

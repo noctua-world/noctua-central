@@ -481,6 +481,10 @@ pub struct KernelLimits {
     pub shell_window_min_height: u32,
     /// How much of the height the drawer shares with the workspace area it may take, in percent.
     pub shell_drawer_share_max: u32,
+    /// How many tasks one flow of small tasks a page holds may have.
+    pub shell_flow_tasks_max: u32,
+    /// How much text one flow's draft may hold, its controls' names and texts together, in bytes.
+    pub shell_flow_bytes: u64,
     /// How many rows one page of what the dev pages read may hold.
     pub dev_page_max: u32,
 }
@@ -545,6 +549,8 @@ pub const KERNEL: KernelLimits = KernelLimits {
     shell_window_min_width: 320,
     shell_window_min_height: 240,
     shell_drawer_share_max: 40,
+    shell_flow_tasks_max: 16,
+    shell_flow_bytes: 1_024,
     dev_page_max: 256,
 };
 

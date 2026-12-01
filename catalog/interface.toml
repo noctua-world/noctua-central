@@ -467,3 +467,153 @@ id = "settings.add.key"
 text = "interface.settings.add.key"
 params = ["command"]
 shown = "The page of the leader menu's keys and the page of the chords, on the key capture that adds a binding for the command chosen, named by that command."
+
+[[text]]
+id = "page.agents"
+text = "interface.page.agents"
+params = []
+shown = "The heading of the page of the person's agents, among the settings, and its row in the settings list."
+
+[[text]]
+id = "agents.none"
+text = "interface.agents.none"
+params = []
+shown = "The page of the person's agents, in place of the table of them, where the person made none."
+
+[[text]]
+id = "agents.column.label"
+text = "interface.agents.column.label"
+params = []
+shown = "The page of the person's agents, as the head of the table's column of each agent's label."
+
+[[text]]
+id = "agents.column.agent"
+text = "interface.agents.column.agent"
+params = []
+shown = "The page of the person's agents, as the head of the table's column of each agent's identifier."
+
+[[text]]
+id = "agents.column.budget"
+text = "interface.agents.column.budget"
+params = []
+shown = "The page of the person's agents, as the head of the table's column of each agent's budget."
+
+[[text]]
+id = "agents.column.granted"
+text = "interface.agents.column.granted"
+params = []
+shown = "The page of the person's agents, as the head of the table's column of the features each agent is granted."
+
+[[text]]
+id = "agents.grant-for"
+text = "interface.agents.grant-for"
+params = ["label"]
+shown = "The page of the person's agents, on the control of an agent's row that begins the flow granting it a feature, and as that flow's heading, named by the agent's label."
+
+[[text]]
+id = "agents.revoke-for"
+text = "interface.agents.revoke-for"
+params = ["label"]
+shown = "The page of the person's agents, on the control of an agent's row that ends every grant it holds, named by the agent's label."
+
+[[text]]
+id = "agents.task.label"
+text = "interface.agents.task.label"
+params = []
+shown = "The flow that makes an agent, as the name of its task that asks for the agent's label."
+
+[[text]]
+id = "agents.task.budget"
+text = "interface.agents.task.budget"
+params = []
+shown = "The flow that makes an agent, as the name of its task that asks for the agent's budget."
+
+[[text]]
+id = "agents.task.feature"
+text = "interface.agents.task.feature"
+params = []
+shown = "The flow that grants an agent a feature, as the name of its task that asks for the feature."
+
+[[text]]
+id = "agents.task.minutes"
+text = "interface.agents.task.minutes"
+params = []
+shown = "The flow that grants an agent a feature, as the name of its task that asks for how many minutes the grant runs."
+
+[[text]]
+id = "agents.task.reason"
+text = "interface.agents.task.reason"
+params = []
+shown = "The flow that grants an agent a feature, as the name of its task that asks why it is granted."
+
+[[text]]
+id = "agents.field.label"
+text = "interface.agents.field.label"
+params = []
+shown = "The flow that makes an agent, as the name of the field that holds the agent's label."
+
+[[text]]
+id = "agents.field.budget"
+text = "interface.agents.field.budget"
+params = []
+shown = "The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number."
+
+[[text]]
+id = "agents.field.feature"
+text = "interface.agents.field.feature"
+params = []
+shown = "The flow that grants an agent a feature, as the name of the field that holds the feature."
+
+[[text]]
+id = "agents.field.minutes"
+text = "interface.agents.field.minutes"
+params = []
+shown = "The flow that grants an agent a feature, as the name of the field that holds how many minutes the grant runs, a whole number."
+
+[[text]]
+id = "agents.field.reason"
+text = "interface.agents.field.reason"
+params = []
+shown = "The flow that grants an agent a feature, as the name of the field that holds why it is granted."
+
+[[text]]
+id = "flow.tasks"
+text = "interface.flow.tasks"
+params = []
+shown = "A flow of small tasks on a page, as the name of the numbered list of its tasks."
+
+[[text]]
+id = "flow.progress"
+text = "interface.flow.progress"
+params = ["current", "total"]
+shown = "A flow of small tasks on a page, in place of the list of its tasks where its box is narrow, and describing the task's heading."
+
+[[text]]
+id = "flow.done"
+text = "interface.flow.done"
+params = []
+shown = "A flow of small tasks on a page, after the name of each task done, for a screen reader."
+
+[[text]]
+id = "flow.pending"
+text = "interface.flow.pending"
+params = []
+shown = "A flow of small tasks on a page, after the name of each task still to come, for a screen reader."
+
+[[text]]
+id = "flow.continue"
+text = "interface.flow.continue"
+params = []
+shown = "A flow of small tasks on a page, on the control that finishes the task on the left."
+
+[[text]]
+id = "flow.back"
+text = "interface.flow.back"
+params = []
+shown = "A flow of small tasks on a page, on the control that goes back one task."
+
+[[text]]
+id = "flow.cancel"
+text = "interface.flow.cancel"
+params = []
+shown = "A flow of small tasks on a page, on the control that leaves the flow, keeping nothing of it."
