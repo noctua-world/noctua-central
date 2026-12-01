@@ -5947,34 +5947,34 @@ rather than anything decided for the project, and each is a maintainer's to reop
   WebKitGTK times a page to whole milliseconds, so a step's time there is a whole number
   of them. The daemon measured over is the suite's own binary, built as the tests are, and
   the window measured is the release profile's alone. **The hosted runners do not hold
-  every target**, measured there with the window started as the daemon starts one and
-  asking again soon (the benchmark, above), the full counts taken: Windows' held each;
-  Linux's, drawn by software on four cores, missed the frame of a filter step at 19 ms
-  at the 95th percentile and of a step on the registries page at 38 to 43 ms; and
-  macOS's, on a virtual machine with no GPU of its own, was measured asking again soon
-  only with WebKit's occlusion detection turned off as well, which a probe did and the
-  window does not: so, in four runs, it missed the frame of a filter step at 17 to 39 ms
-  at the 95th percentile and of a registries step at 18 to 33 ms, and in one of them of a
-  key at 19, a focus change holding at 15 to 16; it missed reopenings after a crash at
-  215 and 772 ms at the 95th percentile in the two runs that changed nothing more, a
-  window shown there first paying for its first drawing as Linux's did, and held them at
-  47 and 49 ms in the two whose hidden window was also drawn once out of sight, which
-  does not ship either; and its cold starts took 1.5 to 3.2 s from one run to the next.
-  Without asking again soon or either of those — the window as it ships there but for
-  asking again soon, which changes only a start whose window meets a kernel not running
-  yet — one run missed reopenings after a crash at 552 ms at the 95th percentile, the
-  frame of a focus change at 18 ms, of a filter step at 19 and of a registries step at
-  22, and a cold start at 2.003 s. The window as it ships never slows a hidden page on
-  macOS 14 and later (`host::attributes`), and no effect of that is measured: a probe on
-  the faster of the two machines that runner hands out drew a cold start's first frame
-  about half a second late once shown in two of fifteen with the hidden page slowed and in
-  two of fifteen without, the slowest of each run of five at 1.77 to 2.22 s and at 1.56
-  to 2.25 s; the other machine ran it only with WebKit's occlusion detection off as
-  well, the slowest of five at 2.42 s; whether a page hidden longer than a benchmark
-  keeps one — the window kept ready — is shown later when slowed is measured nowhere; and
-  that runner has not run the window as it ships, with asking again soon as well. So
-  `cargo xtask check --bench` fails on those two runners. Every number written above but
-  these and the ones named as the hosted runners' was measured on a development machine,
+  every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
+  named exception): in the push run and the pull request's run of 9bf24ef, the commit that
+  built every fix — the window drawn out of sight on macOS, every face asked for at once,
+  compositing off on Linux, asking again soon — each runner held every target but these,
+  each of which missed in one run at least and has no root this tree's code was found to
+  hold. **Linux** (drawn by software): the frame of a filter step at 20 and 18 ms at the
+  95th percentile and of a registries step at 23 and 25, its steps even from the first, a
+  step there being the window's own round trip, 5 to 7 ms at the median, and the frame
+  that draws it, 4 to 8, as a probe of that runner split them. **macOS** (a virtual machine
+  with no GPU of its own): cold starts at 1.90 s, held, and 2.47 s, each window's document
+  loading 1.2 to 1.6 s after its webview was made — `WebKit`'s own processes starting —
+  and in the second run its first frame 470 to 630 ms after the show; reopenings after a
+  crash at 22.3 and 224.6 ms at the median and 144.5 and 306.1 at the 95th percentile,
+  every window drawn out of sight before its show and its first frame then 150 to 320 ms
+  after the show in fifteen of twenty in the second run — a probe of the slower machine,
+  running the benchmark alone, held them at 35 to 37 and 51 to 52 ms; and the frame of a
+  filter step at 15 and 18 ms, of a registries step at 15 and 19 and of a focus change at
+  11 and 17, a step there being mostly the frame that draws it. **Windows**: cold starts at
+  3.06 and 3.90 s, the first of five each time, its webview made 2.4 and 3.4 s after the
+  window started — `WebView2` starting for the install's new folder after the gate's other
+  suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in
+  two probes that ran the benchmark alone, a freshly built binary and the system's scanner
+  kept off it or not changing nothing; and the frame of a filter step at 16.6 ms in one run
+  and 11.0 in the other, a step there being mostly the window's own round trip. **Every
+  other target held on every runner in both runs.** So `cargo xtask check --bench` passes
+  there with each of these said not applicable on the hosted runner, its numbers with it,
+  and a real machine's gate judges every one of them. Every number written above but these
+  and the ones named as the hosted runners' was measured on a development machine,
   under its own `Xvfb`.
 - **A 3D scene drawn in depth on Linux.** Every desktop is started there with
   `WebKitGTK`'s compositing mode off (`nc_platform::webview_environment`), and without it

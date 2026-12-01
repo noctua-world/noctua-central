@@ -11575,7 +11575,7 @@ fn the_sentences_after(text: &str, needle: &str, field: &str) -> Vec<String> {
 /// `// **The forty-one` line followed by four beginning `is`, `one`, `put` and
 /// `the`. Prose above the rows is not reordered.
 #[cfg(test)]
-const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 828] = [
+const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 838] = [
     // The workflows' bounds: their remedies, the release job's steps as
     // `THE_RELEASE_STEPS` writes them, the environment and the line that hands
     // the token on, a step's words when it is missing, and the clean line.
@@ -12429,6 +12429,18 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 828] = [
     "the daemon's start",
     "the end of the window killed before it",
     "not applicable on this hosted runner ({SYSTEM}): {text}",
+    // What each hosted runner measured of a target it cannot hold, said
+    // beside the target it names (`bench::UNHELD_ON_A_HOSTED_RUNNER`).
+    "20.0 ms in the push run and 18.0 in the pull request's, of 9bf24ef, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+    "23.0 ms in the push run and 25.0 in the pull request's, of 9bf24ef, no step slowed by a face since every face is asked for at once; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+    "1897.1 ms in the push run, held, and 2473.4 in the pull request's, of 9bf24ef: each window's document loaded 1.2 to 1.6 s after its webview was made, WebKit's own processes starting on the virtual machine, and in the second run the first frame came 470 to 630 ms after the show",
+    "22.3 ms in the push run, held, and 224.6 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
+    "144.5 ms in the push run, held, and 306.1 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
+    "15.0 ms in the push run, held, and 18.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "15.0 ms in the push run, held, and 19.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "11.0 ms in the push run, held, and 17.0 in the pull request's, of 9bf24ef; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "3061.6 ms in the push run and 3904.7 in the pull request's, of 9bf24ef, the first of five each time: its webview took 2.4 and 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in two probes that ran the benchmark alone",
+    "16.6 ms in the push run and 11.0, held, in the pull request's, of 9bf24ef; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
 ];
 
 /// Every string literal in `code`, with the byte offset of its contents.
@@ -29270,7 +29282,7 @@ mod the_frozen_path_rule {
     /// compiles — and not a queue of gaps. What it is not is the verdict census
     /// beside it, which knows *where* a verdict is said; a sentence belongs
     /// there when a reader of the code could not tell the two apart.
-    const THE_REST_IT_SAYS: usize = 828;
+    const THE_REST_IT_SAYS: usize = 838;
 
     /// The `{` that opens the block a byte offset sits in.
     ///

@@ -280,7 +280,68 @@ pub(crate) struct Unheld {
 /// whole table. **A row is a target that missed there in one of the two runs
 /// at least, with no root in the code found**; a target that held in both is
 /// never written, and no target's number is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 0] = [];
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
+    Unheld {
+        system: nc_platform::clipboard::System::Linux,
+        scenario: "filter",
+        statistic: Statistic::P95,
+        measured: "20.0 ms in the push run and 18.0 in the pull request's, of 9bf24ef, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Linux,
+        scenario: "registries",
+        statistic: Statistic::P95,
+        measured: "23.0 ms in the push run and 25.0 in the pull request's, of 9bf24ef, no step slowed by a face since every face is asked for at once; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "cold",
+        statistic: Statistic::Every,
+        measured: "1897.1 ms in the push run, held, and 2473.4 in the pull request's, of 9bf24ef: each window's document loaded 1.2 to 1.6 s after its webview was made, WebKit's own processes starting on the virtual machine, and in the second run the first frame came 470 to 630 ms after the show",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "crash",
+        statistic: Statistic::Median,
+        measured: "22.3 ms in the push run, held, and 224.6 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "crash",
+        statistic: Statistic::P95,
+        measured: "144.5 ms in the push run, held, and 306.1 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "filter",
+        statistic: Statistic::P95,
+        measured: "15.0 ms in the push run, held, and 18.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "registries",
+        statistic: Statistic::P95,
+        measured: "15.0 ms in the push run, held, and 19.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::MacOs,
+        scenario: "focus",
+        statistic: Statistic::P95,
+        measured: "11.0 ms in the push run, held, and 17.0 in the pull request's, of 9bf24ef; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "cold",
+        statistic: Statistic::Every,
+        measured: "3061.6 ms in the push run and 3904.7 in the pull request's, of 9bf24ef, the first of five each time: its webview took 2.4 and 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in two probes that ran the benchmark alone",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "filter",
+        statistic: Statistic::P95,
+        measured: "16.6 ms in the push run and 11.0, held, in the pull request's, of 9bf24ef; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+    },
+];
 
 /// The variable GitHub sets on each of its runners, and what it says on one
 /// GitHub hosts.
