@@ -223,6 +223,68 @@ pub fn at(moment: Moment, at: u64) -> String {
 /// meanwhile — which the benchmark's suite holds no window to say.
 pub const UNRESTORED: &str = "bench unrestored";
 
+/// Whether a window kept hidden was ready when the Leader's command was sent
+/// to it, `tapped` microseconds after the Unix epoch, as the [`Moment`]s it
+/// said, `said`, tell on the same clock (`NOCTUA.md §12.10`): where its system
+/// draws such a window out of sight before its first show (`draws`,
+/// `nc_platform::webview::DRAWS_OUT_OF_SIGHT`), drawn so, its page's frame
+/// drawn there and the window put away, in that order, **and put away no later
+/// than the Leader was sent** — a window is said hidden and ready only once
+/// its first drawing is done (`crate::host::asks_its_witness`), so the
+/// Leader meets no drawing still to be made; on any other system, none of the
+/// three. The benchmark's suite holds every reopening after a crash to it.
+///
+/// **A page that never said it drew fails it**: its window was put away at
+/// `crate::host::OUT_OF_SIGHT_FOR` with nothing saying its first drawing was
+/// done, which a show may then wait for — and every window whose page is
+/// never asked to say it (`window.noctua.unseen`) is put away so. **And so
+/// does a window said ready as its document loaded**, before it was put away,
+/// wherever the Leader came before its page drew: it met the Leader still
+/// drawn out of sight, and was put away only by that show, after it.
+///
+/// # Errors
+///
+/// What the window said otherwise.
+pub fn ready_when_tapped(
+    said: impl Fn(Moment) -> Option<u64>,
+    tapped: u64,
+    draws: bool,
+) -> Result<(), String> {
+    let drawing = [Moment::Unseen, Moment::Drew, Moment::Seen];
+    if !draws {
+        return match drawing.into_iter().find(|moment| said(*moment).is_some()) {
+            Some(moment) => Err(format!(
+                "it said `{}`, on a system that draws no window out of sight",
+                moment.word()
+            )),
+            None => Ok(()),
+        };
+    }
+    let (Some(unseen), Some(seen)) = (said(Moment::Unseen), said(Moment::Seen)) else {
+        return Err("it was not drawn out of sight and put away before its first show".to_owned());
+    };
+    let Some(drew) = said(Moment::Drew) else {
+        return Err(
+            "its page never said it drew a frame out of sight, so it was put away undrawn"
+                .to_owned(),
+        );
+    };
+    if unseen > drew || drew > seen {
+        return Err(format!(
+            "it was drawn out of sight at {unseen}, its page drew there at {drew} and it was \
+             put away at {seen}, out of that order"
+        ));
+    }
+    if seen > tapped {
+        return Err(format!(
+            "it was put away {} µs after the Leader was sent to it, so it was said ready before \
+             its first drawing was done",
+            seen - tapped
+        ));
+    }
+    Ok(())
+}
+
 /// Microseconds since the Unix epoch, now, as the system's clock reads; none
 /// before it.
 #[must_use]
@@ -469,7 +531,7 @@ pub const SCRIPT: &str = r#"(() => {
 mod tests {
     use super::{
         Asked, Heard, Moment, STEPS_MAX, Step, Took, UNRESTORED, asked, at, began, heard, line,
-        now, reading, script,
+        now, reading, ready_when_tapped, script,
     };
 
     /// A line asks steps only as `steps`, a kind's word and a count from 1 to
@@ -643,6 +705,111 @@ mod tests {
         assert_eq!(UNRESTORED, "bench unrestored");
         // 2026-12-01, in microseconds since the epoch.
         assert!(now() > 1_796_083_200_000_000, "{}", now());
+    }
+
+    /// A window kept hidden is ready for the Leader, where its system draws
+    /// it out of sight, only once it was drawn so, its page drew a frame there
+    /// and it was put away, in that order, no later than the Leader was sent;
+    /// and on any other system it says none of the three. A window said ready
+    /// as its document loaded — put away only by the show the Leader asked —
+    /// and one whose page never said it drew, put away at its bound, are each
+    /// refused.
+    #[test]
+    fn a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader() {
+        let told = |pairs: &[(Moment, u64)]| {
+            let pairs = pairs.to_vec();
+            move |moment: Moment| {
+                pairs
+                    .iter()
+                    .find(|(said, _)| *said == moment)
+                    .map(|(_, at)| *at)
+            }
+        };
+        let drawn = [
+            (Moment::Unseen, 100),
+            (Moment::Drew, 700),
+            (Moment::Seen, 701),
+        ];
+        assert_eq!(ready_when_tapped(told(&drawn), 900, true), Ok(()));
+        assert_eq!(
+            ready_when_tapped(told(&drawn), 701, true),
+            Ok(()),
+            "put away as the Leader is sent"
+        );
+        let refused = [
+            (
+                ready_when_tapped(told(&drawn), 200, true),
+                "said ready as its document loaded, put away by the show",
+            ),
+            (
+                ready_when_tapped(
+                    told(&[(Moment::Unseen, 100), (Moment::Seen, 2_100)]),
+                    2_300,
+                    true,
+                ),
+                "its page never said it drew, put away at its bound",
+            ),
+            (
+                ready_when_tapped(
+                    told(&[
+                        (Moment::Unseen, 100),
+                        (Moment::Drew, 702),
+                        (Moment::Seen, 701),
+                    ]),
+                    900,
+                    true,
+                ),
+                "drew once put away",
+            ),
+            (
+                ready_when_tapped(
+                    told(&[
+                        (Moment::Unseen, 702),
+                        (Moment::Drew, 701),
+                        (Moment::Seen, 703),
+                    ]),
+                    900,
+                    true,
+                ),
+                "drew before it was drawn out of sight",
+            ),
+            (
+                ready_when_tapped(told(&[(Moment::Drew, 700)]), 900, true),
+                "never drawn out of sight",
+            ),
+            (
+                ready_when_tapped(
+                    told(&[(Moment::Unseen, 100), (Moment::Drew, 700)]),
+                    900,
+                    true,
+                ),
+                "never put away",
+            ),
+            (
+                ready_when_tapped(told(&drawn), 900, false),
+                "drawn so where no window is",
+            ),
+            (
+                ready_when_tapped(told(&[(Moment::Drew, 700)]), 900, false),
+                "a frame said drawn out of sight where no window is",
+            ),
+            (
+                ready_when_tapped(told(&[(Moment::Seen, 700)]), 900, false),
+                "put away where no window is drawn out of sight",
+            ),
+        ];
+        for (judged, case) in refused {
+            assert!(judged.is_err(), "{case}: {judged:?}");
+        }
+        assert_eq!(
+            ready_when_tapped(
+                told(&[(Moment::Loaded, 50), (Moment::Shown, 950)]),
+                900,
+                false
+            ),
+            Ok(()),
+            "no window drawn out of sight, where none is"
+        );
     }
 
     /// The script names the kind by its word and the count.

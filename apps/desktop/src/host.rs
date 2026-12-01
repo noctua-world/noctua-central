@@ -3738,7 +3738,10 @@ impl Running<'_> {
     /// The page asked what it shows, for a test's install, once its document
     /// has loaded and while its window is not drawn out of sight
     /// ([`asks_its_witness`]) — and, while the first frame after a show is
-    /// still to be said for the benchmark, once it has been.
+    /// still to be said for the benchmark, once it has been. **Held on macOS
+    /// alone**, the one system that draws a window out of sight: the
+    /// benchmark's suite holds each reopening after a crash's window put away
+    /// before the Leader was sent to it ([`crate::bench::ready_when_tapped`]).
     fn witness(&mut self, opened: &Opened) {
         if let Some(framing @ (Framing::Asked | Framing::Owed)) = self.bench.as_mut() {
             *framing = Framing::Owed;
@@ -3969,7 +3972,9 @@ impl Running<'_> {
     /// (`nc_platform::webview::Unseen`) — and its page asked to say when it
     /// has drawn a frame there (`window.noctua.unseen`); put away once it
     /// said so ([`Running::drew`]), at [`OUT_OF_SIGHT_FOR`] at the latest, or
-    /// as a show comes ([`Running::shows`]).
+    /// as a show comes ([`Running::shows`]). A page never asked never says
+    /// it, which the benchmark's suite refuses on macOS
+    /// ([`crate::bench::ready_when_tapped`]).
     fn out_of_sight(&mut self, opened: &mut Opened) {
         if !draws_unseen(self.showing, opened.unoccluded) {
             return;

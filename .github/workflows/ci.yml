@@ -227,8 +227,10 @@ jobs:
       # (`xtask/src/bench.rs`, `NOCTUA.md §12.10`), a target missed failing the
       # gate as a test does, on every system's job — but for a target that
       # file writes as a hosted runner's own, which it says not applicable on
-      # this hosted runner, with what the runner measured; a real machine's
-      # gate judges those.
+      # this hosted runner, with what the runner measured. Those rows are
+      # judged only by the gate run on a real machine of their system, and
+      # this project runs that gate on Linux alone, so the rows of macOS and
+      # Windows are judged by no gate until a Mac or a Windows machine runs it.
       - name: cargo xtask check
         run: cargo xtask check --bench
 

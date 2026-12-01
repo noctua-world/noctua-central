@@ -20325,7 +20325,7 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/bench.rs", 30, 3),
+        ("desktop/bench.rs", 32, 3),
         ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
@@ -26533,7 +26533,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27130;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27135;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26586,7 +26586,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 59, 93, 97, 131];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [505, 59, 93, 97, 132];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26603,7 +26603,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35748;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35758;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1178;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1181;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26657,8 +26657,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1178 of 35,748 are accepted by the first-line
-    /// rule alone, and 884 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1181 of 35,758 are accepted by the first-line
+    /// rule alone, and 886 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26679,8 +26679,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 59 descending, 93
-    /// swaps, 97 rotations and 131 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **505 ascending sorts, 59 descending, 93
+    /// swaps, 97 rotations and 132 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -39304,7 +39304,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4044] = [
+    static OPERATORS: [(&str, &str, &str); 4048] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -57127,6 +57127,26 @@ Options:
             "a moment is said by its word, then its time",
         ),
         ("desktop_bench", "now", "a moment's time is in microseconds"),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a window is put away before the Leader is sent to it",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a page that never said it drew out of sight is refused",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a frame drawn out of sight is drawn before the window is put away",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "no window is drawn out of sight where its system draws none so",
+        ),
         (
             "desktop_main",
             "asked",

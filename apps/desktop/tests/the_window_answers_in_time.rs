@@ -61,11 +61,13 @@
 //!   once, hidden and ready, is shown by `leader.tap`, timed to its frame drawn,
 //!   read off the file its standard error is as it grows. **On macOS each was
 //!   drawn out of sight before its first show** and put away as it was
-//!   (`nc_platform::webview::Unseen`), which the suite holds of every one of
-//!   them there and of none on any other system — put away once its page
-//!   said it drew a frame there, or at its bound, and said hidden only then
-//!   (`nc_desktop::host::asks_its_witness`), so the Leader is sent there to a
-//!   window whose first drawing is done.
+//!   (`nc_platform::webview::Unseen`) once its page said it drew a frame
+//!   there, and said hidden only then (`nc_desktop::host::asks_its_witness`),
+//!   so the Leader is sent there to a window whose first drawing is done:
+//!   the suite holds every one of them there to have been drawn so, its page
+//!   to have said it drew and the window to have been put away, in that
+//!   order and before the Leader was sent, and none on any other system to
+//!   have said any of it (`nc_desktop::bench::ready_when_tapped`).
 //!
 //! **And where each cold start's and each reopening after a crash's time
 //! went**: the window's own moments, which it says with `--bench`
@@ -849,40 +851,22 @@ fn moments(lines: &[String]) -> std::collections::BTreeMap<String, u64> {
 
 /// The window's moments of one sample, `marks`, held to be said — the
 /// window's start, its webview made, its document loaded and its show, each
-/// no earlier than the one before on the window's own clock, and drawn out of
-/// sight and put away before the show where `unseen` asks it, and never
-/// where it does not — for the sample `which`; and each as a phase, in
-/// microseconds from `zero`, the sample's zero on the same clock. **Its page
-/// saying it drew a frame out of sight** is said where it came before the
-/// window was put away, and never where no window is drawn out of sight; a
-/// page that never said it, its window put away at its bound, has the time it
-/// went to said by `seen` alone.
+/// no earlier than the one before on the window's own clock, and its window
+/// drawn out of sight, its page's frame drawn there and its window put away,
+/// where it said them, in that order before the show — for the sample
+/// `which`; and each as a phase, in microseconds from `zero`, the sample's
+/// zero on the same clock. Which system says those three, and that a
+/// reopening after a crash's were said before the Leader was sent, is
+/// `nc_desktop::bench::ready_when_tapped`'s.
 // allow-logging: `window_phases` hands back the names of phases written as literals in this file
 fn window_phases(
     which: &str,
     marks: &std::collections::BTreeMap<String, u64>,
     zero: u64,
-    unseen: Option<bool>,
 ) -> Vec<(&'static str, u64)> {
     let mut said = Vec::new();
     for phase in ["start", "made", "loaded", "unseen", "drew", "seen", "shown"] {
         let at = marks.get(phase).copied();
-        if phase == "drew" {
-            assert!(
-                at.is_none() || unseen != Some(false),
-                "{which}: a page said it drew out of sight on a system that draws no window \
-                 so, and said {marks:?}"
-            );
-        }
-        if let Some(drawn) = unseen.filter(|_| phase == "unseen" || phase == "seen") {
-            assert_eq!(
-                at.is_some(),
-                drawn,
-                "{which}: a window kept hidden was {}drawn out of sight on this system, and \
-                 said {marks:?}",
-                if drawn { "not " } else { "" }
-            );
-        }
         let Some(at) = at else {
             assert!(
                 phase == "unseen" || phase == "drew" || phase == "seen",
@@ -1086,7 +1070,6 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             &format!("cold start {}", cold + 1),
             &moments(&window.heard),
             zero,
-            None,
         );
         went.extend([
             ("answered", since(started, answered)),
@@ -1241,14 +1224,22 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         run("leader.tap", none());
         let (drawn, prompt) = printed.framed();
         samples.timed("crash", (tapped, drawn), prompt);
+        let which = format!("reopening after crash {}", crash + 1);
+        let heard = moments(&printed.heard);
         // **On macOS the window kept hidden was drawn out of sight before
-        // its first show**, and put away as it was; on no other system.
-        let mut went = window_phases(
-            &format!("reopening after crash {}", crash + 1),
-            &moments(&printed.heard),
-            zero,
-            Some(nc_platform::webview::DRAWS_OUT_OF_SIGHT),
-        );
+        // its first show**, its page drew a frame there and it was put away
+        // as it was, all before the Leader was sent to it — said hidden and
+        // ready only then; on no other system any of it. The Leader's
+        // command was sent `since(killed, tapped)` after `zero`, on the
+        // window's clock.
+        if let Err(fault) = nc_desktop::bench::ready_when_tapped(
+            |moment| heard.get(moment.word()).copied(),
+            zero + since(killed, tapped),
+            nc_platform::webview::DRAWS_OUT_OF_SIGHT,
+        ) {
+            panic!("{which}: {fault}; it said {heard:?}");
+        }
+        let mut went = window_phases(&which, &heard, zero);
         went.extend([
             ("tapped", since(killed, tapped)),
             ("framed", since(killed, drawn)),

@@ -516,9 +516,20 @@ drawn out of sight met its first frame 514 to 752 ms after that began, each show
 for it, at 144 to 414 ms, and every one of the 7 shown once it had been put away took 35
 to 43 — which of the faces asked at once and the suites run before made the difference is
 not measured. The benchmark's suite holds every window the daemon starts there to have been
-drawn out of sight and put away as it was, no window to have been elsewhere
-(`DRAWS_OUT_OF_SIGHT`), and its page's frame drawn there, where it said it, before the
-window was put away and never on another system. What it costs: `WebKit` counts a page
+put away as it was, and each reopening after a crash's to have been drawn out of sight, its
+page to have said it drew a frame there and the window to have been put away, in that order
+and before the Leader was sent to it — and no window elsewhere to have said any of the
+three (`nc_desktop::bench::ready_when_tapped`, `DRAWS_OUT_OF_SIGHT`): a window said ready
+as its document loaded meets a Leader sent before its page drew still drawn out of sight, as
+38 of the 73 above did, and is put away by that show, after it; and one whose page is never
+asked to say it drew is put away at its bound with no word. **Only a run on
+macOS can catch either**: on Linux no window is drawn out of sight, so either, planted in
+`host.rs`, changes nothing a run there does, and no lint, test or operator of
+`xtask/mutants.py` run there tells it apart — the operators hold the judgement's own clauses
+instead
+(`a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader`) — and the
+hosted macOS runner's job holds the wiring, in plain `check`, which takes one reopening after
+a crash, and with `--bench`, which takes twenty. What it costs: `WebKit` counts a page
 visible whenever its window is ordered in and its view not hidden — its own `isViewVisible`
 asks occlusion only while the detection is on, and never the window's Space — so a shown
 window's page runs as one in view, its timers, its animation frames and the prompt's caret
@@ -5965,7 +5976,12 @@ rather than anything decided for the project, and each is a maintainer's to reop
   of the one that ended closed, so the window is ready again within a second of the
   crash — the time a webview takes to be made — and a press of the Leader before then
   meets the window being made, measured by hand at 360 ms to 366 ms from the window
-  started to its first frame shown; and a desktop that ended before it ran
+  started to its first frame shown; on macOS a press while the window made is still drawn
+  out of sight, its page not yet having said it drew there, puts it away and shows it at
+  once, and its first frame waits for that drawing — 144 to 414 ms in the 38 of 73
+  reopenings shown so in the four hosted runs of 9bf24ef and 3ac3345, the window then said
+  ready before it — which the benchmark, sending the Leader once the window is said ready,
+  does not time; and a desktop that ended before it ran
   `RESTARTED_AFTER` is started again only by that press, on the person's path. A show is timed from `leader.tap` sent
   as a client sends it, so the Leader's own delivery — the system's hotkey to the window, or
   a compositor running `noctua leader` — is not in it; a step's input is the page's own,
@@ -6007,7 +6023,15 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the other), a freshly built binary and the system's scanner kept off it or not changing
   nothing; and the frame of a filter step at 16.6, 11.0, 12.3 and 16.0 ms, held at its
   limit in the last, a step there being mostly the window's own round trip. **Every other
-  target held on every runner in every one of those runs.** So `cargo xtask check --bench`
+  target held on every runner in every one of those runs but these, each with its root in
+  the code fixed since, and so judged there and not written**: the reopening after a crash on
+  macOS (above), past its target at the median in six of the eight runs and at the 95th
+  percentile in seven; and on Linux, in both runs of 2d0a333, the reopening after a crash,
+  at 453 and 401 ms at the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s
+  compositing then on (the benchmark, above), and in one of them a cold start, at 3.33 s,
+  whose numbers match a window that asked again a heartbeat after its daemon refused it
+  rather than 25 ms — inferred, that run having kept no order of its samples — both fixed
+  by 855276c. So `cargo xtask check --bench`
   passes there with each of these said not applicable on the hosted runner, its numbers
   with it, **and a miss of one there is caught nowhere else unless a real machine of that
   system runs the gate**: this project runs `cargo xtask check --bench` on Linux, which

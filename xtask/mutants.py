@@ -13624,6 +13624,22 @@ WEAKENINGS = [
     ("desktop_bench", "now", "a moment's time is in microseconds",
      "        .and_then(|since| u64::try_from(since.as_micros()).ok())",
      "        .and_then(|since| u64::try_from(since.as_millis()).ok())"),
+    # **And a window kept hidden is ready for the Leader only once put away**
+    # where its system draws it out of sight: its page's frame drawn there
+    # first, and the window put away before the Leader was sent — what the
+    # benchmark's suite holds every reopening after a crash to.
+    ("desktop_bench", "ready_when_tapped", "a window is put away before the Leader is sent to it",
+     "    if seen > tapped {",
+     "    if unseen > tapped {"),
+    ("desktop_bench", "ready_when_tapped", "a page that never said it drew out of sight is refused",
+     "    let Some(drew) = said(Moment::Drew) else {",
+     "    let Some(drew) = said(Moment::Drew).or(Some(seen)) else {"),
+    ("desktop_bench", "ready_when_tapped", "a frame drawn out of sight is drawn before the window is put away",
+     "    if unseen > drew || drew > seen {",
+     "    if unseen > drew {"),
+    ("desktop_bench", "ready_when_tapped", "no window is drawn out of sight where its system draws none so",
+     "drawing.into_iter().find(|moment| said(*moment).is_some())",
+     "drawing.into_iter().find(|moment| said(*moment).is_some() && *moment == Moment::Drew)"),
     ("desktop_main", "asked", "`--bench` is the benchmark's invocation",
      "        [bench] if bench == \"--bench\" => Some(Asked::Bench),",
      "        [bench] if bench == \"--bench\" => Some(Asked::Run),"),
