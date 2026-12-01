@@ -127,11 +127,12 @@ const PHASES_HEADER: &str = "scenario\tsample\tphase\tmicroseconds";
 /// them: for a cold start, the daemon answering, its store opened — its
 /// status past `starting` — and its kernel running; then the window's own
 /// moments — its start, its webview made, its document loaded, its window
-/// drawn out of sight and put away again (macOS alone) — and the Leader's
-/// command sent among them; its window shown; and its first frame drawn.
-const PHASED: [&str; 11] = [
-    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "seen", "tapped", "shown",
-    "framed",
+/// drawn out of sight, its page's frame drawn there and its window put away
+/// again (macOS alone) — and the Leader's command sent among them; its window
+/// shown; and its first frame drawn.
+const PHASED: [&str; 12] = [
+    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "drew", "seen", "tapped",
+    "shown", "framed",
 ];
 
 /// The scenarios whose phases the suite writes, each with what its samples'
@@ -253,9 +254,8 @@ pub(crate) const TARGETS: [Target; 11] = [
 
 /// A target a runner GitHub hosts cannot hold on one system, with no root
 /// in the code found, as that runner measured it (`NOCTUA.md §12.10`): the
-/// system, the target's scenario and statistic, and what the two CI runs of
-/// the commit that built every fix measured of it there and which phase the
-/// time went to.
+/// system, the target's scenario and statistic, and what the hosted CI runs
+/// measured of it there and which phase the time went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Unheld {
     /// The system the hosted runner runs.
@@ -264,7 +264,7 @@ pub(crate) struct Unheld {
     pub(crate) scenario: &'static str,
     /// The target's statistic.
     pub(crate) statistic: Statistic,
-    /// What the two runs measured, and where the time went.
+    /// What the runs measured, and where the time went.
     pub(crate) measured: &'static str,
 }
 
@@ -276,70 +276,70 @@ pub(crate) struct Unheld {
 /// is still measured and said, its samples with it where it missed, and a
 /// miss of it is said not applicable on this hosted runner rather than
 /// failing the gate; on any other machine every target is judged, and the
-/// local gate, `cargo xtask check --bench` on a real machine, judges the
-/// whole table. **A row is a target that missed there in one of the two runs
-/// at least, with no root in the code found**; a target that held in both is
-/// never written, and no target's number is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
+/// local gate, `cargo xtask check --bench` on a real machine of that system,
+/// judges them — this project runs that gate on Linux alone, so a row of
+/// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
+/// runs it. **A row is a target that runner missed in a hosted CI run of the
+/// gate — every one so far read, eight a system, of 2d0a333, 2f4973f,
+/// 9bf24ef and 3ac3345 — with no root in the code found**; a target with a
+/// root found is fixed and judged, never written, as the reopening after a
+/// crash on macOS is; a target that held in every run is never written; a
+/// hosted run that misses a target not written reopens the table; and no
+/// target's number is another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 9] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
         statistic: Statistic::P95,
-        measured: "20.0 ms in the push run and 18.0 in the pull request's, of 9bf24ef, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+        measured: "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "registries",
         statistic: Statistic::P95,
-        measured: "23.0 ms in the push run and 25.0 in the pull request's, of 9bf24ef, no step slowed by a face since every face is asked for at once; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+        measured: "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
         scenario: "cold",
         statistic: Statistic::Every,
-        measured: "1897.1 ms in the push run, held, and 2473.4 in the pull request's, of 9bf24ef: each window's document loaded 1.2 to 1.6 s after its webview was made, WebKit's own processes starting on the virtual machine, and in the second run the first frame came 470 to 630 ms after the show",
+        measured: "1897.1 (held), 2473.4, 3018.3 and 3968.9 ms in the four CI runs of 9bf24ef and 3ac3345: each window's document loaded 1.3 to 2.2 s after its webview was made, WebKit's own processes starting on the virtual machine, which put a show past 2 s by itself in three of them; and the first frame came 470 to 950 ms after the show in eleven cold starts of the twenty, against three of twenty, at 700 to 783, in a probe whose window asked for no face at once and ran the benchmark alone, which of the two making the difference not measured",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
-        scenario: "crash",
-        statistic: Statistic::Median,
-        measured: "22.3 ms in the push run, held, and 224.6 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
-    },
-    Unheld {
-        system: nc_platform::clipboard::System::MacOs,
-        scenario: "crash",
+        scenario: "key",
         statistic: Statistic::P95,
-        measured: "144.5 ms in the push run, held, and 306.1 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
+        measured: "18.0 and 15.0 ms in the CI runs of 2d0a333, 18.0 and 16.0 in those of 2f4973f, 10.0 and 16.0 in those of 9bf24ef, and 16.0 and 15.0 in those of 3ac3345, so at its limit in three and past it in two, WebKit there timing a step to whole milliseconds; a key there is mostly the frame that draws it, 6 to 8 ms at the median and 13 to 15 at the 95th percentile, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
         scenario: "filter",
         statistic: Statistic::P95,
-        measured: "15.0 ms in the push run, held, and 18.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+        measured: "15.0 (held), 18.0, 25.0 and 16.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
         scenario: "registries",
         statistic: Statistic::P95,
-        measured: "15.0 ms in the push run, held, and 19.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+        measured: "15.0 (held), 19.0, 26.0 and 20.0 ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
         scenario: "focus",
         statistic: Statistic::P95,
-        measured: "11.0 ms in the push run, held, and 17.0 in the pull request's, of 9bf24ef; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+        measured: "11.0 (held), 17.0, 17.0 and 14.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::Windows,
         scenario: "cold",
         statistic: Statistic::Every,
-        measured: "3061.6 ms in the push run and 3904.7 in the pull request's, of 9bf24ef, the first of five each time: its webview took 2.4 and 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in two probes that ran the benchmark alone",
+        measured: "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
     },
     Unheld {
         system: nc_platform::clipboard::System::Windows,
         scenario: "filter",
         statistic: Statistic::P95,
-        measured: "16.6 ms in the push run and 11.0, held, in the pull request's, of 9bf24ef; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+        measured: "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
     },
 ];
 
@@ -832,21 +832,30 @@ fn the_binary_that_ships(
     found
 }
 
-/// Each target of `judged` said, and written to [`SUMMARY`] in `directory`:
-/// one held said so, one missed a failure of the gate — **but on a runner
-/// GitHub hosts, one [`UNHELD_ON_A_HOSTED_RUNNER`] names for its system**,
-/// said not applicable there with what that runner measured of it.
-fn say_the_verdicts(directory: &Path, judged: &[Judged], failures: &mut Vec<String>) {
-    let here = (
+/// Where this run is judged: this system, and whether it is on a runner
+/// GitHub hosts, as this process's environment says ([`on_a_hosted_runner`])
+/// — the one place the benchmark reads which machine it is on.
+fn here() -> (nc_platform::clipboard::System, bool) {
+    (
         nc_platform::clipboard::SYSTEM,
         on_a_hosted_runner(|name| std::env::var(name).ok()),
-    );
+    )
+}
+
+/// Each target of `judged` said, and written to [`SUMMARY`] in `directory`:
+/// one held said so, one missed a failure of the gate — **but where `here`
+/// is a runner GitHub hosts, one row of `unheld` names for its system**,
+/// said not applicable there with what that runner measured of it
+/// ([`not_applicable_here`]); on any other machine every miss fails.
+fn say_the_verdicts(
+    directory: &Path,
+    judged: &[Judged],
+    (here, rows): ((nc_platform::clipboard::System, bool), &[Unheld]),
+    failures: &mut Vec<String>,
+) {
     let unheld: Vec<(Target, &Unheld)> = judged
         .iter()
-        .filter_map(|one| {
-            not_applicable_here(one.target, here, &UNHELD_ON_A_HOSTED_RUNNER)
-                .map(|row| (one.target, row))
-        })
+        .filter_map(|one| not_applicable_here(one.target, here, rows).map(|row| (one.target, row)))
         .collect();
     let named: Vec<Target> = unheld.iter().map(|(target, _)| *target).collect();
     if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(judged, &named)) {
@@ -982,7 +991,12 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
             return;
         }
     };
-    say_the_verdicts(&directory, &judged, failures);
+    say_the_verdicts(
+        &directory,
+        &judged,
+        (here(), &UNHELD_ON_A_HOSTED_RUNNER),
+        failures,
+    );
     for line in missed_samples(&judged, &taken) {
         ui::detail(&line);
     }
@@ -998,9 +1012,10 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
 mod tests {
     use super::Ranked::{Took, Unanswered};
     use super::{
-        PHASES_HEADER, PHASES_SAY, SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken,
-        UNHELD_ON_A_HOSTED_RUNNER, Unheld, at_rank, judged, missed_samples, not_applicable_here,
-        on_a_hosted_runner, phases_said, read, read_phases, said, summary, takes,
+        PHASES_HEADER, PHASES_SAY, SAMPLES_HEADER, SAMPLES_SAY, SUMMARY, Statistic, TAKEN, TARGETS,
+        Taken, UNHELD_ON_A_HOSTED_RUNNER, Unheld, at_rank, here, judged, missed_samples,
+        not_applicable_here, on_a_hosted_runner, phases_said, read, read_phases, said,
+        say_the_verdicts, summary, takes,
     };
 
     /// The targets are §12.10's table, as it states them, and no other
@@ -1388,6 +1403,58 @@ mod tests {
         }));
     }
 
+    /// A target missed fails the gate on every machine but a hosted runner of
+    /// the system a row names it for, where it is said not applicable and
+    /// fails nothing, and the summary says each verdict; a run whose every
+    /// target held fails nothing anywhere.
+    #[test]
+    fn a_target_missed_fails_the_gate_but_on_a_hosted_runner_of_the_system_it_is_named_for() {
+        use nc_platform::clipboard::System;
+        let rows = [Unheld {
+            system: System::Linux,
+            scenario: "filter",
+            statistic: Statistic::P95,
+            measured: "measured there",
+        }];
+        let missed = judged(&taken(1_000, 4, Some(("filter", 20_000))), &every(4)).expect("judged");
+        let held = judged(&taken(1_000, 4, None), &every(4)).expect("judged");
+        let kept = crate::check::LeavesNothingBehind::new("bench-verdicts");
+        let directory = kept.root.clone();
+        for (here, fails, verdict) in [
+            ((System::Linux, false), true, "missed"),
+            ((System::Linux, true), false, "not-applicable-here"),
+            ((System::MacOs, true), true, "missed"),
+            ((System::Windows, false), true, "missed"),
+        ] {
+            let mut failures = Vec::new();
+            say_the_verdicts(&directory, &missed, (here, &rows), &mut failures);
+            assert_eq!(!failures.is_empty(), fails, "{here:?}: {failures:?}");
+            let summary = std::fs::read_to_string(directory.join(SUMMARY)).expect("the summary");
+            let row = format!("filter\tp95\t4\t21000\t16000\t{verdict}");
+            assert!(
+                summary.lines().any(|line| line == row),
+                "{here:?}: {summary}"
+            );
+            let mut failures = Vec::new();
+            say_the_verdicts(&directory, &held, (here, &rows), &mut failures);
+            assert!(failures.is_empty(), "{here:?}: {failures:?}");
+        }
+    }
+
+    /// This run is judged on this system, and on a hosted runner exactly where
+    /// its own environment says GitHub hosts it — read from that environment,
+    /// so a run on any other machine judges every target.
+    #[test]
+    fn a_run_is_judged_where_its_own_environment_says_it_is() {
+        assert_eq!(
+            here(),
+            (
+                nc_platform::clipboard::SYSTEM,
+                std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted")
+            )
+        );
+    }
+
     /// Every row written as a hosted runner's is a target the table states,
     /// once for its system, saying what was measured of it; and a target it
     /// names that missed is said so in the summary, where one it names that
@@ -1495,7 +1562,8 @@ mod tests {
             "crash\t1\tmade\t1210000",
             "crash\t1\tloaded\t1480000",
             "crash\t1\tunseen\t1480900",
-            "crash\t1\tseen\t1650400",
+            "crash\t1\tdrew\t1601200",
+            "crash\t1\tseen\t1601300",
             "crash\t1\ttapped\t1650000",
             "crash\t1\tshown\t1651000",
             "crash\t1\tframed\t1690000",
@@ -1508,7 +1576,7 @@ mod tests {
             read.iter()
                 .map(|(scenario, number, phases)| (scenario.as_str(), *number, phases.len()))
                 .collect::<Vec<_>>(),
-            [("cold", 1, 9), ("crash", 1, 8), ("cold", 2, 2)]
+            [("cold", 1, 9), ("crash", 1, 9), ("cold", 2, 2)]
         );
         assert_eq!(
             phases_said(&read),
@@ -1517,8 +1585,8 @@ mod tests {
                  1815.0, start 140.5, made 520.3, loaded 780.2, tapped 1815.6, shown 2470.0, \
                  framed 2651.0",
                 "crash 1, in ms from the end of the window killed before it: start 25.1, made \
-                 1210.0, loaded 1480.0, unseen 1480.9, seen 1650.4, tapped 1650.0, shown \
-                 1651.0, framed 1690.0",
+                 1210.0, loaded 1480.0, unseen 1480.9, drew 1601.2, seen 1601.3, tapped 1650.0, \
+                 shown 1651.0, framed 1690.0",
                 "cold 2, in ms from the daemon's start: answered 90.0, framed 400.0",
             ]
         );

@@ -160,9 +160,9 @@ pub fn began() -> String {
 /// A moment of the window's own a run with `--bench` says when it comes, so
 /// the benchmark can say where a cold start's and a reopening after a
 /// crash's time went (`NOCTUA.md §12.10`): the window's start, its webview
-/// made, its document loaded, its window drawn out of sight and put away
-/// again — on macOS alone (`nc_platform::webview::Unseen`) — and its window
-/// shown by the state.
+/// made, its document loaded, its window drawn out of sight, its page's frame
+/// drawn there and its window put away again — on macOS alone
+/// (`nc_platform::webview::Unseen`) — and its window shown by the state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
     /// The interface began to run, before its window was opened.
@@ -173,6 +173,9 @@ pub enum Moment {
     Loaded,
     /// Its window, hidden and never shown, was drawn out of sight.
     Unseen,
+    /// Its page said it drew a frame while its window was drawn out of
+    /// sight, every face it asked for settled (`crate::page::DREW`).
+    Drew,
     /// Its window drawn out of sight was put away as it was.
     Seen,
     /// Its window was shown by the state.
@@ -182,11 +185,12 @@ pub enum Moment {
 impl Moment {
     /// Every moment, in the order a window that is drawn out of sight and
     /// then shown comes to them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Start,
         Self::Made,
         Self::Loaded,
         Self::Unseen,
+        Self::Drew,
         Self::Seen,
         Self::Shown,
     ];
@@ -199,6 +203,7 @@ impl Moment {
             Self::Made => "made",
             Self::Loaded => "loaded",
             Self::Unseen => "unseen",
+            Self::Drew => "drew",
             Self::Seen => "seen",
             Self::Shown => "shown",
         }
@@ -630,6 +635,7 @@ mod tests {
                 "bench at made 1234",
                 "bench at loaded 1234",
                 "bench at unseen 1234",
+                "bench at drew 1234",
                 "bench at seen 1234",
                 "bench at shown 1234",
             ]

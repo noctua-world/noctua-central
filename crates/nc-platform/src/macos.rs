@@ -36,7 +36,9 @@
 
 #![cfg(target_os = "macos")]
 
-use std::ffi::{CStr, c_char, c_ulong, c_void};
+#[cfg(feature = "webview")]
+use std::ffi::{CStr, c_char};
+use std::ffi::{c_ulong, c_void};
 use std::ptr::null_mut;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -289,11 +291,18 @@ impl Drop for HotKey {
     }
 }
 
+// **The Objective-C half is compiled with the webview alone** (`crate::webview`,
+// behind the `webview` feature, which only the desktop interface turns on): each
+// item below is the window's and its webview's, so a build of this crate for the
+// daemon or the CLI, which link no webview, holds none of them — and none left
+// there unused, which a build that lints them alone refuses on macOS.
+//
 // SAFETY: these are the Objective-C runtime's own declarations (`objc.h`,
 // `message.h`): a selector is a pointer the runtime keeps, made from a C
 // string it copies, and `objc_msgSend` is declared here taking nothing and
 // answering nothing, which it never is called as — [`Message`] gives it the
 // signature of the one method each message reaches before it is called.
+#[cfg(feature = "webview")]
 #[link(name = "objc", kind = "dylib")]
 unsafe extern "C" {
     fn sel_registerName(name: *const c_char) -> *mut c_void;
@@ -302,6 +311,7 @@ unsafe extern "C" {
 
 /// The selector `name` names, as the runtime registers it once for the
 /// process.
+#[cfg(feature = "webview")]
 fn selector(name: &CStr) -> *mut c_void {
     // SAFETY: `name` is a C string ending in its NUL, which the runtime reads
     // and copies; the selector it answers is the runtime's, never freed.
@@ -315,6 +325,7 @@ fn selector(name: &CStr) -> *mut c_void {
 /// `BOOL` is one byte on every Mac — a `signed char` on Intel, a `bool` on
 /// Apple silicon — and is read and written as one, `0` or `1`; `CGFloat` is a
 /// `double` and `NSUInteger` an unsigned word.
+#[cfg(feature = "webview")]
 #[derive(Clone, Copy)]
 enum Message {
     /// A method taking nothing and answering a `BOOL`.
@@ -337,6 +348,7 @@ enum Message {
 
 /// What a method answered: its `BOOL` as `0` or `1`, its `CGFloat`, or its
 /// `NSUInteger`; nothing for a method that answers nothing.
+#[cfg(feature = "webview")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Answer {
     /// Nothing.
@@ -356,6 +368,7 @@ enum Answer {
 /// `receiver` is a live object the caller holds for the call, on the thread
 /// `AppKit` asks it on — the main thread, for a window and its view — and it
 /// answers `name` with a method of exactly the signature `message` gives.
+#[cfg(feature = "webview")]
 unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {
     // SAFETY: the type `objc_msgSend` is declared as above, which it is
     // never called as; each type below is the signature of one method, and
@@ -425,6 +438,7 @@ unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {
 ///
 /// `view` is a `WKWebView` `wry` made and the caller holds for the call, on
 /// the main thread.
+#[cfg(feature = "webview")]
 pub(crate) fn occlusion_detection_off(view: *mut c_void) -> bool {
     if view.is_null() {
         return false;
@@ -453,6 +467,7 @@ pub(crate) fn occlusion_detection_off(view: *mut c_void) -> bool {
 /// every click through, and whether it can become the key window — which
 /// `tao` answers, and sets, for the window it made, and which the window is
 /// kept from while out of sight.
+#[cfg(feature = "webview")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Was {
     /// `alphaValue`.
@@ -465,6 +480,7 @@ pub(crate) struct Was {
     focusable: bool,
 }
 
+#[cfg(feature = "webview")]
 impl Was {
     /// Whether the window could become the key window.
     pub(crate) const fn focusable(self) -> bool {
@@ -477,6 +493,7 @@ impl Was {
 ///
 /// `window` is an `NSWindow` `tao` made, which the caller holds on the main
 /// thread.
+#[cfg(feature = "webview")]
 pub(crate) fn was(window: *mut c_void) -> Option<Was> {
     if window.is_null() {
         return None;
@@ -513,6 +530,7 @@ pub(crate) fn was(window: *mut c_void) -> Option<Was> {
 /// # Safety
 ///
 /// `window` is a live `NSWindow` its caller holds, on the main thread.
+#[cfg(feature = "webview")]
 unsafe fn focused(window: *mut c_void) -> bool {
     // SAFETY: the caller's promise; both methods answer a `BOOL`.
     let (key, main) = unsafe {
@@ -535,6 +553,7 @@ unsafe fn focused(window: *mut c_void) -> bool {
 ///
 /// `window` is the same `NSWindow`, hidden, which the caller holds on the
 /// main thread.
+#[cfg(feature = "webview")]
 pub(crate) fn out_of_sight(window: *mut c_void, was: Was) {
     if window.is_null() {
         return;
@@ -567,6 +586,7 @@ pub(crate) fn out_of_sight(window: *mut c_void, was: Was) {
 ///
 /// `window` is the same `NSWindow`, which the caller holds on the main
 /// thread.
+#[cfg(feature = "webview")]
 pub(crate) fn in_sight_again(window: *mut c_void, was: Was) -> bool {
     if window.is_null() {
         return false;
@@ -596,6 +616,7 @@ pub(crate) fn in_sight_again(window: *mut c_void, was: Was) -> bool {
 /// Whether the `NSWindow` at `window` reads now exactly as it `was`.
 ///
 /// `window` is an `NSWindow` its caller holds on the main thread.
+#[cfg(feature = "webview")]
 pub(crate) fn reads_as(window: *mut c_void, was: Was) -> bool {
     self::was(window) == Some(was)
 }

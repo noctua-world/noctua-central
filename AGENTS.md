@@ -453,8 +453,10 @@ suite's daemon told to start its desktop with `--bench` (`nc_daemon::run::serve_
 whose first line is the process it is (`nc_desktop::bench::began`); each, hidden and having
 run `nc_daemon::desktop::RESTARTED_AFTER`, is killed through the door that holds a process
 to its record (`nc_platform::process::Verified`), and the one the daemon started at once in
-its place, once its witness says it is hidden, is shown by `leader.tap`, timed to its frame
-as read off its standard error's file, read again each millisecond while the frame is
+its place, once its witness says it is hidden — on macOS only once it was drawn out of
+sight and put away, its witness held until then (below) — is shown by `leader.tap`, timed
+to its frame as read off its standard error's file, read again each millisecond while the
+frame is
 waited for — and read from its start once it no longer begins with what was read of it,
 since the daemon makes that file anew for each window it starts, and ext4 gave the new
 one the number of the one before: a reader that knew the file by its number read nothing
@@ -492,20 +494,36 @@ sight before its first show** (`nc_platform::webview::Unseen`, decided by `draws
 it, so a `WebKit` without it keeps the window as it was), and the window, once its document
 loaded while the state wants it hidden, made unable to become the key window (`tao`'s own
 `set_focusable`), ordered in behind every other window with its alpha at nought, every click
-let through and out of Mission Control, `Exposé` and the window cycle, then put away
-`OUT_OF_SIGHT_FOR` later or as a show comes — ordered out, its collection behaviour, its
-clicks, its alpha and whether it can become the key window given back as they were, which it
-reads back with whether it was the key or the main window meanwhile, and a run with
-`--bench` says where it is not (`bench unrestored`); the messages are
-`crates/nc-platform/src/macos.rs`'s, through the Objective-C runtime. Measured by a probe on
-the hosted macOS runner, in one job, the window as it ships and with no window drawn out of
-sight in turn: a reopening after a crash, its window never shown before and its first
-drawing made at its first show, took 415 and 534 ms at the 95th percentile and 78 and 101
-at the median with the occlusion detection off alone, and 51 and 52 ms at the 95th
-percentile, 35 and 37 at the median, drawn out of sight first. The benchmark's
-suite holds every window the daemon starts there to have been drawn out of sight and put
-away as it was, and no window to have been elsewhere (`DRAWS_OUT_OF_SIGHT`). What it costs:
-a page whose window other windows cover is drawn as one in view. **Every face the design
+let through and out of Mission Control, `Exposé` and the window cycle, its page asked to say
+when it has drawn a frame there (`window.noctua.unseen`: every face it asked for settled,
+then two animation frames, `nc_desktop::page::DREW`), then put away at that word, at
+`OUT_OF_SIGHT_FOR` — two seconds — at the latest, or as a show comes — ordered out, its
+collection behaviour, its clicks, its alpha and whether it can become the key window given
+back as they were, which it reads back with whether it was the key or the main window
+meanwhile, and a run with `--bench` says where it is not (`bench unrestored`); and **it is
+said hidden and ready only once put away** (`host::asks_its_witness`): its witness waits
+for it. The messages are `crates/nc-platform/src/macos.rs`'s, through the Objective-C
+runtime. Measured by a probe on the hosted macOS runner, in one job, with every window
+drawn out of sight and with none in turn — **a window that asked for no face at once**,
+where the one that ships asks for every one, running the benchmark alone: a reopening after a crash, its window
+never shown before and its first drawing made at its first show, took 415 and 534 ms at the
+95th percentile and 78 and 101 at the median with the occlusion detection off alone, and 51
+and 52 ms at the 95th percentile, 35 and 37 at the median, drawn out of sight first, each of
+its forty shown while drawn out of sight still and taking 18 to 95 ms. **Put away at a fixed
+600 ms, the window that ships was said ready before it had drawn**: in the four CI runs of
+9bf24ef and 3ac3345, after the gate's suites, 38 of the 73 reopenings shown while it was
+drawn out of sight met its first frame 514 to 752 ms after that began, each show waiting
+for it, at 144 to 414 ms, and every one of the 7 shown once it had been put away took 35
+to 43 — which of the faces asked at once and the suites run before made the difference is
+not measured. The benchmark's suite holds every window the daemon starts there to have been
+drawn out of sight and put away as it was, no window to have been elsewhere
+(`DRAWS_OUT_OF_SIGHT`), and its page's frame drawn there, where it said it, before the
+window was put away and never on another system. What it costs: `WebKit` counts a page
+visible whenever its window is ordered in and its view not hidden — its own `isViewVisible`
+asks occlusion only while the detection is on, and never the window's Space — so a shown
+window's page runs as one in view, its timers, its animation frames and the prompt's caret
+at their full rate, wherever that window is: covered, on another Space, under a locked
+screen or on a display that sleeps (What is deliberately not claimed). **Every face the design
 system's sheets name is asked for once, as the document is read**
 (`nc_desktop::page::SCRIPT`): the faces are not served (`NOCTUA.md §12.1`), each fails,
 and the engine lays the page out again at each failure — asked for one at a time as text
@@ -552,8 +570,8 @@ suite writes beside its samples: for a cold start, from the daemon's start, its 
 its store opened — its status no longer `starting`, asked while its kernel does not run yet
 — and its kernel running; for both, the window's own moments as it says them with `--bench`
 on the system's clock (`nc_desktop::bench::Moment`: its start, its webview made, its
-document loaded, its window drawn out of sight and put away again, its show), the Leader's
-command sent and the first frame drawn — for a reopening after a crash, from the end of the
+document loaded, its window drawn out of sight, its page's frame drawn there and its window
+put away again, its show), the Leader's command sent and the first frame drawn — for a reopening after a crash, from the end of the
 window killed before it. The suite holds, in every run, that each window said each of its
 moments, in their order on its own clock.
 **Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
@@ -568,11 +586,13 @@ the window's suite in plain `check`, as each was planted and measured failing.
 **On a runner GitHub hosts a target written as that runner's is said not applicable when
 it misses** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's named exception, *Not
 applicable is a property of the system, never of the machine*): CI judges what its runners
-hold, and every other target fails the gate there as anywhere. **So the whole table is
-judged here: a change to the desktop (`apps/desktop`), the daemon's path to the interface
-— what starts, follows and answers a desktop — or the kernel's shell
-(`crates/nc-kernel/src/shell.rs`) runs `cargo xtask check --bench` on a real machine
-before its push**, where every target is judged and a miss fails the gate.
+hold, and every other target fails the gate there as anywhere. **So a change to the desktop
+(`apps/desktop`), the daemon's path to the interface — what starts, follows and answers a
+desktop — or the kernel's shell (`crates/nc-kernel/src/shell.rs`) runs `cargo xtask check
+--bench` on a real machine before its push**, where every target is judged and a miss fails
+the gate — which judges the table for that machine's system alone. This project runs it on
+Linux, so the rows written for macOS and Windows are judged by no gate at all until a Mac or
+a Windows machine runs it (What is deliberately not claimed).
 
 `cargo xtask dev --install` installs this checkout as its development channel, on every
 system and with or without the stack: it builds the CLI, the daemon, the desktop
@@ -871,7 +891,14 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     `RUSTDOCFLAGS=-D warnings` handed to that one child (the variable itself is refused in
     the environment, invariant 10), while an ordinary `cargo build` still compiles.
     Private items are documented because most of this tree's prose is on them, and the doc
-    step is the only one that reads intra-doc links.
+    step is the only one that reads intra-doc links. **And clippy runs a second time over
+    what links no webview** — the daemon and the CLI, libraries and binaries, built as they
+    ship — since the workspace's lint unifies every member's features, so `nc-platform` is
+    linted there with the `webview` feature the desktop turns on, and an item only that
+    feature's code uses, left outside it, is dead only where it is built without it:
+    measured, the Objective-C half of `crates/nc-platform/src/macos.rs` outside the
+    feature gave 21 dead items building `nc-platform` alone for macOS, which every other
+    step passed (`lints of what links no webview`).
 
 15. **A clippy allow arrives with the paragraph that earns it.** The workspace starts with
     none. `every_hatch_carries_its_reason` refuses an `allow` or `expect` with neither a
@@ -5948,34 +5975,47 @@ rather than anything decided for the project, and each is a maintainer's to reop
   of them. The daemon measured over is the suite's own binary, built as the tests are, and
   the window measured is the release profile's alone. **The hosted runners do not hold
   every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
-  named exception): in the push run and the pull request's run of 9bf24ef, the commit that
-  built every fix — the window drawn out of sight on macOS, every face asked for at once,
-  compositing off on Linux, asking again soon — each runner held every target but these,
-  each of which missed in one run at least and has no root this tree's code was found to
-  hold. **Linux** (drawn by software): the frame of a filter step at 20 and 18 ms at the
-  95th percentile and of a registries step at 23 and 25, its steps even from the first, a
-  step there being the window's own round trip, 5 to 7 ms at the median, and the frame
-  that draws it, 4 to 8, as a probe of that runner split them. **macOS** (a virtual machine
-  with no GPU of its own): cold starts at 1.90 s, held, and 2.47 s, each window's document
-  loading 1.2 to 1.6 s after its webview was made — `WebKit`'s own processes starting —
-  and in the second run its first frame 470 to 630 ms after the show; reopenings after a
-  crash at 22.3 and 224.6 ms at the median and 144.5 and 306.1 at the 95th percentile,
-  every window drawn out of sight before its show and its first frame then 150 to 320 ms
-  after the show in fifteen of twenty in the second run — a probe of the slower machine,
-  running the benchmark alone, held them at 35 to 37 and 51 to 52 ms; and the frame of a
-  filter step at 15 and 18 ms, of a registries step at 15 and 19 and of a focus change at
-  11 and 17, a step there being mostly the frame that draws it. **Windows**: cold starts at
-  3.06 and 3.90 s, the first of five each time, its webview made 2.4 and 3.4 s after the
-  window started — `WebView2` starting for the install's new folder after the gate's other
-  suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in
-  two probes that ran the benchmark alone, a freshly built binary and the system's scanner
-  kept off it or not changing nothing; and the frame of a filter step at 16.6 ms in one run
-  and 11.0 in the other, a step there being mostly the window's own round trip. **Every
-  other target held on every runner in both runs.** So `cargo xtask check --bench` passes
-  there with each of these said not applicable on the hosted runner, its numbers with it,
-  and a real machine's gate judges every one of them. Every number written above but these
-  and the ones named as the hosted runners' was measured on a development machine,
-  under its own `Xvfb`.
+  named exception). The rows were chosen from every run of the gate on them so far —
+  eight a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef and
+  3ac3345 — first from the two of 9bf24ef alone, which left out the key step on macOS,
+  sitting at its limit; each row is a target that runner missed in one of them, with no
+  root this tree's code was found to hold, and a hosted run that misses a target not
+  written reopens the table. **Linux** (drawn by software): the frame of a filter step at
+  20, 18, 15 (held) and 20 ms at the 95th percentile in the four runs since every face is
+  asked for at once, and of a registries step at 23, 25, 20 and 23, its steps even from
+  the first, a step there being the window's own round trip, 5 to 7 ms at the median, and
+  the frame that draws it, 4 to 8, as a probe of that runner split them. **macOS** (a
+  virtual machine with no GPU of its own), in the four runs of 9bf24ef and 3ac3345: cold
+  starts at 1.90 s, held, and 2.47, 3.02 and 3.97 s, each window's document loading 1.3 to
+  2.2 s after its webview was made — `WebKit`'s own processes starting — which put a show
+  past 2 s by itself in three of them, and the first frame 470 to 950 ms after the show in
+  eleven of the twenty, against three of twenty, at 700 to 783 ms, in a probe whose window
+  asked for no face at once and ran the benchmark alone, which of the two made the
+  difference not measured; the frame of a key at 16, 16 and 15 ms, held, and 10, and at 18
+  and 15, and 18 and 16, in the runs of 2d0a333 and 2f4973f — at its limit in three runs
+  and past it in two, `WebKit` there timing a step to whole milliseconds; and the frame of
+  a filter step at 15 (held), 18, 25 and 16 (held), of a registries step at 15 (held), 19,
+  26 and 20 and of a focus change at 11 (held), 17, 17 and 14 (held), a step there being
+  mostly the frame that draws it. **A reopening after a crash is no longer written**: its
+  root was in the code — the window drawn out of sight was put away at a fixed 600 ms and
+  said ready before its page had drawn (the benchmark, above) — and is fixed, so it is
+  judged there; no hosted run has measured the fix yet. **Windows**: cold starts at 3.06,
+  3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
+  the window started — `WebView2` starting for the install's new folder after the gate's
+  other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
+  one in two probes that ran the benchmark alone (0.39 and 0.64 s in one, 0.56 and 0.93 in
+  the other), a freshly built binary and the system's scanner kept off it or not changing
+  nothing; and the frame of a filter step at 16.6, 11.0, 12.3 and 16.0 ms, held at its
+  limit in the last, a step there being mostly the window's own round trip. **Every other
+  target held on every runner in every one of those runs.** So `cargo xtask check --bench`
+  passes there with each of these said not applicable on the hosted runner, its numbers
+  with it, **and a miss of one there is caught nowhere else unless a real machine of that
+  system runs the gate**: this project runs `cargo xtask check --bench` on Linux, which
+  judges Linux's two rows, and no Mac and no Windows machine, so the seven rows written for
+  macOS and Windows are judged by no gate at all — a regression in one of them passes the
+  hosted runner as not applicable, with no ceiling — until a person runs the gate on one.
+  Every number written above but these and the ones named as the hosted runners' was
+  measured on a development machine, under its own `Xvfb`.
 - **A 3D scene drawn in depth on Linux.** Every desktop is started there with
   `WebKitGTK`'s compositing mode off (`nc_platform::webview_environment`), and without it
   the engine draws a 3D scene flat: measured on `WebKitGTK` 2.52, a face set 100 pixels
@@ -5991,13 +6031,19 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hidden is drawn once out of sight before its first show (the benchmark, above): ordered
   in behind every other window, its alpha at nought, every click let through, out of
   Mission Control, `Exposé` and the window cycle, unable to become the key or the main window,
-  and put away within `OUT_OF_SIGHT_FOR` as it was. The hosted runner, which has no person
-  at it, holds that it is drawn and put away and reads back as it was, and the benchmark
-  that its first show is then in time; **what only a real Mac can confirm is a manual
-  check**: that the keyboard stays with the application that had it while the window is
-  drawn, that no Space switches and nothing is drawn in Mission Control or the window
-  cycle meanwhile, and that a window kept ready on a second display, or after the person
-  moved to another Space, is drawn there unseen and shown where the state puts it.
+  and put away as it was once its page drew a frame there, within `OUT_OF_SIGHT_FOR`. And
+  every window's webview has `WebKit`'s occlusion detection off, so a shown window's page
+  runs at its full rate wherever the window is. The hosted runner, which has no person at
+  it, holds that it is drawn and put away and reads back as it was, and the benchmark that
+  its first show is then in time; **what only a real Mac can confirm is a manual check**:
+  that the keyboard stays with the application that had it while the window is drawn, that
+  no Space switches and nothing is drawn in Mission Control or the window cycle meanwhile,
+  that a window kept ready on a second display, or after the person moved to another Space,
+  is drawn there unseen and shown where the state puts it — and **what a shown window's page
+  costs where nobody sees it**: whether its page is slowed, or runs its timers, its
+  animation frames and the prompt's caret at their full rate, once the person moves to
+  another Space, locks the screen or lets the display sleep, which `WebKit` itself no longer
+  slows (`nc_platform::webview::unoccluded`).
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as
@@ -7732,14 +7778,21 @@ judges every target on every machine but a runner GitHub hosts — known by GitH
 sign — where a target `bench::UNHELD_ON_A_HOSTED_RUNNER` writes for that runner's system is still
 measured and said, its samples and its phases with it, and a miss of it is said `not
 applicable on this hosted runner` beside what that runner measured of it
-(`ui::unheld`), rather than failing the gate. A row is a target that runner missed in either
-of the two CI runs of the commit that built every fix, with no root in the code found — each
-says both runs' numbers and the phase the time went to; **a target that held in both is
-never written, a target with a root in the code is fixed and never written, no number is
-another and no sample is dropped or taken again.** The whole table is judged on a real
-machine: a change to the desktop, the daemon's path to the interface or the kernel's shell
-runs `cargo xtask check --bench` locally before its push (Commands), where every target
-fails the gate when missed.
+(`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
+hosted run of the gate, with no root in the code found**, read across every such run so far
+— eight a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef and
+3ac3345 — each saying the numbers of the runs of the code as it stands and the phase the
+time went to. The rows were first chosen from the two runs of 9bf24ef alone, which left out
+macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
+a crash on macOS whose root was in the code; read across every run, the first is written
+and the second fixed. **A target that held in every run is never written, a target with a
+root in the code is fixed and never written, a hosted run that misses a target not written
+reopens the table, no number is another and no sample is dropped or taken again.** A real
+machine judges the rows of its own system alone: a change to the desktop, the daemon's path
+to the interface or the kernel's shell runs `cargo xtask check --bench` locally before its
+push (Commands), where every target fails the gate when missed — on Linux, the one system
+this project runs it on, so the rows of macOS and Windows are judged by no gate until a Mac
+or a Windows machine runs it (What is deliberately not claimed).
 
 ### Two tallies are not a pairing
 

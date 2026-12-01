@@ -131,8 +131,17 @@ impl Kept {
 /// second after some first shows; with it off, the page learned it was
 /// visible 3 to 5 ms after the show. And a window drawn out of sight
 /// ([`Unseen`]) is drawn only so, since a window `AppKit` counts as occluded
-/// is one `WebKit` does not draw. **What it costs**: a page whose window
-/// other windows cover is drawn as one in view.
+/// is one `WebKit` does not draw. **What it costs**: with it off, `WebKit`
+/// counts a page visible whenever its window is ordered in and its view is
+/// not hidden — its own `isViewVisible` asks the window's occlusion only
+/// while the detection is on, and never asks which Space the window is on —
+/// so a shown window's page runs as one in view, its timers, its animation
+/// frames and the prompt's caret at their full rate, wherever that window is:
+/// covered by other windows, on another Space, under a locked screen or on a
+/// display that sleeps. That is a Mac's power, spent on every window this
+/// opens, shown or drawn out of sight; whether a person's Mac slows such a
+/// page by other means is what only a person at one can check (`AGENTS.md`,
+/// What is deliberately not claimed).
 ///
 /// **The switch is `WebKit`'s own and not of its published interface**
 /// (`_setWindowOcclusionDetectionEnabled:`), so it is sent only once the
@@ -167,9 +176,19 @@ pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 /// **Why** (`NOCTUA.md §12.10`): a `WKWebView` window that was never shown
 /// makes its first drawing at its first show, which on the hosted macOS
 /// runner sometimes took 150 ms to nearly a second — the window the daemon
-/// keeps ready, measured as a reopening after a crash at 415 and 534 ms at
-/// the 95th percentile, its median 78 and 101; drawn once out of sight first,
-/// in the same job, 51 and 52 ms, its median 35 and 37.
+/// keeps ready, measured by a probe as a reopening after a crash at 415 and
+/// 534 ms at the 95th percentile, its median 78 and 101; drawn once out of
+/// sight first, in the same job, 51 and 52 ms, its median 35 and 37. **That
+/// probe's window asked for no typeface at once**, where the one that ships
+/// asks for every one (`nc_desktop::page::SCRIPT`), and ran the benchmark
+/// alone. The one that ships, after the gate's other suites, drew its first
+/// frame 514 to 752 ms after it was drawn out of sight in 38 of the 73
+/// reopenings the four CI runs that measured it showed while it was, and each
+/// show waited for that frame; where the 600 ms it was then drawn for had
+/// passed first, all 7 were drawn in time. **So the desktop puts it away once
+/// its page has drawn a frame** — every face it asked for settled first — or
+/// at a bound, and calls the window ready only then: when it is drawn is the
+/// desktop's to decide (`nc_desktop::host::draws_unseen`).
 ///
 /// **Drawn so that no person sees it, or reaches it**: unable to become the
 /// key window — and so the main one — its alpha nought, every click let

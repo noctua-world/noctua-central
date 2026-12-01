@@ -11571,6 +11571,9 @@ WEAKENINGS = [
     ("desktop_page", "SCRIPT", "the script says the word the window reads",
      "say('loaded');",
      "say('ready');"),
+    ("desktop_page", "SCRIPT", "a window drawn out of sight is said drawn once its faces settled",
+     "unseen() { document.fonts.ready.then(() => requestAnimationFrame(",
+     "unseen() { Promise.resolve().then(() => requestAnimationFrame("),
     ("desktop_page", "SCRIPT", "a control is said by the command it runs",
      "say('action ' + control.getAttribute('data-nd-action'))",
      "say('action ' + control.id)"),
@@ -11701,9 +11704,21 @@ WEAKENINGS = [
     ("desktop_host", "woken_by", "a loop waiting until later wakes at the sooner",
      "        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.min(due)),",
      "        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.max(due)),"),
+    # **And said ready only once drawn**: a window drawn out of sight is put
+    # away at its page's word that it drew, or at a bound past the latest
+    # first frame measured there, and its witness waits for it.
+    ("desktop_host", "asks_its_witness", "a window drawn out of sight is said ready only once put away",
+     "    loaded && !unseen",
+     "    loaded"),
+    ("desktop_host", "OUT_OF_SIGHT_FOR", "a page that never says it drew is waited for past the latest first frame",
+     "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);",
+     "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_millis(600);"),
     ("desktop_host", "said", "only the closed set is read from the webview",
      "        [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),",
      "        [loaded] if loaded.trim() == crate::page::LOADED => Some(Said::Loaded),"),
+    ("desktop_host", "said", "a frame drawn out of sight is read in its one shape",
+     "        [drew] if *drew == crate::page::DREW => Some(Said::Drew),",
+     "        [drew] if drew.trim() == crate::page::DREW => Some(Said::Drew),"),
     ("desktop_host", "said", "a draft is the whole of the message after its word",
      "        return Some(Said::Draft(text.to_owned()));",
      "        return Some(Said::Draft(text.trim().to_owned()));"),
@@ -13680,6 +13695,17 @@ WEAKENINGS = [
     ("bench", "summary", "a named target that missed is written not applicable here",
      "        } else if unheld.contains(&one.target) {",
      "        } else if !unheld.is_empty() {"),
+    # **And where the run is is read from its own environment**, and a
+    # target missed fails the gate unless a row excuses it there.
+    ("bench", "here", "a run is on a hosted runner only where its own environment says so",
+     "        on_a_hosted_runner(|name| std::env::var(name).ok()),",
+     "        true,"),
+    ("bench", "say_the_verdicts", "a named target is excused only where the run is on a hosted runner",
+     "        .filter_map(|one| not_applicable_here(one.target, here, rows).map(|row| (one.target, row)))",
+     "        .filter_map(|one| not_applicable_here(one.target, (here.0, true), rows).map(|row| (one.target, row)))"),
+    ("bench", "say_the_verdicts", "a target missed that no row excuses here fails the gate",
+     "                failures.push(\"a startup or response target was missed\".to_owned());",
+     ""),
     ("bench", "SAID_EACH_LINE", "the samples are said twenty to a line",
      "const SAID_EACH_LINE: usize = 20;",
      "const SAID_EACH_LINE: usize = 200;"),
@@ -13713,6 +13739,12 @@ WEAKENINGS = [
     ("check", "the_steps", "the benchmark's step stands before the audit",
      "        let tests = steps.len() - 1;",
      "        let tests = steps.len();"),
+    # **And what links no webview is linted as it is built alone**, so an
+    # item only the webview's code uses, left outside its feature, is dead
+    # there and fails the gate.
+    ("check", "the_tools_that_judge_the_whole_tree", "what links no webview is linted without the desktop's feature",
+     "                \"--package\",\n                \"nc-cli\",\n",
+     "                \"--package\",\n                \"nc-desktop\",\n"),
     # Repairs of the settings pages and the benchmark: a stale live log read
     # on, a capture's refusal drawn on it, a yes or a no as a switch, and the
     # counts the benchmark takes written once.

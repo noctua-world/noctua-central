@@ -61,13 +61,24 @@ pub(crate) const LIMIT: u64 = 1 << 20;
 /// **A ceiling per path**, so a line here admits the file it was written for
 /// and not whatever is committed at that path next: an output put in its place
 /// is refused at the ceiling as any other blob is at the limit.
-pub(crate) const ABOVE_THE_LIMIT: [(&str, u64, &str); 1] = [(
-    "xtask/src/check.rs",
-    4 << 20,
-    "hand-written source, and neither a binary nor a build output: the gate's steps and \
-     the tests that hold each of them. A pack stores each version of it as a delta of \
-     another, so a clone pays for what a commit changed in it rather than for its size",
-)];
+pub(crate) const ABOVE_THE_LIMIT: [(&str, u64, &str); 2] = [
+    (
+        "xtask/src/check.rs",
+        4 << 20,
+        "hand-written source, and neither a binary nor a build output: the gate's steps and \
+         the tests that hold each of them. A pack stores each version of it as a delta of \
+         another, so a clone pays for what a commit changed in it rather than for its size",
+    ),
+    (
+        "xtask/mutants.py",
+        2 << 20,
+        "hand-written source, and neither a binary nor a build output: the meta-gate's \
+         operators, each a weakening written beside the clause it is anchored to, which \
+         passed the limit at 1,049,956 bytes with the operators of the window drawn out of \
+         sight on macOS. A pack stores each version of it as a delta of another, so a clone \
+         pays for what a commit changed in it rather than for its size",
+    ),
+];
 
 /// The types a subject may open with: the ones the version and the changelog
 /// read (`NOCTUA.md §22.3`, `NOCTUA.md §22.4`).

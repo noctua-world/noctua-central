@@ -344,8 +344,8 @@ pub const fn webview_environment(
 /// managed, transient or stationary, one of the three — and whether it is
 /// in the window cycle, one of two.
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
-    expect(dead_code, reason = "macOS's; tested on every system")
+    all(not(all(target_os = "macos", feature = "webview")), not(test)),
+    expect(dead_code, reason = "macOS's window's alone; tested on every system")
 )]
 mod behaviour {
     /// Managed by Mission Control and Spaces as a document window is.
@@ -370,8 +370,8 @@ mod behaviour {
 /// other bit it held kept. Each of the two groups those two belong to is
 /// cleared first, since `AppKit` refuses a window two bits of one group.
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
-    expect(dead_code, reason = "macOS's; tested on every system")
+    all(not(all(target_os = "macos", feature = "webview")), not(test)),
+    expect(dead_code, reason = "macOS's window's alone; tested on every system")
 )]
 pub(crate) const fn unseen_behaviour(behaviour: usize) -> usize {
     (behaviour & !behaviour::GROUPS) | behaviour::TRANSIENT | behaviour::IGNORES_CYCLE

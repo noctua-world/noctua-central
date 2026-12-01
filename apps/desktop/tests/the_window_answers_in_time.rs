@@ -62,7 +62,10 @@
 //!   read off the file its standard error is as it grows. **On macOS each was
 //!   drawn out of sight before its first show** and put away as it was
 //!   (`nc_platform::webview::Unseen`), which the suite holds of every one of
-//!   them there and of none on any other system.
+//!   them there and of none on any other system — put away once its page
+//!   said it drew a frame there, or at its bound, and said hidden only then
+//!   (`nc_desktop::host::asks_its_witness`), so the Leader is sent there to a
+//!   window whose first drawing is done.
 //!
 //! **And where each cold start's and each reopening after a crash's time
 //! went**: the window's own moments, which it says with `--bench`
@@ -131,9 +134,9 @@ const PHASES: &str = "phases.tsv";
 /// `starting` — and its kernel running, for a cold start; then the window's
 /// own moments (`nc_desktop::bench::Moment`) and the Leader's command sent,
 /// in between; and last its first frame drawn once shown.
-const PHASED: [&str; 11] = [
-    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "seen", "tapped", "shown",
-    "framed",
+const PHASED: [&str; 12] = [
+    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "drew", "seen", "tapped",
+    "shown", "framed",
 ];
 
 /// The one test, by the name the harness filters it with.
@@ -849,7 +852,11 @@ fn moments(lines: &[String]) -> std::collections::BTreeMap<String, u64> {
 /// no earlier than the one before on the window's own clock, and drawn out of
 /// sight and put away before the show where `unseen` asks it, and never
 /// where it does not — for the sample `which`; and each as a phase, in
-/// microseconds from `zero`, the sample's zero on the same clock.
+/// microseconds from `zero`, the sample's zero on the same clock. **Its page
+/// saying it drew a frame out of sight** is said where it came before the
+/// window was put away, and never where no window is drawn out of sight; a
+/// page that never said it, its window put away at its bound, has the time it
+/// went to said by `seen` alone.
 // allow-logging: `window_phases` hands back the names of phases written as literals in this file
 fn window_phases(
     which: &str,
@@ -858,8 +865,15 @@ fn window_phases(
     unseen: Option<bool>,
 ) -> Vec<(&'static str, u64)> {
     let mut said = Vec::new();
-    for phase in ["start", "made", "loaded", "unseen", "seen", "shown"] {
+    for phase in ["start", "made", "loaded", "unseen", "drew", "seen", "shown"] {
         let at = marks.get(phase).copied();
+        if phase == "drew" {
+            assert!(
+                at.is_none() || unseen != Some(false),
+                "{which}: a page said it drew out of sight on a system that draws no window \
+                 so, and said {marks:?}"
+            );
+        }
         if let Some(drawn) = unseen.filter(|_| phase == "unseen" || phase == "seen") {
             assert_eq!(
                 at.is_some(),
@@ -871,7 +885,7 @@ fn window_phases(
         }
         let Some(at) = at else {
             assert!(
-                phase == "unseen" || phase == "seen",
+                phase == "unseen" || phase == "drew" || phase == "seen",
                 "{which}: the window never said its moment `{phase}`, only {marks:?}"
             );
             continue;

@@ -5650,7 +5650,8 @@ fn unjudged_citations(unjudged: usize, above: &crate::sections::Above) {
 /// are errors at the gate and nowhere else.
 const DENY_RUSTDOC_WARNINGS: (&str, &str) = ("RUSTDOCFLAGS", "-D warnings");
 
-/// The three tools the gate runs over the whole tree, in the order it runs them.
+/// The three tools the gate runs over the whole tree, in the order it runs them
+/// — and clippy once more, over what links no webview, built as it ships.
 ///
 /// Lifted out of `workspace`, which crosses clippy's line limit with it inline.
 // allow-logging: `the_tools_that_judge_the_whole_tree` hands back a list of names written in this file
@@ -5742,6 +5743,32 @@ fn the_tools_that_judge_the_whole_tree() -> Vec<(&'static str, Vec<&'static str>
                 // unit it documents, which is the only account of what rustdoc
                 // was asked to cover that survives a warm `target/`.
                 "--message-format=json-render-diagnostics",
+            ],
+        ),
+        // **And what links no webview, linted as it is built alone.** The lint
+        // above unifies every member's features, so `nc-platform` is linted
+        // with the `webview` feature the desktop turns on, and an item the
+        // feature's code alone uses, left outside it, is dead only where the
+        // crate is built without it — for the daemon and the CLI, which link
+        // no webview. Measured: the Objective-C half of
+        // `crates/nc-platform/src/macos.rs` outside the feature gave 21 dead
+        // items building `nc-platform` alone for `aarch64-apple-darwin`, which
+        // the workspace's lint and every suite passed; and an item planted so
+        // on Linux fails this step there as `never used`. Libraries and
+        // binaries alone, as they ship: their tests' dev-dependencies would
+        // bring the feature back.
+        (
+            "lints of what links no webview",
+            vec![
+                "clippy",
+                "--package",
+                "nc-daemon",
+                "--package",
+                "nc-cli",
+                "--locked",
+                "--",
+                "-D",
+                "warnings",
             ],
         ),
     ]
@@ -11575,7 +11602,7 @@ fn the_sentences_after(text: &str, needle: &str, field: &str) -> Vec<String> {
 /// `// **The forty-one` line followed by four beginning `is`, `one`, `put` and
 /// `the`. Prose above the rows is not reordered.
 #[cfg(test)]
-const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 838] = [
+const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 839] = [
     // The workflows' bounds: their remedies, the release job's steps as
     // `THE_RELEASE_STEPS` writes them, the environment and the line that hands
     // the token on, a step's words when it is missing, and the clean line.
@@ -12387,6 +12414,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 838] = [
     "a line saying it was {made} {by} an agent",
     "a link to {site}, an agent's site",
     "hand-written source, and neither a binary nor a build output: the gate's steps and the tests that hold each of them. A pack stores each version of it as a delta of another, so a clone pays for what a commit changed in it rather than for its size",
+    "hand-written source, and neither a binary nor a build output: the meta-gate's operators, each a weakening written beside the clause it is anchored to, which passed the limit at 1,049,956 bytes with the operators of the window drawn out of sight on macOS. A pack stores each version of it as a delta of another, so a clone pays for what a commit changed in it rather than for its size",
     "history",
     "the pull request's body",
     "the pull request's head and base",
@@ -12431,16 +12459,18 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 838] = [
     "not applicable on this hosted runner ({SYSTEM}): {text}",
     // What each hosted runner measured of a target it cannot hold, said
     // beside the target it names (`bench::UNHELD_ON_A_HOSTED_RUNNER`).
-    "20.0 ms in the push run and 18.0 in the pull request's, of 9bf24ef, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
-    "23.0 ms in the push run and 25.0 in the pull request's, of 9bf24ef, no step slowed by a face since every face is asked for at once; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
-    "1897.1 ms in the push run, held, and 2473.4 in the pull request's, of 9bf24ef: each window's document loaded 1.2 to 1.6 s after its webview was made, WebKit's own processes starting on the virtual machine, and in the second run the first frame came 470 to 630 ms after the show",
-    "22.3 ms in the push run, held, and 224.6 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
-    "144.5 ms in the push run, held, and 306.1 in the pull request's, of 9bf24ef: every window was drawn out of sight before its show, and the first frame came 150 to 320 ms after the show in fifteen of twenty in the second run, against 7 to 25 ms in eighteen of twenty in the first",
-    "15.0 ms in the push run, held, and 18.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
-    "15.0 ms in the push run, held, and 19.0 in the pull request's, of 9bf24ef; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
-    "11.0 ms in the push run, held, and 17.0 in the pull request's, of 9bf24ef; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
-    "3061.6 ms in the push run and 3904.7 in the pull request's, of 9bf24ef, the first of five each time: its webview took 2.4 and 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.6 s for a first one in two probes that ran the benchmark alone",
-    "16.6 ms in the push run and 11.0, held, in the pull request's, of 9bf24ef; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+    "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+    "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+    "1897.1 (held), 2473.4, 3018.3 and 3968.9 ms in the four CI runs of 9bf24ef and 3ac3345: each window's document loaded 1.3 to 2.2 s after its webview was made, WebKit's own processes starting on the virtual machine, which put a show past 2 s by itself in three of them; and the first frame came 470 to 950 ms after the show in eleven cold starts of the twenty, against three of twenty, at 700 to 783, in a probe whose window asked for no face at once and ran the benchmark alone, which of the two making the difference not measured",
+    "18.0 and 15.0 ms in the CI runs of 2d0a333, 18.0 and 16.0 in those of 2f4973f, 10.0 and 16.0 in those of 9bf24ef, and 16.0 and 15.0 in those of 3ac3345, so at its limit in three and past it in two, WebKit there timing a step to whole milliseconds; a key there is mostly the frame that draws it, 6 to 8 ms at the median and 13 to 15 at the 95th percentile, as a probe of that runner split them",
+    "15.0 (held), 18.0, 25.0 and 16.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "15.0 (held), 19.0, 26.0 and 20.0 ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "11.0 (held), 17.0, 17.0 and 14.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
+    "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
+    "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+    // The second lint's label, said `ok` or failed by `workspace` as each
+    // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
+    "lints of what links no webview",
 ];
 
 /// Every string literal in `code`, with the byte offset of its contents.
@@ -20301,13 +20331,13 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 250, 15),
+        ("desktop/host.rs", 253, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
-        ("desktop/page.rs", 23, 1),
+        ("desktop/page.rs", 25, 1),
         ("desktop/pages.rs", 144, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
@@ -20512,7 +20542,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 68, 3),
+        ("xtask/bench.rs", 71, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -23324,8 +23354,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 968 scratches this tree
-    /// builds, 880 of the 968 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 969 scratches this tree
+    /// builds, 881 of the 969 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23391,7 +23421,7 @@ mod the_frozen_path_rule {
     /// uncancellable — a guarded test deleted and an unguarded one written in
     /// its place moves the second while the first does not.
     #[cfg(test)]
-    const BUILDS_A_SCRATCH: [(&str, usize, usize); 78] = [
+    const BUILDS_A_SCRATCH: [(&str, usize, usize); 79] = [
         ("cli/checkouts.rs", 6, 6),
         ("cli/chosen.rs", 6, 6),
         ("cli/client.rs", 1, 1),
@@ -23461,6 +23491,7 @@ mod the_frozen_path_rule {
         ("nc-platform/x11.rs", 10, 10),
         ("nc-policy/the_denial_gate_fires.rs", 87, 87),
         ("nc-prune/in_sqlite.rs", 15, 15),
+        ("xtask/bench.rs", 1, 1),
         ("xtask/build.rs", 9, 9),
         ("xtask/check.rs", 44, 32),
         ("xtask/corpus.rs", 15, 15),
@@ -26502,7 +26533,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27118;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27130;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26521,7 +26552,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9177;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9178;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26538,7 +26569,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3148;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3149;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26555,7 +26586,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [501, 59, 93, 96, 132];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 59, 93, 97, 131];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26572,7 +26603,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35700;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35748;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26590,7 +26621,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1175;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1178;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26626,8 +26657,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1175 of 35,700 are accepted by the first-line
-    /// rule alone, and 881 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1178 of 35,748 are accepted by the first-line
+    /// rule alone, and 884 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26648,8 +26679,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **501 ascending sorts, 59 descending, 93
-    /// swaps, 96 rotations and 132 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 59 descending, 93
+    /// swaps, 97 rotations and 131 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26659,7 +26690,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3148 of
+    /// this tree offers, **3149 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -27604,7 +27635,8 @@ mod the_frozen_path_rule {
         );
     }
 
-    /// The three tools that judge the whole tree, by name and by argument.
+    /// The three tools that judge the whole tree, by name and by argument —
+    /// and clippy again over what links no webview, built as it ships.
     ///
     /// **Without this, a whole step could be deleted and the console barely
     /// change.** `the_tools_that_judge_the_whole_tree` returns `(label, args)`
@@ -27640,7 +27672,7 @@ mod the_frozen_path_rule {
             .iter()
             .map(|(label, args)| (*label, args.join(" ")))
             .collect();
-        let expected: [(&str, &str); 3] = [
+        let expected: [(&str, &str); 4] = [
             ("formatting", "fmt --verbose --all --check"),
             (
                 "lints",
@@ -27651,6 +27683,10 @@ mod the_frozen_path_rule {
                 "documentation",
                 "doc --workspace --no-deps --document-private-items --all-features \
                  --locked --message-format=json-render-diagnostics",
+            ),
+            (
+                "lints of what links no webview",
+                "clippy --package nc-daemon --package nc-cli --locked -- -D warnings",
             ),
         ];
         assert_eq!(named.len(), expected.len(), "a tool was added or removed");
@@ -29282,7 +29318,7 @@ mod the_frozen_path_rule {
     /// compiles — and not a queue of gaps. What it is not is the verdict census
     /// beside it, which knows *where* a verdict is said; a sentence belongs
     /// there when a reader of the code could not tell the two apart.
-    const THE_REST_IT_SAYS: usize = 838;
+    const THE_REST_IT_SAYS: usize = 839;
 
     /// The `{` that opens the block a byte offset sits in.
     ///
@@ -39268,7 +39304,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4036] = [
+    static OPERATORS: [(&str, &str, &str); 4044] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54100,6 +54136,11 @@ Options:
         (
             "desktop_page",
             "SCRIPT",
+            "a window drawn out of sight is said drawn once its faces settled",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
             "a control is said by the command it runs",
         ),
         ("desktop_page", "SCRIPT", "the prompt's text is said whole"),
@@ -54293,8 +54334,23 @@ Options:
         ),
         (
             "desktop_host",
+            "asks_its_witness",
+            "a window drawn out of sight is said ready only once put away",
+        ),
+        (
+            "desktop_host",
+            "OUT_OF_SIGHT_FOR",
+            "a page that never says it drew is waited for past the latest first frame",
+        ),
+        (
+            "desktop_host",
             "said",
             "only the closed set is read from the webview",
+        ),
+        (
+            "desktop_host",
+            "said",
+            "a frame drawn out of sight is read in its one shape",
         ),
         (
             "desktop_host",
@@ -57167,6 +57223,21 @@ Options:
         ),
         (
             "bench",
+            "here",
+            "a run is on a hosted runner only where its own environment says so",
+        ),
+        (
+            "bench",
+            "say_the_verdicts",
+            "a named target is excused only where the run is on a hosted runner",
+        ),
+        (
+            "bench",
+            "say_the_verdicts",
+            "a target missed that no row excuses here fails the gate",
+        ),
+        (
+            "bench",
             "SAID_EACH_LINE",
             "the samples are said twenty to a line",
         ),
@@ -57203,6 +57274,11 @@ Options:
             "check",
             "the_steps",
             "the benchmark's step stands before the audit",
+        ),
+        (
+            "check",
+            "the_tools_that_judge_the_whole_tree",
+            "what links no webview is linted without the desktop's feature",
         ),
         (
             "desktop_pages",

@@ -94,6 +94,20 @@ pub const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self
 /// links have loaded, through the webview's message channel.
 pub const LOADED: &str = "loaded";
 
+/// The word the document's script says once its window, drawn out of sight
+/// before its first show (`crate::host::draws_unseen`), has drawn a frame
+/// with every typeface the page asked for settled before it — asked by
+/// `window.noctua.unseen`, through the webview's message channel.
+///
+/// **Said once the page could be shown as it was drawn**: the faces fail
+/// and the page is laid out again at each failure ([`SCRIPT`]), and two
+/// animation frames after they settled the first has been drawn, so a show
+/// after it waits for no first drawing. The window is put away, and said
+/// hidden and ready, at this word or at a bound — never before it, which is
+/// when a show was measured waiting half a second on the hosted macOS
+/// runner (`NOCTUA.md §12.10`).
+pub const DREW: &str = "drew";
+
 /// The word the document's script says the page's scale with: how many
 /// device pixels one CSS pixel is, in thousandths, written after it.
 pub const SCALE: &str = "scale";
@@ -107,12 +121,12 @@ pub const ACTION: &str = "action";
 pub const DRAFT: &str = "draft";
 
 /// The document's own script: what the page says ([`LOADED`], [`SCALE`],
-/// [`ACTION`] and [`DRAFT`], and the keys, the lists, the focus and what the
-/// system's own pointer is over), and `window.noctua`'s calls, `draw`,
-/// `draft`, `keys`, `held`, `focus`, `shown`, `asks`, `seats` and `witness`,
-/// which bring the page to the state, tell it the keys in force, that its
-/// window was shown and the seats that are not the system's own, and ask it
-/// what it shows.
+/// [`ACTION`], [`DRAFT`] and [`DREW`], and the keys, the lists, the focus and
+/// what the system's own pointer is over), and `window.noctua`'s calls,
+/// `draw`, `draft`, `keys`, `held`, `focus`, `shown`, `unseen`, `asks`,
+/// `seats` and `witness`, which bring the page to the state, tell it the keys
+/// in force, that its window was shown or drawn out of sight and the seats
+/// that are not the system's own, and ask it what it shows.
 ///
 /// **Its size is said whenever it changes**, once it has loaded and at each
 /// resize: `viewport` and its width and height in CSS pixels, which the
@@ -638,6 +652,7 @@ pub const SCRIPT: &str = r"(() => {
       }
     },
     shown() { since = performance.now(); },
+    unseen() { document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew')))); },
     root(lang, mode) {
       document.documentElement.setAttribute('lang', lang);
       document.documentElement.setAttribute('data-theme', mode);
@@ -942,7 +957,7 @@ pub(crate) mod tests {
     use nc_channel::Channel;
     use noctua_design::model::{Mode, Palette};
 
-    use super::{ACTION, DRAFT, ENHANCES, LOADED, POLICY, SCALE, SCRIPT, document};
+    use super::{ACTION, DRAFT, DREW, ENHANCES, LOADED, POLICY, SCALE, SCRIPT, document};
     use crate::assets::{Answered, answer};
     use crate::footer::{Context, View, markup, view};
     use crate::theme::Theme;
@@ -1254,6 +1269,20 @@ pub(crate) mod tests {
             SCRIPT.find("activate(pressed);") < SCRIPT.find("say('action ' +"),
             "a press of a surface's control is said as an action"
         );
+    }
+
+    /// Asked while its window is drawn out of sight, the script says it drew
+    /// a frame there once every face it asked for settled — failed, as each
+    /// does while none is served — two animation frames on, the first of them
+    /// drawn by then, and says it in the word the window reads.
+    #[test]
+    fn the_script_says_it_drew_out_of_sight_once_every_face_settled() {
+        let asked = format!(
+            "unseen() {{ document.fonts.ready.then(() => requestAnimationFrame(() => \
+             requestAnimationFrame(() => say('{DREW}')))); }},"
+        );
+        assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
+        assert_eq!(DREW, "drew");
     }
 
     /// The script says the words the window reads — the scale, that the

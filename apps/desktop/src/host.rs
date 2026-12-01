@@ -184,6 +184,10 @@ pub const TITLE: &str = "Noctua";
 pub enum Said {
     /// `loaded`: the document and every sheet it links have loaded.
     Loaded,
+    /// `drew`: the page drew a frame while its window was drawn out of
+    /// sight, every face it asked for settled before it — said once, asked
+    /// by `window.noctua.unseen` ([`draws_unseen`]).
+    Drew,
     /// `scale <thousandths>`: how many device pixels one CSS pixel of the
     /// page is, in thousandths.
     Scale(u32),
@@ -816,6 +820,7 @@ pub fn said(message: &str) -> Option<Said> {
         ["answer", serial, "confirm"] => number(serial).map(|serial| Said::Answer(serial, true)),
         ["answer", serial, "decline"] => number(serial).map(|serial| Said::Answer(serial, false)),
         [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),
+        [drew] if *drew == crate::page::DREW => Some(Said::Drew),
         [scale, thousandths] if *scale == crate::page::SCALE => {
             number(thousandths).map(Said::Scale)
         }
@@ -1353,11 +1358,32 @@ impl Showing {
     }
 }
 
-/// How long a window is drawn out of sight before it is put away, unless a
-/// show comes first: what the probes on the hosted macOS runner drew it for,
-/// and measured a window kept hidden then shown at 47 to 52 ms at the 95th
-/// percentile of twenty reopenings after a crash.
-pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_millis(600);
+/// The longest a window is drawn out of sight before it is put away, where
+/// its page never says it drew a frame there ([`Said::Drew`]) and no show
+/// comes first: a bound, counted from the moment it was drawn out of sight,
+/// for a page that cannot say it.
+///
+/// **Put away by its page's word, and by this only past it** (`NOCTUA.md
+/// §12.10`). Put away at a fixed 600 ms — what the probes on the hosted macOS
+/// runner drew it for — the window that ships, whose page asks for every face
+/// at once, was said ready before it had drawn: across the four CI runs that
+/// measured it, its first frame came 514 to 752 ms after it was drawn out of
+/// sight in 38 of the 73 reopenings after a crash shown while it was, and each
+/// of those shows waited for it, at 144 to 414 ms; the 7 shown once the 600 ms
+/// had passed took 35 to 43. Two seconds is more than twice the latest of
+/// those first frames.
+pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);
+
+/// Whether a window's page is asked what it shows, for a test's install:
+/// once its document has `loaded`, and never while its window is drawn out
+/// of sight (`unseen`) — **a window is said hidden and ready only once it
+/// was drawn**, so a press the witness lets through meets a window whose
+/// first drawing is done; a witness asked meanwhile is asked as it is put
+/// away.
+#[must_use]
+pub const fn asks_its_witness(loaded: bool, unseen: bool) -> bool {
+    loaded && !unseen
+}
 
 /// Whether a window kept hidden is to be drawn out of sight now
 /// (`NOCTUA.md §12.10`, `nc_platform::webview::Unseen`): one whose webview
@@ -2063,6 +2089,7 @@ impl Watched {
             | Said::Activate { .. }
             | Said::Page(_)
             | Said::Seen(_)
+            | Said::Drew
             | Said::Bench(_) => {}
             Said::Answer(..) => self.answered = true,
         }
@@ -3709,12 +3736,15 @@ impl Running<'_> {
     }
 
     /// The page asked what it shows, for a test's install, once its document
-    /// has loaded — and, while the first frame after a show is still to be
-    /// said for the benchmark, once it has been.
+    /// has loaded and while its window is not drawn out of sight
+    /// ([`asks_its_witness`]) — and, while the first frame after a show is
+    /// still to be said for the benchmark, once it has been.
     fn witness(&mut self, opened: &Opened) {
         if let Some(framing @ (Framing::Asked | Framing::Owed)) = self.bench.as_mut() {
             *framing = Framing::Owed;
-        } else if self.witness.is_some() && self.showing.is_loaded() {
+        } else if self.witness.is_some()
+            && asks_its_witness(self.showing.is_loaded(), opened.unseen.is_some())
+        {
             opened.send(vec!["window.noctua.witness();".to_owned()]);
         }
     }
@@ -3936,8 +3966,10 @@ impl Running<'_> {
 
     /// The window drawn out of sight once, where it is to be now
     /// ([`draws_unseen`]) — on macOS alone, whose webview it is drawn by
-    /// (`nc_platform::webview::Unseen`) — and put away at
-    /// [`OUT_OF_SIGHT_FOR`], or as a show comes ([`Running::shows`]).
+    /// (`nc_platform::webview::Unseen`) — and its page asked to say when it
+    /// has drawn a frame there (`window.noctua.unseen`); put away once it
+    /// said so ([`Running::drew`]), at [`OUT_OF_SIGHT_FOR`] at the latest, or
+    /// as a show comes ([`Running::shows`]).
     fn out_of_sight(&mut self, opened: &mut Opened) {
         if !draws_unseen(self.showing, opened.unoccluded) {
             return;
@@ -3946,7 +3978,22 @@ impl Running<'_> {
         if let Some(unseen) = nc_platform::webview::Unseen::drawn(&opened.window) {
             opened.unseen = Some((unseen, Instant::now()));
             self.came(crate::bench::Moment::Unseen);
+            opened.send(vec!["window.noctua.unseen();".to_owned()]);
         }
+    }
+
+    /// The page said it drew a frame while its window was drawn out of sight
+    /// ([`Said::Drew`]): the window put away, as it was, and a test's install
+    /// told what it shows — **the window said hidden and ready only now**,
+    /// its first drawing done. A word that comes once the window was put
+    /// away — at [`OUT_OF_SIGHT_FOR`], or by a show — changes nothing.
+    fn drew(&mut self, opened: &mut Opened) {
+        if opened.unseen.is_none() {
+            return;
+        }
+        self.came(crate::bench::Moment::Drew);
+        self.in_sight(opened);
+        self.witness(opened);
     }
 
     /// The window drawn out of sight put away, as it was; a run with
@@ -3962,7 +4009,9 @@ impl Running<'_> {
     }
 
     /// The window drawn out of sight put away once it has been for
-    /// [`OUT_OF_SIGHT_FOR`]; when the loop is to wake for it, while it is.
+    /// [`OUT_OF_SIGHT_FOR`] — its page not having said it drew a frame — and
+    /// a test's install told what it shows; when the loop is to wake for it,
+    /// while it is.
     fn out_of_sight_until(&mut self, opened: &mut Opened) -> Option<Instant> {
         let since = opened.unseen.as_ref().map(|(_, since)| *since)?;
         if since.elapsed() >= OUT_OF_SIGHT_FOR {
@@ -4348,6 +4397,7 @@ impl Running<'_> {
             } => self.activate(&surface, &node, &typed),
             Said::Choose(List::Shortcuts, _)
             | Said::Loaded
+            | Said::Drew
             | Said::Scale(_)
             | Said::Action(_)
             | Said::Draft(_)
@@ -4440,6 +4490,7 @@ impl Running<'_> {
         match event {
             Event::UserEvent(Arrived::Said { said, .. }) => match said {
                 Said::Loaded => self.loaded(opened),
+                Said::Drew => self.drew(opened),
                 Said::Scale(thousandths) => {
                     opened.fit(thousandths);
                     self.witness(opened);
@@ -4747,8 +4798,9 @@ pub(crate) mod tests {
     use nc_schema::keys::Key;
 
     use super::{
-        Ask, Said, Showing, Windowed, Witnessed, asked_anew, at_least, draws_unseen, fitted,
-        hover_said, least, said, shown, this_window, within, witnessed_line, woken_by,
+        Ask, OUT_OF_SIGHT_FOR, Said, Showing, Windowed, Witnessed, asked_anew, asks_its_witness,
+        at_least, draws_unseen, fitted, hover_said, least, said, shown, this_window, within,
+        witnessed_line, woken_by,
     };
     use crate::drawer::List;
     use crate::footer::Action;
@@ -4890,6 +4942,26 @@ pub(crate) mod tests {
         shown_first.drawn();
         shown_first.want(false);
         assert!(!draws_unseen(shown_first, true), "shown once, then hidden");
+    }
+
+    /// A window's page is asked what it shows once its document loaded and
+    /// never while its window is drawn out of sight, so a window is said
+    /// hidden and ready only once its first drawing is done; and a window
+    /// whose page never says it drew is put away at a bound past the latest
+    /// first frame the hosted macOS runner drew out of sight, 752 ms.
+    #[test]
+    fn a_window_drawn_out_of_sight_is_said_ready_only_once_put_away() {
+        assert!(
+            asks_its_witness(true, false),
+            "loaded, not drawn out of sight"
+        );
+        assert!(!asks_its_witness(true, true), "drawn out of sight still");
+        assert!(!asks_its_witness(false, false), "its document not loaded");
+        assert!(!asks_its_witness(false, true), "neither");
+        assert!(
+            OUT_OF_SIGHT_FOR >= 2 * core::time::Duration::from_millis(752),
+            "{OUT_OF_SIGHT_FOR:?}"
+        );
     }
 
     /// The loop is woken by what is due at the latest: a wait for an event
@@ -5114,6 +5186,7 @@ pub(crate) mod tests {
     #[test]
     pub(crate) fn only_the_closed_set_is_read_from_the_webview() {
         assert_eq!(said(crate::page::LOADED), Some(Said::Loaded));
+        assert_eq!(said(crate::page::DREW), Some(Said::Drew));
         assert_eq!(
             said("first-frame 1 2 3 255"),
             Some(Said::FirstFrame([1, 2, 3, 255]))
@@ -5156,6 +5229,12 @@ pub(crate) mod tests {
             "ready",
             "loaded\n",
             "loaded loaded",
+            "Drew",
+            "drew ",
+            " drew",
+            "drew 1",
+            "drew\n",
+            "drawn",
             "first-frame 1 2 3",
             "first-frame 1 2 3 4 5",
             "first-frame 1 2 3 256",
