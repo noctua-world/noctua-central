@@ -20336,26 +20336,26 @@ mod the_frozen_path_rule {
         ("desktop/assets.rs", 21, 3),
         ("desktop/bench.rs", 35, 3),
         ("desktop/client.rs", 33, 1),
-        ("desktop/commands.rs", 35, 6),
-        ("desktop/drawer.rs", 66, 4),
+        ("desktop/commands.rs", 42, 6),
+        ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
-        ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 256, 15),
+        ("desktop/footer.rs", 103, 4),
+        ("desktop/host.rs", 272, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
-        ("desktop/page.rs", 25, 1),
-        ("desktop/pages.rs", 144, 3),
+        ("desktop/page.rs", 26, 1),
+        ("desktop/pages.rs", 151, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
-        ("desktop/sidebar.rs", 14, 2),
+        ("desktop/sidebar.rs", 17, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 68, 8),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
-        ("desktop/the_window_draws_its_pages.rs", 36, 3),
+        ("desktop/the_window_draws_its_pages.rs", 44, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -26542,7 +26542,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27363;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27457;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26561,7 +26561,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9292;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9346;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26578,7 +26578,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3192;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3213;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [508, 59, 94, 98, 131];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [508, 59, 94, 98, 130];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 36136;
+    const THE_REARRANGEMENTS_JUDGED: usize = 36331;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26630,7 +26630,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1185;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1184;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26666,8 +26666,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1185 of 36,136 are accepted by the first-line
-    /// rule alone, and 890 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1184 of 36,331 are accepted by the first-line
+    /// rule alone, and 889 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26689,7 +26689,7 @@ mod the_frozen_path_rule {
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
     /// [`THE_RESIDUAL_BY_SHAPE`] — **508 ascending sorts, 59 descending, 94
-    /// swaps, 98 rotations and 131 reversals** — so the reversal is one of its
+    /// swaps, 98 rotations and 130 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26699,7 +26699,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3192 of
+    /// this tree offers, **3213 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39313,7 +39313,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4094] = [
+    static OPERATORS: [(&str, &str, &str); 4123] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54291,6 +54291,16 @@ Options:
             "a row of the info line one line tall does not wrap",
         ),
         (
+            "desktop_footer",
+            "scrolls",
+            "each page's place is told again after a redraw",
+        ),
+        (
+            "desktop_footer",
+            "loaded",
+            "each page's place is told once the document loaded",
+        ),
+        (
             "desktop_theme",
             "chosen",
             "the system's mode is the one the system prefers",
@@ -54448,6 +54458,21 @@ Options:
             "the keys are heard first, in the capture phase",
         ),
         (
+            "desktop_page",
+            "SCRIPT",
+            "Esc on the prompt is said only while it walks the command list",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a scroll of a box's own doing says nothing",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a box is put where its page is once the window tells it",
+        ),
+        (
             "desktop_keys",
             "pressed",
             "a press without the keyboard is a tap at once",
@@ -54476,8 +54501,33 @@ Options:
         ("desktop_keys", "blurred", "losing the keyboard ends a hold"),
         (
             "desktop_commands",
-            "found",
+            "marked",
             "a word colours only the name the row shows",
+        ),
+        (
+            "desktop_commands",
+            "marked",
+            "a word on the field the second line is marks it there",
+        ),
+        (
+            "desktop_commands",
+            "marked",
+            "a field a word matched elsewhere is drawn after the line",
+        ),
+        (
+            "desktop_commands",
+            "marked",
+            "a field drawn after the line stands behind the mark between",
+        ),
+        (
+            "desktop_commands",
+            "marked",
+            "a field two words matched is drawn once",
+        ),
+        (
+            "desktop_commands",
+            "marked",
+            "a second line no word marks carries no hits",
         ),
         (
             "desktop_commands",
@@ -54550,6 +54600,16 @@ Options:
             "view",
             "the direction control is the leader menu's alone",
         ),
+        (
+            "desktop_drawer",
+            "command_row",
+            "a command's row draws why it is listed after its line",
+        ),
+        (
+            "desktop_drawer",
+            "view",
+            "the drawer's content scrolls its page only while it shows no list of the prompt's",
+        ),
         ("desktop_drawer", "view", "a tabs rail needs two pages open"),
         (
             "desktop_drawer",
@@ -54601,6 +54661,26 @@ Options:
             "desktop_sidebar",
             "view",
             "the keyboard's entry is the seat's selection",
+        ),
+        (
+            "desktop_sidebar",
+            "view",
+            "the prompt's text filters the list while the sidebar is shown",
+        ),
+        (
+            "desktop_sidebar",
+            "view",
+            "a list the text leaves empty says nothing matches",
+        ),
+        (
+            "desktop_sidebar",
+            "listed",
+            "a hidden sidebar offers a send no row",
+        ),
+        (
+            "desktop_sidebar",
+            "walk",
+            "the sidebar's row walked is the one marked",
         ),
         (
             "desktop_sidebar",
@@ -57026,6 +57106,11 @@ Options:
             "a workspace area holding a surface is named by its own text",
         ),
         (
+            "desktop_surface",
+            "TheWorkspace",
+            "the workspace area says the page it scrolls",
+        ),
+        (
             "desktop_pages",
             "settings_of",
             "a setting is a set whose read the registry holds",
@@ -57624,6 +57709,21 @@ Options:
             "an entry's name is coloured by the words that matched it",
         ),
         (
+            "desktop_pages",
+            "filtered",
+            "a list a page shows is filtered by the prompt's text",
+        ),
+        (
+            "desktop_pages",
+            "filters",
+            "a text of a word filters a list",
+        ),
+        (
+            "desktop_pages",
+            "walk",
+            "a page's row walked is the one marked",
+        ),
+        (
             "desktop_host",
             "typed_by",
             "a page's list is filtered by the prompt's text while it asks for nothing",
@@ -57635,13 +57735,53 @@ Options:
         ),
         (
             "desktop_host",
-            "sent_asks",
-            "a send on a page the prompt filters runs what the page opens",
+            "chosen_in",
+            "a send on a list the prompt filters runs what choosing its row runs",
         ),
         (
-            "desktop_pages",
-            "sent_on",
-            "a send on the registries page opens the entry drawn whole",
+            "desktop_host",
+            "sent_asks",
+            "a text left with no row in the lists it filters sends nothing",
+        ),
+        (
+            "desktop_host",
+            "walked",
+            "the row the keyboard walked to is the one a send opens",
+        ),
+        (
+            "desktop_host",
+            "walked",
+            "else the first row of the first list holding one",
+        ),
+        (
+            "desktop_host",
+            "declared",
+            "a surface in front declares its title to the modeline",
+        ),
+        (
+            "desktop_host",
+            "scroll_said",
+            "a scroll is said only for a page the window draws",
+        ),
+        (
+            "desktop_host",
+            "scroll_said",
+            "a place said once is not said again",
+        ),
+        (
+            "desktop_host",
+            "scrolled_pages",
+            "a drawer collapsed or showing the prompt's list scrolls no page",
+        ),
+        (
+            "desktop_host",
+            "scrolls_told",
+            "the page is told each page's place as the window holds it",
+        ),
+        (
+            "desktop_host",
+            "said",
+            "a scroll is said within what `page.scroll` takes",
         ),
         ("desktop_bench", "began", "a run says the process it is"),
         (
@@ -57684,6 +57824,11 @@ Options:
             "desktop_pages",
             "found",
             "how many entries a text finds is every one it found",
+        ),
+        (
+            "desktop_pages",
+            "lists",
+            "the registries page's list holds the entries it found",
         ),
         (
             "desktop_pages",

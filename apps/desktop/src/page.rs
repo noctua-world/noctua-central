@@ -346,6 +346,20 @@ pub const DRAFT: &str = "draft";
 /// not keep. **Kept while the faces are not served**: once they are, this
 /// would fetch every one of them, the subsets of three CJK families among
 /// them.
+///
+/// **How far a page is scrolled is said once a scroll settles, and drawn as
+/// the state holds it** (`NOCTUA.md §12.1`): a box that says which page it
+/// scrolls (`data-noctua-scrolls` — the workspace area, the drawer's
+/// content, the registries page's list) says `scroll`, the page and its
+/// whole pixels from the top, once no scroll of it has come for 150 ms — a
+/// scroll of its own doing, to where it was put, says nothing — and
+/// `scrolled` puts every such box where the window says its page is, after
+/// each draw and at each resize: a box given another page goes to that
+/// page's place, what a person's scroll of it had yet to settle forgotten,
+/// one whose place moved goes to it, and one too short to reach it yet is
+/// put there again at the next draw or resize, until a person scrolls it.
+/// A box is never moved while a person's scroll of its page has not
+/// settled; the place it settles at is said, and wins.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
@@ -459,6 +473,37 @@ pub const SCRIPT: &str = r"(() => {
   document.addEventListener('nd-option-active', (event) => {
     if (event.detail.value !== null) say('active ' + event.detail.name + ' ' + event.detail.value);
   });
+  const PAGE_BOXES = '[data-noctua-scrolls]';
+  const SETTLES = 150;
+  const placed = new WeakMap();
+  const settling = new WeakMap();
+  let scrolls = {};
+  const topOf = (element) => Math.max(0, Math.round(element.scrollTop));
+  const putBox = (element) => {
+    const page = element.getAttribute('data-noctua-scrolls');
+    const to = scrolls[page] || 0;
+    const held = placed.get(element);
+    if (held && held.page === page && (held.moving || (held.to === to && held.at === to))) return;
+    if (held && held.page !== page) clearTimeout(settling.get(element));
+    element.scrollTop = to;
+    placed.set(element, { page, to, at: topOf(element), moving: false });
+  };
+  document.addEventListener('scroll', (event) => {
+    const element = event.target instanceof Element && event.target.matches(PAGE_BOXES) ? event.target : null;
+    if (!element) return;
+    const held = placed.get(element);
+    if (held && !held.moving && held.page === element.getAttribute('data-noctua-scrolls') && held.at === topOf(element)) return;
+    placed.set(element, { ...(held || { page: null, to: null, at: null }), moving: true });
+    clearTimeout(settling.get(element));
+    settling.set(element, setTimeout(() => {
+      const page = element.getAttribute('data-noctua-scrolls');
+      if (page === null) return;
+      const at = topOf(element);
+      placed.set(element, { page, to: at, at, moving: false });
+      say('scroll ' + page + ' ' + at);
+    }, SETTLES));
+  }, true);
+  window.addEventListener('resize', () => { for (const element of document.querySelectorAll(PAGE_BOXES)) putBox(element); }, true);
   const regionOf = (element) => element.closest('#noctua-drawer') ? 'drawer'
     : element.closest('#noctua-sidebar') ? 'sidebar'
       : element.closest('footer .nd-footer-line[data-nd-kind=prompt]') ? 'prompt'
@@ -583,7 +628,7 @@ pub const SCRIPT: &str = r"(() => {
     const target = event.target instanceof Element ? event.target : null;
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
     if (!plain || !target) return;
-    if (event.code === 'Escape' && (target.closest('#noctua-drawer') || target.hasAttribute('aria-controls'))) {
+    if (event.code === 'Escape' && (target.closest('#noctua-drawer') || target.getAttribute('aria-controls') === 'commands')) {
       event.preventDefault();
       say('escape');
     } else if (keys.menu.includes(event.code) && target.closest('[data-nd-option-list=leader]')) {
@@ -688,6 +733,10 @@ pub const SCRIPT: &str = r"(() => {
       wanted = where;
       if (document.querySelector('#noctua-over dialog[open]')) return;
       place(where);
+    },
+    scrolled(told) {
+      scrolls = told;
+      for (const element of document.querySelectorAll(PAGE_BOXES)) putBox(element);
     },
     seats(told) {
       const seat = window.noctua.seat;
@@ -862,9 +911,12 @@ pub const SCRIPT: &str = r"(() => {
           return found + '@' + middleOf(one);
         });
       const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
+      const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)
+        .map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
         shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', rooted,
-        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-', ...seen].join(' '));
+        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-',
+        boxes.length ? boxes.join(',') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -1254,7 +1306,10 @@ pub(crate) mod tests {
             "document.documentElement.setAttribute('data-theme', mode);",
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
              pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
-             pageable.length ? pageable.join(';') : '-', ...seen].join(' '));",
+             pageable.length ? pageable.join(';') : '-',\n        boxes.length ? \
+             boxes.join(',') : '-', ...seen].join(' '));",
+            // Every box that scrolls a page, by the page and how far it is.
+            ".map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));",
             // A page's switch, pressed by its group and drawn by its state.
             "const TOGGLE = '[role=switch][data-nd-group^=\\x22page:\\x22]';",
             "if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));",
@@ -1300,6 +1355,54 @@ pub(crate) mod tests {
         );
         assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
         assert_eq!(DREW, "drew");
+    }
+
+    /// The script says how far a page settled, and scrolls a box to its page.
+    ///
+    /// A box marked with the page it scrolls says `scroll`, its page and its
+    /// whole pixels from the top, once its scroll settled and only for a
+    /// scroll that is no doing of its own; `scrolled` puts each such box where
+    /// the window says its page is, again at a resize, never under a person's
+    /// scroll that has not settled, and again where the box could not reach it
+    /// yet (`NOCTUA.md §12.1`); and Esc on the prompt is said only while it
+    /// walks the command list, since a list the prompt's text filters is no
+    /// list of the prompt's that Esc closes.
+    #[test]
+    pub(crate) fn the_script_says_how_far_a_page_settled_and_scrolls_it_where_the_state_holds_it() {
+        for said in [
+            "const PAGE_BOXES = '[data-noctua-scrolls]';",
+            // The witness's own name for the overflow that scrolls is
+            // another, so neither hides the other.
+            "const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)",
+            "const SETTLES = 150;",
+            "const topOf = (element) => Math.max(0, Math.round(element.scrollTop));",
+            "if (held && held.page === page && (held.moving || (held.to === to && held.at === \
+             to))) return;\n    if (held && held.page !== page) \
+             clearTimeout(settling.get(element));\n    element.scrollTop = to;\n    \
+             placed.set(element, { page, to, at: topOf(element), moving: false });",
+            "document.addEventListener('scroll', (event) => {",
+            "if (held && !held.moving && held.page === \
+             element.getAttribute('data-noctua-scrolls') && held.at === topOf(element)) return;",
+            "clearTimeout(settling.get(element));",
+            "say('scroll ' + page + ' ' + at);\n    }, SETTLES));\n  }, true);",
+            "window.addEventListener('resize', () => { for (const element of \
+             document.querySelectorAll(PAGE_BOXES)) putBox(element); }, true);",
+            "scrolled(told) {\n      scrolls = told;\n      for (const element of \
+             document.querySelectorAll(PAGE_BOXES)) putBox(element);\n    },",
+            "if (event.code === 'Escape' && (target.closest('#noctua-drawer') || \
+             target.getAttribute('aria-controls') === 'commands')) {",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
+        assert!(
+            !SCRIPT.contains("target.hasAttribute('aria-controls')"),
+            "Esc on a prompt filtering a page's list would run the drawer's back"
+        );
+        assert_eq!(
+            SCRIPT.matches("'scroll ' +").count(),
+            1,
+            "said in one place alone"
+        );
     }
 
     /// The script says the words the window reads — the scale, that the

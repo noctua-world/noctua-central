@@ -566,16 +566,18 @@ pub const WORKSPACE: &str = "noctua-workspace";
 /// The workspace area's markup, holding the surface of `shown` where the page
 /// in front of the window's workspace area is a surface the window read, or
 /// `page` where it is a settings, a help or a dev page, and named in its
-/// locale: its region, whole.
+/// locale, the page in front `front`: its region, whole.
 #[must_use]
 pub fn workspace_markup(
     shown: Option<(&View, Locale)>,
     page: Option<(&crate::pages::View, Locale)>,
+    front: Option<u64>,
 ) -> String {
     dioxus_ssr::render_element(rsx! {
         TheWorkspace {
             shown: shown.map(|(view, locale)| (view.clone(), locale)),
             page: page.map(|(view, locale)| (view.clone(), locale)),
+            front,
         }
     })
 }
@@ -593,10 +595,16 @@ pub fn workspace_markup(
 /// expanded info line's box and the drawer's content; an area that holds
 /// nothing is no stop and no region, and the keyboard given up to it is on
 /// nothing in the page.
+///
+/// **And it says which page it scrolls** (`data-noctua-scrolls`), the page in
+/// front, `front`, while it holds one, so the page's script says how far it
+/// settled and scrolls it where the state holds it (`crate::page::SCRIPT`,
+/// as `NOCTUA.md §12.1` says).
 #[component]
 pub fn TheWorkspace(
     shown: Option<(View, Locale)>,
     page: Option<(crate::pages::View, Locale)>,
+    #[props(default)] front: Option<u64>,
 ) -> Element {
     let locale = shown
         .as_ref()
@@ -609,9 +617,12 @@ pub fn TheWorkspace(
             Some(crate::text::said(Text::PartWorkspace, locale)),
         )
     });
+    let scrolls = front
+        .filter(|_| locale.is_some())
+        .map(|front| front.to_string());
     rsx! {
         div { id: WORKSPACE, class: "flex-1 overflow-y-auto", tabindex: stop, role: region,
-            "aria-label": named,
+            "aria-label": named, "data-noctua-scrolls": scrolls,
             if let Some((view, _)) = shown {
                 TheSurface { view }
             } else if let Some((view, _)) = page {
@@ -1806,22 +1817,24 @@ pub(crate) mod tests {
     /// The workspace area holds the surface the page in front of it shows,
     /// and is then a stop of the keyboard, since it scrolls what is taller
     /// than it — a region named by the interface's own text for it, in the
-    /// window's locale; holding nothing, it is no stop and no region.
+    /// window's locale, saying which page it scrolls; holding nothing, it is
+    /// no stop and no region, and scrolls no page.
     #[test]
     pub(crate) fn the_workspace_area_holds_its_surface_and_is_then_a_stop() {
         assert_eq!(
-            super::workspace_markup(None, None),
+            super::workspace_markup(None, None, Some(3)),
             "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>"
         );
         let view = shown(SHOWN);
         for locale in nc_catalog::Locale::ALL.iter().copied() {
             let named = crate::text::said(nc_catalog::interface::Text::PartWorkspace, locale);
             assert!(!named.is_empty() && !named.starts_with("part."), "{named}");
-            let written = super::workspace_markup(Some((&view, locale)), None);
+            let written = super::workspace_markup(Some((&view, locale)), None, Some(3));
             assert!(
                 written.starts_with(&format!(
                     "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" \
-                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\" \
+                     data-noctua-scrolls=\"3\">"
                 )),
                 "{written}"
             );

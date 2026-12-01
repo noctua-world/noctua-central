@@ -2,8 +2,9 @@
 //! with the footer alone, shows, hides, resizes and moves as the daemon's
 //! state says, draws a second seat as the design system draws the first,
 //! holds every page inside the smallest window with every control a touch
-//! can reach, and, killed, comes back drawing exactly what it drew, at the
-//! size and the place it had, from the state the daemon kept; and, its
+//! can reach, scrolls a page where the state holds it, and, killed, comes
+//! back drawing exactly what it drew, at the size and the place it had and
+//! its page scrolled where it was, from the state the daemon kept; and, its
 //! daemon killed, runs on saying so on its alert line until a daemon is
 //! reached again (`NOCTUA.md §12.1`, §12.2, §12.17, §12.18, §12.19;
 //! acceptance criteria 2, 4 and 10).
@@ -714,12 +715,57 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         seen.get("at") == "80,120" && seen.get("page") == least
     });
 
+    // **A page scrolled where the state holds it** (§12.1): a help page in
+    // front of the workspace area, taller than the smallest window's area,
+    // scrolled by `page.scroll` as the CLI scrolls one, and the box that
+    // scrolls it brought there — the place the window comes back to below.
+    // That a person's own scroll is said to the state is the suite that
+    // presses keys' (`the_window_draws_its_pages.rs`).
+    run(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("help")),
+            ("topic", Value::text("keybindings")),
+            ("in", Value::text("workspace")),
+        ]),
+    );
+    run("page.scroll", Value::object([("to", Value::Integer(120))]));
+    let scrolled = window.until("its help page scrolled where the state holds it", |seen| {
+        seen.get("scrolled")
+            .split(',')
+            .any(|one| one.ends_with("@120"))
+    });
+    assert_eq!(
+        (
+            scrolled.get("fits"),
+            scrolled.get("lines"),
+            scrolled.get("reachable")
+        ),
+        ("1", "1", "1"),
+        "{scrolled:?}"
+    );
+    // The page opened closed the leader menu, and the keyboard went back to
+    // the prompt line; a tap opens the menu again, so the window killed below
+    // draws the drawer as well.
+    run("leader.tap", none());
+    window.until(
+        "the leader menu in its drawer, over the page scrolled",
+        |seen| {
+            seen.get("shows") == "footer,drawer,workspace"
+                && seen.get("keyboard") == "drawer"
+                && seen
+                    .get("scrolled")
+                    .split(',')
+                    .any(|one| one.ends_with("@120"))
+        },
+    );
+
     // **The sidebar**, shown and then given the keyboard, inside the
     // smallest window as well.
     run("sidebar.cycle", none());
     run("sidebar.cycle", none());
     let sidebar = window.until("the sidebar with the keyboard on it", |seen| {
-        seen.get("shows") == "footer,drawer,sidebar"
+        seen.get("shows") == "footer,drawer,sidebar,workspace"
             && seen.get("keyboard") == "sidebar"
             && seen.get("page") == least
     });
@@ -739,7 +785,7 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
             kept.seats(),
         ),
         (
-            "footer,drawer,sidebar",
+            "footer,drawer,sidebar,workspace",
             "sidebar",
             least.as_str(),
             "1",
@@ -762,7 +808,14 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         "killing the window changed the daemon's state"
     );
 
-    // **Started again**: it draws exactly what it drew, from the daemon.
+    // **Started again**: it draws exactly what it drew, from the daemon —
+    // its help page scrolled where it was among it.
+    assert!(
+        kept.get("scrolled")
+            .split(',')
+            .any(|one| one.ends_with("@120")),
+        "{kept:?}"
+    );
     let mut window = Desktop::start(&desktop, &display, &home);
     let drew = format!("exactly what it drew before it was killed, {kept:?}");
     window.until(&drew, |seen| *seen == kept);
@@ -782,7 +835,13 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
             lost.get("lines"),
             lost.get("reachable"),
         ),
-        ("footer,drawer,sidebar,alert", least.as_str(), "1", "1", "1"),
+        (
+            "footer,drawer,sidebar,workspace,alert",
+            least.as_str(),
+            "1",
+            "1",
+            "1"
+        ),
         "{lost:?}"
     );
 

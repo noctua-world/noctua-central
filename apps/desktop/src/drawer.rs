@@ -333,6 +333,9 @@ pub struct Row {
     pub hits: Option<String>,
     /// Its second line.
     pub detail: Option<String>,
+    /// The characters of its second line a query matched: a field a word
+    /// matched elsewhere, drawn there (`crate::commands::marked`).
+    pub detail_hits: Option<String>,
     /// The key that acts on it, as a US board labels it.
     pub shortcut: Option<String>,
     /// Whether the keyboard is on it.
@@ -405,6 +408,9 @@ pub struct View {
     /// The page in focus, where it is a settings, a help or a dev page and
     /// the drawer shows no list (`crate::pages`).
     pub page: Option<crate::pages::View>,
+    /// The page its content scrolls: the page in focus, while the drawer is
+    /// open and shows no list of the prompt's (`NOCTUA.md §12.1`).
+    pub scrolls: Option<u64>,
 }
 
 impl View {
@@ -422,6 +428,7 @@ impl View {
             tabs: None,
             surface: None,
             page: None,
+            scrolls: None,
         }
     }
 
@@ -453,20 +460,38 @@ fn parameters_said(command: &crate::commands::Command) -> String {
         .join(" ")
 }
 
-/// What one command shows as a row, its name's `hits` given.
-fn command_row(command: &crate::commands::Command, hits: Option<String>, locale: Locale) -> Row {
+/// What one command shows as a row: its display name, and its line and its
+/// parameters — and, where it was `found` by a query, the characters each
+/// word matched on its name, and every field a word matched elsewhere after
+/// its line and its parameters, marked as that word's
+/// (`crate::commands::marked`).
+fn command_row(
+    command: &crate::commands::Command,
+    found: Option<(&Commands, &crate::commands::Found)>,
+    locale: Locale,
+) -> Row {
     let texts = command.texts(locale);
     let parameters = parameters_said(command);
     let line = texts.map(|texts| texts.line.clone()).unwrap_or_default();
+    let detail = if parameters.is_empty() {
+        line
+    } else {
+        format!("{line} {parameters}")
+    };
+    let marked = match found {
+        Some((commands, found)) => commands.drawn(found, locale, Some(&detail)),
+        None => crate::commands::Marked {
+            hits: None,
+            detail: Some(detail),
+            detail_hits: None,
+        },
+    };
     Row {
         value: command.name.clone(),
         label: texts.map_or_else(|| command.name.clone(), |texts| texts.title.clone()),
-        hits,
-        detail: Some(if parameters.is_empty() {
-            line
-        } else {
-            format!("{line} {parameters}")
-        }),
+        hits: marked.hits,
+        detail: marked.detail,
+        detail_hits: marked.detail_hits,
         shortcut: None,
         active: false,
     }
@@ -478,13 +503,13 @@ fn prompts(asking: &Asking, draft: &str, commands: &Commands, locale: Locale) ->
         Asking::Commands => {
             let typed = draft.strip_prefix([';', ':']).unwrap_or(draft);
             commands
-                .found(typed, locale)
-                .into_iter()
+                .found(typed)
+                .iter()
                 .filter_map(|found| {
                     commands
                         .list()
                         .get(found.index)
-                        .map(|command| command_row(command, found.hits, locale))
+                        .map(|command| command_row(command, Some((commands, found)), locale))
                 })
                 .collect()
         }
@@ -501,6 +526,7 @@ fn prompts(asking: &Asking, draft: &str, commands: &Commands, locale: Locale) ->
                         },
                         hits: None,
                         detail: None,
+                        detail_hits: None,
                         shortcut: None,
                         active: false,
                     })
@@ -544,6 +570,7 @@ pub fn view(
                     value: entry.command,
                     hits: None,
                     detail: None,
+                    detail_hits: None,
                     shortcut: Some(entry.key.written_for(crate::keys::keyboard()).to_owned()),
                     active: false,
                 })
@@ -614,6 +641,10 @@ pub fn view(
         tabs: (tabs.len() > 1).then(|| (title_of(List::Tabs.named_by(), locale), tabs)),
         surface: None,
         page: None,
+        scrolls: shell
+            .drawer
+            .focused
+            .filter(|_| shown && shell.asking.is_none() && !shell.drawer.collapsed),
     }
 }
 
@@ -659,6 +690,10 @@ pub fn markup(view: &View) -> String {
 /// **Its region is no box of its own** (`contents`), so the design system's
 /// `Drawer` stands in the window's column and its share is of the room the
 /// footer leaves there, the workspace row growing from nothing beside it.
+/// **Its content says which page it scrolls** (`data-noctua-scrolls`), the
+/// page in focus while it shows no list of the prompt's, so the page's script
+/// says how far that page settled and scrolls it where the state holds it
+/// (`crate::page::SCRIPT`).
 #[component]
 pub fn TheDrawer(view: View) -> Element {
     let View {
@@ -672,8 +707,10 @@ pub fn TheDrawer(view: View) -> Element {
         tabs,
         surface,
         page,
+        scrolls,
     } = view;
     let share = share.to_string();
+    let scrolls = scrolls.map(|page| page.to_string());
     let panels: Vec<(String, bool)> = tabs
         .iter()
         .flat_map(|(_, tabs)| tabs)
@@ -697,7 +734,7 @@ pub fn TheDrawer(view: View) -> Element {
                     if let Some(rail) = rail {
                         ControlsRail { rail }
                     }
-                    div { tabindex: stop, role, "aria-label": named,
+                    div { tabindex: stop, role, "aria-label": named, "data-noctua-scrolls": scrolls,
                         if panels.is_empty() {
                             Shown { list, surface, page, empty }
                         } else {
@@ -769,6 +806,7 @@ fn Shown(
                         label: row.label,
                         hits: row.hits,
                         detail: row.detail,
+                        detail_hits: row.detail_hits,
                         shortcut: row.shortcut,
                         active: row.active,
                     }
@@ -901,6 +939,42 @@ pub(crate) mod tests {
             settings: crate::mirror::Settings::default(),
             next: 4,
         }
+    }
+
+    /// The drawer's content says which page it scrolls.
+    ///
+    /// It is the page in focus, while the drawer is open and shows no list of
+    /// the prompt's, so the page's script says how far it settled and scrolls
+    /// it where the state holds it (`NOCTUA.md §12.1`); collapsed, or showing
+    /// the command list, it scrolls no page.
+    #[test]
+    pub(crate) fn the_drawers_content_says_the_page_it_scrolls() {
+        let commands = Commands::from_catalog();
+        let drawn = |shell: &Shell| {
+            view(
+                Some(shell),
+                &shell.draft.clone(),
+                None,
+                (&keymap(), &commands),
+                Locale::En,
+            )
+        };
+        let open = drawn(&with(Kind::Leader));
+        assert_eq!(open.scrolls, Some(3));
+        let written = markup(&open);
+        assert!(written.contains("data-noctua-scrolls=\"3\""), "{written}");
+        let mut collapsed = with(Kind::Leader);
+        collapsed.drawer.collapsed = true;
+        assert_eq!(drawn(&collapsed).scrolls, None);
+        let mut asking = with(Kind::Leader);
+        asking.asking = Some(Asking::Commands);
+        asking.draft = ";".to_owned();
+        assert_eq!(drawn(&asking).scrolls, None);
+        assert!(
+            !markup(&drawn(&asking)).contains("data-noctua-scrolls"),
+            "{}",
+            markup(&drawn(&asking))
+        );
     }
 
     /// The leader menu fills the drawer in columns, each entry a key and the
@@ -1187,23 +1261,117 @@ pub(crate) mod tests {
 
     /// The text matched is every language's at once: a word of the other
     /// locale's display name lists the row, which shows the window's own and
-    /// marks nothing on it, since no word matched that field (§12.4).
+    /// marks nothing on it, since no word matched that field — and draws the
+    /// other locale's name after its line, the word's characters marked
+    /// there, so the row shows why it is listed (§12.4).
     #[test]
     pub(crate) fn a_word_found_in_either_language_lists_its_row() {
         let commands = named(&[
             ("Open settings", "Abrir ajustes"),
             ("Open help", "Abrir ajuda"),
         ]);
-        for (typed, locale, shown) in [
-            ("ajustes", Locale::En, "Open settings"),
-            ("settings", Locale::PtBR, "Abrir ajustes"),
+        for (typed, locale, shown, other, marked) in [
+            (
+                "ajustes",
+                Locale::En,
+                "Open settings",
+                "Abrir ajustes",
+                "ajustes",
+            ),
+            (
+                "settings",
+                Locale::PtBR,
+                "Abrir ajustes",
+                "Open settings",
+                "settings",
+            ),
         ] {
             let written = listed(&commands, typed, None, locale);
             assert_eq!(written.matches("role=\"option\"").count(), 1, "{written}");
             let row = option(&written, "a.0");
-            assert!(row.contains(&format!(">{shown}</span>")), "{row}");
-            assert!(!row.contains("<mark"), "{row}");
+            let (name, line) = row
+                .split_once("nd-option-item-detail")
+                .expect("a second line");
+            assert!(name.contains(&format!(">{shown}</span>")), "{row}");
+            assert!(
+                !name.contains("<mark"),
+                "the name drawn marks nothing: {row}"
+            );
+            assert!(
+                line.contains(&format!("A line.{}", crate::commands::BETWEEN))
+                    && line.contains(&format!(
+                        "{}<mark class=\"nd-match\" role=\"none\" data-nd-word=\"1\">{marked}</mark>",
+                        other.strip_suffix(marked).expect("its last word")
+                    )),
+                "the other locale's name after the line, marked as the word's: {row}"
+            );
         }
+    }
+
+    /// A row shows why it is listed (§12.4).
+    ///
+    /// A word that matched a tag or the dotted name, which the row does not
+    /// draw, draws that field after the row's line and its parameters, marked
+    /// in that word's tone, while a word on the name marks the name; a word on
+    /// the name alone draws nothing after the line.
+    #[test]
+    pub(crate) fn a_word_on_a_tag_or_the_dotted_name_draws_that_field_marked() {
+        let mut shell = with(Kind::Commands);
+        shell.asking = Some(Asking::Commands);
+        let one = Commands::new(vec![crate::commands::Command {
+            name: "window.close".to_owned(),
+            texts: Locale::ALL
+                .iter()
+                .map(|_| crate::commands::Texts {
+                    title: "Hide the window".to_owned(),
+                    line: "A line.".to_owned(),
+                    tags: vec!["quit".to_owned()],
+                })
+                .collect(),
+            parameters: Vec::new(),
+            categories: Vec::new(),
+            schema: String::new(),
+        }]);
+        let row = |typed: &str| {
+            let shown = view(
+                Some(&shell),
+                &format!(";{typed}"),
+                None,
+                (&keymap(), &one),
+                Locale::En,
+            );
+            let (_, _, rows) = shown.list.clone().expect("a list");
+            (rows[0].clone(), markup(&shown))
+        };
+        let (tagged, written) = row("hide quit");
+        assert_eq!(tagged.hits.as_deref(), Some("0-3|"));
+        assert_eq!(
+            tagged.detail.as_deref(),
+            Some(format!("A line.{}quit", crate::commands::BETWEEN).as_str())
+        );
+        assert_eq!(tagged.detail_hits.as_deref(), Some("|10-13"));
+        assert!(
+            written.contains("data-nd-word=\"2\">quit</mark>"),
+            "the tag marked in the second word's tone: {written}"
+        );
+        let (dotted, written) = row("close");
+        assert_eq!(dotted.hits.as_deref(), Some(""));
+        assert_eq!(
+            dotted.detail.as_deref(),
+            Some(format!("A line.{}window.close", crate::commands::BETWEEN).as_str())
+        );
+        assert!(
+            written.contains(
+                "window.<mark class=\"nd-match\" role=\"none\" data-nd-word=\"1\">close</mark>"
+            ),
+            "the dotted name marked: {written}"
+        );
+        let (named, _) = row("hide");
+        assert_eq!(
+            (named.detail.as_deref(), named.detail_hits),
+            (Some("A line."), None),
+            "a word on the name alone draws nothing after the line"
+        );
     }
 
     /// The first word's characters are marked as the first, the second's as

@@ -417,7 +417,7 @@ impl Text {
                 "The info line, where a Wayland compositor's own binding delivers the Leader."
             }
             Self::ListNothingMatches => {
-                "The command list in the drawer, while nothing matches what the prompt filters it by."
+                "Every list the prompt filters — the command list, the sidebar's and the lists of the settings, the help and the dev pages — while nothing in it matches what the prompt filters it by."
             }
             Self::PageBack => {
                 "An entry of a registry opened alone from the registries page, on the control that goes back to the registries page."

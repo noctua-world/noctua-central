@@ -64,8 +64,21 @@
 //! were written or the interface's settings moved — the live log every
 //! [`crate::pages::FOLLOWS_EVERY`] from where its last answer ended — and what
 //! a person does on it run as the command it names on the page as drawn, its
-//! refusal said on the info line. **And the window follows the interface's
-//! settings** ([`locale_of`], [`mode_of`]): it speaks the language the setting
+//! refusal said on the info line. **Every list drawn is filtered by the
+//! prompt's text** while the prompt asks for nothing (`typed_by`) — the
+//! sidebar's while it is shown, and the lists of the pages the workspace area
+//! and the drawer show — and the row the prompt walks, the one the
+//! keyboard walked to or else the first, is marked and named in the prompt's
+//! `aria-controls`, so a send opens it ([`walked`], [`chosen_in`]); the page
+//! in front of the workspace area, a page of these kinds or a plugin's
+//! surface, declares its glyph and its title to the modeline ([`declared`]).
+//! **How far a page is scrolled is said, and drawn again**
+//! ([`scroll_said`], [`scrolls_told`]): the box a page scrolls in says where
+//! its scroll settled, `page.scroll`'s fact in a note for a page the window
+//! draws scrolled, and after every draw the page is told where each page it
+//! draws is, as this window said it or as the state holds it, so a window
+//! opened again shows each page where it was (`NOCTUA.md §12.1`). **And the
+//! window follows the interface's settings** ([`locale_of`], [`mode_of`]): it speaks the language the setting
 //! says — the environment's, as the CLI reads it, where the person left it to
 //! the system — and is drawn in the mode it says, the system's as it preferred
 //! when the window opened where left to it, the window, the webview and the
@@ -242,6 +255,10 @@ pub enum Said {
     /// `hover <target>`, or `hover` alone: the system's own pointer moved
     /// onto what names that target, or onto nothing that names one.
     Hover(Option<String>),
+    /// `scroll <page> <to>`: the box a page scrolls in settled this many CSS
+    /// pixels from its top, the page by its identifier
+    /// (`data-noctua-scrolls`).
+    Scroll(u64, u32),
     /// `seen …`: what the page shows, as its witness says it — asked of a
     /// test's install alone ([`Witnessed`]).
     Seen(Witnessed),
@@ -346,6 +363,10 @@ pub struct Witnessed {
     /// middle in CSS pixels from the page's corner, below zero where a box
     /// scrolled it above the page or left of it.
     pub pageable: Vec<(String, (i32, i32))>,
+    /// Every box drawn that scrolls a page, by the page it says it scrolls
+    /// (`data-noctua-scrolls`) and how far from its top it is, in CSS pixels,
+    /// in the order the page holds them.
+    pub scrolled: Vec<(u64, u32)>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -501,12 +522,14 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         root,
         paged,
         pageable,
+        scrolled,
         seats @ ..,
     ] = words
     else {
         return None;
     };
     let root = root_of(root)?;
+    let scrolled = scrolled_of(scrolled)?;
     let (paged, pageable) = paged_of(paged, pageable)?;
     let (asked, marked) = if *asked == "-" {
         (None, false)
@@ -558,10 +581,32 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 root,
                 paged,
                 pageable,
+                scrolled,
                 seats,
             })
         })
         .flatten()
+}
+
+/// The most boxes that scroll a page a witness says: the workspace area's,
+/// the drawer's content, and the registries page's list in either.
+const SCROLLED_MAX: usize = 4;
+
+/// The boxes that scroll a page a witness says, written `<page>@<pixels>` and
+/// joined by `,`, or `-` for none: each page an identifier and each place a
+/// whole number of pixels, and no more of them than [`SCROLLED_MAX`].
+fn scrolled_of(written: &str) -> Option<Vec<(u64, u32)>> {
+    if written == "-" {
+        return Some(Vec::new());
+    }
+    let scrolled = written
+        .split(',')
+        .map(|one| {
+            let (page, at) = one.split_once('@')?;
+            Some((crate::drawer::identifier(page)?, number(at)?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (scrolled.len() <= SCROLLED_MAX).then_some(scrolled)
 }
 
 /// What the system says of a window, and what the window knows of the
@@ -622,10 +667,19 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     };
     let pressable = placed(&seen.pressable);
     let pageable = placed(&seen.pageable);
+    let scrolled = if seen.scrolled.is_empty() {
+        "-".to_owned()
+    } else {
+        seen.scrolled
+            .iter()
+            .map(|(page, at)| format!("{page}@{at}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
     format!(
         "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
          page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
-         pressable={pressable} root={} paged={} pageable={pageable} seats={}",
+         pressable={pressable} root={} paged={} pageable={pageable} scrolled={scrolled} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -863,6 +917,7 @@ pub fn said(message: &str) -> Option<Said> {
         ["focus", "info"] => Some(Said::Focus(Region::Info)),
         ["focus", "modeline"] => Some(Said::Focus(Region::Modeline)),
         ["focus", "workspace"] => Some(Said::Focus(Region::Workspace)),
+        ["scroll", page, to] => Some(Said::Scroll(crate::drawer::identifier(page)?, number(to)?)),
         ["hover"] => Some(Said::Hover(None)),
         ["hover", target] => is_target(target).then(|| Said::Hover(Some((*target).to_owned()))),
         ["seen", rest @ ..] => witnessed(rest).map(Said::Seen),
@@ -2117,6 +2172,7 @@ impl Watched {
             | Said::Active(..)
             | Said::Focus(_)
             | Said::Escape
+            | Said::Scroll(..)
             | Said::Offer(_)
             | Said::Activate { .. }
             | Said::Page(_)
@@ -3040,34 +3096,27 @@ pub fn picked(
     }
 }
 
-/// What the window asks once the prompt is sent with no option chosen,
-/// asking for `asking` and holding `draft`: the command it asks the
+/// What the window asks once the prompt is sent with no row of a list to
+/// open, asking for `asking` and holding `draft`: the command it asks the
 /// parameters of, run with what the draft gives it and the prompt cleared
-/// once it ran; where the prompt asks for nothing and its text filters a page
-/// drawn, what that page runs for it, `filtered` (`crate::pages::sent_on`) —
-/// the registries page's entry drawn whole, opened alone — the text kept;
-/// **and where the prompt asks for nothing and filters no page, the info
-/// line saying so** (`NOCTUA.md §12.7`) — a text sent where nothing reads
-/// it, in the window's locale, the text kept for the person to change —
-/// since no other list is filtered by it and no AI exists; nothing while it
-/// asks for anything else, or for an empty text, which sends nothing.
+/// once it ran; where the prompt asks for nothing and its text filters a
+/// list drawn, `filtering`, nothing — the lists say nothing matches, and a
+/// row they held would have been opened ([`walked`]); **and where the prompt
+/// asks for nothing and filters no list, the info line saying so**
+/// (`NOCTUA.md §12.7`) — a text sent where nothing reads it, in the window's
+/// locale, the text kept for the person to change — since no AI exists;
+/// nothing while it asks for anything else, or for an empty text, which
+/// sends nothing.
 #[must_use]
 pub fn sent_asks(
     (asking, draft): (Option<&crate::mirror::Asking>, &str),
-    filtered: Option<(String, nc_canon::Value)>,
+    filtering: bool,
     commands: &Commands,
     locale: nc_catalog::Locale,
 ) -> Option<Ask> {
     let Some(asking) = asking else {
-        if !typed_by(false, draft).trim().is_empty()
-            && let Some((command, arguments)) = filtered
-        {
-            return Some(Ask::Dispatch {
-                command,
-                arguments,
-                clear: false,
-                locale,
-            });
+        if filtering && crate::pages::filters(typed_by(false, draft)) {
+            return None;
         }
         return (!draft.trim().is_empty()).then(|| Ask::Dispatch {
             command: "info.say".to_owned(),
@@ -3140,6 +3189,141 @@ pub fn hover_said(mirror: &Mirror, target: Option<String>) -> Option<Fact> {
         seat: crate::seat::SYSTEMS_OWN,
         by: crate::mirror::By::Pointer,
         target,
+    })
+}
+
+/// The pages `window` of `shell` draws in a box that scrolls them, by their
+/// identifiers: the one in front of its workspace area, and the drawer's page
+/// in focus while the drawer is open and shows no list of the prompt's —
+/// the pages whose scroll the window says and draws (`NOCTUA.md §12.1`).
+#[must_use]
+pub fn scrolled_pages(shell: &Shell, window: Option<u64>) -> Vec<u64> {
+    let front = window
+        .and_then(|window| shell.windows.iter().find(|held| held.id == window))
+        .and_then(|held| held.focused);
+    let drawer = shell
+        .drawer
+        .focused
+        .filter(|_| shell.asking.is_none() && !shell.drawer.collapsed);
+    let mut pages: Vec<u64> = front.into_iter().chain(drawer).collect();
+    pages.dedup();
+    pages
+}
+
+/// What the window says once a box a page scrolls in settled.
+///
+/// The page said it settled `to` CSS pixels from its top: `page.scroll`'s
+/// fact, for a page `window` draws scrolled ([`scrolled_pages`]), where it
+/// differs from what `mirror` holds of it — as this window said it, or as the
+/// state holds it, so a place said once is not said again; nothing for any
+/// other page, which a fact would name to have the kernel refuse it and take
+/// the note's other facts back with it.
+#[must_use]
+pub fn scroll_said(mirror: &Mirror, window: Option<u64>, (page, to): (u64, u32)) -> Option<Fact> {
+    let drawn = scrolled_pages(mirror.shell()?, window).contains(&page);
+    (drawn && mirror.scroll(page) != Some(to)).then_some(Fact::Scroll { page, to })
+}
+
+/// The script that tells the page how far each page `window` draws scrolled
+/// is, as `mirror` holds it — as this window said it, or as the state holds
+/// it, none being its top — so a box drawn for a page is scrolled where the
+/// page was (`window.noctua.scrolled` in [`crate::page::SCRIPT`]).
+#[must_use]
+pub fn scrolls_told(mirror: &Mirror, window: Option<u64>) -> String {
+    let told = mirror
+        .shell()
+        .map(|shell| {
+            scrolled_pages(shell, window)
+                .into_iter()
+                .map(|page| {
+                    (
+                        page.to_string(),
+                        nc_canon::Value::Integer(i64::from(mirror.scroll(page).unwrap_or(0))),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    format!(
+        "window.noctua.scrolled({});",
+        nc_canon::Value::object(told).to_canonical()
+    )
+}
+
+/// The list the prompt walks while its text filters the lists drawn.
+///
+/// The lists, `lists`, are the sidebar's while it is shown, then each the
+/// workspace area's page draws, then each the drawer's page draws, each by its
+/// name and its rows' values in their order; and the row a send opens is
+/// **the row the system's keyboard walked to**, `selected`, in the first list
+/// holding it, **or else the first row of the first list holding one**;
+/// nothing where none holds a row (`NOCTUA.md §12.7`).
+#[must_use]
+pub fn walked(lists: &[(String, Vec<String>)], selected: Option<&str>) -> Option<(String, String)> {
+    selected
+        .and_then(|selected| {
+            lists
+                .iter()
+                .find(|(_, values)| values.iter().any(|value| value == selected))
+                .map(|(list, _)| (list.clone(), selected.to_owned()))
+        })
+        .or_else(|| {
+            lists.iter().find_map(|(list, values)| {
+                values.first().map(|first| (list.clone(), first.clone()))
+            })
+        })
+}
+
+/// What choosing the row `value` of the list named `list` runs.
+///
+/// On the sidebar's, `page.focus` on that page in `window`'s workspace area,
+/// for a page that area holds (`crate::sidebar::chosen`); on a list a page of
+/// `paged` draws — the workspace area's, then the drawer's — what choosing
+/// that entry there runs (`crate::pages::runs`); and nothing for a row the
+/// list does not hold.
+#[must_use]
+pub fn chosen_in(
+    (list, value): (&str, &str),
+    (shell, window): (&Shell, Option<u64>),
+    paged: &[Option<crate::pages::View>; 2],
+) -> Option<(String, nc_canon::Value)> {
+    if list == List::Sidebar.name() {
+        let window = window?;
+        return crate::sidebar::chosen(shell, window, value)
+            .map(|page| crate::sidebar::chosen_run(page, window));
+    }
+    let (place, part) = crate::pages::listed(list)?;
+    let view = paged[slot(place)].as_ref()?;
+    crate::pages::runs(
+        view,
+        None,
+        &crate::pages::Word::Picked {
+            place,
+            part,
+            value: value.to_owned(),
+        },
+    )
+}
+
+/// What the page in front of the workspace area declares to the modeline.
+///
+/// A settings, a help or a dev page drawn there, `page`, declares its kind's
+/// glyph and its title ([`crate::pages::identity`]); a plugin's surface drawn
+/// there, `surface`, the surface kind's glyph and the title the plugin gave
+/// it (`NOCTUA.md §12.5`); and any other page nothing, as the home page
+/// declares nothing until Stage 17, nor does a surface titled nothing.
+#[must_use]
+pub fn declared(
+    page: Option<&crate::pages::View>,
+    surface: Option<&crate::surface::View>,
+) -> Option<crate::footer::Identity> {
+    page.and_then(crate::pages::identity).or_else(|| {
+        surface
+            .filter(|surface| !surface.title.trim().is_empty())
+            .map(|surface| crate::footer::Identity {
+                glyph: crate::drawer::glyph_of(crate::mirror::Kind::Surface),
+                title: surface.title.clone(),
+            })
     })
 }
 
@@ -3474,6 +3658,10 @@ struct Running<'said> {
     /// What each place drew last of a settings, a help or a dev page, which a
     /// word the page says of one is read against.
     paged: [Option<crate::pages::View>; 2],
+    /// The list the prompt walked as the window drew last, and the row in it
+    /// a send opens, while its text filters the lists drawn ([`walked`]);
+    /// and whether it filtered any list then.
+    walked: (Option<(String, String)>, bool),
     /// The workspace area's markup, beside what it was drawn from.
     workspace_drawn: Option<(WorkspaceDrawn, String)>,
     /// The drawer's markup, beside what it was drawn from.
@@ -3494,11 +3682,13 @@ enum Framing {
 }
 
 /// What the workspace area is drawn from: the surface or the page in front of
-/// it, and the locale — so a page that did not move is not rendered again.
+/// it, the locale, and the page in front, whose scroll its box holds — so a
+/// page that did not move is not rendered again.
 type WorkspaceDrawn = (
     Option<crate::surface::View>,
     Option<crate::pages::View>,
     nc_catalog::Locale,
+    Option<u64>,
 );
 
 impl Running<'_> {
@@ -3829,8 +4019,16 @@ impl Running<'_> {
     /// The footer, the drawer, the sidebar and the workspace area drawn from
     /// the state and what this window said — each surface a page shows drawn
     /// as the window last read it, and read again where what the surfaces
-    /// show moved since — every seat but the system's own told to the page,
-    /// and seat 1's keyboard put where the state says.
+    /// show moved since — every list the prompt's text filters filtered and
+    /// the row it walks marked ([`walked`]), every seat but the system's own
+    /// told to the page, how far each page drawn is scrolled told to it
+    /// ([`scrolls_told`]), and seat 1's keyboard put where the state says.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one draw of every part from one state, in the order the parts depend on each \
+                  other: the lists before the row the prompt walks, and both before the footer \
+                  that names it"
+    )]
     fn redraw(&mut self, opened: &mut Opened) {
         self.read_surfaces();
         self.read_pages();
@@ -3870,7 +4068,7 @@ impl Running<'_> {
                 locale,
             ))
         };
-        let paged = [
+        let mut paged = [
             page_of(
                 crate::mirror::Place::Workspace,
                 shell
@@ -3882,14 +4080,44 @@ impl Running<'_> {
                 shell.and_then(crate::drawer::page_shown),
             ),
         ];
+        // **The lists the prompt's text filters, and the row it walks**: the
+        // sidebar's while it is shown, then each list of the workspace area's
+        // page and of the drawer's, the row marked where the text filters one.
+        let mut sidebar = crate::sidebar::view(shell, window, selected.as_deref(), (typed, locale));
+        let lists: Vec<(String, Vec<String>)> = sidebar
+            .listed()
+            .into_iter()
+            .chain(paged.iter().flatten().flat_map(crate::pages::View::lists))
+            .collect();
+        let filtering = crate::pages::filters(typed);
+        let walking = if filtering {
+            walked(&lists, selected.as_deref())
+        } else {
+            None
+        };
+        if let Some((list, value)) = &walking {
+            if list == List::Sidebar.name() {
+                sidebar.walk(value);
+            } else {
+                for view in paged.iter_mut().flatten() {
+                    view.walk(list, value);
+                }
+            }
+        }
+        self.walked = (walking.clone(), filtering && !lists.is_empty());
         drawer.page.clone_from(&paged[1]);
-        let workspace_key: WorkspaceDrawn = (workspace.cloned(), paged[0].clone(), locale);
+        let front = shell
+            .zip(window)
+            .and_then(|(shell, window)| shell.windows.iter().find(|held| held.id == window))
+            .and_then(|held| held.focused);
+        let workspace_key: WorkspaceDrawn = (workspace.cloned(), paged[0].clone(), locale, front);
         let workspace_markup = match &self.workspace_drawn {
             Some((key, markup)) if *key == workspace_key => markup.clone(),
             _ => {
                 let markup = crate::surface::workspace_markup(
                     workspace_key.0.as_ref().map(|view| (view, locale)),
                     workspace_key.1.as_ref().map(|view| (view, locale)),
+                    front,
                 );
                 self.workspace_drawn = Some((workspace_key, markup.clone()));
                 markup
@@ -3904,11 +4132,10 @@ impl Running<'_> {
             }
         };
         self.paged = paged;
-        let sidebar = crate::sidebar::view(shell, window, selected.as_deref(), self.context.locale);
         let footer = shell.map(|shell| {
             let mut footer = crate::footer::view(Some(shell), self.context);
-            footer.controls = drawer.controls();
-            footer.page = self.paged[0].as_ref().and_then(crate::pages::identity);
+            footer.controls = drawer.controls().or_else(|| walking.map(|(list, _)| list));
+            footer.page = declared(self.paged[0].as_ref(), workspace);
             (crate::footer::markup(&footer), shell.draft.as_str())
         });
         let mut scripts = opened.drawing.parts(
@@ -3922,6 +4149,11 @@ impl Running<'_> {
         };
         let redrawn = !scripts.is_empty();
         scripts.extend(opened.drawing.seats(told, redrawn));
+        scripts.extend(
+            opened
+                .drawing
+                .scrolls(scrolls_told(&self.mirror, window), redrawn),
+        );
         opened.send(scripts);
         self.keyboard(opened);
     }
@@ -4095,6 +4327,25 @@ impl Running<'_> {
         Some(since + OUT_OF_SIGHT_FOR)
     }
 
+    /// One turn of the event loop, and what the loop does next.
+    ///
+    /// `event` taken, the alert line looked at and the pages read where the
+    /// window follows its daemon; the loop then does as its standing says,
+    /// woken at the latest when a window drawn out of sight is to be put away
+    /// ([`Running::out_of_sight_until`]).
+    fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
+        self.on(opened, event);
+        self.look(opened);
+        if self.follows() {
+            self.read_pages();
+        }
+        let due = self.out_of_sight_until(opened);
+        woken_by(
+            flow_of(self.standing, self.absence.is_some(), self.follows()),
+            due,
+        )
+    }
+
     /// `line`, said where a test's install is told what the window shows.
     fn say(&mut self, line: &str) {
         if let Some(witness) = self.witness.as_mut() {
@@ -4244,16 +4495,35 @@ impl Running<'_> {
         }
     }
 
-    /// The prompt was sent with no option chosen: the command it asks the
-    /// parameters of run with what the prompt holds, and the prompt cleared
-    /// once it ran.
-    fn sent(&self) {
-        let asking = self.mirror.shell().and_then(|shell| shell.asking.as_ref());
+    /// The prompt was sent, the option its list's keyboard was on `said`:
+    /// while it asks for something, that option chosen, or — none — the
+    /// command it asks the parameters of run with what the prompt holds and
+    /// the prompt cleared once it ran; **while its text filters the lists
+    /// drawn, the row it walks opened** — the one the page said where the
+    /// list walked holds it, else the one the window walked to as it drew
+    /// ([`walked`]) — the text kept; and otherwise what [`sent_asks`] says.
+    fn sent(&mut self, opened: &mut Opened, said: Option<String>) {
+        let asking = self.mirror.shell().and_then(|shell| shell.asking.clone());
+        if asking.is_some() {
+            if let Some(value) = said {
+                self.picked(opened, &value);
+                return;
+            }
+        } else if let (Some((list, row)), _) = &self.walked {
+            let ran = self.mirror.shell().and_then(|shell| {
+                let at = (shell, self.window());
+                said.and_then(|said| chosen_in((list, &said), at, &self.paged))
+                    .or_else(|| chosen_in((list, row), at, &self.paged))
+            });
+            if let Some((command, arguments)) = ran {
+                self.run(&command, arguments, false);
+            }
+            return;
+        }
         let draft = self.mirror.draft().unwrap_or_default();
-        let filtered = self.paged.iter().flatten().find_map(crate::pages::sent_on);
         if let Some(ask) = sent_asks(
-            (asking, draft),
-            filtered,
+            (asking.as_ref(), draft),
+            self.walked.1,
             &self.commands,
             self.context.locale,
         ) {
@@ -4412,9 +4682,8 @@ impl Running<'_> {
                     self.chose(opened, &command);
                 }
             }
-            Said::Choose(List::Commands, value) | Said::Send(Some(value)) => {
-                self.picked(opened, &value);
-            }
+            Said::Choose(List::Commands, value) => self.picked(opened, &value),
+            Said::Send(value) => self.sent(opened, value),
             Said::Choose(List::Tabs, value) => {
                 if let Some(page) = self
                     .mirror
@@ -4441,7 +4710,6 @@ impl Running<'_> {
                     self.run(&command, arguments, false);
                 }
             }
-            Said::Send(None) => self.sent(),
             Said::Active(_, value) => {
                 if let Some(fact) = selection_said(value) {
                     self.said(fact);
@@ -4457,6 +4725,11 @@ impl Running<'_> {
             }
             Said::Hover(target) => {
                 if let Some(fact) = hover_said(&self.mirror, target) {
+                    self.said(fact);
+                }
+            }
+            Said::Scroll(page, to) => {
+                if let Some(fact) = scroll_said(&self.mirror, self.window(), (page, to)) {
                     self.said(fact);
                 }
             }
@@ -4833,26 +5106,12 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         system_locale,
         pages: Default::default(),
         paged: [None, None],
+        walked: (None, false),
         workspace_drawn: None,
         drawer_drawn: None,
     };
     running.ask(Ask::Registry);
-    event_loop.run_return(|event, _, flow| {
-        running.on(&mut opened, event);
-        running.look(&mut opened);
-        if running.follows() {
-            running.read_pages();
-        }
-        let due = running.out_of_sight_until(&mut opened);
-        *flow = woken_by(
-            flow_of(
-                running.standing,
-                running.absence.is_some(),
-                running.follows(),
-            ),
-            due,
-        );
-    });
+    event_loop.run_return(|event, _, flow| *flow = running.turned(&mut opened, event));
     if running.standing == Standing::Retired
         && let Some(witness) = running.witness.as_mut()
     {
@@ -4951,6 +5210,572 @@ pub(crate) mod tests {
         assert_eq!(super::typed_by(true, "pump every"), "", "asking");
         assert_eq!(super::typed_by(false, ";pump"), "", "the command list");
         assert_eq!(super::typed_by(false, ""), "");
+    }
+
+    /// A page of `kind` on `topic`, numbered `id`, drawn in `place`.
+    ///
+    /// Drawn in `locale`, the prompt holding `typed` and the system's
+    /// keyboard on what `selected` names.
+    fn page_drawn(
+        (id, kind, topic): (u64, crate::mirror::Kind, Option<&str>),
+        place: crate::mirror::Place,
+        (typed, selected): (&str, Option<&str>),
+        locale: nc_catalog::Locale,
+    ) -> crate::pages::View {
+        let commands = crate::commands::Commands::from_catalog();
+        let page = crate::mirror::Page {
+            id,
+            kind,
+            topic: topic.map(str::to_owned),
+            trail: Vec::new(),
+            scroll: 0,
+        };
+        let topic = crate::pages::topic_of(&page, &commands).expect("a page of these kinds");
+        crate::pages::view(
+            (&page, &topic),
+            place,
+            &commands,
+            (None, None),
+            (typed, selected),
+            locale,
+        )
+    }
+
+    /// The values of the rows of the list named `list` that `view` draws.
+    fn rows_of(view: &crate::pages::View, list: &str) -> Vec<String> {
+        view.lists()
+            .into_iter()
+            .find(|(name, _)| name == list)
+            .map(|(_, values)| values)
+            .unwrap_or_default()
+    }
+
+    /// The prompt's text filters every list a page shows.
+    ///
+    /// The settings list's categories and settings, the help list and the dev
+    /// list — the registries page's as before — each by the one fuzzy core,
+    /// every word marking the characters it matched and a field matched
+    /// elsewhere drawn after the row's line (`NOCTUA.md §12.7`, §12.4); while
+    /// the prompt opens a list of its own, or asks for something, it filters
+    /// none; a list it leaves empty says nothing matches, in the window's
+    /// locale; and the list the prompt walks is the one holding the row the
+    /// keyboard walked to, or else the first holding a row, its first row
+    /// marked — the sidebar's first while it is shown, then the workspace
+    /// area's page's, then the drawer's (`super::walked`).
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "every list a page shows, in turn, and the one the prompt walks among them"
+    )]
+    pub(crate) fn the_prompt_filters_every_list_a_page_or_the_sidebar_shows() {
+        use crate::mirror::{Kind, Place};
+        let en = nc_catalog::Locale::En;
+        let settings = page_drawn(
+            (4, Kind::Settings, None),
+            Place::Workspace,
+            ("lang", None),
+            en,
+        );
+        assert_eq!(
+            rows_of(&settings, "noctua-w-categories"),
+            Vec::<String>::new()
+        );
+        let found = rows_of(&settings, "noctua-w-settings");
+        assert_eq!(
+            found.first().map(String::as_str),
+            Some("language"),
+            "{found:?}"
+        );
+        let crate::pages::Shows::Settings {
+            settings: listed, ..
+        } = &settings.shows
+        else {
+            panic!("the settings list: {settings:?}");
+        };
+        assert_eq!(
+            (
+                listed[0].detail.as_deref().and_then(|line| line
+                    .strip_suffix("settings.language.set")
+                    .map(|line| line.ends_with(crate::commands::BETWEEN))),
+                listed[0].detail_hits.is_some()
+            ),
+            (Some(true), true),
+            "a word that matched the setting's dotted name draws it after the line, marked: \
+             {listed:?}"
+        );
+        let written = crate::pages::markup(&settings);
+        assert!(
+            written.contains("<span class=\"nd-option-list-empty\">Nothing matches</span>"),
+            "the categories the text leaves empty say so: {written}"
+        );
+        assert!(written.contains("<mark class=\"nd-match\""), "{written}");
+        let every = page_drawn((4, Kind::Settings, None), Place::Workspace, ("", None), en);
+        assert!(
+            rows_of(&every, "noctua-w-settings").len() > found.len()
+                && !crate::pages::markup(&every).contains("<mark"),
+            "an empty text lists every setting, unmarked"
+        );
+        assert!(
+            !crate::pages::markup(&every).contains("Nothing matches"),
+            "and says nothing matches nowhere"
+        );
+        let help = page_drawn(
+            (4, Kind::Help, None),
+            Place::Workspace,
+            ("keybind", None),
+            en,
+        );
+        assert_eq!(
+            rows_of(&help, "noctua-w-pages").first().map(String::as_str),
+            Some("keybindings")
+        );
+        let dev = page_drawn(
+            (6, Kind::Dev, None),
+            Place::Drawer,
+            ("limits", None),
+            nc_catalog::Locale::PtBR,
+        );
+        assert_eq!(
+            rows_of(&dev, "noctua-d-pages")
+                .iter()
+                .take(2)
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["docs/limits", "limits"],
+            "the page named as typed whole first, then the read whose name opens with it"
+        );
+        let registries = page_drawn(
+            (4, Kind::Dev, Some(crate::pages::REGISTRIES)),
+            Place::Workspace,
+            ("pump every", None),
+            en,
+        );
+        assert_eq!(
+            rows_of(&registries, "noctua-w-registries").len(),
+            match &registries.shows {
+                crate::pages::Shows::Registries { count, .. } => *count,
+                _ => 0,
+            }
+        );
+        // **What the prompt walks**: the row the keyboard walked to, in the
+        // first list holding it; else the first row of the first list
+        // holding one, in the order a send looks in.
+        let lists = vec![
+            ("sidebar".to_owned(), Vec::new()),
+            ("noctua-w-categories".to_owned(), Vec::new()),
+            ("noctua-w-settings".to_owned(), found.clone()),
+            ("noctua-d-pages".to_owned(), vec!["limits".to_owned()]),
+        ];
+        assert_eq!(
+            super::walked(&lists, None),
+            Some(("noctua-w-settings".to_owned(), "language".to_owned()))
+        );
+        assert_eq!(
+            super::walked(&lists, Some("limits")),
+            Some(("noctua-d-pages".to_owned(), "limits".to_owned())),
+            "the row the keyboard walked to"
+        );
+        assert_eq!(
+            super::walked(&lists, Some("nowhere")),
+            super::walked(&lists, None)
+        );
+        let mut shown = lists.clone();
+        shown[0].1 = vec!["3".to_owned()];
+        assert_eq!(
+            super::walked(&shown, None),
+            Some(("sidebar".to_owned(), "3".to_owned())),
+            "the sidebar's first, while it is shown"
+        );
+        assert_eq!(super::walked(&lists[..2], None), None, "no row anywhere");
+        assert_eq!(
+            super::walked(
+                &[(
+                    "noctua-w-pages".to_owned(),
+                    vec!["keybindings".to_owned(), "commands".to_owned()]
+                )],
+                None
+            ),
+            Some(("noctua-w-pages".to_owned(), "keybindings".to_owned())),
+            "the first row of a list holding several, the best found"
+        );
+        let mut walked = settings.clone();
+        walked.walk("noctua-w-settings", "language");
+        assert!(
+            crate::pages::markup(&walked)
+                .contains("data-nd-value=\"language\" data-nd-active=\"true\""),
+            "{}",
+            crate::pages::markup(&walked)
+        );
+        assert_eq!(
+            crate::pages::markup(&settings)
+                .matches("data-nd-active")
+                .count(),
+            0,
+            "no row is walked before the window marks one"
+        );
+        for opener in [";lang", ":lang", "/lang"] {
+            let opened = page_drawn(
+                (4, Kind::Settings, None),
+                Place::Workspace,
+                (crate::pages::filter_of(opener), None),
+                en,
+            );
+            assert_eq!(
+                rows_of(&opened, "noctua-w-settings"),
+                rows_of(&every, "noctua-w-settings"),
+                "{opener} filters nothing"
+            );
+        }
+    }
+
+    /// A send opens the walked row, or the first (`NOCTUA.md §12.7`,
+    /// "on a list it opens the selected item"): what choosing that row of
+    /// the list the prompt walks runs — a page of the sidebar focused in the
+    /// window's workspace area, a setting's page opened where its list is
+    /// drawn, a page of the help or the dev list opened, a category or an
+    /// entry of the registries gone into — and nothing for a row the list
+    /// does not hold or a list no page draws; a text that filters lists drawn
+    /// and leaves them no row sends nothing, and the command list and a
+    /// command's parameters are sent as before.
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "every kind of list a send opens a row of, in turn, beside what is sent where \
+                  none holds one"
+    )]
+    pub(crate) fn a_send_opens_the_walked_or_first_row_of_a_list_the_prompt_filters() {
+        use crate::mirror::{Kind, Place};
+        let en = nc_catalog::Locale::En;
+        let shell = crate::sidebar::tests::with_pages(true);
+        let paged = [
+            Some(page_drawn(
+                (2, Kind::Settings, None),
+                Place::Workspace,
+                ("lang", None),
+                en,
+            )),
+            Some(page_drawn(
+                (4, Kind::Dev, None),
+                Place::Drawer,
+                ("limits", None),
+                en,
+            )),
+        ];
+        let at = (&shell, Some(1));
+        assert_eq!(
+            super::chosen_in(("noctua-w-settings", "language"), at, &paged),
+            Some((
+                "page.open".to_owned(),
+                Value::object([
+                    ("kind", Value::text("settings")),
+                    ("topic", Value::text("language")),
+                    ("in", Value::text("workspace")),
+                ])
+            ))
+        );
+        assert_eq!(
+            super::chosen_in(("noctua-d-pages", "limits"), at, &paged),
+            Some((
+                "page.open".to_owned(),
+                Value::object([
+                    ("kind", Value::text("dev")),
+                    ("topic", Value::text("limits")),
+                    ("in", Value::text("drawer")),
+                ])
+            ))
+        );
+        assert_eq!(
+            super::chosen_in(("sidebar", "3"), at, &paged),
+            Some(crate::sidebar::chosen_run(3, 1))
+        );
+        for (list, value) in [
+            ("noctua-w-settings", "mcp-and-more"),
+            ("noctua-w-pages", "keybindings"),
+            ("sidebar", "5"),
+            ("commands", "page.help"),
+            ("noctua-x-pages", "limits"),
+        ] {
+            assert_eq!(
+                super::chosen_in((list, value), at, &paged),
+                None,
+                "{list} {value}"
+            );
+        }
+        assert_eq!(
+            super::chosen_in(("sidebar", "3"), (&shell, None), &paged),
+            None,
+            "no window, no sidebar's page"
+        );
+        let registries = [
+            Some(page_drawn(
+                (7, Kind::Dev, Some(crate::pages::REGISTRIES)),
+                Place::Workspace,
+                ("pump every", None),
+                en,
+            )),
+            None,
+        ];
+        let first = rows_of(
+            registries[0].as_ref().expect("drawn"),
+            "noctua-w-registries",
+        )
+        .first()
+        .cloned()
+        .expect("an entry found");
+        assert_eq!(
+            super::chosen_in(("noctua-w-registries", &first), at, &registries),
+            Some((
+                "page.into".to_owned(),
+                Value::object([("page", Value::Integer(7)), ("topic", Value::text(&first))])
+            ))
+        );
+        let commands = crate::commands::Commands::from_catalog();
+        assert_eq!(
+            super::sent_asks((None, "qqqq"), true, &commands, en),
+            None,
+            "lists drawn, and no row left in them"
+        );
+        for (locale, sentence) in [
+            (en, "Nothing handles this text here."),
+            (nc_catalog::Locale::PtBR, "Nada trata este texto aqui."),
+        ] {
+            assert!(
+                matches!(
+                    super::sent_asks((None, "qqqq"), false, &commands, locale),
+                    Some(Ask::Dispatch { ref command, ref arguments, .. })
+                        if command == "info.say"
+                            && arguments.to_canonical().contains(sentence)
+                ),
+                "no list drawn: nothing handles the text, said in the window's locale"
+            );
+        }
+        assert_eq!(
+            super::picked(
+                Some(&crate::mirror::Asking::Commands),
+                ";x",
+                "page.help",
+                &commands
+            ),
+            Some(super::Picked::Command("page.help".to_owned())),
+            "the command list sends its row"
+        );
+        // **The send control sends as Enter does**: the design system's
+        // prompt says one event for both, which the page says as `send`, with
+        // the option its list's keyboard is on.
+        assert!(
+            crate::page::SCRIPT
+                .contains("document.addEventListener('nd-prompt-send', (event) => {")
+                && crate::page::SCRIPT
+                    .contains("say(active === null ? 'send' : 'send ' + active);"),
+            "the page says a send, from Enter or the control alike"
+        );
+        assert_eq!(said("send"), Some(Said::Send(None)));
+        assert_eq!(
+            said("send language"),
+            Some(Said::Send(Some("language".to_owned())))
+        );
+    }
+
+    /// A state holding window 1, a help page in front of its workspace
+    /// area scrolled `front` pixels, and the leader menu in the drawer, open
+    /// where `open`, the prompt asking for the command list where `asking`.
+    fn scrolling(front: i64, open: bool, asking: bool) -> Mirror {
+        let mut state = crate::mirror::tests::a_state_with_windows(vec![Value::object([
+            ("id", Value::Integer(1)),
+            ("shown", Value::Bool(true)),
+            ("pages", Value::Array(vec![Value::Integer(3)])),
+            ("focused", Value::Integer(3)),
+        ])])
+        .into_object()
+        .expect("an object");
+        let page = |id: i64, kind: &str, scroll: i64| {
+            Value::object([
+                ("id", Value::Integer(id)),
+                ("kind", Value::text(kind)),
+                ("trail", Value::Array(Vec::new())),
+                ("scroll", Value::Integer(scroll)),
+            ])
+        };
+        state.insert(
+            "pages".to_owned(),
+            Value::Array(vec![page(3, "help", front), page(5, "leader", 7)]),
+        );
+        state.insert(
+            "drawer".to_owned(),
+            Value::object([
+                ("pages", Value::Array(vec![Value::Integer(5)])),
+                ("focused", Value::Integer(5)),
+                ("collapsed", Value::Bool(!open)),
+                ("toward", Value::text("workspace")),
+                ("flipped", Value::Bool(false)),
+                ("share", Value::Integer(33)),
+            ]),
+        );
+        state.insert("next".to_owned(), Value::Integer(6));
+        if asking {
+            state.insert(
+                "prompt".to_owned(),
+                Value::object([
+                    ("draft", Value::text(";")),
+                    ("asking", Value::object([("for", Value::text("commands"))])),
+                ]),
+            );
+        }
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(crate::mirror::tests::as_watched(Value::Object(state))),
+            })
+            .expect("the state is read");
+        mirror
+    }
+
+    /// How far a page is scrolled is said, and drawn again.
+    ///
+    /// The page says the box a page scrolls in settled, by the page and its
+    /// pixels, read only in that shape and within `page.scroll`'s bounds; the
+    /// window says it as `page.scroll`'s fact for a page it draws scrolled —
+    /// the one in front of its workspace area, and the drawer's page in focus
+    /// while the drawer is open and shows no list of the prompt's — where it
+    /// moved, and never for another page, which the kernel would refuse with
+    /// every other fact of the note; and it tells the page how far each page
+    /// it draws is, as it said it or as the state holds it (`NOCTUA.md
+    /// §12.1`).
+    #[test]
+    pub(crate) fn a_scroll_is_said_for_a_page_the_window_draws_and_told_back() {
+        assert_eq!(said("scroll 3 120"), Some(Said::Scroll(3, 120)));
+        assert_eq!(
+            said("scroll 3 4294967295"),
+            Some(Said::Scroll(3, u32::MAX)),
+            "the most `page.scroll` takes"
+        );
+        for other in [
+            "scroll",
+            "scroll 3",
+            "scroll 0 1",
+            "scroll 3 -1",
+            "scroll 3 4294967296",
+            "scroll x 1",
+            "scroll 3 1 2",
+            "scroll 3 1.5",
+            "scroll  3 1",
+        ] {
+            assert_eq!(said(other), None, "{other}");
+        }
+        let mut mirror = scrolling(40, true, false);
+        let shell = mirror.shell().expect("held").clone();
+        assert_eq!(super::scrolled_pages(&shell, Some(1)), [3, 5]);
+        assert_eq!(super::scrolled_pages(&shell, None), [5]);
+        assert_eq!(
+            super::scrolled_pages(scrolling(0, false, false).shell().expect("held"), Some(1)),
+            [3],
+            "a collapsed drawer scrolls nothing"
+        );
+        assert_eq!(
+            super::scrolled_pages(scrolling(0, true, true).shell().expect("held"), Some(1)),
+            [3],
+            "nor one showing the prompt's list"
+        );
+        assert_eq!(
+            super::scroll_said(&mirror, Some(1), (3, 120)),
+            Some(Fact::Scroll { page: 3, to: 120 })
+        );
+        assert_eq!(
+            super::scroll_said(&mirror, Some(1), (5, 9)),
+            Some(Fact::Scroll { page: 5, to: 9 })
+        );
+        assert_eq!(
+            super::scroll_said(&mirror, Some(1), (3, 40)),
+            None,
+            "where the state holds it already"
+        );
+        assert_eq!(
+            super::scroll_said(&mirror, Some(1), (4, 120)),
+            None,
+            "a page the window does not draw"
+        );
+        assert_eq!(
+            super::scroll_said(&Mirror::new(), Some(1), (3, 120)),
+            None,
+            "before any state"
+        );
+        assert_eq!(
+            super::scrolls_told(&mirror, Some(1)),
+            "window.noctua.scrolled({\"3\":40,\"5\":7});"
+        );
+        mirror.said(Fact::Scroll { page: 3, to: 120 });
+        assert_eq!(
+            super::scroll_said(&mirror, Some(1), (3, 120)),
+            None,
+            "a place said once is not said again"
+        );
+        assert_eq!(
+            super::scrolls_told(&mirror, Some(1)),
+            "window.noctua.scrolled({\"3\":120,\"5\":7});",
+            "as the window said it"
+        );
+        assert_eq!(
+            super::scrolls_told(&Mirror::new(), Some(1)),
+            "window.noctua.scrolled({});"
+        );
+    }
+
+    /// A page in front of the workspace area declares itself to the modeline.
+    ///
+    /// A plugin's surface declares the surface kind's glyph and the title the
+    /// plugin gave it; a settings, a help or a dev page its kind's glyph and
+    /// its title; and a surface titled nothing, or no page of those — the home
+    /// page, until Stage 17 — nothing (`NOCTUA.md §12.5`).
+    #[test]
+    pub(crate) fn a_page_in_front_declares_its_glyph_and_its_title_to_the_modeline() {
+        let surface = crate::surface::View::read(
+            "surface-2",
+            "Notes",
+            Some(&nc_canon::parse(r#"{"node":"text","text":"x"}"#).expect("a tree")),
+        )
+        .expect("a surface read");
+        assert_eq!(
+            super::declared(None, Some(&surface)),
+            Some(crate::footer::Identity {
+                glyph: crate::drawer::glyph_of(crate::mirror::Kind::Surface),
+                title: "Notes".to_owned(),
+            })
+        );
+        let untitled = crate::surface::View {
+            title: " ".to_owned(),
+            ..surface.clone()
+        };
+        assert_eq!(super::declared(None, Some(&untitled)), None);
+        let help = page_drawn(
+            (4, crate::mirror::Kind::Help, None),
+            crate::mirror::Place::Workspace,
+            ("", None),
+            nc_catalog::Locale::En,
+        );
+        assert_eq!(
+            super::declared(Some(&help), Some(&surface)),
+            crate::pages::identity(&help),
+            "a page of the window's own is what it declares"
+        );
+        assert_eq!(
+            super::declared(None, None),
+            None,
+            "the home page declares nothing"
+        );
+        let mut view = crate::footer::view(
+            None,
+            crate::footer::Context {
+                locale: nc_catalog::Locale::En,
+                channel: nc_channel::Channel::Production,
+            },
+        );
+        view.page = super::declared(None, Some(&surface));
+        let written = crate::footer::markup(&view);
+        assert!(
+            written.contains("Notes") && written.contains("app-window"),
+            "the modeline draws the surface's glyph and its title: {written}"
+        );
     }
 
     /// The keys in force are read again when the daemon's count of the
@@ -5281,6 +6106,7 @@ pub(crate) mod tests {
         assert_eq!(said("viewport 320 240"), Some(Said::Viewport(320, 240)));
         assert_eq!(said("scale 1042"), Some(Said::Scale(1042)));
         assert_eq!(said("scale 0"), Some(Said::Scale(0)));
+        assert_eq!(said("scroll 7 0"), Some(Said::Scroll(7, 0)));
         for action in Action::ALL {
             assert_eq!(
                 said(&format!("action {}", action.command())),
@@ -5356,6 +6182,10 @@ pub(crate) mod tests {
             "action drawer.expand ",
             "action drawer.back",
             "action page.focus",
+            "Scroll 7 0",
+            "scroll 7",
+            "scroll 7 0 ",
+            "scroll page.scroll 7",
         ] {
             assert_eq!(said(other), None, "{other:?}");
         }
@@ -5630,7 +6460,7 @@ pub(crate) mod tests {
             "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
              surface-2#/children/1@40,50;surface-2#/@3,4 pt-BR/dark w:read:refused,d:text:commands \
              noctua-w-field-mode=dark*@10,20;page:w:next@3,4;capture=w.keys.0.key@5,6 \
-             2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
+             4@120,5@0 2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -5659,6 +6489,7 @@ pub(crate) mod tests {
                     ("page:w:next".to_owned(), (3, 4)),
                     ("capture=w.keys.0.key".to_owned(), (5, 6)),
                 ],
+                scrolled: vec![(4, 120), (5, 0)],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -5668,7 +6499,7 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - - - - en/light - -"),
+            said("seen 800 600 0 1 1 0 - - - - en/light - - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -5683,6 +6514,7 @@ pub(crate) mod tests {
                 root: "en/light".to_owned(),
                 paged: Vec::new(),
                 pageable: Vec::new(),
+                scrolled: Vec::new(),
                 seats: Vec::new(),
             }))
         );
@@ -5690,7 +6522,7 @@ pub(crate) mod tests {
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
         assert!(
             said(&format!(
-                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                "seen 1 1 1 1 1 1 - footer - - en/light - - - {}",
                 seats(most)
             ))
             .is_some()
@@ -5724,20 +6556,30 @@ pub(crate) mod tests {
             "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer - - en/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - fr/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/system - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - - en/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - fr/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/system - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2 -".to_owned(),
+            // **A box that scrolls a page** is a page's identifier and a
+            // whole number of pixels, and there are no more of them than a
+            // window draws.
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - x@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 0@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@-1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1@2".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1,".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 1@1,2@1,3@1,4@1,5@1".to_owned(),
             format!(
-                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                "seen 1 1 1 1 1 1 - footer - - en/light - - - {}",
                 seats(most + 1)
             ),
         ] {
@@ -5758,7 +6600,7 @@ pub(crate) mod tests {
         let seen = said(
             "seen 800 600 1 1 1 1 workspace footer,workspace 3@-5,-6 surface-1#/@-7,8 en/light \
              w:registries:960:limits/0:1:0:33 \
-             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433",
+             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433 -",
         );
         let Some(Said::Seen(seen)) = seen else {
             panic!("a witness with controls out of view was not read: {seen:?}");
@@ -5853,7 +6695,7 @@ pub(crate) mod tests {
         let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
         let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
         let seen = said(&format!(
-            "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+            "seen 1 1 1 1 1 1 - footer - {} en/light - - -",
             pressable(nodes)
         ));
         assert!(
@@ -5861,13 +6703,14 @@ pub(crate) mod tests {
             "{seen:?}"
         );
         for other in [
-            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - - -"
+                .to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - - -".to_owned(),
             format!(
-                "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+                "seen 1 1 1 1 1 1 - footer - {} en/light - - -",
                 pressable(nodes + 1)
             ),
         ] {
@@ -5896,6 +6739,7 @@ pub(crate) mod tests {
             root: "pt-BR/dark".to_owned(),
             paged: vec!["w:setting:answered".to_owned()],
             pageable: vec![("noctua-w-field-mode=dark*".to_owned(), (7, 8))],
+            scrolled: vec![(4, 120), (5, 0)],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -5915,7 +6759,7 @@ pub(crate) mod tests {
              shows=footer,drawer asked=9!@440,253 \
              pressable=surface-3#/children/0@20,30;surface-3#/@5,6 root=pt-BR/dark \
              paged=w:setting:answered pageable=noctua-w-field-mode=dark*@7,8 \
-             seats=2:hover:info.expand,2:focus:prompt"
+             scrolled=4@120,5@0 seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
             fits: false,
@@ -5928,6 +6772,7 @@ pub(crate) mod tests {
             pressable: Vec::new(),
             paged: Vec::new(),
             pageable: Vec::new(),
+            scrolled: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -5943,7 +6788,7 @@ pub(crate) mod tests {
             "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
              page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
-             root=pt-BR/dark paged=- pageable=- seats=-"
+             root=pt-BR/dark paged=- pageable=- scrolled=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);
@@ -6565,7 +7410,7 @@ pub(crate) mod tests {
         );
         assert_eq!(super::picked(None, "", "page.help", &commands), None);
         assert_eq!(
-            super::sent_asks((Some(&parameters), "kind=help"), None, &commands, en),
+            super::sent_asks((Some(&parameters), "kind=help"), false, &commands, en),
             Some(Ask::Dispatch {
                 command: "page.open".to_owned(),
                 arguments: Value::object([("kind", Value::text("help"))]),
@@ -6574,7 +7419,7 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(
-            super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, en),
+            super::sent_asks((Some(&Asking::Commands), ";x"), false, &commands, en),
             None
         );
         assert_eq!(super::escaped(true), "prompt.clear");
@@ -6587,10 +7432,13 @@ pub(crate) mod tests {
         }
     }
 
-    /// A prompt that asks for nothing, sent with a text, makes the info line
-    /// say that nothing handles it, in the window's locale, the text kept;
-    /// an empty one sends nothing, and the command list sent with no row
-    /// chosen runs nothing either.
+    /// A prompt sent with a text nothing handles says so on the info line.
+    ///
+    /// One that asks for nothing, sent with a text that filters no list, makes
+    /// the info line say that nothing handles it, in the window's locale, the
+    /// text kept; one whose text filters a list drawn sends nothing where no
+    /// row is left to open; an empty one sends nothing, and the command list
+    /// sent with no row chosen runs nothing either.
     #[test]
     pub(crate) fn a_text_nothing_handles_is_said_on_the_info_line() {
         use crate::mirror::Asking;
@@ -6607,7 +7455,7 @@ pub(crate) mod tests {
             ),
         ] {
             assert_eq!(
-                super::sent_asks((None, "what is this"), None, &commands, locale),
+                super::sent_asks((None, "what is this"), false, &commands, locale),
                 Some(Ask::Dispatch {
                     command: "info.say".to_owned(),
                     arguments: Value::object([("text", Value::text(sentence))]),
@@ -6615,35 +7463,28 @@ pub(crate) mod tests {
                     locale,
                 })
             );
-            assert_eq!(super::sent_asks((None, ""), None, &commands, locale), None);
-            let opened = (
-                "page.into".to_owned(),
-                Value::object([
-                    ("page", Value::Integer(4)),
-                    ("topic", Value::text("limits/3")),
-                ]),
+            assert_eq!(super::sent_asks((None, ""), false, &commands, locale), None);
+            assert_eq!(
+                super::sent_asks((None, "qqqq"), true, &commands, locale),
+                None,
+                "a text that filters a list drawn and leaves it no row opens nothing, and the \
+                 list says nothing matches"
             );
             assert_eq!(
-                super::sent_asks((None, "pump"), Some(opened.clone()), &commands, locale),
-                Some(Ask::Dispatch {
-                    command: opened.0.clone(),
-                    arguments: opened.1.clone(),
-                    clear: false,
-                    locale,
-                }),
-                "a send on a page the prompt filters opens what it draws whole"
-            );
-            assert_eq!(
-                super::sent_asks((None, "/pump"), Some(opened.clone()), &commands, locale),
-                super::sent_asks((None, "/pump"), None, &commands, locale),
+                super::sent_asks((None, "/pump"), true, &commands, locale),
+                super::sent_asks((None, "/pump"), false, &commands, locale),
                 "a text of `/`'s filters nothing, and is handled by nothing"
             );
+            assert!(
+                super::sent_asks((None, "/pump"), true, &commands, locale).is_some(),
+                "and is said on the info line"
+            );
             assert_eq!(
-                super::sent_asks((None, " \n"), None, &commands, locale),
+                super::sent_asks((None, " \n"), false, &commands, locale),
                 None
             );
             assert_eq!(
-                super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, locale),
+                super::sent_asks((Some(&Asking::Commands), ";x"), false, &commands, locale),
                 None
             );
         }

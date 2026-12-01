@@ -5315,7 +5315,7 @@ static PROSE: [(&str, &str); 3695] = [
     ("interface.md", "## `list.nothing-matches`"),
     (
         "interface.md",
-        "The command list in the drawer, while nothing matches what the prompt filters it by.",
+        "Every list the prompt filters — the command list, the sidebar's and the lists of the settings, the help and the dev pages — while nothing in it matches what the prompt filters it by.",
     ),
     ("interface.md", "Parameters: none"),
     ("interface.md", "## `page.back`"),

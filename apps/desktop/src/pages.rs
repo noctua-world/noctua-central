@@ -38,6 +38,17 @@
 //! a key capture recorded that it refuses is said on the capture too, as its
 //! refusal, the capture drawn anew over the chord in force ([`Refusal`]).
 //!
+//! **Every list a page shows is filtered by the prompt's text** (`NOCTUA.md
+//! §12.4`, §12.7) while the prompt asks for nothing and opens no list of its
+//! own ([`filter_of`]): the settings list's categories and settings, the help
+//! list, the dev list and the registries page, each by the one fuzzy core
+//! over the names and the tags of its rows in every language at once, best
+//! first, each word marking the characters it matched on the row's name and
+//! a field it matched elsewhere drawn after the row's second line
+//! (`crate::commands::marked`); a list the text leaves empty says nothing
+//! matches; and the row the prompt walks, which a send opens, is marked by
+//! the window (`crate::host::walked`, [`View::walk`]).
+//!
 //! **A help page is drawn from the one reader's tree, never as markup of its
 //! own** (`nc_markdown`, `NOCTUA.md §12.16`): each block and each inline is a
 //! component of the design system's, inside its `Prose` in its `flow`, every
@@ -88,9 +99,15 @@
 //! follows it to the next such heading its fields, or a row of a table opening
 //! with one name in code, under no such heading or naming a member of the one
 //! it is under — and is chosen by its page and its place among that page's
-//! entries, `<page>/<n>`; the prompt's text filters the registries page
+//! entries, `<page>/<n>`; the prompt's text filters the lists of a page
 //! wherever it is drawn, while it opens no list of its own (`;`, `:`) and is
-//! not `/`'s, and asks for nothing; the page lists thirty-two entries at once
+//! not `/`'s, and asks for nothing — a category by its name and its display
+//! name in each locale, a setting and a read of the dev pages as `kernel.find`
+//! finds their commands, a page an install carries by its title and its name,
+//! a wiki text by its entry's display name in each locale, its entry's name
+//! and its registry's as a tag, the registries page by its name in each
+//! locale, and an entry of a registry by its name and its registry's title;
+//! the registries page lists thirty-two entries at once
 //! ([`LISTED_MAX`]); and the column is drawn at the design system's `md`
 //! breakpoint and wider.
 
@@ -361,49 +378,49 @@ pub fn filter_of(draft: &str) -> &str {
 }
 
 /// One entry listed on the registries page: the entry, and the characters
-/// of its name each word of the query matched, in `MatchText`'s grammar.
+/// each word of the query matched, in `MatchText`'s grammar, on its name and
+/// on its registry's title, the row's second line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     /// The entry.
     pub entry: Registered,
     /// Its name's hits; nothing for an empty query.
     pub hits: Option<String>,
+    /// Its registry's title's hits; nothing where no word marks it.
+    pub detail_hits: Option<String>,
+    /// Whether the prompt walks it: the row a send of the prompt opens
+    /// (`crate::host::walked`).
+    pub active: bool,
 }
 
 /// The first `most` entries of every registry `typed` finds, best first —
 /// every one in their order for an empty query — each with the hits on its
-/// name, and how many it finds in all; nothing for a query past the core's
-/// bound.
+/// name and on its registry's title (`crate::commands::marked`), and how
+/// many it finds in all; nothing for a query past the core's bound.
 #[must_use]
 pub fn found(typed: &str, most: usize) -> (Vec<Found>, usize) {
-    let Ok(query) = nc_fuzzy::Query::parse(typed) else {
-        return (Vec::new(), 0);
-    };
     let entries = registered();
-    let ranked = nc_fuzzy::Matcher::new().ranked(&query, items());
+    let ranked = crate::commands::found_among(typed, items());
+    let count = ranked.len();
     let listed = ranked
-        .iter()
+        .into_iter()
         .take(most)
-        .map(|ranked| {
-            let entry = &entries[ranked.index()];
+        .map(|(at, matched)| {
+            let entry = &entries[at];
+            let marked = crate::commands::marked(
+                matched.as_ref(),
+                &[entry.name.as_str(), entry.registry.as_str()],
+                (&entry.name, Some(&entry.registry)),
+            );
             Found {
-                hits: (!query.is_empty()).then(|| {
-                    crate::commands::hits(
-                        &entry.name,
-                        ranked.found().hits().iter().map(|hit| {
-                            if hit.field() == 0 {
-                                hit.positions()
-                            } else {
-                                &[]
-                            }
-                        }),
-                    )
-                }),
+                hits: marked.hits,
+                detail_hits: marked.detail_hits,
+                active: false,
                 entry: entry.clone(),
             }
         })
         .collect();
-    (listed, ranked.len())
+    (listed, count)
 }
 
 /// Where a help page or a generated dev page comes from.
@@ -648,26 +665,6 @@ pub fn read_of(topic: &Topic, commands: &Commands) -> Option<(String, Value)> {
     }
 }
 
-/// What a send of the prompt runs on `view`, a page the prompt's text
-/// filters (`NOCTUA.md §12.7`, "on a list it opens the selected item"): on
-/// the registries page, the entry drawn whole opened alone, as choosing it
-/// does; nothing on any other page, or where it lists nothing.
-#[must_use]
-pub fn sent_on(view: &View) -> Option<(String, Value)> {
-    match &view.shows {
-        Shows::Registries {
-            whole: Some(entry), ..
-        } => Some((
-            "page.into".to_owned(),
-            Value::object([
-                ("page", identifier(view.page)),
-                ("topic", Value::text(&entry.value)),
-            ]),
-        )),
-        _ => None,
-    }
-}
-
 /// The arguments of a read that takes none.
 fn empty() -> Value {
     Value::object(Vec::<(&str, Value)>::new())
@@ -902,7 +899,7 @@ pub enum Answer {
 }
 
 /// One entry of a list a page shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Entry {
     /// What it is, as the page's events carry it.
     pub value: String,
@@ -912,6 +909,62 @@ pub struct Entry {
     pub detail: Option<String>,
     /// Whether it is the one the list holds as chosen.
     pub selected: bool,
+    /// Each word's hits on its name, in `MatchText`'s grammar; none while nothing is filtered.
+    pub hits: Option<String>,
+    /// The characters of its second line each word matched: a field a word
+    /// matched elsewhere, drawn there (`crate::commands::marked`).
+    pub detail_hits: Option<String>,
+    /// Whether the prompt walks it: the row a send of the prompt opens
+    /// (`crate::host::walked`).
+    pub active: bool,
+}
+
+/// An entry of a list a page shows, and the fields it is found by, each with
+/// its role: its names in every language, and its tags.
+type Findable = (Entry, Vec<(nc_fuzzy::Role, String)>);
+
+/// The entries of `listed` the prompt's text `typed` finds ([`filter_of`]).
+///
+/// The list gives them in its order; they are found best first, each with
+/// the characters every word matched on its name and every field a word
+/// matched elsewhere drawn after its second line (`crate::commands::marked`)
+/// — by the one fuzzy core, as every list the prompt filters is (`NOCTUA.md
+/// §12.4`) — and every one, in their order and unmarked, for an empty text.
+fn filtered(listed: &[Findable], typed: &str) -> Vec<Entry> {
+    let items: Vec<nc_fuzzy::Item> = listed
+        .iter()
+        .map(|(_, fields)| {
+            nc_fuzzy::Item::new(fields.iter().map(|(role, text)| (*role, text.as_str())))
+        })
+        .collect();
+    crate::commands::found_among(typed, &items)
+        .into_iter()
+        .filter_map(|(at, matched)| {
+            let (entry, fields) = listed.get(at)?;
+            let texts: Vec<&str> = fields.iter().map(|(_, text)| text.as_str()).collect();
+            let marked = crate::commands::marked(
+                matched.as_ref(),
+                &texts,
+                (&entry.label, entry.detail.as_deref()),
+            );
+            Some(Entry {
+                hits: marked.hits,
+                detail: marked.detail,
+                detail_hits: marked.detail_hits,
+                ..entry.clone()
+            })
+        })
+        .collect()
+}
+
+/// The fields `command` is found by, as `kernel.find` finds it: its dotted
+/// name, its display name in each locale and its tags in each
+/// (`crate::commands::fields_of`).
+fn command_fields(command: &Command) -> Vec<(nc_fuzzy::Role, String)> {
+    crate::commands::fields_of(command)
+        .into_iter()
+        .map(|(role, text)| (role, text.to_owned()))
+        .collect()
 }
 
 /// One field of a setting's page.
@@ -1050,6 +1103,9 @@ pub struct View {
     pub locale: Locale,
     /// The setting it is of, where it is one setting's.
     pub setting: Option<String>,
+    /// Whether the prompt's text filters its lists: they then say that
+    /// nothing matches, where nothing does.
+    pub filtering: bool,
     /// What it shows.
     pub shows: Shows,
 }
@@ -1273,7 +1329,7 @@ pub fn view(
     };
     let mut setting = None;
     let shows = match topic {
-        Topic::Settings(within) => settings_shown(within.as_deref(), commands, locale),
+        Topic::Settings(within) => settings_shown(within.as_deref(), commands, typed, locale),
         Topic::Setting(name) => {
             setting = Some(name.clone());
             let set = commands.named(&format!("settings.{name}.set"));
@@ -1295,8 +1351,8 @@ pub fn view(
                 line,
             }
         }
-        Topic::Help => help_shown(locale),
-        Topic::Dev => dev_shown(commands, locale),
+        Topic::Help => help_shown(typed, locale),
+        Topic::Dev => dev_shown(commands, typed, locale),
         Topic::Text(source) => Shows::Text(*source),
         Topic::Registries(None) => {
             let (found, count) = found(typed, LISTED_MAX);
@@ -1345,7 +1401,80 @@ pub fn view(
         kind: page.kind,
         locale,
         setting,
+        filtering: filters(typed),
         shows,
+    }
+}
+
+/// Whether the prompt's text `typed` filters a list: it holds a word, or is
+/// past the core's bound, which finds nothing.
+#[must_use]
+pub fn filters(typed: &str) -> bool {
+    !nc_fuzzy::Query::parse(typed).is_ok_and(|query| query.is_empty())
+}
+
+/// What the lists a page draws are, to the prompt that filters them, and the
+/// row it walks among them (`crate::host::walked`).
+impl View {
+    /// Every list it draws.
+    ///
+    /// Each by its name and the values of its rows in their order: the
+    /// settings list's categories and settings, the help or the dev list's
+    /// pages, and the registries page's entries.
+    #[must_use]
+    pub fn lists(&self) -> Vec<(String, Vec<String>)> {
+        let values = |entries: &[Entry]| entries.iter().map(|entry| entry.value.clone()).collect();
+        match &self.shows {
+            Shows::Settings {
+                categories,
+                settings,
+                ..
+            } => vec![
+                (list_name(self.place, &Part::Categories), values(categories)),
+                (list_name(self.place, &Part::Settings), values(settings)),
+            ],
+            Shows::Listed { entries, .. } => {
+                vec![(list_name(self.place, &Part::Pages), values(entries))]
+            }
+            Shows::Registries { found, .. } => vec![(
+                list_name(self.place, &Part::Registries),
+                found.iter().map(|one| one.entry.value.clone()).collect(),
+            )],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The row `value` of its list named `list` marked as the one the prompt
+    /// walks, and no other row of it.
+    pub fn walk(&mut self, list: &str, value: &str) {
+        let walked = |entries: &mut [Entry]| {
+            for entry in entries {
+                entry.active = entry.value == value;
+            }
+        };
+        let place = self.place;
+        match &mut self.shows {
+            Shows::Settings {
+                categories,
+                settings,
+                ..
+            } => {
+                if list == list_name(place, &Part::Categories) {
+                    walked(categories);
+                } else if list == list_name(place, &Part::Settings) {
+                    walked(settings);
+                }
+            }
+            Shows::Listed { entries, .. } if list == list_name(place, &Part::Pages) => {
+                walked(entries);
+            }
+            Shows::Registries { found, .. } if list == list_name(place, &Part::Registries) => {
+                for one in found {
+                    one.active = one.entry.value == value;
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1373,15 +1502,17 @@ pub fn identity(view: &View) -> Option<crate::footer::Identity> {
 /// The settings list: the categories the settings the registry holds,
 /// `commands`, are listed under, the one chosen — `within`, the category the
 /// page went into, where it is one of them, else the first — and the
-/// settings listed under it, in `locale`.
-fn settings_shown(within: Option<&str>, commands: &Commands, locale: Locale) -> Shows {
+/// settings listed under it, in `locale`, each list the prompt's text
+/// `typed` finds of it ([`filtered`]): a category by its name and its display
+/// name in each locale, and a setting as `kernel.find` finds its set.
+fn settings_shown(within: Option<&str>, commands: &Commands, typed: &str, locale: Locale) -> Shows {
     let settings = settings_of(commands);
     let categories = categories_of(&settings);
     let chosen = within
         .filter(|within| categories.iter().any(|one| one == within))
         .map(str::to_owned)
         .or_else(|| categories.first().cloned());
-    let category_said = |name: &str| {
+    let category_in = |name: &str, locale: Locale| {
         nc_catalog::CATEGORIES
             .iter()
             .find(|category| category.name == name)
@@ -1389,109 +1520,172 @@ fn settings_shown(within: Option<&str>, commands: &Commands, locale: Locale) -> 
             .unwrap_or(name)
             .to_owned()
     };
+    let category_said = |name: &str| category_in(name, locale);
     Shows::Settings {
         heading: crate::text::said(Text::PageSettings, locale),
         label: crate::text::said(Text::PageCategories, locale),
-        categories: categories
-            .iter()
-            .map(|name| Entry {
-                value: name.clone(),
-                label: category_said(name),
-                detail: None,
-                selected: Some(name) == chosen.as_ref(),
-            })
-            .collect(),
-        listed: chosen.as_deref().map_or_else(String::new, category_said),
-        settings: settings
-            .iter()
-            .filter(|command| {
-                chosen
-                    .as_deref()
-                    .is_some_and(|chosen| is_under(command, chosen))
-            })
-            .filter_map(|command| {
-                let (title, line) = texts_of(Some(command), &command.name, locale);
-                set_of(&command.name).map(|name| Entry {
-                    value: name.to_owned(),
-                    label: title,
-                    detail: Some(line),
-                    selected: false,
+        categories: filtered(
+            &categories
+                .iter()
+                .map(|name| {
+                    (
+                        Entry {
+                            value: name.clone(),
+                            label: category_said(name),
+                            selected: Some(name) == chosen.as_ref(),
+                            ..Entry::default()
+                        },
+                        core::iter::once((nc_fuzzy::Role::Name, name.clone()))
+                            .chain(
+                                Locale::ALL
+                                    .iter()
+                                    .map(|one| (nc_fuzzy::Role::Name, category_in(name, *one))),
+                            )
+                            .collect(),
+                    )
                 })
-            })
-            .collect(),
+                .collect::<Vec<_>>(),
+            typed,
+        ),
+        listed: chosen.as_deref().map_or_else(String::new, category_said),
+        settings: filtered(
+            &settings
+                .iter()
+                .filter(|command| {
+                    chosen
+                        .as_deref()
+                        .is_some_and(|chosen| is_under(command, chosen))
+                })
+                .filter_map(|command| {
+                    let (title, line) = texts_of(Some(command), &command.name, locale);
+                    set_of(&command.name).map(|name| {
+                        (
+                            Entry {
+                                value: name.to_owned(),
+                                label: title,
+                                detail: Some(line),
+                                ..Entry::default()
+                            },
+                            command_fields(command),
+                        )
+                    })
+                })
+                .collect::<Vec<_>>(),
+            typed,
+        ),
     }
 }
 
 /// The help list, in `locale`: every page an install carries that help
 /// lists, by its title, then every entry's wiki text written in Markdown in
-/// that locale, by its entry's display name.
-fn help_shown(locale: Locale) -> Shows {
+/// that locale, by its entry's display name — what the prompt's text `typed`
+/// finds of it ([`filtered`]): a page by its title and its name, a wiki text
+/// by its entry's display name in each locale, its entry's name and, as a
+/// tag, its registry's.
+fn help_shown(typed: &str, locale: Locale) -> Shows {
+    let name = |text: &str| (nc_fuzzy::Role::Name, text.to_owned());
     Shows::Listed {
         kind: "help",
         heading: crate::text::said(Text::PageHelp, locale),
-        entries: nc_pages::PAGES
-            .iter()
-            .filter(|page| page.help)
-            .map(|page| Entry {
-                value: page.name.to_owned(),
-                label: page.title().unwrap_or_else(|_| page.name.to_owned()),
-                detail: None,
-                selected: false,
-            })
-            .chain(
-                nc_catalog::WIKI
-                    .iter()
-                    .filter(|text| text.format == nc_catalog::WikiFormat::Markdown)
-                    .map(|text| Entry {
-                        value: Source::Wiki(text, locale).topic(),
-                        label: Source::Wiki(text, locale).title(),
-                        detail: Some(text.name.to_owned()),
-                        selected: false,
-                    }),
-            )
-            .collect(),
+        entries: filtered(
+            &nc_pages::PAGES
+                .iter()
+                .filter(|page| page.help)
+                .map(|page| {
+                    let title = page.title().unwrap_or_else(|_| page.name.to_owned());
+                    (
+                        Entry {
+                            value: page.name.to_owned(),
+                            label: title.clone(),
+                            ..Entry::default()
+                        },
+                        vec![name(&title), name(page.name)],
+                    )
+                })
+                .chain(
+                    nc_catalog::WIKI
+                        .iter()
+                        .filter(|text| text.format == nc_catalog::WikiFormat::Markdown)
+                        .map(|text| {
+                            (
+                                Entry {
+                                    value: Source::Wiki(text, locale).topic(),
+                                    label: Source::Wiki(text, locale).title(),
+                                    detail: Some(text.name.to_owned()),
+                                    ..Entry::default()
+                                },
+                                Locale::ALL
+                                    .iter()
+                                    .map(|one| name(&Source::Wiki(text, *one).title()))
+                                    .chain([
+                                        name(text.name),
+                                        (nc_fuzzy::Role::Tag, text.registry.to_owned()),
+                                    ])
+                                    .collect(),
+                            )
+                        }),
+                )
+                .collect::<Vec<_>>(),
+            typed,
+        ),
     }
 }
 
 /// The dev list, in `locale`: every read of `dev.` the registry holds,
 /// `commands`, by its display name and its line, then the registries page,
-/// then every page generated from a registry, by its title.
-fn dev_shown(commands: &Commands, locale: Locale) -> Shows {
+/// then every page generated from a registry, by its title — what the
+/// prompt's text `typed` finds of it ([`filtered`]): a read as `kernel.find`
+/// finds its command, the registries page by its name in each locale and its
+/// topic, and a generated page by its title and its name.
+fn dev_shown(commands: &Commands, typed: &str, locale: Locale) -> Shows {
+    let name = |text: &str| (nc_fuzzy::Role::Name, text.to_owned());
     Shows::Listed {
         kind: "dev",
         heading: crate::text::said(Text::PageDev, locale),
-        entries: commands
-            .list()
-            .iter()
-            .filter_map(|command| {
-                read_topic_of(&command.name).map(|topic| {
-                    let (title, line) = texts_of(Some(command), &command.name, locale);
-                    Entry {
-                        value: topic.to_owned(),
-                        label: title,
-                        detail: Some(line),
-                        selected: false,
-                    }
+        entries: filtered(
+            &commands
+                .list()
+                .iter()
+                .filter_map(|command| {
+                    read_topic_of(&command.name).map(|topic| {
+                        let (title, line) = texts_of(Some(command), &command.name, locale);
+                        (
+                            Entry {
+                                value: topic.to_owned(),
+                                label: title,
+                                detail: Some(line),
+                                ..Entry::default()
+                            },
+                            command_fields(command),
+                        )
+                    })
                 })
-            })
-            .chain([Entry {
-                value: REGISTRIES.to_owned(),
-                label: crate::text::said(Text::PageRegistries, locale),
-                detail: None,
-                selected: false,
-            }])
-            .chain(
-                nc_pages::PAGES
-                    .iter()
-                    .filter(|page| page.dev)
-                    .map(|page| Entry {
-                        value: format!("docs/{}", page.name),
-                        label: page.title().unwrap_or_else(|_| page.name.to_owned()),
-                        detail: None,
-                        selected: false,
-                    }),
-            )
-            .collect(),
+                .chain([(
+                    Entry {
+                        value: REGISTRIES.to_owned(),
+                        label: crate::text::said(Text::PageRegistries, locale),
+                        ..Entry::default()
+                    },
+                    Locale::ALL
+                        .iter()
+                        .map(|one| name(&crate::text::said(Text::PageRegistries, *one)))
+                        .chain([name(REGISTRIES)])
+                        .collect(),
+                )])
+                .chain(nc_pages::PAGES.iter().filter(|page| page.dev).map(|page| {
+                    let title = page.title().unwrap_or_else(|_| page.name.to_owned());
+                    (
+                        Entry {
+                            value: format!("docs/{}", page.name),
+                            label: title.clone(),
+                            ..Entry::default()
+                        },
+                        vec![name(&title), name(page.name)],
+                    )
+                }))
+                .collect::<Vec<_>>(),
+            typed,
+        ),
     }
 }
 
@@ -2079,37 +2273,48 @@ pub fn markup(view: &View) -> String {
 pub fn ThePage(view: View) -> Element {
     let View {
         place,
+        page,
         locale,
+        filtering,
         shows,
         ..
     } = view;
     let id = format!("noctua-page-{}", letter(place));
     let said = shown_as(&shows);
     let filled = matches!(shows, Shows::Registries { .. });
+    let empty = crate::text::said(
+        if filtering {
+            Text::ListNothingMatches
+        } else {
+            Text::PageNothing
+        },
+        locale,
+    );
     rsx! {
         if filled {
             section { id, class: "box-border flex flex-col gap-4 p-4 md:h-full", "data-noctua-page": said,
-                Showing { place, locale, shows }
+                Showing { place, page, locale, empty, shows }
             }
         } else {
             section { id, class: "flex flex-col gap-4 p-4", "data-noctua-page": said,
-                Showing { place, locale, shows }
+                Showing { place, page, locale, empty, shows }
             }
         }
     }
 }
 
-/// What one page shows, inside its section.
+/// What one page shows, inside its section, its lists saying `empty` where
+/// they hold nothing.
 #[component]
-fn Showing(place: Place, locale: Locale, shows: Shows) -> Element {
+fn Showing(place: Place, page: u64, locale: Locale, empty: String, shows: Shows) -> Element {
     rsx! {
         match shows {
             Shows::Settings { heading, label, categories, listed, settings } => rsx! {
                 Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
                 div { class: "flex flex-row flex-wrap gap-8",
-                    Entries { place, locale, part: Part::Categories, label, entries: categories }
+                    Entries { place, empty: empty.clone(), part: Part::Categories, label, entries: categories }
                     div { class: "flex-1",
-                        Entries { place, locale, part: Part::Settings, label: listed, entries: settings }
+                        Entries { place, empty, part: Part::Settings, label: listed, entries: settings }
                     }
                 }
             },
@@ -2128,13 +2333,13 @@ fn Showing(place: Place, locale: Locale, shows: Shows) -> Element {
             },
             Shows::Listed { heading, entries, .. } => rsx! {
                 Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
-                Entries { place, locale, part: Part::Pages, label: heading, entries }
+                Entries { place, empty, part: Part::Pages, label: heading, entries }
             },
             Shows::Text(source) => rsx! {
                 Written { place, locale, source }
             },
             Shows::Registries { heading, found, count, whole } => rsx! {
-                Listed { place, locale, heading, found, count, whole }
+                Listed { place, page, locale, empty, heading, found, count, whole }
             },
             Shows::Registered(entry) => rsx! {
                 Whole { place, entry, beside: false }
@@ -2280,7 +2485,9 @@ fn shown_as(shows: &Shows) -> String {
 #[component]
 fn Listed(
     place: Place,
+    page: u64,
     locale: Locale,
+    empty: String,
     heading: String,
     found: Vec<Found>,
     count: usize,
@@ -2299,18 +2506,21 @@ fn Listed(
     rsx! {
         div { class: "flex flex-row gap-8 md:flex-1",
             div { class: "flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto",
+                "data-noctua-scrolls": "{page}",
                 Heading { level: HeadingLevel::_1, size: HeadingSize::H2, class: "mbs-0", "{heading}" }
                 if let Some(more) = more {
                     Paragraph { tone: ParagraphTone::Muted, "{more}" }
                 }
                 OptionList { name: list_name(place, &Part::Registries), label: heading,
-                    empty_label: crate::text::said(Text::PageNothing, locale),
+                    empty_label: empty,
                     for one in found {
                         OptionItem {
                             value: one.entry.value,
                             label: one.entry.name,
                             hits: one.hits,
                             detail: one.entry.registry,
+                            detail_hits: one.detail_hits,
+                            active: one.active,
                         }
                     }
                 }
@@ -2404,25 +2614,25 @@ fn Whole(place: Place, entry: Registered, beside: bool) -> Element {
     }
 }
 
-/// A list a page holds: the design system's `OptionList`, each entry an
-/// option, the one chosen its answer.
+/// A list a page holds: the design system's `OptionList`.
+///
+/// Each entry an option, the one chosen its answer, each word of the prompt's
+/// text marking the characters it matched and the one the prompt walks
+/// active, and what it says where it holds nothing, `empty`.
 #[component]
-fn Entries(
-    place: Place,
-    locale: Locale,
-    part: Part,
-    label: String,
-    entries: Vec<Entry>,
-) -> Element {
+fn Entries(place: Place, empty: String, part: Part, label: String, entries: Vec<Entry>) -> Element {
     rsx! {
         OptionList { name: list_name(place, &part), label,
-            empty_label: crate::text::said(Text::PageNothing, locale),
+            empty_label: empty,
             for entry in entries {
                 OptionItem {
                     value: entry.value,
                     label: entry.label,
+                    hits: entry.hits,
                     detail: entry.detail,
+                    detail_hits: entry.detail_hits,
                     selected: entry.selected,
+                    active: entry.active,
                 }
             }
         }
@@ -2953,6 +3163,7 @@ pub(crate) mod tests {
                     label: named.to_owned(),
                     detail: None,
                     selected: true,
+                    ..Entry::default()
                 }]
             );
             let written = markup(&drawn);
@@ -4508,7 +4719,8 @@ pub(crate) mod tests {
             // asks it for no height of its own, and the column for the name's
             // alone.
             "class=\"flex flex-row gap-8 md:flex-1\"",
-            "class=\"flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto\"",
+            "class=\"flex flex-1 flex-col gap-4 md:contain-size md:overflow-y-auto\" \
+             data-noctua-scrolls=\"4\"",
             "class=\"hidden md:flex md:flex-col flex-1 md:overflow-y-auto\" \
              tabindex=\"0\" role=\"region\" aria-label=\"pump_every_ms\"",
             &format!("data-noctua-whole=\"{}\"", pump.value),
@@ -4516,7 +4728,7 @@ pub(crate) mod tests {
             // with no space above them: the column starts with the name, and
             // the name leaves no space below it either, what the entry holds
             // after it standing in a box of no height.
-            "md:overflow-y-auto\"><h1 class=\"nd-heading mbs-0\"",
+            "data-noctua-scrolls=\"4\"><h1 class=\"nd-heading mbs-0\"",
             &format!(
                 "data-noctua-whole=\"{}\"><h2 class=\"nd-heading mbs-0 mbe-0\"",
                 pump.value
@@ -4562,6 +4774,113 @@ pub(crate) mod tests {
             help.contains("class=\"flex flex-col gap-4 p-4\"") && !help.contains("md:h-full"),
             "{help}"
         );
+    }
+
+    /// Every list a page shows is filtered by the prompt's text.
+    ///
+    /// The settings list's categories and settings, the help list and the dev
+    /// list, each by the one fuzzy core over the names and the tags of its rows
+    /// in every language, best first, a field a word matched elsewhere drawn
+    /// after the row's line (§12.7, §12.4); a list the text leaves empty says
+    /// nothing matches, in the window's locale, and one it does not filter
+    /// says only that there is nothing to show; the lists a page draws are
+    /// what a send opens a row of, and the row walked is marked alone.
+    #[test]
+    pub(crate) fn every_list_a_page_shows_is_filtered_by_the_prompts_text() {
+        let commands = Commands::from_catalog();
+        let drawn = |kind: Kind, typed: &str, locale: Locale| {
+            let page = page(kind, None, &[]);
+            let topic = topic_of(&page, &commands).expect("a list");
+            view(
+                (&page, &topic),
+                Place::Workspace,
+                &commands,
+                (None, None),
+                (super::filter_of(typed), None),
+                locale,
+            )
+        };
+        let settings = drawn(Kind::Settings, "lang", Locale::En);
+        let lists = settings.lists();
+        assert_eq!(
+            lists
+                .iter()
+                .map(|(name, rows)| (name.as_str(), rows.first().map(String::as_str)))
+                .collect::<Vec<_>>(),
+            [
+                ("noctua-w-categories", None),
+                ("noctua-w-settings", Some("language"))
+            ]
+        );
+        let Shows::Settings {
+            settings: listed, ..
+        } = &settings.shows
+        else {
+            panic!("the settings list: {settings:?}");
+        };
+        assert!(
+            listed[0]
+                .detail
+                .as_deref()
+                .is_some_and(|line| line.ends_with(" · settings.language.set"))
+                && listed[0].detail_hits.is_some(),
+            "a word that matched the dotted name draws it after the line: {listed:?}"
+        );
+        let written = markup(&settings);
+        assert!(
+            written.contains("<span class=\"nd-option-list-empty\">Nothing matches</span>")
+                && written.contains("<mark class=\"nd-match\""),
+            "{written}"
+        );
+        assert!(
+            markup(&drawn(Kind::Settings, "qqqq", Locale::PtBR))
+                .contains("<span class=\"nd-option-list-empty\">Nada corresponde</span>")
+        );
+        let every = drawn(Kind::Settings, "", Locale::En);
+        assert!(every.lists()[1].1.len() > lists[1].1.len());
+        let unfiltered = markup(&every);
+        assert!(
+            !unfiltered.contains("<mark") && !unfiltered.contains("Nothing matches"),
+            "{unfiltered}"
+        );
+        for opener in [";lang", ":lang", "/lang"] {
+            assert_eq!(
+                drawn(Kind::Settings, opener, Locale::En).lists(),
+                every.lists()
+            );
+        }
+        assert_eq!(
+            drawn(Kind::Help, "keybind", Locale::En).lists()[0]
+                .1
+                .first()
+                .map(String::as_str),
+            Some("keybindings")
+        );
+        assert_eq!(
+            drawn(Kind::Dev, "limits", Locale::En).lists()[0]
+                .1
+                .iter()
+                .take(2)
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["docs/limits", "limits"]
+        );
+        let mut walked = settings.clone();
+        walked.walk("noctua-w-settings", "language");
+        let written = markup(&walked);
+        assert!(
+            written.contains("data-nd-value=\"language\" data-nd-active=\"true\"")
+                && written.matches("data-nd-active").count() == 1,
+            "{written}"
+        );
+        walked.walk("noctua-w-categories", "language");
+        assert_eq!(
+            markup(&walked).matches("data-nd-active").count(),
+            1,
+            "a row another list does not hold walks nothing there"
+        );
+        assert!(super::filters("x") && super::filters(&"a".repeat(65)));
+        assert!(!super::filters("") && !super::filters("  ") && !super::filters("-"));
     }
 
     /// Every entry the registries page holds is listed for its own name and
@@ -4632,14 +4951,16 @@ pub(crate) mod tests {
         );
         assert_eq!(runs(&view, None, &picked(&undo.value)), None, "not listed");
         assert_eq!(
-            super::sent_on(&view),
-            runs(&view, None, &picked(&pump.value)),
-            "a send opens the entry drawn whole, as choosing it does"
+            view.lists()
+                .first()
+                .and_then(|(list, values)| Some((list.as_str(), values.first()?.as_str()))),
+            Some(("noctua-w-registries", pump.value.as_str())),
+            "the list a send opens a row of, the entry drawn whole first (`crate::host::walked`)"
         );
         let opened = super::tests::page(Kind::Dev, Some(super::REGISTRIES), &[&pump.value]);
         let alone = shown(&opened, None, Locale::PtBR);
         assert_eq!(alone.shows, Shows::Registered(pump.clone()));
-        assert_eq!(super::sent_on(&alone), None, "an entry alone is no list");
+        assert_eq!(alone.lists(), Vec::new(), "an entry alone is no list");
         let written = markup(&alone);
         for part in ["pump_every_ms", "Limits", "Voltar", "page:w:back"] {
             assert!(written.contains(part), "{part}: {written}");

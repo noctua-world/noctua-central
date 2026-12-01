@@ -178,7 +178,7 @@ shown = "The footer's name, for a screen reader."
 id = "list.nothing-matches"
 text = "interface.list.nothing-matches"
 params = []
-shown = "The command list in the drawer, while nothing matches what the prompt filters it by."
+shown = "Every list the prompt filters — the command list, the sidebar's and the lists of the settings, the help and the dev pages — while nothing in it matches what the prompt filters it by."
 
 [[text]]
 id = "part.drawer"

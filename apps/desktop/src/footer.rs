@@ -687,6 +687,12 @@ pub struct Drawing {
     seats_drawn: String,
     /// The seats the state holds, as the page is told them.
     seats_wanted: String,
+    /// How far each page drawn is scrolled, as the page was last told
+    /// (`crate::host::scrolls_told`).
+    scrolls_drawn: String,
+    /// How far each page drawn is scrolled, as the state holds it, as the
+    /// page is told.
+    scrolls_wanted: String,
 }
 
 impl Drawing {
@@ -697,7 +703,7 @@ impl Drawing {
         let drawer = crate::drawer::markup(&crate::drawer::View::hidden());
         let sidebar = crate::sidebar::markup(&crate::sidebar::View::hidden());
         let over = crate::over::markup(&crate::over::View::default());
-        let workspace = crate::surface::workspace_markup(None, None);
+        let workspace = crate::surface::workspace_markup(None, None, None);
         Self {
             workspace_drawn: workspace.clone(),
             workspace_wanted: workspace,
@@ -714,7 +720,27 @@ impl Drawing {
             typed: Typed::default(),
             seats_drawn: crate::seat::NONE.to_owned(),
             seats_wanted: crate::seat::NONE.to_owned(),
+            scrolls_drawn: String::new(),
+            scrolls_wanted: String::new(),
         }
+    }
+
+    /// How far each page drawn is scrolled, told to the page as `script`
+    /// (`crate::host::scrolls_told`): the script, once the document has
+    /// loaded, when it differs from what the page was last told — **or when
+    /// a part of the page was just `redrawn`**, since a draw may have given a
+    /// box another page, or a page more to scroll than it held when it was
+    /// told, where the page's script then scrolls it; nothing otherwise.
+    pub fn scrolls(&mut self, script: String, redrawn: bool) -> Vec<String> {
+        self.scrolls_wanted = script;
+        if !self.loaded
+            || self.scrolls_wanted.is_empty()
+            || (self.scrolls_wanted == self.scrolls_drawn && !redrawn)
+        {
+            return Vec::new();
+        }
+        self.scrolls_drawn.clone_from(&self.scrolls_wanted);
+        vec![self.scrolls_drawn.clone()]
     }
 
     /// The state's seats, told to the page as `script`: the script, once the
@@ -794,12 +820,13 @@ impl Drawing {
     }
 
     /// The document said it loaded: the scripts that bring it to what the
-    /// state shows, its seats last.
+    /// state shows, its seats and how far its pages are scrolled last.
     pub fn loaded(&mut self) -> Vec<String> {
         self.loaded = true;
         let mut scripts = self.brought();
         let redrawn = !scripts.is_empty();
         scripts.extend(self.seats(self.seats_wanted.clone(), redrawn));
+        scripts.extend(self.scrolls(self.scrolls_wanted.clone(), true));
         scripts
     }
 
@@ -1830,9 +1857,11 @@ mod tests {
             "12.4",
             "Each word is matched on its own.",
             Held::Partly(
-                crate::drawer::tests::two_words_claiming_one_character_draw_it_in_the_first_words_tone,
-                "each word matched alone, and the words in another order changing only the \
-                 colours, are the fuzzy core's: `two_words_may_claim_the_same_characters` in \
+                crate::drawer::tests::a_word_on_a_tag_or_the_dotted_name_draws_that_field_marked,
+                "two words claiming one character, drawn in the first word's tone, by \
+                 `two_words_claiming_one_character_draw_it_in_the_first_words_tone`; each word \
+                 matched alone, and the words in another order changing only the colours, are \
+                 the fuzzy core's: `two_words_may_claim_the_same_characters` in \
                  `crates/nc-fuzzy/src/rank.rs`",
             ),
         ),
@@ -1873,13 +1902,7 @@ mod tests {
         (
             "12.5",
             "Then the focused page of the wor",
-            Held::Partly(
-                the_focused_page_follows_the_sidebars_glyph,
-                "what a home page and a plugin's surface declare, which nothing declares yet: a \
-                 settings, help or dev page declares its kind's glyph and its title \
-                 (`crate::pages::tests::a_page_declares_its_glyph_and_its_title`), and no page \
-                 declares controls of its own",
-            ),
+            Held::By(crate::host::tests::a_page_in_front_declares_its_glyph_and_its_title_to_the_modeline),
         ),
         (
             "12.5",
@@ -2001,26 +2024,12 @@ mod tests {
         (
             "12.7",
             "Any other text filters the focus",
-            Held::Partly(
-                crate::pages::tests::the_registries_page_is_filtered_by_the_prompt_and_shows_the_entry_chosen_whole,
-                "the registries page alone is filtered by the prompt's text, wherever it is \
-                 drawn; the sidebar and the settings, help and dev lists are walked by the \
-                 keyboard and chosen in, and filtered by nothing yet",
-            ),
+            Held::By(crate::host::tests::the_prompt_filters_every_list_a_page_or_the_sidebar_shows),
         ),
         (
             "12.7",
             "Send (the control, or Enter) act",
-            Held::Partly(
-                crate::host::tests::a_text_nothing_handles_is_said_on_the_info_line,
-                "opening the item chosen on a page that is a list the prompt filters: the \
-                 registries page alone, whose entry drawn whole a send opens, which the same test \
-                 holds; a send on the \
-                 command list or a command's parameters is held by \
-                 `the_prompts_list_chooses_completes_and_runs`, and the send control sending as \
-                 Enter does by the design system's `prompt.js`, which says `nd-prompt-send` for \
-                 both",
-            ),
+            Held::By(crate::host::tests::a_send_opens_the_walked_or_first_row_of_a_list_the_prompt_filters),
         ),
         (
             "12.7",
@@ -2235,11 +2244,7 @@ mod tests {
         (
             "12.14",
             "Choosing an entry focuses it; th",
-            Held::Partly(
-                crate::sidebar::tests::choosing_an_entry_focuses_its_page,
-                "the prompt line filtering the list while the sidebar has focus, with the \
-                 prompt filtering a focused page that is a list (§12.7)",
-            ),
+            Held::By(crate::sidebar::tests::the_prompt_filters_the_list_while_the_sidebar_is_shown),
         ),
         (
             "12.15",
@@ -2758,6 +2763,37 @@ mod tests {
         );
     }
 
+    /// How far each page drawn is scrolled is told once the document loaded.
+    ///
+    /// Nothing is told before it has loaded and, once it has, what the state
+    /// held meanwhile; then again when it changes, **and after every redraw**,
+    /// since a draw may have given a box another page, or a page more to
+    /// scroll than it held when it was told (`NOCTUA.md §12.1`).
+    #[test]
+    pub(crate) fn how_far_each_page_is_scrolled_is_told_once_loaded_and_after_a_redraw() {
+        let one = "window.noctua.scrolled({\"3\":40});".to_owned();
+        let other = "window.noctua.scrolled({\"3\":80});".to_owned();
+        let mut drawing = Drawing::new(markup(&view(None, production(Locale::En))));
+        assert_eq!(drawing.scrolls(one.clone(), true), Vec::<String>::new());
+        assert_eq!(
+            drawing.loaded(),
+            [one.as_str()],
+            "held until the document loaded"
+        );
+        assert_eq!(drawing.scrolls(one.clone(), false), Vec::<String>::new());
+        assert_eq!(
+            drawing.scrolls(one.clone(), true),
+            [one.as_str()],
+            "redrawn"
+        );
+        assert_eq!(drawing.scrolls(other.clone(), false), [other]);
+        assert_eq!(
+            Drawing::new(markup(&view(None, production(Locale::En)))).loaded(),
+            Vec::<String>::new(),
+            "nothing told before the state held anything"
+        );
+    }
+
     /// What stands over the interface is brought to the page once its
     /// document has loaded, and only where its markup changed.
     #[test]
@@ -2801,7 +2837,7 @@ mod tests {
         assert_ne!(drawing.digest(), held);
         let footer = drawing.digest();
         let hidden = crate::sidebar::markup(&crate::sidebar::View::hidden());
-        let empty = crate::surface::workspace_markup(None, None);
+        let empty = crate::surface::workspace_markup(None, None, None);
         drawing.parts(
             None,
             "<div id=\"noctua-drawer\">x</div>".to_owned(),

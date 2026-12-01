@@ -8,8 +8,11 @@
 //! capture — Escape stopping it listening and recording nothing, a choice
 //! the kernel refuses writing nothing, said on the info line, and the capture
 //! drawing the chord in force again with the refusal under it — and heard
-//! in the window once it changed (`NOCTUA.md §12.15`, §12.16; acceptance
-//! criteria 10 and 11).
+//! in the window once it changed; the settings list filtered by what real
+//! keys type into the prompt, Enter opening the row the prompt walks; and a
+//! page scrolled by the keyboard said to the state, a window started again
+//! scrolling it where it was (`NOCTUA.md §12.1`, §12.7, §12.15, §12.16;
+//! acceptance criteria 2, 10 and 11).
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon a child of this suite's own binary told to serve a
@@ -61,6 +64,16 @@ const ALT: u8 = 64;
 const SHIFT: u8 = 50;
 /// `K`.
 const KEY_K: u8 = 45;
+/// `L`.
+const KEY_L: u8 = 46;
+/// `A`.
+const KEY_A: u8 = 38;
+/// `N`.
+const KEY_N: u8 = 57;
+/// `G`.
+const KEY_G: u8 = 42;
+/// Page Down.
+const PAGE_DOWN: u8 = 117;
 /// The arrow down.
 const DOWN: u8 = 116;
 /// The arrow up.
@@ -311,6 +324,52 @@ fn control_at(line: &str, found: &str) -> Option<(i16, i16)> {
     let (left, top) = pair(word(line, "at"))?;
     let (across, down) = pair(middle)?;
     Some((left + across, top + down))
+}
+
+/// Every row the witnessed line `line` says the list `list` of a page draws,
+/// in its order, by its option's value.
+fn rows_in(line: &str, list: &str) -> Vec<String> {
+    let list = format!("{list}=");
+    word(line, "pageable")
+        .split(';')
+        .filter_map(|one| {
+            let found = one.rsplit_once('@')?.0.strip_prefix(list.as_str())?;
+            Some(found.trim_end_matches('*').to_owned())
+        })
+        .collect()
+}
+
+/// How far the boxes scrolling the page `page` are from their top, as `line` says, in pixels.
+fn scrolled_of(line: &str, page: u64) -> Vec<u32> {
+    let page = format!("{page}@");
+    word(line, "scrolled")
+        .split(',')
+        .filter_map(|one| one.strip_prefix(page.as_str())?.parse().ok())
+        .collect()
+}
+
+/// The identifier of the page of `kind` on `topic` and how far it is
+/// scrolled, as `shell.read` answers it in `read`.
+fn scroll_of(read: &Value, kind: &str, topic: &str) -> Option<(u64, u32)> {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    let Some(Value::Array(ref pages)) =
+        field(read, "shell").and_then(|shell| field(&shell, "pages"))
+    else {
+        return None;
+    };
+    pages.iter().find_map(|page| {
+        let named = field(page, "kind") == Some(Value::text(kind))
+            && field(page, "topic") == Some(Value::text(topic));
+        match (named, field(page, "id"), field(page, "scroll")) {
+            (true, Some(Value::Integer(id)), Some(Value::Integer(scroll))) => {
+                Some((u64::try_from(id).ok()?, u32::try_from(scroll).ok()?))
+            }
+            _ => None,
+        }
+    })
 }
 
 /// Whether the witnessed line `line` says the option found by `found` is its
@@ -928,6 +987,164 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
             .split(',')
             .any(|one| one.starts_with("d:"))
     });
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window tall again", |line| {
+        word(line, "page") == "800x600"
+    });
+
+    // **The settings list filtered by what real keys type into the prompt**
+    // (§12.7, §12.4): the categories the text finds none of drawn empty, the
+    // settings it finds best first, and Enter on the prompt opening the row
+    // it walks — the first found — where the list is drawn, the text kept.
+    ask(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("settings")),
+            ("in", Value::text("workspace")),
+        ]),
+    )
+    .expect("the settings list opened");
+    let every_setting = window.until("the settings list", |line| {
+        paged(line, "settings:-") && !rows_in(line, "noctua-w-settings").is_empty()
+    });
+    // The pointer brought inside the window, where a display with no window
+    // manager sends the keyboard's keys, and the keyboard put on the prompt.
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .press(&[KEY_L, KEY_A, KEY_N, KEY_G])
+        .expect("the text typed");
+    // What the window lists for the whole text, as its own drawing of the
+    // catalog's settings lists it, each letter typed being a step on the way.
+    let commands = nc_desktop::commands::Commands::from_catalog();
+    let list = nc_desktop::mirror::Page {
+        id: 1,
+        kind: nc_desktop::mirror::Kind::Settings,
+        topic: None,
+        trail: Vec::new(),
+        scroll: 0,
+    };
+    let topic = nc_desktop::pages::topic_of(&list, &commands).expect("the settings list");
+    let found: Vec<(String, Vec<String>)> = nc_desktop::pages::view(
+        (&list, &topic),
+        nc_desktop::mirror::Place::Workspace,
+        &commands,
+        (None, None),
+        ("lang", None),
+        nc_catalog::Locale::En,
+    )
+    .lists();
+    assert_eq!(
+        found
+            .iter()
+            .map(|(_, rows)| rows.first().map(String::as_str))
+            .collect::<Vec<_>>(),
+        [None, Some("language")],
+        "the categories find nothing of the text, and the language is the first setting found"
+    );
+    let filtered = window.until("the settings the typed text finds", |line| {
+        found
+            .iter()
+            .all(|(name, rows)| rows_in(line, name) == *rows)
+    });
+    assert!(whole(&filtered), "{filtered}");
+    assert!(
+        found[1].1.len() < rows_in(&every_setting, "noctua-w-settings").len(),
+        "the settings the text does not find are not listed: {filtered}"
+    );
+    // And whole in the smallest window, each row with what it draws of why
+    // it is listed (§12.19).
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the settings found in the smallest window", |line| {
+        word(line, "page") == "320x240"
+            && found
+                .iter()
+                .all(|(name, rows)| rows_in(line, name) == *rows)
+    });
+    assert!(whole(&least), "{least}");
+    display
+        .press(&[Display::ENTER])
+        .expect("Enter pressed on the prompt");
+    window.until(
+        "the language's page, the row the prompt's send opened",
+        |line| paged(line, "setting:answered") && chosen(line, "noctua-w-field-language=system"),
+    );
+    ask("prompt.clear", none()).expect("the prompt cleared");
+
+    // **A page scrolled by the keyboard is said to the state, and a window
+    // started again scrolls it where it was** (§12.1, acceptance criterion
+    // 2): Page Down on the workspace area holding a help page taller than it
+    // — in the window at its least height, which no help page fits — the
+    // scroll it settled at said as `page.scroll`'s fact, and the window,
+    // killed and started again, drawing that page scrolled there.
+    ask("window.resize", sized(800, lowest)).expect("the window at its least height");
+    ask("page.open", opened("help", "keybindings")).expect("a help page opened");
+    window.until("a help page in the window at its least height", |line| {
+        paged(line, "text:keybindings") && word(line, "page") == format!("800x{lowest}")
+    });
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the page's margin");
+    window.until("its keyboard on the workspace area", |line| {
+        word(line, "keyboard") == "workspace"
+    });
+    display
+        .press(&[PAGE_DOWN, PAGE_DOWN])
+        .expect("Page Down pressed twice");
+    let deadline = Instant::now() + PATIENCE;
+    let (scrolled_page, settled) = loop {
+        if let Some((scrolled_page, settled)) = scroll_of(
+            &ask("shell.read", none()).expect("the state read"),
+            "help",
+            "keybindings",
+        )
+        .filter(|(_, settled)| *settled > 0)
+        {
+            break (scrolled_page, settled);
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the help page scrolled by the keyboard was never said to the state"
+        );
+        std::thread::sleep(READ_EVERY);
+    };
+    window.until("the help page where the state holds it", |line| {
+        scrolled_of(line, scrolled_page).contains(&settled)
+    });
+    drop(window);
+    // A home of its own, as each window is handed one made empty for it.
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home-again"));
+    let again = window.until(
+        "the help page scrolled where it was, in a window started again",
+        |line| {
+            word(line, "shown") == "1"
+                && paged(line, "text:keybindings")
+                && scrolled_of(line, scrolled_page).contains(&settled)
+        },
+    );
+    assert!(whole(&again), "{again}");
+    assert_eq!(
+        scroll_of(
+            &ask("shell.read", none()).expect("the state read"),
+            "help",
+            "keybindings"
+        ),
+        Some((scrolled_page, settled)),
+        "the window started again moved the page's place"
+    );
     ask("window.resize", sized(800, 600)).expect("the window resized");
     window.until("the window tall again", |line| {
         word(line, "page") == "800x600"

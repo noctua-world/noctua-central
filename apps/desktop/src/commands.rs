@@ -23,6 +23,14 @@
 //! position is a character, and the window draws a grapheme cluster whole
 //! ([`whole`]).
 //!
+//! **And a row shows why it is listed** ([`marked`], `NOCTUA.md §12.4`): a
+//! word that matched a field the row does not draw — a tag, the other
+//! language's name, the dotted name — draws that field after the row's second
+//! line, its characters marked in that word's slot, so a row listed for such
+//! a word is never one that cannot say why. Every list the prompt filters
+//! draws its rows so ([`found_among`]): the command list, the sidebar and the
+//! lists the settings, the help and the dev pages hold.
+//!
 //! **Parameters are text the prompt holds** ([`arguments`]): once a command
 //! that takes parameters is chosen, the prompt line holds its arguments as
 //! `name=value` words, a word without `=` continuing the value before it — and
@@ -38,11 +46,15 @@
 //! required first, then by name, since a schema's object is read unordered;
 //! a grapheme cluster is a character and every combining mark, variation
 //! selector and emoji modifier after it, and a character joined to it by a
-//! zero-width joiner — not the whole of UAX #29.
+//! zero-width joiner — not the whole of UAX #29; and a field a word matched
+//! elsewhere is drawn after the row's second line behind a mark of
+//! punctuation ([`BETWEEN`]), each such field once however many words matched
+//! it, in the order the words were typed, and a field written as the row's
+//! name or its second line is marked there rather than drawn twice.
 
 use nc_canon::Value;
 use nc_catalog::Locale;
-use nc_fuzzy::{Item, Matcher, Query, Role};
+use nc_fuzzy::{Item, Match, Matcher, Query, Role};
 
 /// A command's texts in one locale.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,14 +200,15 @@ impl PartialEq for Commands {
 pub struct Found {
     /// Its index in the list.
     pub index: usize,
-    /// The characters of its display name in the window's locale each word
-    /// matched, in `MatchText`'s grammar; nothing for an empty query.
-    pub hits: Option<String>,
+    /// How the query matched it: each word's field and characters; nothing
+    /// for an empty query.
+    pub matched: Option<Match>,
 }
 
 /// The fields of `command` in the order `kernel.find` builds an item with:
 /// its dotted name, its display name in each locale, then its tags in each.
-fn fields_of(command: &Command) -> Vec<(Role, &str)> {
+#[must_use]
+pub fn fields_of(command: &Command) -> Vec<(Role, &str)> {
     let mut fields = vec![(Role::Name, command.name.as_str())];
     fields.extend(
         command
@@ -307,40 +320,153 @@ impl Commands {
     }
 
     /// The commands `typed` finds, best first — every one in the list's order
-    /// for an empty query — each with the hits on its display name in
-    /// `locale`; nothing for a query past the core's bound.
+    /// for an empty query — each with how the query matched it; nothing for a
+    /// query past the core's bound.
     #[must_use]
-    pub fn found(&self, typed: &str, locale: Locale) -> Vec<Found> {
-        let Ok(query) = Query::parse(typed) else {
-            return Vec::new();
-        };
-        let shown = 1 + Locale::ALL
-            .iter()
-            .position(|each| *each == locale)
-            .unwrap_or(0);
-        Matcher::new()
-            .ranked(&query, &self.items)
-            .iter()
-            .map(|ranked| Found {
-                index: ranked.index(),
-                hits: (!query.is_empty()).then(|| {
-                    let title = self.list[ranked.index()]
-                        .texts
-                        .get(shown - 1)
-                        .map_or("", |texts| texts.title.as_str());
-                    hits(
-                        title,
-                        ranked.found().hits().iter().map(|hit| {
-                            if hit.field() == shown {
-                                hit.positions()
-                            } else {
-                                &[]
-                            }
-                        }),
-                    )
-                }),
-            })
+    pub fn found(&self, typed: &str) -> Vec<Found> {
+        found_among(typed, &self.items)
+            .into_iter()
+            .map(|(index, matched)| Found { index, matched })
             .collect()
+    }
+
+    /// What the row of `found` draws in `locale`, its second line `detail`:
+    /// the command's display name there with each word's hits, and the
+    /// second line with every field a word matched elsewhere after it
+    /// ([`marked`]).
+    #[must_use]
+    pub fn drawn(&self, found: &Found, locale: Locale, detail: Option<&str>) -> Marked {
+        let Some(command) = self.list.get(found.index) else {
+            return Marked::default();
+        };
+        let label = command
+            .texts(locale)
+            .map_or(command.name.as_str(), |texts| texts.title.as_str());
+        let fields: Vec<&str> = fields_of(command)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        marked(found.matched.as_ref(), &fields, (label, detail))
+    }
+}
+
+/// The items of `items` the query `typed` finds, best first — every one, in
+/// the order given and with no match, for an empty query — each by its index
+/// among them and how the query matched it; nothing for a query past the
+/// core's bound.
+///
+/// **The one rule every list the prompt filters is filtered by** (`NOCTUA.md
+/// §12.4`): `nc_fuzzy`'s matcher over the items a list builds of its rows, each
+/// field with its role, never a second matcher and never the fields joined.
+#[must_use]
+pub fn found_among(typed: &str, items: &[Item]) -> Vec<(usize, Option<Match>)> {
+    let Ok(query) = Query::parse(typed) else {
+        return Vec::new();
+    };
+    Matcher::new()
+        .ranked(&query, items)
+        .into_iter()
+        .map(|ranked| {
+            (
+                ranked.index(),
+                (!query.is_empty()).then(|| ranked.found().clone()),
+            )
+        })
+        .collect()
+}
+
+/// What separates a row's second line from a field a word matched elsewhere,
+/// and two such fields from each other: a mark of punctuation, which says no
+/// word and so is the same in every locale.
+pub const BETWEEN: &str = " · ";
+
+/// What a row of a list the prompt filters draws of how the query found it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marked {
+    /// The characters of its name each word matched, in `MatchText`'s
+    /// grammar: a slot for each word, empty for one that matched elsewhere;
+    /// nothing for an empty query.
+    pub hits: Option<String>,
+    /// Its second line, and each field a word matched elsewhere.
+    ///
+    /// As the list gives it, and after it each field a word matched that is
+    /// neither the row's name nor that line, behind [`BETWEEN`].
+    pub detail: Option<String>,
+    /// The characters of that second line each word matched, in the same
+    /// grammar; nothing where no word marks a character of it.
+    pub detail_hits: Option<String>,
+}
+
+/// What a row draws of how a query found it, so a row shows why it is listed.
+///
+/// A row named `label`, its second line `detail`, draws `matched`, the match
+/// of a query over the row's `fields` in the order its item was built with:
+/// each word marks the characters it matched on the name, where the field it
+/// matched is written as the name; on the second line, where that field is
+/// written as the second line; and otherwise on that field, drawn after the
+/// second line (`NOCTUA.md §12.4`). With no match — an empty query — the row
+/// as the list gives it.
+#[must_use]
+pub fn marked(
+    matched: Option<&Match>,
+    fields: &[&str],
+    (label, detail): (&str, Option<&str>),
+) -> Marked {
+    let Some(matched) = matched.filter(|matched| !matched.hits().is_empty()) else {
+        return Marked {
+            hits: None,
+            detail: detail.map(str::to_owned),
+            detail_hits: None,
+        };
+    };
+    let words = matched.hits().len();
+    let mut name: Vec<Vec<usize>> = vec![Vec::new(); words];
+    let mut second: Vec<Vec<usize>> = vec![Vec::new(); words];
+    let mut elsewhere: Vec<(&str, Vec<Vec<usize>>)> = Vec::new();
+    for (word, hit) in matched.hits().iter().enumerate() {
+        let Some(&text) = fields.get(hit.field()) else {
+            continue;
+        };
+        if text == label {
+            name[word] = whole(text, hit.positions());
+        } else if Some(text) == detail {
+            second[word] = whole(text, hit.positions());
+        } else {
+            let at = elsewhere
+                .iter()
+                .position(|(other, _)| *other == text)
+                .unwrap_or_else(|| {
+                    elsewhere.push((text, vec![Vec::new(); words]));
+                    elsewhere.len() - 1
+                });
+            elsewhere[at].1[word] = whole(text, hit.positions());
+        }
+    }
+    let mut line = detail.unwrap_or_default().to_owned();
+    for (text, positions) in &elsewhere {
+        if !line.is_empty() {
+            line.push_str(BETWEEN);
+        }
+        let start = line.chars().count();
+        for (word, at) in positions.iter().enumerate() {
+            second[word].extend(at.iter().map(|one| one + start));
+        }
+        line.push_str(text);
+    }
+    let slots = |words: &[Vec<usize>]| {
+        words
+            .iter()
+            .map(|positions| slot(positions))
+            .collect::<Vec<_>>()
+            .join("|")
+    };
+    Marked {
+        hits: Some(slots(&name)),
+        detail: (detail.is_some() || !elsewhere.is_empty()).then_some(line),
+        detail_hits: second
+            .iter()
+            .any(|positions| !positions.is_empty())
+            .then(|| slots(&second)),
     }
 }
 
@@ -561,8 +687,8 @@ pub(crate) mod tests {
     use nc_catalog::Locale;
 
     use super::{
-        Command, Commands, Offer, Parameter, Texts, Type, arguments, completed, hits, offered,
-        parameters_of, whole,
+        Command, Commands, Marked, Offer, Parameter, Texts, Type, arguments, completed, hits,
+        offered, parameters_of, whole,
     };
 
     /// A command of `name`, its display name `title` in every locale.
@@ -589,16 +715,19 @@ pub(crate) mod tests {
     fn the_catalogs_commands_are_found_by_the_one_core_as_kernel_find_finds_them() {
         let commands = Commands::from_catalog();
         assert_eq!(commands.list().len(), nc_catalog::COMMANDS.len());
-        let all = commands.found("", Locale::En);
+        let all = commands.found("");
         assert_eq!(
             all.iter().map(|found| found.index).collect::<Vec<_>>(),
             (0..commands.list().len()).collect::<Vec<_>>(),
             "an empty query lists every command, in the list's order"
         );
-        assert!(all.iter().all(|found| found.hits.is_none()));
+        assert!(
+            all.iter()
+                .all(|found| commands.drawn(found, Locale::En, None).hits.is_none())
+        );
         let names = |typed: &str| -> Vec<&str> {
             commands
-                .found(typed, Locale::En)
+                .found(typed)
                 .iter()
                 .map(|found| commands.list()[found.index].name.as_str())
                 .collect()
@@ -615,12 +744,18 @@ pub(crate) mod tests {
         ] {
             assert!(names(typed).contains(&among), "{typed}: {:?}", names(typed));
         }
-        assert_eq!(commands.found("zzzzqqqq", Locale::En).len(), 0);
+        assert_eq!(commands.found("zzzzqqqq").len(), 0);
         assert_eq!(
-            commands.found(&"a".repeat(65), Locale::En).len(),
+            commands.found(&"a".repeat(65)).len(),
             0,
             "a query past the core's bound finds nothing"
         );
+    }
+
+    /// The first row `commands` lists for `typed`, drawn in `locale` with the line `detail`.
+    fn first(commands: &Commands, typed: &str, locale: Locale, detail: Option<&str>) -> Marked {
+        let found = commands.found(typed);
+        commands.drawn(found.first().expect("a row found"), locale, detail)
     }
 
     /// Each word marks the characters it matched on the display name the
@@ -629,25 +764,130 @@ pub(crate) mod tests {
     #[test]
     fn matches_are_coloured_per_word_on_the_shown_name() {
         let commands = Commands::new(vec![command("a.b", "Open settings", "{}")]);
-        let found = commands.found("open set", Locale::En);
-        assert_eq!(found[0].hits.as_deref(), Some("0-3|5-7"));
-        let found = commands.found("set open", Locale::En);
-        assert_eq!(found[0].hits.as_deref(), Some("5-7|0-3"));
-        let found = commands.found("a.b open", Locale::En);
-        assert_eq!(found[0].hits.as_deref(), Some("|0-3"), "the dotted name");
-        let found = commands.found("tag", Locale::En);
-        assert_eq!(found[0].hits.as_deref(), Some(""), "a tag");
+        let hits = |typed: &str, locale: Locale| first(&commands, typed, locale, None).hits;
+        assert_eq!(hits("open set", Locale::En).as_deref(), Some("0-3|5-7"));
+        assert_eq!(hits("set open", Locale::En).as_deref(), Some("5-7|0-3"));
+        assert_eq!(
+            hits("a.b open", Locale::En).as_deref(),
+            Some("|0-3"),
+            "the dotted name"
+        );
+        assert_eq!(hits("tag", Locale::En).as_deref(), Some(""), "a tag");
         let mut localized = command("a.b", "Open", "{}");
         localized.texts[1].title = "Abrir".to_owned();
         let commands = Commands::new(vec![localized]);
         assert_eq!(
-            commands.found("abrir", Locale::PtBR)[0].hits.as_deref(),
+            first(&commands, "abrir", Locale::PtBR, None)
+                .hits
+                .as_deref(),
             Some("0-4")
         );
         assert_eq!(
-            commands.found("abrir", Locale::En)[0].hits.as_deref(),
+            first(&commands, "abrir", Locale::En, None).hits.as_deref(),
             Some(""),
             "the other locale's name is not the one shown"
+        );
+    }
+
+    /// A word that matched a field the row does not draw draws that field.
+    ///
+    /// It is drawn after the row's second line, its characters marked in that
+    /// word's slot (`NOCTUA.md §12.4`): a tag, the other locale's name and the
+    /// dotted name, each once however many words matched it, in the order the
+    /// words were typed; a field written as the name or the second line is
+    /// marked there and never drawn twice; and an empty query draws the row
+    /// as given.
+    #[test]
+    pub(crate) fn a_word_that_matched_elsewhere_draws_that_field_marked() {
+        let mut one = command("page.settings", "Open settings", "{}");
+        one.texts[0].tags = vec!["preferences".to_owned()];
+        one.texts[1].title = "Abrir configurações".to_owned();
+        one.texts[1].tags = vec!["ajustes".to_owned()];
+        let commands = Commands::new(vec![one]);
+        let line = Some("Open the settings.");
+        let drawn = first(&commands, "open pref", Locale::En, line);
+        assert_eq!(drawn.hits.as_deref(), Some("0-3|"));
+        assert_eq!(
+            drawn.detail.as_deref(),
+            Some("Open the settings. · preferences")
+        );
+        assert_eq!(drawn.detail_hits.as_deref(), Some("|21-24"), "a tag");
+        let drawn = first(&commands, "configura", Locale::En, line);
+        assert_eq!(drawn.hits.as_deref(), Some(""));
+        assert_eq!(
+            (drawn.detail.as_deref(), drawn.detail_hits.as_deref()),
+            (
+                Some("Open the settings. · Abrir configurações"),
+                Some("27-35")
+            ),
+            "the other locale's name"
+        );
+        let drawn = first(&commands, "open page.set ajust", Locale::En, None);
+        assert_eq!(
+            (
+                drawn.hits.as_deref(),
+                drawn.detail.as_deref(),
+                drawn.detail_hits.as_deref()
+            ),
+            (
+                Some("0-3||"),
+                Some("page.settings · ajustes"),
+                Some("|0-3,5-7|16-20")
+            ),
+            "the dotted name, then a tag of the other locale, with no second line of its own"
+        );
+        let twice = first(&commands, "pref ences", Locale::En, line);
+        assert_eq!(
+            (twice.detail.as_deref(), twice.detail_hits.as_deref()),
+            (
+                Some("Open the settings. · preferences"),
+                Some("21-24|27-31")
+            ),
+            "two words on one field draw it once"
+        );
+        let shown = first(&commands, "abrir", Locale::PtBR, line);
+        assert_eq!(
+            (
+                shown.hits.as_deref(),
+                shown.detail.as_deref(),
+                shown.detail_hits
+            ),
+            (Some("0-4"), line, None),
+            "the name drawn is marked, and nothing drawn after the line"
+        );
+        assert_eq!(
+            first(&commands, "", Locale::En, line),
+            Marked {
+                hits: None,
+                detail: line.map(str::to_owned),
+                detail_hits: None
+            }
+        );
+        assert_eq!(
+            super::marked(None, &["a", "b"], ("a", Some("b"))),
+            Marked {
+                hits: None,
+                detail: Some("b".to_owned()),
+                detail_hits: None
+            }
+        );
+        // **A field written as the row's second line is marked there**, and
+        // never drawn after it again.
+        let item = nc_fuzzy::Item::new([
+            (nc_fuzzy::Role::Name, "alpha"),
+            (nc_fuzzy::Role::Tag, "beta"),
+        ]);
+        let query = nc_fuzzy::Query::parse("al bet").expect("a query");
+        let matched = nc_fuzzy::Matcher::new()
+            .matched(&query, &item)
+            .expect("both words match");
+        assert_eq!(
+            super::marked(Some(&matched), &["alpha", "beta"], ("alpha", Some("beta"))),
+            Marked {
+                hits: Some("0-1|".to_owned()),
+                detail: Some("beta".to_owned()),
+                detail_hits: Some("|0-2".to_owned()),
+            }
         );
     }
 
@@ -699,7 +939,7 @@ pub(crate) mod tests {
             Some("Alfa")
         );
         assert_eq!(only.parameters[0].kind, Type::Integer);
-        assert_eq!(commands.found("alfa", Locale::PtBR).len(), 1);
+        assert_eq!(commands.found("alfa").len(), 1);
         assert_eq!(Commands::from_registry(&[]).list().len(), 0);
     }
 
