@@ -1510,6 +1510,23 @@ mod tests {
         String::from_utf8(bytes).ok()
     }
 
+    /// A file as [`passages`] names it: its path in the repository, or the
+    /// whole of it where it is outside, as the workspace's `NOCTUA.md` is.
+    fn named(file: &std::path::Path) -> String {
+        file.strip_prefix(repository())
+            .unwrap_or(file)
+            .display()
+            .to_string()
+    }
+
+    /// The workspace's `NOCTUA.md` as [`passages`] names it, where the
+    /// workspace is above this repository, and nothing where it is not — a
+    /// checkout of this repository alone, as CI's.
+    fn the_workspace_manual() -> Option<String> {
+        crate::sections::workspace_of(repository())
+            .map(|workspace| named(&workspace.join("NOCTUA.md")))
+    }
+
     /// A line's words: the line trimmed, with a comment's marker taken out.
     fn words_of(line: &str) -> &str {
         let line = line.trim();
@@ -1543,11 +1560,7 @@ mod tests {
                 continue;
             };
             let markdown = file.extension().is_some_and(|extension| extension == "md");
-            let named = file
-                .strip_prefix(root)
-                .unwrap_or(&file)
-                .display()
-                .to_string();
+            let named = named(&file);
             let mut passage: Vec<&str> = Vec::new();
             for line in text.lines().chain([""]) {
                 let words = words_of(line);
@@ -1579,6 +1592,12 @@ mod tests {
     /// walk reaches that is text is read, whatever its kind, and one of each
     /// of those kinds is among what was read, so a walk that reaches none of
     /// them fails rather than passes.
+    ///
+    /// **And `NOCTUA.md`, which the walk never reaches.** The manual says the
+    /// two read it where the workspace is above, and §12.10 writes the claim;
+    /// yet the line that adds it to what is read could go with every test
+    /// passing, and a stale copy planted in it passed both guards. So where
+    /// the workspace is above, its `NOCTUA.md` is among what was read.
     #[test]
     fn every_file_of_the_tree_holding_a_word_is_read_for_its_passages() {
         let root = repository();
@@ -1586,11 +1605,7 @@ mod tests {
             passages().into_iter().map(|(file, _)| file).collect();
         let mut unread = Vec::new();
         crate::gates::walk(root, &mut |path| {
-            let named = path
-                .strip_prefix(root)
-                .unwrap_or(path)
-                .display()
-                .to_string();
+            let named = named(path);
             if text_of(path).is_some_and(|text| text.lines().any(|line| !words_of(line).is_empty()))
                 && !read.contains(&named)
             {
@@ -1598,9 +1613,11 @@ mod tests {
             }
         })
         .expect("the repository is walked");
+        unread.extend(the_workspace_manual().filter(|manual| !read.contains(manual)));
         assert!(
             unread.is_empty(),
-            "the walk reaches files holding words whose passages are not read: {unread:?}"
+            "the walk reaches files holding words whose passages are not read, or the \
+             workspace above has a `NOCTUA.md` they are not read from: {unread:?}"
         );
         for kind in [
             ".md", ".rs", ".yml", ".toml", ".py", ".sh", ".sql", ".cedar",
@@ -1623,8 +1640,9 @@ mod tests {
     /// system. So a passage naming a real machine where a runner is hosted
     /// says the words the corrected ones share, that the rows of macOS and
     /// Windows are judged by no gate until a Mac or a Windows machine runs it;
-    /// and each text known to say it is read, so a walk that reaches none of
-    /// them fails rather than passes.
+    /// and each text known to say it is read — `NOCTUA.md §12.10` among them
+    /// where the workspace is above, though the walk never reaches it — so a
+    /// walk that reaches none of them fails rather than passes.
     #[test]
     fn every_passage_saying_a_real_machine_judges_the_rows_says_no_gate_judges_macos_and_windows() {
         let (claim, hosted, owed) = ("real machine", "host", "judged by no gate");
@@ -1655,6 +1673,13 @@ mod tests {
                  so the walk did not read it: {saying:?}"
             );
         }
+        if let Some(manual) = the_workspace_manual() {
+            assert!(
+                saying.contains(&manual),
+                "the workspace is above, and no passage of `{manual}` was found saying who \
+                 judges a hosted runner's rows, as §12.10 does, so it was not read: {saying:?}"
+            );
+        }
     }
 
     /// What a hosted runner says not applicable is named where a sentence says
@@ -1667,7 +1692,7 @@ mod tests {
     /// touched. So in every passage of the repository's prose the four words
     /// before a verb of saying followed by `not applicable` are none of
     /// `these`, `those`, `they` and `them`; and the texts known to say it are
-    /// each read.
+    /// each read, `NOCTUA.md §12.10` among them where the workspace is above.
     #[test]
     fn what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at() {
         let pointing = ["these", "those", "they", "them"];
@@ -1699,6 +1724,13 @@ mod tests {
                 saying.iter().any(|file| file.ends_with(written)),
                 "no passage of `{written}` was found saying what is not applicable, so the \
                  walk did not read it: {saying:?}"
+            );
+        }
+        if let Some(manual) = the_workspace_manual() {
+            assert!(
+                saying.contains(&manual),
+                "the workspace is above, and no passage of `{manual}` was found saying what is \
+                 not applicable, as §12.10 does, so it was not read: {saying:?}"
             );
         }
     }

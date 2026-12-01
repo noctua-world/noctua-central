@@ -7830,7 +7830,9 @@ and `what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at`, in
 reaches that is text, whatever its kind — `xtask/mutants.py`'s comments, the manifests, the
 scripts and the migrations as well as the Markdown and the sources — and `NOCTUA.md` where
 the workspace is above, and `every_file_of_the_tree_holding_a_word_is_read_for_its_passages`
-fails a walk that leaves one such file unread.
+fails a walk that leaves one such file unread, or a run below the workspace that leaves its
+`NOCTUA.md` unread, where both guards also require `NOCTUA.md §12.10` among the texts saying
+their claim.
 
 ### Two tallies are not a pairing
 
