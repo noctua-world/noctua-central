@@ -59,15 +59,27 @@
 //!   through the one door that holds a process to its record
 //!   (`nc_platform::process::Verified`); the window the daemon then starts at
 //!   once, hidden and ready, is shown by `leader.tap`, timed to its frame drawn,
-//!   read off the file its standard error is as it grows.
+//!   read off the file its standard error is as it grows. **On macOS each was
+//!   drawn out of sight before its first show** and put away as it was
+//!   (`nc_platform::webview::Unseen`), which the suite holds of every one of
+//!   them there and of none on any other system.
+//!
+//! **And where each cold start's and each reopening after a crash's time
+//! went**: the window's own moments, which it says with `--bench`
+//! (`nc_desktop::bench::Moment`) on the system's clock — held, in every run,
+//! to be said, each no earlier than the one before — beside the suite's own:
+//! the daemon answering, its store opened as its status says, its kernel
+//! running, the Leader's command sent and the frame drawn.
 //!
 //! **What becomes of the numbers is the gate's.** Asked by `cargo xtask check
 //! --bench` — `NC_DESKTOP_BENCH` naming a directory, and `NC_DESKTOP_BENCH_TAKES`
 //! how many samples of each scenario, the counts the gate judges them by — the
 //! suite takes every sample the benchmark judges and writes them to its file
-//! of samples there, one row each, in microseconds, and `xtask/src/bench.rs`
-//! reads them, refuses a scenario holding any other count, writes their
-//! percentiles beside them and judges each against its target. Run by the
+//! of samples there, one row each, in microseconds, and the phases of each
+//! cold start and reopening after a crash to its file of phases, and
+//! `xtask/src/bench.rs` reads them, refuses a scenario holding any other
+//! count, writes their percentiles beside them, judges each against its
+//! target and says each sample's phases in its log. Run by the
 //! gate itself, it takes a few of each and judges no time at all: it holds
 //! only that every sample is taken — each show drawn with the keyboard on the
 //! prompt, each step answered — so the benchmark cannot rot between the runs
@@ -109,6 +121,20 @@ const BUILT: &str = "NC_DESKTOP_BENCH_BINARY";
 
 /// The file the samples are written to, in that directory.
 const SAMPLES: &str = "samples.tsv";
+
+/// The file where each cold start's and each reopening after a crash's time
+/// went is written to, in that directory.
+const PHASES: &str = "phases.tsv";
+
+/// The phases a sample's time is said by, in the order each sample's rows
+/// say them: the daemon answering, its store opened — its status no longer
+/// `starting` — and its kernel running, for a cold start; then the window's
+/// own moments (`nc_desktop::bench::Moment`) and the Leader's command sent,
+/// in between; and last its first frame drawn once shown.
+const PHASED: [&str; 11] = [
+    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "seen", "tapped", "shown",
+    "framed",
+];
 
 /// The one test, by the name the harness filters it with.
 const NAME: &str = "the_window_is_shown_and_answers_within_its_targets";
@@ -760,6 +786,150 @@ impl Samples {
     }
 }
 
+/// Where each cold start's and each reopening after a crash's time went, in
+/// the order taken: the scenario, and each phase it was said by
+/// ([`PHASED`]) with the microseconds from the sample's zero to it — the
+/// daemon's start for a cold start, the end of the window killed before it
+/// for a reopening after a crash.
+#[derive(Debug, Default)]
+struct Phases(Vec<(&'static str, Vec<(&'static str, u64)>)>);
+
+impl Phases {
+    /// The phases as their file holds them: a line naming what they are, a
+    /// header, and one row for each phase of each sample — the scenario, its
+    /// sample's number counted from 1 in it, the phase, and its microseconds
+    /// from the sample's zero — each sample's rows in the order of
+    /// [`PHASED`].
+    fn written(&self) -> String {
+        let mut text = String::from(
+            "# where each cold start's and reopening after a crash's time went, measured by \
+             `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds from the sample's \
+             zero\nscenario\tsample\tphase\tmicroseconds\n",
+        );
+        let mut counted: std::collections::BTreeMap<&str, usize> =
+            std::collections::BTreeMap::new();
+        for (scenario, phases) in &self.0 {
+            let number = counted.entry(scenario).or_default();
+            *number += 1;
+            for (phase, at) in phases {
+                writeln!(text, "{scenario}\t{number}\t{phase}\t{at}").expect("a string is written");
+            }
+        }
+        text
+    }
+}
+
+/// Microseconds since the Unix epoch, now, on the clock the window says its
+/// moments on.
+fn wall() -> u64 {
+    nc_desktop::bench::now()
+}
+
+/// The moments the window whose lines are the last of `lines` to begin said,
+/// as `nc_desktop::bench::at` writes one: each moment's word and the
+/// microseconds since the Unix epoch it came at, the last said of each, from
+/// the last line saying the process it is on.
+fn moments(lines: &[String]) -> std::collections::BTreeMap<String, u64> {
+    let from = lines
+        .iter()
+        .rposition(|line| line.starts_with("noctua-desktop: bench began "))
+        .unwrap_or(0);
+    lines[from..]
+        .iter()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("noctua-desktop: bench at ")?;
+            let (word, at) = rest.split_once(' ')?;
+            Some((word.to_owned(), at.parse().ok()?))
+        })
+        .collect()
+}
+
+/// The window's moments of one sample, `marks`, held to be said — the
+/// window's start, its webview made, its document loaded and its show, each
+/// no earlier than the one before on the window's own clock, and drawn out of
+/// sight and put away before the show where `unseen` asks it, and never
+/// where it does not — for the sample `which`; and each as a phase, in
+/// microseconds from `zero`, the sample's zero on the same clock.
+// allow-logging: `window_phases` hands back the names of phases written as literals in this file
+fn window_phases(
+    which: &str,
+    marks: &std::collections::BTreeMap<String, u64>,
+    zero: u64,
+    unseen: Option<bool>,
+) -> Vec<(&'static str, u64)> {
+    let mut said = Vec::new();
+    for phase in ["start", "made", "loaded", "unseen", "seen", "shown"] {
+        let at = marks.get(phase).copied();
+        if let Some(drawn) = unseen.filter(|_| phase == "unseen" || phase == "seen") {
+            assert_eq!(
+                at.is_some(),
+                drawn,
+                "{which}: a window kept hidden was {}drawn out of sight on this system, and \
+                 said {marks:?}",
+                if drawn { "not " } else { "" }
+            );
+        }
+        let Some(at) = at else {
+            assert!(
+                phase == "unseen" || phase == "seen",
+                "{which}: the window never said its moment `{phase}`, only {marks:?}"
+            );
+            continue;
+        };
+        if let Some((before, then)) = said.last() {
+            assert!(
+                zero + then <= at,
+                "{which}: the window said `{phase}` before `{before}`: {marks:?}"
+            );
+        }
+        said.push((phase, at.saturating_sub(zero)));
+    }
+    said
+}
+
+/// `phases`, each where it is in [`PHASED`]: the order every sample's rows
+/// say them in.
+// allow-logging: `in_order` hands back the phases it is handed, named by literals of this file
+fn in_order(mut phases: Vec<(&'static str, u64)>) -> Vec<(&'static str, u64)> {
+    phases.sort_by_key(|(phase, _)| PHASED.iter().position(|one| one == phase));
+    phases
+}
+
+/// The microseconds from `zero` to `then`.
+fn since(zero: Instant, then: Instant) -> u64 {
+    u64::try_from(then.saturating_duration_since(zero).as_micros()).unwrap_or(u64::MAX)
+}
+
+/// A daemon's status asked while a command is refused for its kernel not
+/// running yet, through a connection of its own, during a cold start: when
+/// it first said it had left `starting` — its store opened and its mark read,
+/// past which it is recovering its kernel.
+struct Starting {
+    /// The connection the status is asked on.
+    client: nc_ipc::Client,
+    /// When the daemon was started.
+    since: Instant,
+    /// When its status first said it was past `starting`.
+    left: Option<Instant>,
+}
+
+impl Starting {
+    /// The status asked, where it has not said yet it left `starting`.
+    fn ask(&mut self, runtime: &tokio::runtime::Runtime) {
+        if self.left.is_some() {
+            return;
+        }
+        let answered = runtime.block_on(self.client.ask(&nc_ipc::Request::Status));
+        if let Ok(nc_ipc::Answer::Status(Value::Object(ref fields))) = answered
+            && fields
+                .get("state")
+                .is_some_and(|state| *state != Value::text(nc_ipc::State::Starting.word()))
+        {
+            self.left = Some(Instant::now());
+        }
+    }
+}
+
 /// A cold start, from no daemon and no window running, shows and
 /// reopenings with the daemon running and the window ready, the three kinds
 /// of step, and reopenings after a crash, each sample taken and — asked by
@@ -836,6 +1006,9 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         .expect("a runtime");
     let found = nc_channel::found::beside(&installed.executable).expect("the install");
     let mut asker = nc_desktop::client::Asker::new(found);
+    // A cold start's daemon, asked its status while its kernel does not run
+    // yet, so the phases say when its store opened.
+    let starting: std::cell::RefCell<Option<Starting>> = std::cell::RefCell::new(None);
     // **A daemon answers before its kernel runs**, and refuses a command
     // until it does: what a person's press meets then is asked again at once,
     // as the refusal says to, so a cold start is timed to the kernel running.
@@ -851,6 +1024,9 @@ fn the_window_is_shown_and_answers_within_its_targets() {
                     if refusal.code == nc_catalog::ErrorCode::DaemonNotRunning
                         && Instant::now() < deadline =>
                 {
+                    if let Some(starting) = starting.borrow_mut().as_mut() {
+                        starting.ask(&runtime);
+                    }
                     std::thread::sleep(RECOVERING);
                 }
                 Err(refusal) => panic!("{command} was refused: {refusal:?}"),
@@ -858,6 +1034,7 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         }
     };
     let mut samples = Samples::default();
+    let mut phases = Phases::default();
 
     // **Cold**: from no daemon and no window, the daemon started and asked
     // to show the window as soon as it answers, and the window started then
@@ -865,20 +1042,46 @@ fn the_window_is_shown_and_answers_within_its_targets() {
     // and held to have every window hidden, as the stop before it kept it.
     let mut kept = None;
     for cold in 0..counts.of("cold") {
-        let started = Instant::now();
+        let (started, zero) = (Instant::now(), wall());
         let mut daemon = serve(&installed);
-        drop(runtime.block_on(daemon.connected()));
+        let (client, _) = runtime.block_on(daemon.connected());
+        let answered = Instant::now();
         let mut window = Desktop::start(&binary, &display, &home);
+        *starting.borrow_mut() = Some(Starting {
+            client,
+            since: started,
+            left: None,
+        });
         let restored = run("shell.read", none());
+        let kernel = Instant::now();
+        let store = starting
+            .borrow_mut()
+            .take()
+            .and_then(|starting| starting.left.map(|left| since(starting.since, left)));
         assert!(
             hidden(&restored),
             "cold start {} restored a window shown, so the Leader would not show it: {}",
             cold + 1,
             restored.to_canonical()
         );
+        let tapped = Instant::now();
         run("leader.tap", none());
         let (drawn, (prompt, _)) = window.framed();
         samples.timed("cold", (started, drawn), prompt);
+        let mut went = window_phases(
+            &format!("cold start {}", cold + 1),
+            &moments(&window.heard),
+            zero,
+            None,
+        );
+        went.extend([
+            ("answered", since(started, answered)),
+            ("kernel", since(started, kernel)),
+            ("tapped", since(started, tapped)),
+            ("framed", since(started, drawn)),
+        ]);
+        went.extend(store.map(|store| ("store", store)));
+        phases.0.push(("cold", in_order(went)));
         run("window.hide", none());
         window.shown(false);
         if cold + 1 == counts.of("cold") {
@@ -1004,16 +1207,17 @@ fn the_window_is_shown_and_answers_within_its_targets() {
     };
     let mut printed = Printed::at(&installed.layout.desktop_err);
     run("leader.tap", none());
-    let (mut since, mut identity) = printed.began(None);
+    let (mut ran, mut identity) = printed.began(None);
     crashing.window = Some(identity.clone());
     printed.framed();
     run("window.hide", none());
     printed.shown(false);
-    for _ in 0..counts.of("crash") {
+    for crash in 0..counts.of("crash") {
         std::thread::sleep(
-            (since + nc_daemon::desktop::RESTARTED_AFTER).saturating_duration_since(Instant::now()),
+            (ran + nc_daemon::desktop::RESTARTED_AFTER).saturating_duration_since(Instant::now()),
         );
         crashed(&identity);
+        let (killed, zero) = (Instant::now(), wall());
         let (began, next) = printed.began(Some(identity.pid));
         crashing.window = Some(next.clone());
         printed.shown(false);
@@ -1023,10 +1227,32 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         run("leader.tap", none());
         let (drawn, prompt) = printed.framed();
         samples.timed("crash", (tapped, drawn), prompt);
+        // **On macOS the window kept hidden was drawn out of sight before
+        // its first show**, and put away as it was; on no other system.
+        let mut went = window_phases(
+            &format!("reopening after crash {}", crash + 1),
+            &moments(&printed.heard),
+            zero,
+            Some(nc_platform::webview::DRAWS_OUT_OF_SIGHT),
+        );
+        went.extend([
+            ("tapped", since(killed, tapped)),
+            ("framed", since(killed, drawn)),
+        ]);
+        phases.0.push(("crash", in_order(went)));
         run("window.hide", none());
         printed.shown(false);
-        (since, identity) = (began, next);
+        (ran, identity) = (began, next);
     }
+    assert!(
+        !printed
+            .heard
+            .iter()
+            .any(|line| line.ends_with(nc_desktop::bench::UNRESTORED)),
+        "a window drawn out of sight was put away other than as it was, or was the key or the \
+         main window meanwhile:\n{}",
+        printed.heard.join("\n")
+    );
 
     drop(crashing);
     drop(display);
@@ -1052,6 +1278,8 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             std::fs::create_dir_all(&directory).expect("the samples' directory");
             std::fs::write(directory.join(SAMPLES), samples.written())
                 .expect("the samples are written");
+            std::fs::write(directory.join(PHASES), phases.written())
+                .expect("the phases are written");
         }
         None => assert_eq!(
             samples.unanswered(),

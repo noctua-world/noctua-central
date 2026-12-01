@@ -225,7 +225,10 @@ jobs:
       # one, and the image ships `Xvfb`. **`--bench` measures the desktop
       # interface against its startup and response targets after the tests**
       # (`xtask/src/bench.rs`, `NOCTUA.md §12.10`), a target missed failing the
-      # gate as a test does, on every system's job.
+      # gate as a test does, on every system's job — but for a target that
+      # file writes as a hosted runner's own, which it says not applicable on
+      # this hosted runner, with what the runner measured; a real machine's
+      # gate judges those.
       - name: cargo xtask check
         run: cargo xtask check --bench
 

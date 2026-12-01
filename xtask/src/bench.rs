@@ -111,6 +111,40 @@ const SUMMARY_SAY: &str = "# the desktop interface's targets judged by `cargo xt
 /// The header of [`SUMMARY`].
 const SUMMARY_HEADER: &str = "scenario\tstatistic\tsamples\tmeasured\tlimit\tverdict";
 
+/// The file of where each cold start's and each reopening after a crash's
+/// time went, which the suite writes beside its samples.
+pub(crate) const PHASES: &str = "phases.tsv";
+
+/// The first line of [`PHASES`], naming what it holds.
+const PHASES_SAY: &str = "# where each cold start's and reopening after a crash's time went, \
+                          measured by `cargo xtask check --bench` (NOCTUA.md §12.10), in \
+                          microseconds from the sample's zero";
+
+/// The header of [`PHASES`].
+const PHASES_HEADER: &str = "scenario\tsample\tphase\tmicroseconds";
+
+/// The phases a sample's time is said by, in the order a sample's rows say
+/// them: for a cold start, the daemon answering, its store opened — its
+/// status past `starting` — and its kernel running; then the window's own
+/// moments — its start, its webview made, its document loaded, its window
+/// drawn out of sight and put away again (macOS alone) — and the Leader's
+/// command sent among them; its window shown; and its first frame drawn.
+const PHASED: [&str; 11] = [
+    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "seen", "tapped", "shown",
+    "framed",
+];
+
+/// The scenarios whose phases the suite writes, each with what its samples'
+/// phases are measured from, as the log says it.
+const PHASED_FROM: [(&str, &str); 2] = [
+    ("cold", "the daemon's start"),
+    ("crash", "the end of the window killed before it"),
+];
+
+/// One sample's phases: its scenario, its number in it, and each phase with
+/// its microseconds from the sample's zero.
+pub(crate) type Phased = (String, usize, Vec<(String, u64)>);
+
 /// Which of a scenario's samples a target holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Statistic {
@@ -216,6 +250,65 @@ pub(crate) const TARGETS: [Target; 11] = [
         limit: 16_000,
     },
 ];
+
+/// A target a runner GitHub hosts cannot hold on one system, with no root
+/// in the code found, as that runner measured it (`NOCTUA.md §12.10`): the
+/// system, the target's scenario and statistic, and what the two CI runs of
+/// the commit that built every fix measured of it there and which phase the
+/// time went to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unheld {
+    /// The system the hosted runner runs.
+    pub(crate) system: nc_platform::clipboard::System,
+    /// The target's scenario, as [`TARGETS`] names it.
+    pub(crate) scenario: &'static str,
+    /// The target's statistic.
+    pub(crate) statistic: Statistic,
+    /// What the two runs measured, and where the time went.
+    pub(crate) measured: &'static str,
+}
+
+/// The targets a hosted runner cannot hold, by name: the one exception to
+/// every target judged on every machine, decided on 2026-11-30.
+///
+/// **CI judges what it holds.** On a runner GitHub hosts
+/// ([`on_a_hosted_runner`]), a target written here for that runner's system
+/// is still measured and said, its samples with it where it missed, and a
+/// miss of it is said not applicable on this hosted runner rather than
+/// failing the gate; on any other machine every target is judged, and the
+/// local gate, `cargo xtask check --bench` on a real machine, judges the
+/// whole table. **A row is a target that missed there in one of the two runs
+/// at least, with no root in the code found**; a target that held in both is
+/// never written, and no target's number is another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 0] = [];
+
+/// The variable GitHub sets on each of its runners, and what it says on one
+/// GitHub hosts.
+const RUNNER_ENVIRONMENT: (&str, &str) = ("RUNNER_ENVIRONMENT", "github-hosted");
+
+/// Whether this run is on a runner GitHub hosts, as `variable` reads the
+/// environment: [`RUNNER_ENVIRONMENT`] saying `github-hosted`, and nothing
+/// else — a runner of one's own says `self-hosted`, and a machine that is no
+/// runner says nothing.
+pub(crate) fn on_a_hosted_runner(variable: impl Fn(&str) -> Option<String>) -> bool {
+    variable(RUNNER_ENVIRONMENT.0).as_deref() == Some(RUNNER_ENVIRONMENT.1)
+}
+
+/// The row of `unheld` that says `target` is not applicable here: one
+/// written for `system`, where the run is on a hosted runner (`hosted`);
+/// none on any other machine.
+pub(crate) fn not_applicable_here(
+    target: Target,
+    (system, hosted): (nc_platform::clipboard::System, bool),
+    unheld: &[Unheld],
+) -> Option<&Unheld> {
+    if !hosted {
+        return None;
+    }
+    unheld.iter().find(|row| {
+        row.system == system && row.scenario == target.scenario && row.statistic == target.statistic
+    })
+}
 
 /// One scenario's samples, in the order taken: microseconds, or none for one
 /// nothing answered.
@@ -397,10 +490,18 @@ pub(crate) fn judged(taken: &[Taken], counts: &[(&str, usize)]) -> Result<Vec<Ju
 /// `judged` as [`SUMMARY`] holds it: the line naming what it holds, its
 /// header, and one row for each target — the scenario, the statistic, how
 /// many samples, the statistic in microseconds or `-`, the limit, and
-/// `held` or `missed` — set apart by tabs.
-pub(crate) fn summary(judged: &[Judged]) -> String {
+/// `held`, `missed`, or `not-applicable-here` for a target of `unheld` that
+/// missed — set apart by tabs.
+pub(crate) fn summary(judged: &[Judged], unheld: &[Target]) -> String {
     let mut text = format!("{SUMMARY_SAY}\n{SUMMARY_HEADER}\n");
     for one in judged {
+        let verdict = if one.held() {
+            "held"
+        } else if unheld.contains(&one.target) {
+            "not-applicable-here"
+        } else {
+            "missed"
+        };
         let measured = one
             .measured
             .map_or_else(|| "-".to_owned(), |measured| measured.to_string());
@@ -410,7 +511,7 @@ pub(crate) fn summary(judged: &[Judged]) -> String {
             one.samples.to_string(),
             measured,
             one.target.limit.to_string(),
-            if one.held() { "held" } else { "missed" }.to_owned(),
+            verdict.to_owned(),
         ];
         text.push_str(&row.join("\t"));
         text.push('\n');
@@ -478,6 +579,134 @@ pub(crate) fn missed_samples(judged: &[Judged], taken: &[Taken]) -> Vec<String> 
     lines
 }
 
+/// The phases `text` holds, sample by sample in the order taken, where it is
+/// [`PHASES`] as the suite writes it: its first line, its header, and rows of
+/// a scenario [`PHASED_FROM`] names, its sample's number — counted from 1 in
+/// that scenario, one after the other — a phase of [`PHASED`] and the
+/// microseconds from the sample's zero to it in decimal digits, set apart by
+/// tabs; each sample's rows together, its phases in [`PHASED`]'s order, none
+/// twice; and as many samples of each scenario as `counts` names.
+///
+/// # Errors
+///
+/// The line, and what is wrong with it, for any other text; and a scenario
+/// holding another count of samples.
+pub(crate) fn read_phases(text: &str, counts: &[(&str, usize)]) -> Result<Vec<Phased>, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some(PHASES_SAY) || lines.next() != Some(PHASES_HEADER) {
+        return Err(format!(
+            "`{PHASES}` does not open with the line naming what it holds and its header, \
+             `{PHASES_HEADER}`"
+        ));
+    }
+    let mut each_sample: Vec<Phased> = Vec::new();
+    for (at, line) in lines.enumerate() {
+        let number = at + 3;
+        let [scenario, sample, phase, took] = line.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(format!(
+                "line {number} of `{PHASES}` is not four fields set apart by tabs: {line:?}"
+            ));
+        };
+        if !PHASED_FROM.iter().any(|(named, _)| *named == scenario) {
+            return Err(format!(
+                "line {number} of `{PHASES}` is of `{scenario}`, whose phases are not written"
+            ));
+        }
+        let Some(rank) = PHASED.iter().position(|one| *one == phase) else {
+            return Err(format!(
+                "line {number} of `{PHASES}` names `{phase}`, which is no phase of {PHASED:?}"
+            ));
+        };
+        if took.is_empty() || !took.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(format!(
+                "line {number} of `{PHASES}` took {took:?}, which is not microseconds"
+            ));
+        }
+        let took = took
+            .parse::<u64>()
+            .map_err(|error| format!("line {number} of `{PHASES}` took {took:?}: {error}"))?;
+        let next = each_sample
+            .iter()
+            .filter(|(seen, ..)| seen == scenario)
+            .count()
+            + 1;
+        let same = each_sample
+            .last()
+            .filter(|(seen, held, _)| seen == scenario && held.to_string() == sample);
+        match same {
+            Some((_, _, phases)) => {
+                let before = phases
+                    .last()
+                    .and_then(|(last, _)| PHASED.iter().position(|one| one == last));
+                if before.is_some_and(|before| before >= rank) {
+                    return Err(format!(
+                        "line {number} of `{PHASES}` says `{phase}` of {scenario} sample \
+                         {sample} after a phase it comes before, or again"
+                    ));
+                }
+            }
+            None if sample == next.to_string() => {
+                each_sample.push((scenario.to_owned(), next, Vec::new()));
+            }
+            None => {
+                return Err(format!(
+                    "line {number} of `{PHASES}` is of {scenario} sample {sample:?}, and the \
+                     next is {next}"
+                ));
+            }
+        }
+        if let Some((_, _, phases)) = each_sample.last_mut() {
+            phases.push((phase.to_owned(), took));
+        }
+    }
+    for (scenario, _) in PHASED_FROM {
+        let count = counts
+            .iter()
+            .find(|(named, _)| *named == scenario)
+            .map_or(0, |(_, count)| *count);
+        let held = each_sample
+            .iter()
+            .filter(|(seen, ..)| seen == scenario)
+            .count();
+        if held != count {
+            return Err(format!(
+                "`{PHASES}` holds the phases of {held} sample(s) of `{scenario}`, and the \
+                 benchmark takes {count}"
+            ));
+        }
+    }
+    Ok(each_sample)
+}
+
+/// Where each sample of `phased` went, as the log says it: a line each, in
+/// the order taken — its scenario and number, what its phases are measured
+/// from, and each phase with its time, in milliseconds to the tenth at or
+/// above it ([`tenths`]).
+///
+/// **Said in every run, whatever the verdict**: the statistic of a cold
+/// start or a reopening after a crash says how long it took, and only its
+/// phases say whether the daemon, the window's webview or its first frame
+/// took it — and on a hosted runner, which part of it was the machine's.
+pub(crate) fn phases_said(phased: &[Phased]) -> Vec<String> {
+    phased
+        .iter()
+        .map(|(scenario, number, phases)| {
+            let from = PHASED_FROM
+                .iter()
+                .find(|(named, _)| named == scenario)
+                .map_or("its start", |(_, from)| from);
+            let each: Vec<String> = phases
+                .iter()
+                .map(|(phase, took)| format!("{phase} {}", tenths(*took)))
+                .collect();
+            format!(
+                "{scenario} {number}, in ms from {from}: {}",
+                each.join(", ")
+            )
+        })
+        .collect()
+}
+
 /// The sentence a target judged is said in: its scenario, statistic and
 /// time, its limit, and the samples and their spread.
 pub(crate) fn said(one: &Judged) -> String {
@@ -542,6 +771,86 @@ fn the_binary_that_ships(
     found
 }
 
+/// Each target of `judged` said, and written to [`SUMMARY`] in `directory`:
+/// one held said so, one missed a failure of the gate — **but on a runner
+/// GitHub hosts, one [`UNHELD_ON_A_HOSTED_RUNNER`] names for its system**,
+/// said not applicable there with what that runner measured of it.
+fn say_the_verdicts(directory: &Path, judged: &[Judged], failures: &mut Vec<String>) {
+    let here = (
+        nc_platform::clipboard::SYSTEM,
+        on_a_hosted_runner(|name| std::env::var(name).ok()),
+    );
+    let unheld: Vec<(Target, &Unheld)> = judged
+        .iter()
+        .filter_map(|one| {
+            not_applicable_here(one.target, here, &UNHELD_ON_A_HOSTED_RUNNER)
+                .map(|row| (one.target, row))
+        })
+        .collect();
+    let named: Vec<Target> = unheld.iter().map(|(target, _)| *target).collect();
+    if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(judged, &named)) {
+        ui::failure(&format!(
+            "`{DIRECTORY}/{SUMMARY}` could not be written: {error}"
+        ));
+        failures.push("the benchmark's summary could not be written".to_owned());
+    }
+    for one in judged {
+        let row = unheld.iter().find(|(target, _)| *target == one.target);
+        match (one.held(), row) {
+            (true, _) => ui::ok(&said(one)),
+            (false, Some((_, row))) => ui::unheld(&format!("{} — {}", said(one), row.measured)),
+            (false, None) => {
+                ui::failure(&said(one));
+                failures.push("a startup or response target was missed".to_owned());
+            }
+        }
+    }
+}
+
+/// `directory` made, and every file of the benchmark's an earlier run left
+/// in it removed, so no verdict is read off one; whether it was, each that
+/// was not said and pushed to `failures`.
+fn made_fresh(directory: &Path, failures: &mut Vec<String>) -> bool {
+    for file in [SAMPLES, SUMMARY, PHASES] {
+        match std::fs::remove_file(directory.join(file)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                ui::failure(&format!(
+                    "`{DIRECTORY}/{file}` an earlier run left could not be removed: {error}"
+                ));
+                failures.push("the benchmark's files could not be made fresh".to_owned());
+                return false;
+            }
+            _ => {}
+        }
+    }
+    if let Err(error) = std::fs::create_dir_all(directory) {
+        ui::failure(&format!("`{DIRECTORY}` could not be made: {error}"));
+        failures.push("the benchmark's directory could not be made".to_owned());
+        return false;
+    }
+    true
+}
+
+/// Where each cold start's and each reopening after a crash's time went,
+/// read from [`PHASES`] in `directory` and said, a sample to a line
+/// ([`phases_said`]); a file that could not be read, a failure of the gate.
+fn say_the_phases(directory: &Path, failures: &mut Vec<String>) {
+    match std::fs::read_to_string(directory.join(PHASES))
+        .map_err(|error| format!("`{DIRECTORY}/{PHASES}` could not be read: {error}"))
+        .and_then(|text| read_phases(&text, &TAKEN))
+    {
+        Ok(phased) => {
+            for line in phases_said(&phased) {
+                ui::detail(&line);
+            }
+        }
+        Err(problem) => {
+            ui::failure(&problem);
+            failures.push("the benchmark's phases could not be read".to_owned());
+        }
+    }
+}
+
 /// Runs the benchmark and judges it: the files under [`DIRECTORY`] removed,
 /// the window's suite run telling it to write its samples there, the samples
 /// read and every target judged, the summary written beside them, and each
@@ -550,21 +859,7 @@ fn the_binary_that_ships(
 pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
     ui::heading("benchmark");
     let directory = root.join(DIRECTORY);
-    for file in [SAMPLES, SUMMARY] {
-        match std::fs::remove_file(directory.join(file)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                ui::failure(&format!(
-                    "`{DIRECTORY}/{file}` an earlier run left could not be removed: {error}"
-                ));
-                failures.push("the benchmark's files could not be made fresh".to_owned());
-                return;
-            }
-            _ => {}
-        }
-    }
-    if let Err(error) = std::fs::create_dir_all(&directory) {
-        ui::failure(&format!("`{DIRECTORY}` could not be made: {error}"));
-        failures.push("the benchmark's directory could not be made".to_owned());
+    if !made_fresh(&directory, failures) {
         return;
     }
     let [package, suite, test] = SUITE;
@@ -626,26 +921,15 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
             return;
         }
     };
-    if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(&judged)) {
-        ui::failure(&format!(
-            "`{DIRECTORY}/{SUMMARY}` could not be written: {error}"
-        ));
-        failures.push("the benchmark's summary could not be written".to_owned());
-    }
-    for one in &judged {
-        if one.held() {
-            ui::ok(&said(one));
-        } else {
-            ui::failure(&said(one));
-            failures.push("a startup or response target was missed".to_owned());
-        }
-    }
+    say_the_verdicts(&directory, &judged, failures);
     for line in missed_samples(&judged, &taken) {
         ui::detail(&line);
     }
+    say_the_phases(&directory, failures);
     ui::detail(&format!(
-        "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in \
-         `{DIRECTORY}/{SUMMARY}`"
+        "every sample is in `{DIRECTORY}/{SAMPLES}`, every target's statistic in \
+         `{DIRECTORY}/{SUMMARY}`, and where each cold start's and reopening after a crash's \
+         time went in `{DIRECTORY}/{PHASES}`"
     ));
 }
 
@@ -653,8 +937,9 @@ pub(crate) fn check(root: &Path, offline: bool, failures: &mut Vec<String>) {
 mod tests {
     use super::Ranked::{Took, Unanswered};
     use super::{
-        SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken, at_rank, judged,
-        missed_samples, read, said, summary, takes,
+        PHASES_HEADER, PHASES_SAY, SAMPLES_HEADER, SAMPLES_SAY, Statistic, TAKEN, TARGETS, Taken,
+        UNHELD_ON_A_HOSTED_RUNNER, Unheld, at_rank, judged, missed_samples, not_applicable_here,
+        on_a_hosted_runner, phases_said, read, read_phases, said, summary, takes,
     };
 
     /// The targets are §12.10's table, as it states them, and no other
@@ -957,7 +1242,7 @@ mod tests {
     #[test]
     fn the_summary_and_the_lines_say_each_target() {
         let judged = judged(&taken(9_440, 4, Some(("filter", 12_000))), &every(4)).expect("judged");
-        let text = summary(&judged);
+        let text = summary(&judged, &[]);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2 + TARGETS.len(), "{text}");
         assert!(lines[0].starts_with("# "), "{text}");
@@ -972,6 +1257,117 @@ mod tests {
             said(&judged[8]),
             "filter p95 21.5 ms, past 16.0 ms — 4 sample(s), 21.5 ms to 21.5 ms"
         );
+    }
+
+    /// A target is not applicable only on a runner GitHub hosts, and only
+    /// where a row names it for that runner's system — its scenario and its
+    /// statistic both — and on any other machine every target is judged.
+    #[test]
+    fn a_target_is_not_applicable_only_where_a_hosted_runner_of_its_system_is_written_down() {
+        use nc_platform::clipboard::System;
+        let rows = [Unheld {
+            system: System::MacOs,
+            scenario: "crash",
+            statistic: Statistic::P95,
+            measured: "measured twice",
+        }];
+        let target = |scenario: &str, statistic: Statistic| {
+            *TARGETS
+                .iter()
+                .find(|one| one.scenario == scenario && one.statistic == statistic)
+                .expect("a target")
+        };
+        let crash = target("crash", Statistic::P95);
+        assert_eq!(
+            not_applicable_here(crash, (System::MacOs, true), &rows),
+            Some(&rows[0])
+        );
+        for (system, hosted) in [
+            (System::MacOs, false),
+            (System::Linux, true),
+            (System::Windows, true),
+        ] {
+            assert_eq!(
+                not_applicable_here(crash, (system, hosted), &rows),
+                None,
+                "{system:?}, hosted {hosted}"
+            );
+        }
+        for other in [
+            target("crash", Statistic::Median),
+            target("show", Statistic::P95),
+        ] {
+            assert_eq!(
+                not_applicable_here(other, (System::MacOs, true), &rows),
+                None,
+                "{other:?}"
+            );
+        }
+    }
+
+    /// A run is on a hosted runner only where GitHub's variable says
+    /// `github-hosted`, written so: a runner of one's own, a machine that is
+    /// no runner and another spelling are not.
+    #[test]
+    fn a_hosted_runner_is_one_github_says_it_hosts() {
+        let saying = |value: Option<&'static str>| {
+            move |name: &str| {
+                (name == "RUNNER_ENVIRONMENT")
+                    .then_some(value)
+                    .flatten()
+                    .map(str::to_owned)
+            }
+        };
+        assert!(on_a_hosted_runner(saying(Some("github-hosted"))));
+        for other in [Some("self-hosted"), Some("GitHub-hosted"), Some(""), None] {
+            assert!(!on_a_hosted_runner(saying(other)), "{other:?}");
+        }
+        assert!(!on_a_hosted_runner(|name: &str| {
+            (name == "RUNNER_ENVIRONMENTS").then(|| "github-hosted".to_owned())
+        }));
+    }
+
+    /// Every row written as a hosted runner's is a target the table states,
+    /// once for its system, saying what was measured of it; and a target it
+    /// names that missed is said so in the summary, where one it names that
+    /// held is said held.
+    #[test]
+    fn every_target_written_as_a_hosted_runners_is_one_the_table_states() {
+        for (at, row) in UNHELD_ON_A_HOSTED_RUNNER.iter().enumerate() {
+            assert!(
+                TARGETS
+                    .iter()
+                    .any(|target| target.scenario == row.scenario
+                        && target.statistic == row.statistic),
+                "{row:?}"
+            );
+            assert!(!row.measured.is_empty(), "{row:?}");
+            assert!(
+                !UNHELD_ON_A_HOSTED_RUNNER[..at].iter().any(|before| {
+                    (before.system, before.scenario, before.statistic)
+                        == (row.system, row.scenario, row.statistic)
+                }),
+                "{row:?} twice"
+            );
+        }
+        let judged = judged(&taken(1_000, 4, Some(("filter", 20_000))), &every(4)).expect("judged");
+        let lines: Vec<String> = summary(&judged, &[TARGETS[1]])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            lines[10], "filter\tp95\t4\t21000\t16000\tmissed",
+            "a target missed that no row names"
+        );
+        let named = [TARGETS[8], TARGETS[1]];
+        let text = summary(&judged, &named);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines[10],
+            "filter\tp95\t4\t21000\t16000\tnot-applicable-here"
+        );
+        assert_eq!(lines[3], "show\tp50\t4\t1000\t100000\theld");
+        assert_eq!(lines[11], "registries\tp95\t4\t1000\t16000\theld");
     }
 
     /// A time is said at the tenth of a millisecond at or above it, so one
@@ -1004,6 +1400,127 @@ mod tests {
             (2_000_000, "2000.0"),
         ] {
             assert_eq!(super::tenths(microseconds), tenths, "{microseconds} µs");
+        }
+    }
+
+    /// `rows` as the suite writes its phases, under their first line and
+    /// their header.
+    fn phases(rows: &[&str]) -> String {
+        let mut text = format!("{PHASES_SAY}\n{PHASES_HEADER}\n");
+        for row in rows {
+            text.push_str(row);
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Each cold start's and each reopening after a crash's phases are read
+    /// as the suite writes them, and said a sample to a line, in the order
+    /// taken, each phase in milliseconds to the tenth at or above it from
+    /// what the scenario's samples are measured from.
+    #[test]
+    fn where_a_samples_time_went_is_said_a_sample_to_a_line() {
+        let text = phases(&[
+            "cold\t1\tanswered\t136200",
+            "cold\t1\tstore\t1571300",
+            "cold\t1\tkernel\t1815000",
+            "cold\t1\tstart\t140450",
+            "cold\t1\tmade\t520300",
+            "cold\t1\tloaded\t780200",
+            "cold\t1\ttapped\t1815600",
+            "cold\t1\tshown\t2470000",
+            "cold\t1\tframed\t2651000",
+            "crash\t1\tstart\t25100",
+            "crash\t1\tmade\t1210000",
+            "crash\t1\tloaded\t1480000",
+            "crash\t1\tunseen\t1480900",
+            "crash\t1\tseen\t1650400",
+            "crash\t1\ttapped\t1650000",
+            "crash\t1\tshown\t1651000",
+            "crash\t1\tframed\t1690000",
+            "cold\t2\tanswered\t90000",
+            "cold\t2\tframed\t400000",
+        ]);
+        let counted = [("cold", 2), ("show", 9), ("crash", 1)];
+        let read = read_phases(&text, &counted).expect("read");
+        assert_eq!(
+            read.iter()
+                .map(|(scenario, number, phases)| (scenario.as_str(), *number, phases.len()))
+                .collect::<Vec<_>>(),
+            [("cold", 1, 9), ("crash", 1, 8), ("cold", 2, 2)]
+        );
+        assert_eq!(
+            phases_said(&read),
+            [
+                "cold 1, in ms from the daemon's start: answered 136.2, store 1571.3, kernel \
+                 1815.0, start 140.5, made 520.3, loaded 780.2, tapped 1815.6, shown 2470.0, \
+                 framed 2651.0",
+                "crash 1, in ms from the end of the window killed before it: start 25.1, made \
+                 1210.0, loaded 1480.0, unseen 1480.9, seen 1650.4, tapped 1650.0, shown \
+                 1651.0, framed 1690.0",
+                "cold 2, in ms from the daemon's start: answered 90.0, framed 400.0",
+            ]
+        );
+    }
+
+    /// The phases are refused in any other shape than the suite writes them,
+    /// naming the line, and where a scenario holds another count of samples
+    /// than the benchmark takes.
+    #[test]
+    fn the_phases_are_read_in_one_shape_alone() {
+        let counted = [("cold", 1), ("crash", 1)];
+        let one = ["cold\t1\tanswered\t1", "crash\t1\tstart\t1"];
+        assert!(read_phases(&phases(&one), &counted).is_ok());
+        for (text, said) in [
+            ("cold\t1\tanswered\t1\n".to_owned(), "does not open"),
+            (
+                format!("{PHASES_SAY}\nscenario\tsample\tmicroseconds\n"),
+                "does not open",
+            ),
+            (
+                format!("# other phases\n{PHASES_HEADER}\ncold\t1\tanswered\t1\n"),
+                "does not open",
+            ),
+            (phases(&["cold\t1\tanswered"]), "four fields"),
+            (phases(&["cold\t1\tanswered\t1\t1"]), "four fields"),
+            (phases(&["show\t1\tanswered\t1"]), "phases are not written"),
+            (phases(&["cold\t1\tbegun\t1"]), "no phase"),
+            (phases(&["cold\t1\tanswered\t1.5"]), "not microseconds"),
+            (phases(&["cold\t1\tanswered\t-1"]), "not microseconds"),
+            (phases(&["cold\t1\tanswered\t"]), "not microseconds"),
+            (phases(&["cold\t1\tanswered\t99999999999999999999"]), "took"),
+            (phases(&["cold\t2\tanswered\t1"]), "the next is 1"),
+            (
+                phases(&["cold\t1\tloaded\t1", "cold\t1\tmade\t1"]),
+                "after a phase it comes before",
+            ),
+            (
+                phases(&["cold\t1\tmade\t1", "cold\t1\tmade\t2"]),
+                "after a phase it comes before",
+            ),
+            (
+                phases(&[
+                    "cold\t1\tmade\t1",
+                    "crash\t1\tmade\t1",
+                    "cold\t1\tframed\t1",
+                ]),
+                "the next is 2",
+            ),
+            (
+                phases(&["crash\t1\tstart\t1"]),
+                "holds the phases of 0 sample(s) of `cold`",
+            ),
+            (
+                phases(&[
+                    "cold\t1\tstart\t1",
+                    "cold\t2\tstart\t1",
+                    "crash\t1\tstart\t1",
+                ]),
+                "holds the phases of 2 sample(s) of `cold`, and the benchmark takes 1",
+            ),
+        ] {
+            let refused = read_phases(&text, &counted).expect_err(said);
+            assert!(refused.contains(said), "{said}: {refused}");
         }
     }
 

@@ -35,16 +35,19 @@
 //! runs in — a hotkey the system registers, or a binding of the compositor's —
 //! and the registration where there is one. The X server's is this crate's own
 //! client of the protocol, in safe Rust (`x11.rs`); Windows' is in
-//! `windows.rs` and macOS's in `macos.rs`, which holds nothing else. Every
+//! `windows.rs` and macOS's in `macos.rs`, which holds nothing else but the
+//! messages a hidden window is drawn by (below). Every
 //! decision of the three — which key, which modifiers, what a refusal means —
 //! is made in [`leader`], compiled on every system.
 //!
 //! **And the webview the desktop interface is drawn in** (`webview`, behind
 //! the feature of that name): the one call that puts it into a window, which
-//! Linux makes through GTK and macOS and Windows on the window's handle; and
-//! the variables a desktop's webview is started with
-//! ([`webview_environment`]), outside the feature, for the daemon that starts
-//! one and for a desktop started without them, which starts itself again.
+//! Linux makes through GTK and macOS and Windows on the window's handle; on
+//! macOS, a window kept hidden drawn once out of sight before its first show,
+//! through messages `macos.rs` sends; and the variables a desktop's webview
+//! is started with ([`webview_environment`]), outside the feature, for the
+//! daemon that starts one and for a desktop started without them, which
+//! starts itself again.
 //!
 //! **And a program registered with this system's service manager**
 //! ([`service`]), for an installer and the tests that stand in for one: its
@@ -131,14 +134,15 @@ mod unix;
 )]
 mod windows;
 // **The other module that writes `unsafe`, and there is no third**: Carbon's
-// hotkey calls are C functions this module declares itself, which makes each
-// call `unsafe`. Admitted exactly as the Windows half is, by this one
-// attribute, and named beside it in the gate that refuses `unsafe` everywhere
-// else.
+// hotkey calls and the Objective-C runtime's messages to a window and its
+// webview are C functions this module declares itself, which makes each call
+// `unsafe`. Admitted exactly as the Windows half is, by this one attribute,
+// and named beside it in the gate that refuses `unsafe` everywhere else.
 #[allow(
     unsafe_code,
-    reason = "Carbon's hotkey calls are `unsafe` to make, and this module is where they are \
-              made; each block says why its pointers are valid and what it frees"
+    reason = "Carbon's hotkey calls and the Objective-C runtime's messages are `unsafe` to \
+              make, and this module is where they are made; each block says why its pointers \
+              are valid and what it frees"
 )]
 mod macos;
 // The X server's half of the Leader, in safe Rust. Compiled on every system,
@@ -333,6 +337,44 @@ pub const fn webview_environment(
         clipboard::System::Linux => &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1")],
         clipboard::System::MacOs | clipboard::System::Windows => &[],
     }
+}
+
+/// `NSWindowCollectionBehavior`'s bits this crate sets or clears, as
+/// `AppKit` numbers them: how Mission Control and Spaces treat a window —
+/// managed, transient or stationary, one of the three — and whether it is
+/// in the window cycle, one of two.
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(dead_code, reason = "macOS's; tested on every system")
+)]
+mod behaviour {
+    /// Managed by Mission Control and Spaces as a document window is.
+    pub(crate) const MANAGED: usize = 1 << 2;
+    /// Hidden by Mission Control and `Exposé`, floating in Spaces.
+    pub(crate) const TRANSIENT: usize = 1 << 3;
+    /// Left in place by Mission Control, as the desktop is.
+    pub(crate) const STATIONARY: usize = 1 << 4;
+    /// In the window cycle.
+    pub(crate) const PARTICIPATES_IN_CYCLE: usize = 1 << 5;
+    /// Out of the window cycle.
+    pub(crate) const IGNORES_CYCLE: usize = 1 << 6;
+    /// The two groups a window holds one bit of each of at most.
+    pub(crate) const GROUPS: usize =
+        MANAGED | TRANSIENT | STATIONARY | PARTICIPATES_IN_CYCLE | IGNORES_CYCLE;
+}
+
+/// The collection behaviour a macOS window is drawn out of sight with, from
+/// the one it had, `behaviour` (`macos.rs`): **transient — hidden by
+/// Mission Control and `Exposé` — and out of the window cycle**, so for the
+/// moment it is ordered in nothing that lists windows lists it, and every
+/// other bit it held kept. Each of the two groups those two belong to is
+/// cleared first, since `AppKit` refuses a window two bits of one group.
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(dead_code, reason = "macOS's; tested on every system")
+)]
+pub(crate) const fn unseen_behaviour(behaviour: usize) -> usize {
+    (behaviour & !behaviour::GROUPS) | behaviour::TRANSIENT | behaviour::IGNORES_CYCLE
 }
 
 /// What this system has that a suite needs: asked by the suite before it
@@ -1325,6 +1367,31 @@ mod tests {
         );
         for system in [System::MacOs, System::Windows] {
             assert_eq!(super::webview_environment(system), [], "{system:?}");
+        }
+    }
+
+    /// A macOS window drawn out of sight is transient — hidden by Mission
+    /// Control and `Exposé` — and out of the window cycle, whatever it was of
+    /// each group before, and keeps every other bit it held.
+    ///
+    /// The numbers are `AppKit`'s own, as `NSWindow.h` writes them: managed
+    /// `1 << 2`, transient `1 << 3`, stationary `1 << 4`, in the cycle
+    /// `1 << 5`, out of it `1 << 6`; joining every Space `1 << 0` and a full
+    /// screen's auxiliary `1 << 8` are two bits it keeps.
+    #[test]
+    fn a_window_drawn_out_of_sight_is_listed_nowhere_and_keeps_its_other_bits() {
+        let (transient, ignores_cycle) = (1 << 3, 1 << 6);
+        let unseen = transient | ignores_cycle;
+        for (was, drawn) in [
+            (0, unseen),
+            ((1 << 2) | (1 << 5), unseen),
+            ((1 << 4) | (1 << 6), unseen),
+            ((1 << 3) | (1 << 5), unseen),
+            (unseen, unseen),
+            ((1 << 0) | (1 << 2) | (1 << 8), unseen | (1 << 0) | (1 << 8)),
+            ((1 << 16) | (1 << 5), unseen | (1 << 16)),
+        ] {
+            assert_eq!(super::unseen_behaviour(was), drawn, "{was:#b}");
         }
     }
 

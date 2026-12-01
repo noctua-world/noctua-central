@@ -15,7 +15,11 @@
 //! keyboard moved between two parts — timed by the page from the input to
 //! its response drawn ([`SCRIPT`]). **And first, the process it is**
 //! ([`began`]), so the benchmark can end it as a crash ends one, and time the
-//! window the daemon starts in its place (§12.10, a reopening after a crash).
+//! window the daemon starts in its place (§12.10, a reopening after a crash);
+//! **and the moments of its own a cold start's and a crash's time goes to**
+//! ([`Moment`]), each when it comes, on the system's clock, which the
+//! benchmark reads its own times on as well, so its log says which phase of
+//! a slow sample was slow.
 //!
 //! **What it is asked comes on its standard input**, a line at a time
 //! ([`asked`]), and a run with `--bench` never reads a secret from it — it
@@ -151,6 +155,78 @@ pub fn began() -> String {
         ),
         Err(_) => "bench began -".to_owned(),
     }
+}
+
+/// A moment of the window's own a run with `--bench` says when it comes, so
+/// the benchmark can say where a cold start's and a reopening after a
+/// crash's time went (`NOCTUA.md §12.10`): the window's start, its webview
+/// made, its document loaded, its window drawn out of sight and put away
+/// again — on macOS alone (`nc_platform::webview::Unseen`) — and its window
+/// shown by the state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    /// The interface began to run, before its window was opened.
+    Start,
+    /// Its window and its webview were made.
+    Made,
+    /// Its document and every sheet it links had loaded.
+    Loaded,
+    /// Its window, hidden and never shown, was drawn out of sight.
+    Unseen,
+    /// Its window drawn out of sight was put away as it was.
+    Seen,
+    /// Its window was shown by the state.
+    Shown,
+}
+
+impl Moment {
+    /// Every moment, in the order a window that is drawn out of sight and
+    /// then shown comes to them.
+    pub const ALL: [Self; 6] = [
+        Self::Start,
+        Self::Made,
+        Self::Loaded,
+        Self::Unseen,
+        Self::Seen,
+        Self::Shown,
+    ];
+
+    /// The word it is said by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Made => "made",
+            Self::Loaded => "loaded",
+            Self::Unseen => "unseen",
+            Self::Seen => "seen",
+            Self::Shown => "shown",
+        }
+    }
+}
+
+/// The line a run with `--bench` says at `moment`, which came `at`
+/// microseconds after the Unix epoch, as the system's clock reads: the one
+/// clock the benchmark and every process it times share.
+#[must_use]
+pub fn at(moment: Moment, at: u64) -> String {
+    format!("bench at {} {at}", moment.word())
+}
+
+/// The line a run with `--bench` says where its window, drawn out of sight,
+/// was put away other than as it was, or was the key or the main window
+/// meanwhile — which the benchmark's suite holds no window to say.
+pub const UNRESTORED: &str = "bench unrestored";
+
+/// Microseconds since the Unix epoch, now, as the system's clock reads; none
+/// before it.
+#[must_use]
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_micros()).ok())
+        .unwrap_or(0)
 }
 
 /// The script that asks the page to take `asked`'s steps.
@@ -386,7 +462,10 @@ pub const SCRIPT: &str = r#"(() => {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Heard, STEPS_MAX, Step, Took, asked, began, heard, line, reading, script};
+    use super::{
+        Asked, Heard, Moment, STEPS_MAX, Step, Took, UNRESTORED, asked, at, began, heard, line,
+        now, reading, script,
+    };
 
     /// A line asks steps only as `steps`, a kind's word and a count from 1 to
     /// the most, set apart by single spaces; every other line asks nothing.
@@ -533,6 +612,31 @@ mod tests {
                     .map_or(nc_canon::Value::Null, nc_canon::Value::Text)
             )
         );
+    }
+
+    /// A moment is said by its own word and the microseconds since the Unix
+    /// epoch it came at, each word once; and the clock read is the system's,
+    /// past the day this was written.
+    #[test]
+    fn a_moment_is_said_by_its_word_and_its_time() {
+        let said: Vec<String> = Moment::ALL
+            .into_iter()
+            .map(|moment| at(moment, 1_234))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "bench at start 1234",
+                "bench at made 1234",
+                "bench at loaded 1234",
+                "bench at unseen 1234",
+                "bench at seen 1234",
+                "bench at shown 1234",
+            ]
+        );
+        assert_eq!(UNRESTORED, "bench unrestored");
+        // 2026-12-01, in microseconds since the epoch.
+        assert!(now() > 1_796_083_200_000_000, "{}", now());
     }
 
     /// The script names the kind by its word and the count.

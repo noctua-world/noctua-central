@@ -484,7 +484,40 @@ runner took three runs of five cold starts with the hidden page slowed and three
 and the first frame once shown came about half a second late in two of fifteen each way
 — and one more, slowed, was drawn in time and heard by the window half a second later —
 the slowest of each run at 1.77 to 2.22 s slowed and at 1.56 to 2.25 s not; a hidden window's
-page runs at its full rate for it. **And a window
+page runs at its full rate for it. **On macOS a window kept hidden is drawn once out of
+sight before its first show** (`nc_platform::webview::Unseen`, decided by `draws_unseen` in
+`apps/desktop/src/host.rs`): its webview's occlusion detection turned off
+(`nc_platform::webview::unoccluded`, `WebKit`'s own switch
+`_setWindowOcclusionDetectionEnabled:`, sent only once the view answers that it responds to
+it, so a `WebKit` without it keeps the window as it was), and the window, once its document
+loaded while the state wants it hidden, made unable to become the key window (`tao`'s own
+`set_focusable`), ordered in behind every other window with its alpha at nought, every click
+let through and out of Mission Control, `Exposé` and the window cycle, then put away
+`OUT_OF_SIGHT_FOR` later or as a show comes — ordered out, its collection behaviour, its
+clicks, its alpha and whether it can become the key window given back as they were, which it
+reads back with whether it was the key or the main window meanwhile, and a run with
+`--bench` says where it is not (`bench unrestored`); the messages are
+`crates/nc-platform/src/macos.rs`'s, through the Objective-C runtime. Measured by a probe on
+the hosted macOS runner, in one job, the window as it ships and with no window drawn out of
+sight in turn: a reopening after a crash, its window never shown before and its first
+drawing made at its first show, took 415 and 534 ms at the 95th percentile and 78 and 101
+at the median with the occlusion detection off alone, and 51 and 52 ms at the 95th
+percentile, 35 and 37 at the median, drawn out of sight first. The benchmark's
+suite holds every window the daemon starts there to have been drawn out of sight and put
+away as it was, and no window to have been elsewhere (`DRAWS_OUT_OF_SIGHT`). What it costs:
+a page whose window other windows cover is drawn as one in view. **Every face the design
+system's sheets name is asked for once, as the document is read**
+(`nc_desktop::page::SCRIPT`): the faces are not served (`NOCTUA.md §12.1`), each fails,
+and the engine lays the page out again at each failure — asked for one at a time as text
+first needed a face, `WebKitGTK` asked for 134 of the 153 as the registries page was
+drawn, and on the hosted Linux runner the first 35 or so of its filter steps took two to
+three times as long, the 95th percentile at 31 and 32 ms; asked for at once, every face
+failed within 15 ms of the document and the 95th percentile was 18 and 19 ms on the same
+machine. Each face stays declared as the design system's sheet declares it, so the page is
+drawn as before — a face's range of characters is what keeps a family the system has, such
+as its Noto Sans Arabic, which holds the digits and the space, from drawing the rest of a
+monospaced line; and once the faces are served this would fetch every one of them, so it is
+kept while they are not. **And a window
 asks its daemon again 25 ms after a watch refused because the kernel does not run yet**
 (`nc_desktop::client::again_once`), for a heartbeat at most, where it waited the heartbeat:
 a cold start whose window asked before the kernel ran was two seconds late, measured on the
@@ -512,7 +545,17 @@ runs only after the one before it passed, so a failing run's numbers are in its 
 **and a target missed has its scenario's samples said there**, every one in the order
 taken, twenty to a line (`bench::missed_samples`): which samples were slow, and when — the
 first cold start alone, or every reopening after a crash — tells a slow machine from a
-slow window, and the statistic and its spread do not.
+slow window, and the statistic and its spread do not. **And in every run, whatever the
+verdict, where each cold start's and each reopening after a crash's time went** is said
+there, a sample to a line (`bench::phases_said`), from `target/bench/phases.tsv`, which the <!-- allow-reference: names `target/bench/phases.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+suite writes beside its samples: for a cold start, from the daemon's start, its answering,
+its store opened — its status no longer `starting`, asked while its kernel does not run yet
+— and its kernel running; for both, the window's own moments as it says them with `--bench`
+on the system's clock (`nc_desktop::bench::Moment`: its start, its webview made, its
+document loaded, its window drawn out of sight and put away again, its show), the Leader's
+command sent and the first frame drawn — for a reopening after a crash, from the end of the
+window killed before it. The suite holds, in every run, that each window said each of its
+moments, in their order on its own clock.
 **Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
 sixteen steps of each kind and one reopening after a crash, writing nothing and judging no time: it holds that every sample
 is taken, so the benchmark cannot rot between the runs that judge it — and, in every run, the
@@ -521,6 +564,15 @@ be said with the keyboard off the prompt, and every step answered to take no les
 frame the page says drew it, some frame of each kind a time, so a page that says every show
 is on the prompt, a step that leaves its frame out and one that is no time at all each fail
 the window's suite in plain `check`, as each was planted and measured failing.
+
+**On a runner GitHub hosts a target written as that runner's is said not applicable when
+it misses** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's named exception, *Not
+applicable is a property of the system, never of the machine*): CI judges what its runners
+hold, and every other target fails the gate there as anywhere. **So the whole table is
+judged here: a change to the desktop (`apps/desktop`), the daemon's path to the interface
+— what starts, follows and answers a desktop — or the kernel's shell
+(`crates/nc-kernel/src/shell.rs`) runs `cargo xtask check --bench` on a real machine
+before its push**, where every target is judged and a miss fails the gate.
 
 `cargo xtask dev --install` installs this checkout as its development channel, on every
 system and with or without the stack: it builds the CLI, the daemon, the desktop
@@ -853,7 +905,11 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     creates the daemon's pipe through `tokio`'s `create_with_security_attributes_raw`,
     which is `unsafe` for the descriptor it is handed (decided on 2026-11-02,
     `NOCTUA.md §2.7`), and whose macOS half makes Carbon's hotkey calls, six C functions
-    it declares itself, for the Leader alone (decided for Stage 16, `NOCTUA.md §12.8`): a
+    it declares itself, for the Leader (decided for Stage 16, `NOCTUA.md §12.8`), and
+    sends a window and its webview thirteen Objective-C messages through the runtime's two
+    functions it declares itself, `sel_registerName` and `objc_msgSend`, each sent as the
+    exact signature of the method it reaches, for a window kept hidden drawn once out of
+    sight (decided for Stage 16, `NOCTUA.md §12.10`): a
     `forbid` cannot be lifted by anything
     under it, so that crate writes the workspace's lints out with `unsafe_code = "deny"`
     and allows it on `crates/nc-platform/src/windows.rs` and
@@ -1163,7 +1219,7 @@ entry owns.
 | Something that never read the token speaking to the daemon, or answering for it | a proof keyed by the token at each end, over both nonces and a domain of its own, compared in constant time, with the token never sent | "Each end of a connection proves it holds the token, and neither sends it" |
 | An identifier handed out twice, across a crash or a clock moved back | a ceiling made durable before a millisecond past it is handed out, and a start that resumes above it and the newest unit its local database keeps, waiting for the clock | "A daemon starts only on a profile that is its user's alone, and mints nothing it cannot resume above" |
 | Two daemons over one profile, a network reaching a daemon, or a request reaching the kernel unproven | an instance lock taken at once or refused, no listener a network can reach, and every connection proven before a request is read, each refusal logged | "A daemon serves its kernel to its user alone, one to a profile, and to nothing a network reaches" |
-| A sandbox escape through this repository's own code | no `unsafe` written anywhere but the Win32 calls of `nc-platform`'s Windows half and the Carbon hotkey calls of its macOS half, each beside its reason, plugins included, and what `forbid` does not reach written down | invariant 17 |
+| A sandbox escape through this repository's own code | no `unsafe` written anywhere but the Win32 calls of `nc-platform`'s Windows half and the Carbon hotkey calls and the Objective-C runtime's messages of its macOS half, each beside its reason, plugins included, and what `forbid` does not reach written down | invariant 17 |
 | Something that is not this install's daemon answering the CLI, or the CLI printing what a terminal acts on | the endpoint's other end read off the system, the token read only when private, the daemon's proof, the welcome held to the process and the channel, and every text from the daemon escaped | "The CLI sends nothing until both ends are proven, and prints nothing a terminal acts on" |
 | A stop reaching a process that is not the daemon, or a restorer starting a daemon a person stopped | the daemon asked first, a signal only through the process its PID record is held to, and the `stopped` mark written durably before anything is asked and read by the daemon's own restored start | "The CLI starts and stops its own channel's daemon, and signals nothing it did not hold to its record" |
 | An agent doing what its person may not or what it may not itself, or acting for someone the directory did not name | the session opened by the kernel from the directory's answer, for the asking person alone; every decision of its tree asked once for each link at one moment and one epoch, the first denial the answer; each entry naming the agent and whom it acts for | "An agent acts as itself and as the person it acts for, and is never confirmed" |
@@ -5926,7 +5982,22 @@ rather than anything decided for the project, and each is a maintainer's to reop
   back in a scene with `transform-style: preserve-3d` keeps its whole size, where with
   compositing on it shrinks with its depth. The desktop draws no 3D scene yet; the 3D
   layout mode (`NOCTUA.md §12.13`) and the design system's `Lineage` will need a window
-  drawn with compositing on, which nothing here asks for.
+  drawn with compositing on, which nothing here asks for: **that conflict is handed to
+  Stage 17**, which builds the 3D layout mode, as `NOCTUA.md §12.13` says — compositing on
+  again brings back the first show's cost, a reopening after a crash measured at 366 to 369
+  ms at the median here drawing by software, 65 ms on this machine's GPU and 540 to 610 ms
+  on the hosted Linux runner.
+- **A window drawn out of sight, as a person at a Mac meets it.** On macOS a window kept
+  hidden is drawn once out of sight before its first show (the benchmark, above): ordered
+  in behind every other window, its alpha at nought, every click let through, out of
+  Mission Control, `Exposé` and the window cycle, unable to become the key or the main window,
+  and put away within `OUT_OF_SIGHT_FOR` as it was. The hosted runner, which has no person
+  at it, holds that it is drawn and put away and reads back as it was, and the benchmark
+  that its first show is then in time; **what only a real Mac can confirm is a manual
+  check**: that the keyboard stays with the application that had it while the window is
+  drawn, that no Space switches and nothing is drawn in Mission Control or the window
+  cycle meanwhile, and that a window kept ready on a second display, or after the person
+  moved to another Space, is drawn there unseen and shown where the state puts it.
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as
@@ -7654,6 +7725,22 @@ another name, is found as one writing the whole path is, and
 `a_door_is_asked_however_it_was_brought_into_scope` hands that reader the spellings the
 tree does not hold.
 
+**One named exception, and it is of the machine: a target of the benchmark a hosted runner
+cannot hold** (decided on 2026-11-30: CI judges what it holds). `cargo xtask check --bench`
+judges every target on every machine but a runner GitHub hosts — known by GitHub's own
+`RUNNER_ENVIRONMENT` saying `github-hosted` (`bench::on_a_hosted_runner`) and by no other
+sign — where a target `bench::UNHELD_ON_A_HOSTED_RUNNER` writes for that runner's system is still
+measured and said, its samples and its phases with it, and a miss of it is said `not
+applicable on this hosted runner` beside what that runner measured of it
+(`ui::unheld`), rather than failing the gate. A row is a target that runner missed in either
+of the two CI runs of the commit that built every fix, with no root in the code found — each
+says both runs' numbers and the phase the time went to; **a target that held in both is
+never written, a target with a root in the code is fixed and never written, no number is
+another and no sample is dropped or taken again.** The whole table is judged on a real
+machine: a change to the desktop, the daemon's path to the interface or the kernel's shell
+runs `cargo xtask check --bench` locally before its push (Commands), where every target
+fails the gate when missed.
+
 ### Two tallies are not a pairing
 
 A `diff` is its operands: CI's determinism job is checked invocation by invocation — left
@@ -7927,7 +8014,7 @@ systems' trees.
 | `clap`, `anstream`, `anstyle` | The command surface, in `xtask` only |
 | `rustix` | Unix's process calls the standard library does not make, in `crates/nc-platform`'s Unix half and, for one call, its X client, and for a Unix target alone — decided on 2026-11-08: a session of the daemon's own (`setsid`), and the session a test reads back (`getsid`); a process held to its PID record and signalled through it — a pidfd on Linux (`pidfd_open`, `pidfd_send_signal`), signal 0 and `kill` on macOS — and the user the process runs as (`getuid`, and `geteuid` where no private directory is at hand to probe, and in `x11.rs`, the X client every system compiles, which asks it for whose socket file a server's may be); and the group a test reads back (`getpgid`), all through safe wrappers, so no FFI is written on Unix. `default-features = false`, with `std` and `process` and nothing else. Already in the graph at this version under `wasmtime`, so it adds no package (`cargo tree -i rustix`) |
 | `ed25519-dalek` | A device's key (`NOCTUA.md §16.2`): the Ed25519 public key a profile's flake and its journal's keeper derive from, and the key iroh takes as the device's identity in Stage 25 (`§13.2`), at the major iroh pins — a cryptographic primitive, which `§2.3` names as not viable in-house. `default-features = false` and `zeroize` alone: no `rand_core`, because the seed is drawn by `nc_platform::random`; no `fast`, because the one public key a start derives needs no precomputed tables. Its family arrives with it and adds nothing to write: `curve25519-dalek` (and `curve25519-dalek-derive`, its SIMD backend's macro), `ed25519` (the signature's type), `signature`, `fiat-crypto` (a backend compiled for some targets only), and `rustc_version`, which `curve25519-dalek`'s build script reads; `sha2` 0.11 and `subtle` are in the graph already. `cargo tree -i ed25519-dalek` says who takes it |
-| `windows-sys` | The Win32 security calls of `crates/nc-platform`'s Windows half, and only there, compiled for a Windows target alone — decided on 2026-11-02: who the process token names (`OpenProcessToken`, `GetTokenInformation`), an access list built (`InitializeAcl`, `AddAccessAllowedAceEx`) and read (`GetSecurityInfo`, `GetAce`), a file and a directory created with a descriptor of their own (`CreateFileW`, `CreateDirectoryW`), the system's random bytes, which a device's seed and the daemon's token are drawn from (`BCryptGenRandom`), and the other end of a named pipe — its process from either end (`GetNamedPipeClientProcessId`, `GetNamedPipeServerProcessId`, feature `Win32_System_Pipes`), the user that process's token names (`OpenProcess`, `OpenProcessToken`), and the pipe's owner (`GetSecurityInfo` over a kernel object); when this process started, which its PID record holds (`GetProcessTimes`); a process held to its PID record through one handle — opened to query, terminate and wait for it (`OpenProcess`), its creation time, its image's path (`QueryFullProcessImageNameW`) and its token's user read through it, and it ended and waited for through it (`TerminateProcess`, `WaitForSingleObject`), and one this user may not hold read through a handle opened to query it alone, which is never held; and its own standard handles kept from every child but as the handles a spawn hands one (`SetHandleInformation`); and, behind the test doors alone, a descriptor written onto one path or one process through its handle (`SetKernelObjectSecurity`), from its text when it holds a conditional entry (`ConvertStringSecurityDescriptorToSecurityDescriptorW`), and a thread made to act as this user holding no privilege (`CreateRestrictedToken`, `ImpersonateLoggedOnUser`, `RevertToSelf`); and the Leader's hotkey, registered on a thread that reads its own message queue (`RegisterHotKey`, `UnregisterHotKey`, `MapVirtualKeyW`, `PeekMessageW`, `GetMessageW`, `PostThreadMessageW`). Not written here because the declarations — every structure's layout and every function's signature — would be ours to get right, with no compiler to check them against the system's. Version 0.61, which `tokio`'s `mio` already brings, so it adds no package; its features are the modules those calls are in, pinned in that crate's manifest. It is the one dependency whose calls are `unsafe`, and invariant 17 says how that is held — the other `unsafe` this tree writes is around Carbon's hotkey calls, which the macOS half declares itself |
+| `windows-sys` | The Win32 security calls of `crates/nc-platform`'s Windows half, and only there, compiled for a Windows target alone — decided on 2026-11-02: who the process token names (`OpenProcessToken`, `GetTokenInformation`), an access list built (`InitializeAcl`, `AddAccessAllowedAceEx`) and read (`GetSecurityInfo`, `GetAce`), a file and a directory created with a descriptor of their own (`CreateFileW`, `CreateDirectoryW`), the system's random bytes, which a device's seed and the daemon's token are drawn from (`BCryptGenRandom`), and the other end of a named pipe — its process from either end (`GetNamedPipeClientProcessId`, `GetNamedPipeServerProcessId`, feature `Win32_System_Pipes`), the user that process's token names (`OpenProcess`, `OpenProcessToken`), and the pipe's owner (`GetSecurityInfo` over a kernel object); when this process started, which its PID record holds (`GetProcessTimes`); a process held to its PID record through one handle — opened to query, terminate and wait for it (`OpenProcess`), its creation time, its image's path (`QueryFullProcessImageNameW`) and its token's user read through it, and it ended and waited for through it (`TerminateProcess`, `WaitForSingleObject`), and one this user may not hold read through a handle opened to query it alone, which is never held; and its own standard handles kept from every child but as the handles a spawn hands one (`SetHandleInformation`); and, behind the test doors alone, a descriptor written onto one path or one process through its handle (`SetKernelObjectSecurity`), from its text when it holds a conditional entry (`ConvertStringSecurityDescriptorToSecurityDescriptorW`), and a thread made to act as this user holding no privilege (`CreateRestrictedToken`, `ImpersonateLoggedOnUser`, `RevertToSelf`); and the Leader's hotkey, registered on a thread that reads its own message queue (`RegisterHotKey`, `UnregisterHotKey`, `MapVirtualKeyW`, `PeekMessageW`, `GetMessageW`, `PostThreadMessageW`). Not written here because the declarations — every structure's layout and every function's signature — would be ours to get right, with no compiler to check them against the system's. Version 0.61, which `tokio`'s `mio` already brings, so it adds no package; its features are the modules those calls are in, pinned in that crate's manifest. It is the one dependency whose calls are `unsafe`, and invariant 17 says how that is held — the other `unsafe` this tree writes is around Carbon's hotkey calls and the Objective-C runtime's messages, which the macOS half declares itself |
 | `noctua-design`, `noctua-design-dist` | The only cross-repository dependencies this repository has, the design system's own crates, at one release from crates.io, where it publishes them (`NOCTUA.md §10.11`) — a release resolves in a clone made anywhere and on every runner, which a sibling's path does not, and needs no `allow-git` in `deny.toml`, which a git tag would. `nc-desktop` takes both: `noctua-design` for its components — the footer, its lines and its corners, the drawer and the sidebar, the drawer's rails, a toolbar and a tab strip in their rail forms, and the option list, its groups, its options and the text a query's words are marked in, and what a plugin's surface is drawn with: a paragraph, a heading, a button, a switch, a field of one line, of a number and of several lines, a list and its items, and a divider — and its theme model, the palette and the mode a document's root is stamped with; `noctua-design-dist` for every file it ships, served by name through the interface's custom protocol (`apps/desktop/src/assets.rs`), the order its sheets are linked in, read from its own `base.html`, and each palette's values; the colour a window's webview is painted with before its page has a first frame is `noctua-design`'s own, the page colour of the palette in the window's mode. `xtask` takes `noctua-design-dist` for the Tailwind bridge the desktop's sheet is built against (`xtask/src/tailwind.rs`). `noctua-design` 0.3.1 brings its own crates — its grammars, icons, lineage, theme and tokens — and nothing of a third party's. `noctua-colors` is reached **through** them and never directly (`§8.6`), which a gate holds |
 | `wry`, `tao` | The desktop interface's window and the system's own webview in it (`NOCTUA.md §4`, "Desktop app shell") — WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows — hosted directly rather than through `dioxus-desktop`, whose tree brings `image` (an AV1 encoder under BSD-2-Clause), a tray, a menu bar, a global hotkey, a file dialog and an edit socket bound on loopback, which `apps/` may not write. Neither is viable in-house (`§2.3` names a browser engine). Pinned exactly: `wry` with `os-webview` and `protocol` alone — the custom protocol every asset the webview loads is served through — and `tao` with `rwh_06` alone, the root manifest saying why each, and the one call each system makes its own way — GTK's box on Linux, the window's handle elsewhere — is `nc_platform::webview`, behind the feature only `nc-desktop` turns on, so the daemon and the CLI link no webview. On Linux they bring GTK 3's Rust bindings, `glib` 0.18 among them, which `deny.toml` answers for |
 | `dioxus`, `dioxus-ssr` | The interface's markup, written as `rsx!` (`NOCTUA.md §4`, "Rust UI framework"), its first frame rendered into the document the webview is handed before the window is shown (`apps/desktop/src/page.rs`), and its footer rendered again from each state the daemon answers, which the page is brought to (`apps/desktop/src/footer.rs`). Pinned exactly at the release `noctua-design` 0.3.1 is built with, every crate of the family at it in the lockfile; `dioxus` with `macro`, `html` and `signals` alone, each a feature `noctua-design` 0.3.1 enables itself, so the crate that takes the design system adds none |
@@ -7941,7 +8028,10 @@ dynamic string does not compile into a log event, the argument-schema validator 
 than ignored (decided 2026-09-28) — and the Leader's delivery in `crates/nc-platform`
 (decided for Stage 16): a client of the X11 protocol for the seven requests a grab needs,
 in safe Rust, and the declarations of Carbon's six hotkey functions, where a crate would
-bring a C library's bindings or the rest of Carbon with it.
+bring a C library's bindings or the rest of Carbon with it — and beside them the
+Objective-C runtime's two, which a window kept hidden is drawn out of sight through on
+macOS (decided for Stage 16, `NOCTUA.md §12.10`), where a crate would bring the rest of
+`AppKit` and `WebKit`.
 
 **Adding to this list is a conversation, not a commit** (`NOCTUA.md §2.3`). If an in-house
 solution is viable, stop and ask.

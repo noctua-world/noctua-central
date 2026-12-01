@@ -301,12 +301,29 @@ pub const DRAFT: &str = "draft";
 /// page's column, `crate::pages`) and is brought to another is scrolled back
 /// to its start, since it is the element kept, and the scroll a person gave
 /// it for the entry before would hold the next one's name above its top.
+///
+/// **Every typeface the design system's sheets name is asked for once, as
+/// the document is read** (`NOCTUA.md §12.10`): the faces are not served
+/// (§12.1), so each fails, and the engine lays the page out again at each
+/// failure. Asked for one at a time, as text first needs a face, they failed
+/// while a person typed: measured on the hosted Linux runner, whose engine
+/// asks for 134 of the 153 as the registries page is drawn, the first 35 or
+/// so of its filter steps took 2 to 3 times as long — the 95th percentile at
+/// 31 and 32 ms — and asked for at once, every face failed within 15 ms of
+/// the document and the 95th percentile was 18 and 19 ms. Every face is
+/// still declared as the design system's sheet declares it, so the page is
+/// drawn as before: a face's range of characters is what keeps a family the
+/// system has from drawing others, which leaving the sheet's faces out would
+/// not keep. **Kept while the faces are not served**: once they are, this
+/// would fetch every one of them, the subsets of three CJK families among
+/// them.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
   const viewport = () => say('viewport ' + window.innerWidth + ' ' + window.innerHeight);
   window.addEventListener('load', () => { scale(); say('loaded'); viewport(); });
   window.addEventListener('resize', () => { scale(); viewport(); });
+  window.addEventListener('DOMContentLoaded', () => document.fonts.forEach((face) => { face.load().catch(() => {}); }));
   const SURFACE = 'section[id^=\x22noctua-surface-\x22]';
   const TOGGLE = '[role=switch][data-nd-group^=\x22page:\x22]';
   const PRESSED = '[data-nd-action*=\x22#\x22], [role=switch][data-nd-group*=\x22#\x22]';
@@ -1165,6 +1182,20 @@ pub(crate) mod tests {
                 )
             );
         }
+    }
+
+    /// Every face the design system's sheets name is asked for once, as the
+    /// document is read, and a face that fails says nothing: none is then
+    /// asked for while a person types, when each failure laid the page out
+    /// again under the person's keys.
+    #[test]
+    fn every_face_the_sheets_name_is_asked_for_once_as_the_document_is_read() {
+        assert!(
+            SCRIPT.contains(
+                "window.addEventListener('DOMContentLoaded', () => document.fonts.forEach((face) => { face.load().catch(() => {}); }));"
+            ),
+            "{SCRIPT}"
+        );
     }
 
     /// The script says the page's size in CSS pixels once it loaded and at

@@ -1041,9 +1041,24 @@ pub struct Opened {
     asked: Option<LogicalSize<f64>>,
     /// What the page holds of the footer, and what brings it to the state.
     pub drawing: Drawing,
+    /// Whether its webview draws while its window is covered — `WebKit`'s
+    /// window occlusion detection turned off, on macOS alone
+    /// (`nc_platform::webview::unoccluded`) — so the window can be drawn out
+    /// of sight before its first show ([`draws_unseen`]).
+    unoccluded: bool,
+    /// The window drawn out of sight, and since when, until it is put away.
+    unseen: Option<(nc_platform::webview::Unseen, Instant)>,
 }
 
 impl Opened {
+    /// Whether the window is shown to a person: ordered in by its system,
+    /// and not drawn out of sight ([`draws_unseen`]), which a person never
+    /// sees and the state never asked for.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.window.is_visible() && self.unseen.is_none()
+    }
+
     /// Runs each of `scripts` in the page, in order.
     pub fn send(&self, scripts: Vec<String>) {
         for script in scripts {
@@ -1150,6 +1165,8 @@ impl core::fmt::Debug for Opened {
             .field("thousandths", &self.thousandths)
             .field("asked", &self.asked)
             .field("drawing", &self.drawing)
+            .field("unoccluded", &self.unoccluded)
+            .field("unseen", &self.unseen)
             .finish()
     }
 }
@@ -1278,6 +1295,7 @@ pub fn open(
         builder = builder.with_initialization_script(watcher);
     }
     let webview = nc_platform::webview::into(builder, &window).map_err(Unopened::Webview)?;
+    let unoccluded = nc_platform::webview::unoccluded(&webview);
     Ok(Opened {
         window,
         webview,
@@ -1288,6 +1306,8 @@ pub fn open(
         thousandths: None,
         asked: None,
         drawing,
+        unoccluded,
+        unseen: None,
     })
 }
 
@@ -1299,6 +1319,8 @@ pub struct Showing {
     wanted: bool,
     /// Whether its document said it loaded.
     loaded: bool,
+    /// Whether it was shown, or drawn out of sight, once.
+    drawn: bool,
 }
 
 impl Showing {
@@ -1310,6 +1332,12 @@ impl Showing {
     /// The window's document said it loaded.
     pub const fn loaded(&mut self) {
         self.loaded = true;
+    }
+
+    /// The window was shown, or drawn out of sight: it is never drawn out of
+    /// sight again ([`draws_unseen`]).
+    pub const fn drawn(&mut self) {
+        self.drawn = true;
     }
 
     /// Whether the window is to be shown now.
@@ -1325,15 +1353,47 @@ impl Showing {
     }
 }
 
-/// `window` shown or hidden as `showing` says, and focused when it is shown
-/// by this: whether this showed it.
-fn apply(window: &Window, showing: Showing) -> bool {
+/// How long a window is drawn out of sight before it is put away, unless a
+/// show comes first: what the probes on the hosted macOS runner drew it for,
+/// and measured a window kept hidden then shown at 47 to 52 ms at the 95th
+/// percentile of twenty reopenings after a crash.
+pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_millis(600);
+
+/// Whether a window kept hidden is to be drawn out of sight now
+/// (`NOCTUA.md §12.10`, `nc_platform::webview::Unseen`): one whose webview
+/// draws while its window is covered (`unoccluded`, macOS's alone), whose
+/// document has loaded, which the state wants hidden, and which was never
+/// shown nor drawn out of sight before — once, so its first show is of a
+/// window its webview has already drawn. A window the state wants shown is
+/// shown instead, and one shown once has been drawn.
+#[must_use]
+pub const fn draws_unseen(showing: Showing, unoccluded: bool) -> bool {
+    unoccluded && showing.loaded && !showing.wanted && !showing.drawn
+}
+
+/// What the event loop does next, `flow`, woken by `due` at the latest, where
+/// something is due then: a loop that ends still ends, and one that waits
+/// for an event waits no later than `due`.
+#[must_use]
+pub fn woken_by(flow: ControlFlow, due: Option<Instant>) -> ControlFlow {
+    match (flow, due) {
+        (ControlFlow::Wait, Some(due)) => ControlFlow::WaitUntil(due),
+        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.min(due)),
+        (flow, _) => flow,
+    }
+}
+
+/// The window of `opened` shown or hidden as `showing` says, and focused
+/// when it is shown by this: whether this showed it. A window drawn out of
+/// sight is one that is not shown ([`Opened::shown`]), and is put away
+/// before it is shown.
+fn apply(opened: &Opened, showing: Showing) -> bool {
     let shows = showing.shows();
-    let changed = window.is_visible() != shows;
+    let changed = opened.shown() != shows;
     if changed {
-        window.set_visible(shows);
+        opened.window.set_visible(shows);
         if shows {
-            window.set_focus();
+            opened.window.set_focus();
         }
     }
     changed && shows
@@ -1890,7 +1950,7 @@ impl Watched {
         )?;
         let mut showing = Showing::default();
         showing.want(true);
-        apply(&opened.window, showing);
+        apply(&opened, showing);
         let seen = Seen {
             hidden_when_opened: !opened.window.is_visible(),
             undecorated: !opened.window.is_decorated(),
@@ -1919,7 +1979,7 @@ impl Watched {
             Said::Loaded => {
                 self.seen.hidden_when_loaded = Some(!self.opened.window.is_visible());
                 self.showing.loaded();
-                apply(&self.opened.window, self.showing);
+                apply(&self.opened, self.showing);
             }
             Said::Scale(thousandths) => self.opened.fit(thousandths),
             Said::FirstFrame(colour) => {
@@ -3451,12 +3511,7 @@ impl Running<'_> {
         if self.sizing.own(size) {
             return;
         }
-        if let Some(fact) = size_said(
-            &self.mirror,
-            self.window(),
-            size,
-            opened.window.is_visible(),
-        ) {
+        if let Some(fact) = size_said(&self.mirror, self.window(), size, opened.shown()) {
             self.sized = Some(size);
             self.said(fact);
         }
@@ -3470,8 +3525,7 @@ impl Running<'_> {
         let corner = position.to_logical::<f64>(opened.window.scale_factor());
         let at = (rounded(corner.x), rounded(corner.y));
         if !self.placing.own(at)
-            && let Some(fact) =
-                place_said(&self.mirror, self.window(), at, opened.window.is_visible())
+            && let Some(fact) = place_said(&self.mirror, self.window(), at, opened.shown())
         {
             self.moved = Some(at);
             self.said(fact);
@@ -3696,7 +3750,7 @@ impl Running<'_> {
     fn witnessed(&mut self, opened: &Opened, seen: &Witnessed) {
         if let Some(witness) = self.witness.as_mut() {
             let window = Windowed {
-                shown: opened.window.is_visible(),
+                shown: opened.shown(),
                 decorated: opened.window.is_decorated(),
                 at: corner(&opened.window),
                 attached: self.standing == Standing::Attached,
@@ -3854,19 +3908,18 @@ impl Running<'_> {
     /// Since when the question drawn has stood in the window shown, as it is
     /// now (`crate::over::stood`).
     fn stands(&mut self, opened: &Opened) {
-        self.stood = crate::over::stood(
-            self.stood,
-            self.question,
-            opened.window.is_visible(),
-            Instant::now(),
-        );
+        self.stood = crate::over::stood(self.stood, self.question, opened.shown(), Instant::now());
     }
 
     /// The window shown or hidden as the state and its document say; one
     /// shown by this tells its page, and a question in it stands from now —
     /// none takes an answer for having stood in a window nobody saw.
-    fn shows(&mut self, opened: &Opened) {
-        if apply(&opened.window, self.showing) {
+    fn shows(&mut self, opened: &mut Opened) {
+        if self.showing.shows() {
+            self.in_sight(opened);
+        }
+        if apply(opened, self.showing) {
+            self.showing.drawn();
             self.stood = None;
             let mut scripts = vec!["window.noctua.shown();".to_owned()];
             if let Some(framing) = self.bench.as_mut() {
@@ -3876,8 +3929,63 @@ impl Running<'_> {
                 scripts.push(crate::bench::FRAMED.to_owned());
             }
             opened.send(scripts);
+            self.came(crate::bench::Moment::Shown);
         }
         self.stands(opened);
+    }
+
+    /// The window drawn out of sight once, where it is to be now
+    /// ([`draws_unseen`]) — on macOS alone, whose webview it is drawn by
+    /// (`nc_platform::webview::Unseen`) — and put away at
+    /// [`OUT_OF_SIGHT_FOR`], or as a show comes ([`Running::shows`]).
+    fn out_of_sight(&mut self, opened: &mut Opened) {
+        if !draws_unseen(self.showing, opened.unoccluded) {
+            return;
+        }
+        self.showing.drawn();
+        if let Some(unseen) = nc_platform::webview::Unseen::drawn(&opened.window) {
+            opened.unseen = Some((unseen, Instant::now()));
+            self.came(crate::bench::Moment::Unseen);
+        }
+    }
+
+    /// The window drawn out of sight put away, as it was; a run with
+    /// `--bench` says where it was not.
+    fn in_sight(&mut self, opened: &mut Opened) {
+        if let Some((unseen, _)) = opened.unseen.take() {
+            let exact = unseen.ended(&opened.window);
+            self.came(crate::bench::Moment::Seen);
+            if !exact && self.bench.is_some() {
+                self.say(crate::bench::UNRESTORED);
+            }
+        }
+    }
+
+    /// The window drawn out of sight put away once it has been for
+    /// [`OUT_OF_SIGHT_FOR`]; when the loop is to wake for it, while it is.
+    fn out_of_sight_until(&mut self, opened: &mut Opened) -> Option<Instant> {
+        let since = opened.unseen.as_ref().map(|(_, since)| *since)?;
+        if since.elapsed() >= OUT_OF_SIGHT_FOR {
+            self.in_sight(opened);
+            self.witness(opened);
+            return None;
+        }
+        Some(since + OUT_OF_SIGHT_FOR)
+    }
+
+    /// `line`, said where a test's install is told what the window shows.
+    fn say(&mut self, line: &str) {
+        if let Some(witness) = self.witness.as_mut() {
+            witness(line);
+        }
+    }
+
+    /// `moment` said as it comes, by a run with `--bench` alone
+    /// ([`crate::bench::Moment`]).
+    fn came(&mut self, moment: crate::bench::Moment) {
+        if self.bench.is_some() {
+            self.say(&crate::bench::at(moment, crate::bench::now()));
+        }
     }
 
     /// The alert line looked at, while the daemon is lost and
@@ -4305,24 +4413,33 @@ impl Running<'_> {
         self.witness(opened);
     }
 
+    /// The window's document and every sheet it links have loaded: the page
+    /// brought to what the window holds and told the keys, the keyboard put
+    /// where the state says, the window shown where the state wants it — or,
+    /// kept hidden, drawn out of sight where it is to be ([`draws_unseen`]) —
+    /// and a test's install told what it shows.
+    fn loaded(&mut self, opened: &mut Opened) {
+        self.showing.loaded();
+        self.came(crate::bench::Moment::Loaded);
+        let mut scripts = opened.drawing.loaded();
+        scripts.push(format!(
+            "window.noctua.keys({});",
+            self.keymap.told().to_canonical()
+        ));
+        opened.send(scripts);
+        self.keyboard(opened);
+        self.shows(opened);
+        self.out_of_sight(opened);
+        self.witness(opened);
+    }
+
     /// Takes what reached the event loop: the page's words, the daemon's
     /// state, a press of the Leader, the registry, and the window's own
     /// events.
     fn on(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) {
         match event {
             Event::UserEvent(Arrived::Said { said, .. }) => match said {
-                Said::Loaded => {
-                    self.showing.loaded();
-                    let mut scripts = opened.drawing.loaded();
-                    scripts.push(format!(
-                        "window.noctua.keys({});",
-                        self.keymap.told().to_canonical()
-                    ));
-                    opened.send(scripts);
-                    self.keyboard(opened);
-                    self.shows(opened);
-                    self.witness(opened);
-                }
+                Said::Loaded => self.loaded(opened),
                 Said::Scale(thousandths) => {
                     opened.fit(thousandths);
                     self.witness(opened);
@@ -4517,6 +4634,7 @@ fn reading_the_benchmark(proxy: EventLoopProxy<Arrived>) -> std::io::Result<()> 
 /// The interface, as [`run`] and [`bench()`] run it: measured for the
 /// benchmark where `benched`.
 fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<(), Unopened> {
+    let start = crate::bench::now();
     let mut event_loop = EventLoopBuilder::<Arrived>::with_user_event().build();
     let system_locale = locale_of(&|name| std::env::var(name).ok());
     let context = Context {
@@ -4531,12 +4649,15 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         Mode::DEFAULT,
         (0, benched.then_some(crate::bench::SCRIPT)),
     )?;
+    let made = crate::bench::now();
     // **Held on this thread**, the event loop's, as a registration must be
     // (`nc_platform::leader`), and given back when the loop has ended.
     let (held, unheard) = listened(&found, &keymap, &event_loop.create_proxy(), context.locale);
     let mut witness = found.install.namespace.is_some().then_some(said);
     if benched && let Some(say) = witness.as_mut() {
         say(&crate::bench::began());
+        say(&crate::bench::at(crate::bench::Moment::Start, start));
+        say(&crate::bench::at(crate::bench::Moment::Made, made));
     }
     following(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
     let (handed, secrets) = std::sync::mpsc::channel();
@@ -4597,10 +4718,14 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         if running.follows() {
             running.read_pages();
         }
-        *flow = flow_of(
-            running.standing,
-            running.absence.is_some(),
-            running.follows(),
+        let due = running.out_of_sight_until(&mut opened);
+        *flow = woken_by(
+            flow_of(
+                running.standing,
+                running.absence.is_some(),
+                running.follows(),
+            ),
+            due,
         );
     });
     if running.standing == Standing::Retired
@@ -4622,8 +4747,8 @@ pub(crate) mod tests {
     use nc_schema::keys::Key;
 
     use super::{
-        Ask, Said, Showing, Windowed, Witnessed, asked_anew, at_least, fitted, hover_said, least,
-        said, shown, this_window, within, witnessed_line,
+        Ask, Said, Showing, Windowed, Witnessed, asked_anew, at_least, draws_unseen, fitted,
+        hover_said, least, said, shown, this_window, within, witnessed_line, woken_by,
     };
     use crate::drawer::List;
     use crate::footer::Action;
@@ -4737,6 +4862,66 @@ pub(crate) mod tests {
         assert!(!showing.shows(), "loaded, and not asked");
         showing.want(false);
         assert!(!showing.shows(), "loaded, and asked to hide");
+    }
+
+    /// A window is drawn out of sight once, before its first show: where its
+    /// webview draws while covered, its document has loaded and the state
+    /// wants it hidden — never before its document loaded, never where the
+    /// state wants it shown, never where its webview would not draw it, and
+    /// never again once it was shown or drawn out of sight.
+    #[test]
+    fn a_window_kept_hidden_is_drawn_out_of_sight_once_before_its_first_show() {
+        let mut showing = Showing::default();
+        assert!(!draws_unseen(showing, true), "its document not loaded");
+        showing.loaded();
+        assert!(draws_unseen(showing, true), "loaded, hidden, never drawn");
+        assert!(
+            !draws_unseen(showing, false),
+            "a webview that would not draw it"
+        );
+        showing.want(true);
+        assert!(!draws_unseen(showing, true), "wanted shown");
+        showing.want(false);
+        showing.drawn();
+        assert!(!draws_unseen(showing, true), "drawn once already");
+        let mut shown_first = Showing::default();
+        shown_first.want(true);
+        shown_first.loaded();
+        shown_first.drawn();
+        shown_first.want(false);
+        assert!(!draws_unseen(shown_first, true), "shown once, then hidden");
+    }
+
+    /// The loop is woken by what is due at the latest: a wait for an event
+    /// waits until then, a wait until a later moment waits until the sooner,
+    /// and a loop that ends ends; with nothing due, the loop does as it was
+    /// going to.
+    #[test]
+    fn the_loop_is_woken_by_what_is_due_at_the_latest() {
+        use tao::event_loop::ControlFlow;
+        let now = std::time::Instant::now();
+        let (sooner, later) = (
+            now + core::time::Duration::from_millis(10),
+            now + core::time::Duration::from_millis(20),
+        );
+        assert_eq!(
+            woken_by(ControlFlow::Wait, Some(sooner)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(later), Some(sooner)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(sooner), Some(later)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(woken_by(ControlFlow::Exit, Some(sooner)), ControlFlow::Exit);
+        assert_eq!(woken_by(ControlFlow::Wait, None), ControlFlow::Wait);
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(later), None),
+            ControlFlow::WaitUntil(later)
+        );
     }
 
     /// What lets a command the window runs go on alone is the read that draws

@@ -3947,8 +3947,8 @@ fn the_excused_lines_are_counted(
 /// off for nothing, and it tells a reader the line was thought about.
 #[cfg(test)]
 const EXCUSED: [(&str, usize); 6] = [
-    ("allow-reference:", 78),
-    ("allow-logging:", 92),
+    ("allow-reference:", 79),
+    ("allow-logging:", 94),
     ("allow-nondeterminism:", 24),
     ("allow-count:", 12),
     ("nc:bounded:", 31),
@@ -3973,13 +3973,18 @@ const EXCUSED: [(&str, usize); 6] = [
 /// summed out of it rather than kept beside it — so a hatch added is one row
 /// here and two numbers the test then tells you to move.
 #[cfg(test)]
-const EXCUSED_WHERE: [(&str, &str, usize); 83] = [
+const EXCUSED_WHERE: [(&str, &str, usize); 84] = [
     (".gitignore", "allow-reference:", 5),
-    ("AGENTS.md", "allow-reference:", 9),
+    ("AGENTS.md", "allow-reference:", 10),
     ("apps/daemon/src/testing.rs", "allow-logging:", 1),
     ("apps/desktop/src/assets.rs", "allow-logging:", 3),
     ("apps/desktop/src/main.rs", "allow-logging:", 1),
     ("apps/desktop/src/theme.rs", "allow-logging:", 2),
+    (
+        "apps/desktop/tests/the_window_answers_in_time.rs",
+        "allow-logging:",
+        2,
+    ),
     (
         "crates/nc-catalog-compiler/src/ledger.rs",
         "allow-nondeterminism:",
@@ -4139,13 +4144,14 @@ const EXCUSED_WHERE: [(&str, &str, usize); 83] = [
 /// a string literal. That is why this is a written-down list rather than a rule
 /// — it says where the hatches are, and never that any of them is earned.
 #[cfg(test)]
-const EXCUSED_IN: [(&str, usize); 56] = [
+const EXCUSED_IN: [(&str, usize); 57] = [
     (".gitignore", 5),
-    ("AGENTS.md", 9),
+    ("AGENTS.md", 10),
     ("apps/daemon/src/testing.rs", 1),
     ("apps/desktop/src/assets.rs", 3),
     ("apps/desktop/src/main.rs", 1),
     ("apps/desktop/src/theme.rs", 2),
+    ("apps/desktop/tests/the_window_answers_in_time.rs", 2),
     ("crates/nc-catalog-compiler/src/ledger.rs", 2),
     ("crates/nc-catalog-compiler/src/lib.rs", 8),
     ("crates/nc-catalog-compiler/src/load.rs", 2),
@@ -8204,7 +8210,7 @@ fn the_test_targets_are_documented_too(root: &Path, offline: bool, failures: &mu
 /// constant**, as `OPERATORS` is: one copy rather than one per use, and nothing
 /// reads it at compile time.
 #[cfg(test)]
-static WHAT_THE_GATE_CAN_SAY: [&str; 1138] = [
+static WHAT_THE_GATE_CAN_SAY: [&str; 1150] = [
     // The workflows' bounds (`xtask/src/workflow.rs`): what `.github/` may hold,
     // the authority each workflow opens with, the pins, and how the release is
     // made; and the `CI` step's two verdicts about them.
@@ -9352,12 +9358,26 @@ static WHAT_THE_GATE_CAN_SAY: [&str; 1138] = [
     "`{SAMPLES}` holds {held} sample(s) of `{scenario}`, and the benchmark takes {count}, so none of its targets was judged",
     "a startup or response target was missed",
     "cargo could not be started for the benchmark: {error}",
-    "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in `{DIRECTORY}/{SUMMARY}`",
+    "every sample is in `{DIRECTORY}/{SAMPLES}`, every target's statistic in `{DIRECTORY}/{SUMMARY}`, and where each cold start's and reopening after a crash's time went in `{DIRECTORY}/{PHASES}`",
     "line {number} of `{SAMPLES}` is not three fields set apart by tabs: {line:?}",
     "line {number} of `{SAMPLES}` is of `{scenario}`, which no target judges",
     "line {number} of `{SAMPLES}` is sample {sample:?} of `{scenario}`, and the next is {}",
     "line {number} of `{SAMPLES}` took {digits:?}: {error}",
+    "line {number} of `{SAMPLES}` took {digits:?}: {error}",
     "line {number} of `{SAMPLES}` took {other:?}, which is neither microseconds nor `-`",
+    // Where each cold start's and reopening after a crash's time went, read
+    // from the file the suite writes beside its samples.
+    "`{DIRECTORY}/{PHASES}` could not be read: {error}",
+    "`{PHASES}` does not open with the line naming what it holds and its header, `{PHASES_HEADER}`",
+    "`{PHASES}` holds the phases of {held} sample(s) of `{scenario}`, and the benchmark takes {count}",
+    "line {number} of `{PHASES}` is not four fields set apart by tabs: {line:?}",
+    "line {number} of `{PHASES}` is of `{scenario}`, whose phases are not written",
+    "line {number} of `{PHASES}` is of {scenario} sample {sample:?}, and the next is {next}",
+    "line {number} of `{PHASES}` names `{phase}`, which is no phase of {PHASED:?}",
+    "line {number} of `{PHASES}` says `{phase}` of {scenario} sample {sample} after a phase it comes before, or again",
+    "line {number} of `{PHASES}` took {took:?}, which is not microseconds",
+    "line {number} of `{PHASES}` took {took:?}: {error}",
+    "the benchmark's phases could not be read",
     "the benchmark did not run",
     "the benchmark did not run",
     "the benchmark's binary did not build",
@@ -11555,7 +11575,7 @@ fn the_sentences_after(text: &str, needle: &str, field: &str) -> Vec<String> {
 /// `// **The forty-one` line followed by four beginning `is`, `one`, `put` and
 /// `the`. Prose above the rows is not reordered.
 #[cfg(test)]
-const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 823] = [
+const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 828] = [
     // The workflows' bounds: their remedies, the release job's steps as
     // `THE_RELEASE_STEPS` writes them, the environment and the line that hands
     // the token on, a step's words when it is missing, and the clean line.
@@ -12399,9 +12419,16 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 823] = [
     // is said, a statistic nothing answered among it.
     "# the desktop interface measured by `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds",
     "# the desktop interface's targets judged by `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds",
+    "# where each cold start's and reopening after a crash's time went, measured by `cargo xtask check --bench` (NOCTUA.md §12.10), in microseconds from the sample's zero",
     "answered by nothing",
     "benchmark",
     "{} {} {measured}, {} {} — {} sample(s), {spread}",
+    // Where each sample's time went, a line each, from what its phases are
+    // measured from; and a target a hosted runner cannot hold, said as such.
+    "{scenario} {number}, in ms from {from}: {}",
+    "the daemon's start",
+    "the end of the window killed before it",
+    "not applicable on this hosted runner ({SYSTEM}): {text}",
 ];
 
 /// Every string literal in `code`, with the byte offset of its contents.
@@ -20256,26 +20283,26 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/bench.rs", 23, 2),
+        ("desktop/bench.rs", 30, 3),
         ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 237, 15),
+        ("desktop/host.rs", 250, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
-        ("desktop/page.rs", 22, 1),
+        ("desktop/page.rs", 23, 1),
         ("desktop/pages.rs", 144, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 14, 2),
         ("desktop/surface.rs", 82, 19),
         ("desktop/text.rs", 4, 1),
-        ("desktop/the_window_answers_in_time.rs", 57, 6),
+        ("desktop/the_window_answers_in_time.rs", 68, 8),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
         ("desktop/the_window_draws_its_pages.rs", 36, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
@@ -20443,13 +20470,13 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 16, 11),
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/leader.rs", 52, 8),
-        ("nc-platform/lib.rs", 116, 26),
-        ("nc-platform/macos.rs", 16, 10),
+        ("nc-platform/lib.rs", 125, 26),
+        ("nc-platform/macos.rs", 28, 22),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
         ("nc-platform/testing.rs", 52, 7),
         ("nc-platform/unix.rs", 107, 4),
-        ("nc-platform/webview.rs", 6, 4),
+        ("nc-platform/webview.rs", 11, 5),
         ("nc-platform/windows.rs", 155, 15),
         ("nc-platform/x11.rs", 225, 39),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
@@ -20473,7 +20500,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 46, 3),
+        ("xtask/bench.rs", 68, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -20500,7 +20527,7 @@ mod the_frozen_path_rule {
         ("xtask/the_pages_reach_the_catalog.rs", 63, 20),
         ("xtask/the_registry_reaches_the_code.rs", 50, 22),
         ("xtask/the_stack_enforces_the_declared_bounds.rs", 32, 6),
-        ("xtask/ui.rs", 52, 12),
+        ("xtask/ui.rs", 53, 12),
         ("xtask/wall.rs", 129, 28),
         ("xtask/workflow.rs", 285, 23),
     ];
@@ -26463,7 +26490,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 26977;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27118;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26482,7 +26509,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9106;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9177;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26499,7 +26526,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3123;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3148;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26516,7 +26543,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [475, 57, 88, 91, 131];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [501, 59, 93, 96, 132];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26533,7 +26560,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35446;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35700;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26551,7 +26578,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1133;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1175;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26587,8 +26614,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1133 of 35,446 are accepted by the first-line
-    /// rule alone, and 842 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1175 of 35,700 are accepted by the first-line
+    /// rule alone, and 881 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26609,8 +26636,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **475 ascending sorts, 57 descending, 88
-    /// swaps, 91 rotations and 131 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **501 ascending sorts, 59 descending, 93
+    /// swaps, 96 rotations and 132 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26620,7 +26647,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3123 of
+    /// this tree offers, **3148 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -29243,7 +29270,7 @@ mod the_frozen_path_rule {
     /// compiles — and not a queue of gaps. What it is not is the verdict census
     /// beside it, which knows *where* a verdict is said; a sentence belongs
     /// there when a reader of the code could not tell the two apart.
-    const THE_REST_IT_SAYS: usize = 823;
+    const THE_REST_IT_SAYS: usize = 828;
 
     /// The `{` that opens the block a byte offset sits in.
     ///
@@ -29391,7 +29418,7 @@ mod the_frozen_path_rule {
     /// verdicts that agree for that long are one row, and — because a prefix
     /// matches nothing the two censuses hold — every row is a shipped literal
     /// accounted for nowhere. Written out, each row is its own accounting.
-    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 546] = [
+    static WHAT_THE_CONSOLE_SAYS_IN_ORDER: [(&str, &str); 547] = [
         (
             "Err(output) =>",
             "the desktop's binary did not build in the release profile",
@@ -29402,7 +29429,18 @@ mod the_frozen_path_rule {
             "the release build said it made no `noctua-desktop`, so nothing was measured",
         ),
         ("if found.is_none()", "the benchmark's binary did not build"),
-        ("—", "benchmark"),
+        (
+            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(judged, &named))",
+            "`{DIRECTORY}/{SUMMARY}` could not be written: {error}",
+        ),
+        (
+            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(judged, &named))",
+            "the benchmark's summary could not be written",
+        ),
+        (
+            "(false, None) =>",
+            "a startup or response target was missed",
+        ),
         (
             "Err(error) if error.kind() != std::io::ErrorKind::NotFound =>",
             "`{DIRECTORY}/{file}` an earlier run left could not be removed: {error}",
@@ -29412,13 +29450,18 @@ mod the_frozen_path_rule {
             "the benchmark's files could not be made fresh",
         ),
         (
-            "if let Err(error) = std::fs::create_dir_all(&directory)",
+            "if let Err(error) = std::fs::create_dir_all(directory)",
             "`{DIRECTORY}` could not be made: {error}",
         ),
         (
-            "if let Err(error) = std::fs::create_dir_all(&directory)",
+            "if let Err(error) = std::fs::create_dir_all(directory)",
             "the benchmark's directory could not be made",
         ),
+        (
+            "Err(problem) =>",
+            "the benchmark's phases could not be read",
+        ),
+        ("—", "benchmark"),
         (
             "Ok(output) =>",
             "the window's benchmark suite failed, so nothing was judged",
@@ -29434,17 +29477,8 @@ mod the_frozen_path_rule {
             "the benchmark's samples could not be judged",
         ),
         (
-            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(&judged))",
-            "`{DIRECTORY}/{SUMMARY}` could not be written: {error}",
-        ),
-        (
-            "if let Err(error) = std::fs::write(directory.join(SUMMARY), summary(&judged))",
-            "the benchmark's summary could not be written",
-        ),
-        ("else", "a startup or response target was missed"),
-        (
             "—",
-            "every sample is in `{DIRECTORY}/{SAMPLES}`, and every target's statistic in `{DIRECTORY}/{SUMMARY}`",
+            "every sample is in `{DIRECTORY}/{SAMPLES}`, every target's statistic in `{DIRECTORY}/{SUMMARY}`, and where each cold start's and reopening after a crash's time went in `{DIRECTORY}/{PHASES}`",
         ),
         ("—", "compiled catalog/"),
         (
@@ -31077,12 +31111,14 @@ mod the_frozen_path_rule {
     /// record byte-identical — the same swap the census beside this one is
     /// written in pairs to catch, one level in. The condition is computed for
     /// every site either way, so it is kept.
-    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 127] = [
+    const THE_CONSOLE_SITES_THIS_CANNOT_READ: [(&str, &str); 129] = [
         ("—", "line"),
+        ("—", "&said(one"),
+        ("(false, None) =>", "&said(one"),
+        ("—", "&line"),
+        ("Err(problem) =>", "&problem"),
         ("—", "line"),
         ("Err(problem) =>", "&problem"),
-        ("if one.held()", "&said(one"),
-        ("else", "&said(one"),
         ("—", "&line"),
         ("—", "&what_a_run_wrote(compiled.files.len("),
         (
@@ -39220,7 +39256,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4008] = [
+    static OPERATORS: [(&str, &str, &str); 4036] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -44788,6 +44824,26 @@ Options:
             "platform",
             "webview_environment",
             "a desktop on Linux is started with WebKitGTK's compositing off",
+        ),
+        (
+            "platform",
+            "unseen_behaviour",
+            "a window drawn out of sight is out of Mission Control",
+        ),
+        (
+            "platform",
+            "unseen_behaviour",
+            "a window drawn out of sight is out of the window cycle",
+        ),
+        (
+            "platform",
+            "unseen_behaviour",
+            "each group is cleared before its bit is set",
+        ),
+        (
+            "platform",
+            "GROUPS",
+            "a stationary window is made transient, not both",
         ),
         (
             "local_schema",
@@ -54190,6 +54246,41 @@ Options:
         ),
         (
             "desktop_host",
+            "draws_unseen",
+            "a window whose webview would not draw it is never drawn out of sight",
+        ),
+        (
+            "desktop_host",
+            "draws_unseen",
+            "a window is drawn out of sight only once its document loaded",
+        ),
+        (
+            "desktop_host",
+            "draws_unseen",
+            "a window the state wants shown is shown, never drawn out of sight",
+        ),
+        (
+            "desktop_host",
+            "draws_unseen",
+            "a window is drawn out of sight once",
+        ),
+        (
+            "desktop_host",
+            "drawn",
+            "a window shown or drawn out of sight is drawn",
+        ),
+        (
+            "desktop_host",
+            "woken_by",
+            "a loop waiting for an event wakes when something is due",
+        ),
+        (
+            "desktop_host",
+            "woken_by",
+            "a loop waiting until later wakes at the sooner",
+        ),
+        (
+            "desktop_host",
             "said",
             "only the closed set is read from the webview",
         ),
@@ -56904,6 +56995,11 @@ Options:
         (
             "desktop_page",
             "SCRIPT",
+            "every face the sheets name is asked for as the document is read",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
             "a chord a key capture recorded is said",
         ),
         (
@@ -56953,6 +57049,17 @@ Options:
             "a show is framed once the keyboard is on the prompt",
         ),
         (
+            "desktop_bench",
+            "Moment",
+            "each moment of the window's is said by its own word",
+        ),
+        (
+            "desktop_bench",
+            "at",
+            "a moment is said by its word, then its time",
+        ),
+        ("desktop_bench", "now", "a moment's time is in microseconds"),
+        (
             "desktop_main",
             "asked",
             "`--bench` is the benchmark's invocation",
@@ -56984,6 +57091,67 @@ Options:
             "bench",
             "missed_samples",
             "a sample nothing answered is said as such",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "the phases open with the line naming what they are",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "a scenario whose phases are not written is refused",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "a phase's time is written in decimal digits alone",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "a sample's phases come in their order, each once",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "a sample's number follows the one before it in its scenario",
+        ),
+        (
+            "bench",
+            "read_phases",
+            "a scenario holds the phases of every sample the benchmark takes",
+        ),
+        (
+            "bench",
+            "phases_said",
+            "a sample's phases are said from what they are measured from",
+        ),
+        ("bench", "phases_said", "a phase is said in milliseconds"),
+        (
+            "bench",
+            "on_a_hosted_runner",
+            "a hosted runner is one GitHub says it hosts",
+        ),
+        (
+            "bench",
+            "not_applicable_here",
+            "on any other machine every target is judged",
+        ),
+        (
+            "bench",
+            "not_applicable_here",
+            "a target is not applicable only on the system written for it",
+        ),
+        (
+            "bench",
+            "not_applicable_here",
+            "a target is not applicable only by its own statistic",
+        ),
+        (
+            "bench",
+            "summary",
+            "a named target that missed is written not applicable here",
         ),
         (
             "bench",
