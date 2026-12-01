@@ -11,7 +11,9 @@
 //! names the step the asker's next undo takes back before it is undone — its
 //! label, when it was kept, whether undo stops at it and the agent whose call
 //! tree kept it, from the note a unit opened for an agent keeps ([`Note::Agent`])
-//! — a read on `Feature::"interface"` ([`next`]). An agent's steps have no
+//! — and lists every step an undo can reach, each with whether it stands or
+//! was undone, whose it is and whether the journal records it as kept — a
+//! read on `Feature::"interface"` ([`next`]). An agent's steps have no
 //! bound of their own: they count among their person's newest
 //! `undo_history`, as the person's own do.
 //!
@@ -952,7 +954,17 @@ fn next_step(rows: &[UnitRow]) -> Option<&UnitRow> {
 /// none, or its `unit`, its `label`, when it was kept (`committed_at_ms`), the
 /// `agent` whose call tree kept it — an agent's step joins its person's
 /// history and is undone by their undo as their own is — or `null`, and
-/// whether undo stops at it as a `barrier`.
+/// whether undo stops at it as a `barrier` — and `steps`, every step of the
+/// person's as far back as an undo looks, newest first, each as `undo` names
+/// one and with its `state`, `committed` or `undone`, and `recorded`, whether
+/// the journal records its unit as kept, which an undo refuses a step for
+/// not being — `null` where the journal could not say.
+///
+/// **It reads the history and the journal**: the store's units, their notes
+/// (`StoreBackend::notes`, never their images) and the journal's own word on
+/// how each unit closed, asked one unit at a time so no dispatch waits on
+/// the whole listing for the journal. Its rows are as many as `undo_history`,
+/// the steps an undo can reach.
 ///
 /// **No bound of their own for an agent's steps**: they are counted among the
 /// person's newest `undo_history`, as the person's are, and this is what a
@@ -965,12 +977,19 @@ pub(crate) async fn next<E: Environment>(
     shared: &Shared<E>,
     principal: &Principal,
 ) -> Result<String, Failure> {
-    let undo = match next_step(&steps_of(shared, principal).await?) {
-        None => Value::Null,
-        Some(step) => {
-            let detail = detail_of(shared, step.unit).await?;
-            let notes = read(&detail.notes)?;
-            Value::object([
+    let steps = steps_of(shared, principal).await?;
+    let mut listed = Vec::with_capacity(steps.len());
+    let mut undo = Value::Null;
+    for step in &steps {
+        let notes = read(
+            &shared
+                .store
+                .notes(step.unit)
+                .await
+                .map_err(|failed| store_failed(&failed))?,
+        )?;
+        let named = |state: Option<&'static str>, recorded: Option<Value>| {
+            let mut fields = vec![
                 (
                     "agent",
                     notes.agent.clone().map_or(Value::Null, Value::text),
@@ -982,10 +1001,31 @@ pub(crate) async fn next<E: Environment>(
                 ),
                 ("label", Value::text(step.meta.label.as_str())),
                 ("unit", Value::text(step.unit.to_crockford())),
-            ])
+            ];
+            fields.extend(state.map(|state| ("state", Value::text(state))));
+            fields.extend(recorded.map(|recorded| ("recorded", recorded)));
+            Value::object(fields)
+        };
+        if undo == Value::Null && next_step(core::slice::from_ref(step)).is_some() {
+            undo = named(None, None);
         }
-    };
-    Ok(Value::object([("undo", undo)]).to_canonical())
+        let state = match step.state {
+            UnitState::Committed => "committed",
+            UnitState::Undone { .. } => "undone",
+        };
+        listed.push(named(Some(state), Some(closed_as(shared, step.unit).await)));
+    }
+    Ok(Value::object([("undo", undo), ("steps", Value::Array(listed))]).to_canonical())
+}
+
+/// What the journal says of how `unit` closed, as `kernel.history` answers
+/// it: whether it records the unit as kept, and `null` where it could not say.
+async fn closed_as<E: Environment>(shared: &Shared<E>, unit: Snowflake) -> Value {
+    let journal = shared.journal.lock().await;
+    match journal.store().unit_closing(&shared.realm, unit).await {
+        Ok(closing) => Value::Bool(closing == Some(Outcome::UnitCommitted)),
+        Err(_) => Value::Null,
+    }
 }
 
 /// Stages each key of `images` back to its before image in the tree's unit,

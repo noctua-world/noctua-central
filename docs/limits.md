@@ -109,6 +109,7 @@ The bounds the local kernel holds every plugin to (`§11.3`), every agent a pers
 | `ui_tree_nodes` | 2000 | How many nodes one rendered tree may hold |
 | `ui_tree_depth` | 32 | How deep one rendered tree may nest |
 | `ui_text_bytes` | 4 KiB (4096 bytes) | How long one text in a rendered tree may be |
+| `ui_image_bytes` | 256 KiB (262144 bytes) | How large a picture a rendered tree's image is drawn with |
 | `log_ring_lines` | 256 | How many lines of its own log the kernel keeps for one plugin |
 | `log_line_bytes` | 1 KiB (1024 bytes) | How long one line of a plugin's log may be |
 | `undo_history` | 100 | How many of a person's newest steps an undo looks through, and of their newest units a redo does |

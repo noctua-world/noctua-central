@@ -170,6 +170,14 @@ const WORDS: [(&str, &str, Text); 6] = [
 /// The dev page's topic the registries page is opened on.
 pub const REGISTRIES: &str = "registries";
 
+/// The dev page's topic the page of the person's steps is opened on.
+pub const HISTORY: &str = "history";
+
+/// The read the page of the person's steps shows: the step the next undo
+/// takes back and every step an undo can reach, as the kernel and its
+/// journal say them (`NOCTUA.md §11.5`).
+pub const HISTORY_READ: &str = "kernel.history";
+
 /// The most entries the registries page lists at once: the first that many
 /// the prompt's text finds, best first (`NOCTUA.md §12.10`, §12.16).
 ///
@@ -433,7 +441,9 @@ pub fn found(typed: &str, most: usize) -> (Vec<Found>, usize) {
 pub enum Source {
     /// A page an install carries (`nc_pages::PAGES`), by its name.
     Page(&'static str),
-    /// An entry's wiki text written in Markdown, in one locale.
+    /// An entry's wiki text, in one locale: drawn from the one reader's tree
+    /// where it is written in Markdown, as preformatted text where it is
+    /// plain text, and said not drawn where it is written in Typst.
     Wiki(&'static nc_catalog::WikiText, Locale),
 }
 
@@ -443,8 +453,8 @@ impl Source {
         nc_pages::page(name).map(|page| Self::Page(page.name))
     }
 
-    /// The wiki text `topic` names, `wiki/<locale>/<registry>/<name>`, where
-    /// one is written in Markdown.
+    /// The wiki text `topic` names, `wiki/<locale>/<registry>/<name>`, in
+    /// whichever format it is written.
     fn wiki(topic: &str) -> Option<Self> {
         let rest = topic.strip_prefix("wiki/")?;
         let (tag, rest) = rest.split_once('/')?;
@@ -455,11 +465,7 @@ impl Source {
             .find(|locale| locale.tag() == tag)?;
         nc_catalog::WIKI
             .iter()
-            .find(|text| {
-                text.registry == registry
-                    && text.name == name
-                    && text.format == nc_catalog::WikiFormat::Markdown
-            })
+            .find(|text| text.registry == registry && text.name == name)
             .map(|text| Self::Wiki(text, locale))
     }
 
@@ -501,10 +507,47 @@ impl Source {
         }
     }
 
-    /// The tree the one reader reads its text into; none for a text outside
-    /// the subset, which the build that embedded it refuses first.
+    /// The tree it is drawn from, as [`drawn_from`] reads its text in the
+    /// format it is written in — a page an install carries is Markdown —
+    /// and its locale, English for a page.
     fn document(self) -> Option<nc_markdown::Document> {
-        nc_markdown::parse(&self.text()).ok()
+        let (format, locale) = match self {
+            Self::Page(_) => (nc_catalog::WikiFormat::Markdown, Locale::En),
+            Self::Wiki(text, locale) => (text.format, locale),
+        };
+        drawn_from(format, &self.text(), locale)
+    }
+}
+
+/// The tree a text written in `format` is drawn from, in `locale`: the one
+/// the one reader reads a Markdown text into — none for a text outside the
+/// subset, which the build that embedded it refuses first; a plain text's
+/// lines as one block of preformatted text, as written, its last line ended;
+/// and for a text written in Typst, which no reader of this window's reads, a
+/// paragraph saying it is not drawn ([`Text::HelpNotDrawn`]) — never its
+/// source passed off as a page.
+fn drawn_from(
+    format: nc_catalog::WikiFormat,
+    text: &str,
+    locale: Locale,
+) -> Option<nc_markdown::Document> {
+    match format {
+        nc_catalog::WikiFormat::Markdown => nc_markdown::parse(text).ok(),
+        nc_catalog::WikiFormat::PlainText => {
+            let mut text = text.to_owned();
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            Some(nc_markdown::Document {
+                blocks: vec![Block::Code { info: "", text }],
+            })
+        }
+        nc_catalog::WikiFormat::Typst => Some(nc_markdown::Document {
+            blocks: vec![Block::Paragraph(vec![Inline::Text(crate::text::said(
+                Text::HelpNotDrawn,
+                locale,
+            ))])],
+        }),
     }
 }
 
@@ -525,6 +568,8 @@ pub enum Topic {
     /// The registries page, or the entry of a registry it went into, by
     /// what that entry is chosen by.
     Registries(Option<String>),
+    /// The page of the person's steps.
+    History,
     /// A dev page over a read of `dev.`: the command, and where the page of
     /// rows starts, for a read that takes `from` and a page that went into
     /// one.
@@ -626,6 +671,8 @@ pub fn topic_of(page: &Page, commands: &Commands) -> Option<Topic> {
                 }
             } else if topic == REGISTRIES {
                 Topic::Registries(page.trail.last().cloned())
+            } else if topic == HISTORY {
+                Topic::History
             } else {
                 topic
                     .strip_prefix("docs/")
@@ -666,6 +713,9 @@ pub fn read_of(topic: &Topic, commands: &Commands) -> Option<(String, Value)> {
                 Value::object([("from", Value::Integer(i64::try_from(from).unwrap_or(0)))])
             }),
         )),
+        Topic::History => commands
+            .named(HISTORY_READ)
+            .map(|_| (HISTORY_READ.to_owned(), empty())),
         _ => None,
     }
 }
@@ -1123,6 +1173,14 @@ pub enum Shows {
     },
     /// One entry of a registry, alone.
     Registered(Registered),
+    /// The page of the person's steps.
+    History {
+        /// Its heading.
+        heading: String,
+        /// What it shows of the steps, once `kernel.history` answered; the
+        /// refusal, where it was refused.
+        steps: Option<Result<Stepped, String>>,
+    },
     /// A dev page over a read.
     Read {
         /// Its read's display name.
@@ -1455,6 +1513,10 @@ pub fn view(
                 back: paged && from.is_some(),
             }
         }
+        Topic::History => Shows::History {
+            heading: crate::text::said(Text::PageHistory, locale),
+            steps: refused(answer).map(|read| read.map(|value| stepped(&value, locale))),
+        },
         Topic::Unknown => Shows::Unknown(crate::text::said(Text::PageNothing, locale)),
     };
     View {
@@ -1598,7 +1660,8 @@ pub fn identity(view: &View) -> Option<crate::footer::Identity> {
     let title = match &view.shows {
         Shows::Settings { heading, .. }
         | Shows::Listed { heading, .. }
-        | Shows::Registries { heading, .. } => heading.clone(),
+        | Shows::Registries { heading, .. }
+        | Shows::History { heading, .. } => heading.clone(),
         Shows::Registered(entry) => entry.name.clone(),
         Shows::Setting { title, .. } | Shows::Read { title, .. } => title.clone(),
         Shows::Text(source) => source.title(),
@@ -1688,8 +1751,8 @@ fn settings_shown(within: Option<&str>, commands: &Commands, typed: &str, locale
 }
 
 /// The help list, in `locale`: every page an install carries that help
-/// lists, by its title, then every entry's wiki text written in Markdown in
-/// that locale, by its entry's display name — what the prompt's text `typed`
+/// lists, by its title, then every entry's wiki text, in whichever format it
+/// is written, in that locale, by its entry's display name — what the prompt's text `typed`
 /// finds of it ([`filtered`]): a page by its title and its name, a wiki text
 /// by its entry's display name in each locale, its entry's name and, as a
 /// tag, its registry's.
@@ -1713,29 +1776,24 @@ fn help_shown(typed: &str, locale: Locale) -> Shows {
                         vec![name(&title), name(page.name)],
                     )
                 })
-                .chain(
-                    nc_catalog::WIKI
-                        .iter()
-                        .filter(|text| text.format == nc_catalog::WikiFormat::Markdown)
-                        .map(|text| {
-                            (
-                                Entry {
-                                    value: Source::Wiki(text, locale).topic(),
-                                    label: Source::Wiki(text, locale).title(),
-                                    detail: Some(text.name.to_owned()),
-                                    ..Entry::default()
-                                },
-                                Locale::ALL
-                                    .iter()
-                                    .map(|one| name(&Source::Wiki(text, *one).title()))
-                                    .chain([
-                                        name(text.name),
-                                        (nc_fuzzy::Role::Tag, text.registry.to_owned()),
-                                    ])
-                                    .collect(),
-                            )
-                        }),
-                )
+                .chain(nc_catalog::WIKI.iter().map(|text| {
+                    (
+                        Entry {
+                            value: Source::Wiki(text, locale).topic(),
+                            label: Source::Wiki(text, locale).title(),
+                            detail: Some(text.name.to_owned()),
+                            ..Entry::default()
+                        },
+                        Locale::ALL
+                            .iter()
+                            .map(|one| name(&Source::Wiki(text, *one).title()))
+                            .chain([
+                                name(text.name),
+                                (nc_fuzzy::Role::Tag, text.registry.to_owned()),
+                            ])
+                            .collect(),
+                    )
+                }))
                 .collect::<Vec<_>>(),
             typed,
         ),
@@ -1771,6 +1829,27 @@ fn dev_shown(commands: &Commands, typed: &str, locale: Locale) -> Shows {
                         )
                     })
                 })
+                .chain([(
+                    Entry {
+                        value: HISTORY.to_owned(),
+                        label: crate::text::said(Text::PageHistory, locale),
+                        detail: commands
+                            .named(HISTORY_READ)
+                            .map(|command| texts_of(Some(command), HISTORY_READ, locale).1),
+                        ..Entry::default()
+                    },
+                    Locale::ALL
+                        .iter()
+                        .map(|one| name(&crate::text::said(Text::PageHistory, *one)))
+                        .chain([name(HISTORY)])
+                        .chain(
+                            commands
+                                .named(HISTORY_READ)
+                                .map(command_fields)
+                                .unwrap_or_default(),
+                        )
+                        .collect(),
+                )])
                 .chain([(
                     Entry {
                         value: REGISTRIES.to_owned(),
@@ -2705,16 +2784,21 @@ fn inline_links(inline: &Inline, found: &mut Vec<String>) {
 }
 
 /// The help page's topic a link's `target` opens, where it is a page an
-/// install carries or a wiki text written in Markdown.
+/// install carries or a wiki text, by the extension its format is written
+/// under.
 fn opened_by(target: &Target) -> Option<String> {
     let Target::Page { path, .. } = target else {
         return None;
     };
-    let file = path.strip_suffix(".md")?;
-    if let Some(rest) = file.strip_prefix("../catalog/wiki/") {
-        return Source::wiki(&format!("wiki/{rest}")).map(Source::topic);
+    if let Some(rest) = path.strip_prefix("../catalog/wiki/") {
+        let (file, extension) = rest.rsplit_once('.')?;
+        return Source::wiki(&format!("wiki/{file}"))
+            .filter(|source| {
+                matches!(source, Source::Wiki(text, _) if text.format.extension() == extension)
+            })
+            .map(Source::topic);
     }
-    Source::page(file).map(Source::topic)
+    Source::page(path.strip_suffix(".md")?).map(Source::topic)
 }
 
 /// The anchor a heading of `text` is linked by, as a forge writes one:
@@ -2888,6 +2972,18 @@ fn Showing(place: Place, page: u64, locale: Locale, empty: String, shows: Shows)
                     }
                 }
             },
+            Shows::History { heading, steps } => rsx! {
+                Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{heading}" }
+                match steps {
+                    Some(Ok(stepped)) => rsx! {
+                        Steps { place, locale, stepped }
+                    },
+                    Some(Err(said)) => rsx! {
+                        Paragraph { tone: ParagraphTone::Danger, "{said}" }
+                    },
+                    None => rsx! {},
+                }
+            },
             Shows::Unknown(said) => rsx! {
                 Paragraph { tone: ParagraphTone::Muted, "{said}" }
             },
@@ -2928,6 +3024,10 @@ fn shown_as(shows: &Shows) -> String {
                 matches!(answer, Some(Ok(_))),
                 matches!(answer, Some(Err(_)))
             )
+        ),
+        Shows::History { steps, .. } => format!(
+            "history:{}",
+            read(matches!(steps, Some(Ok(_))), matches!(steps, Some(Err(_))))
         ),
         Shows::Unknown(_) => "unknown:-".to_owned(),
     }
@@ -3304,7 +3404,7 @@ fn Add(place: Place, locale: Locale, path: String, add: Adding) -> Element {
     }
 }
 
-/// A page written in Markdown, drawn from the one reader's tree inside the
+/// A page, drawn from the tree it is read into ([`drawn_from`]) inside the
 /// design system's `Prose`, in its flow.
 #[component]
 fn Written(place: Place, locale: Locale, source: Source) -> Element {
@@ -3581,6 +3681,123 @@ fn Rows(place: Place, locale: Locale, at: String, rows: Vec<Value>) -> Element {
                     TableRow {
                         for cell in row {
                             TableCell { "{cell}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The person's steps, as the page of them draws what `kernel.history`
+/// answered (`NOCTUA.md §11.5`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stepped {
+    /// The step the next undo takes back, and the agent that made it where
+    /// one did — or that there is nothing to undo — as the info line says it
+    /// before an undo runs (`crate::over::step_said`).
+    pub said: String,
+    /// What else stands of that step: that an undo stops at it, and that
+    /// the journal does not record it as kept, which an undo refuses.
+    pub marks: Vec<String>,
+    /// Every step an undo can reach, newest first: its label, who made it,
+    /// whether it stands or was undone, and where an undo stops at it or
+    /// refuses it — empty where neither.
+    pub steps: Vec<[String; 4]>,
+}
+
+/// What the page of the person's steps draws of `answered`, `kernel.history`'s
+/// answer, in `locale`: the next undo named, and each step listed by who made
+/// it — the person, or the agent by its identifier — whether it stands, and
+/// where an undo stops at it or refuses it. A field it does not hold is drawn
+/// as nothing, never guessed.
+#[must_use]
+pub fn stepped(answered: &Value, locale: Locale) -> Stepped {
+    let said = crate::over::step_said(answered, locale).unwrap_or_default();
+    let steps: Vec<&Value> = match field(answered, "steps") {
+        Some(Value::Array(steps)) => steps.iter().collect(),
+        _ => Vec::new(),
+    };
+    let is = |step: &Value, name: &str, value: &Value| field(step, name) == Some(value);
+    let mut marks = Vec::new();
+    if let Some(next) = field(answered, "undo").filter(|next| matches!(next, Value::Object(_))) {
+        if is(next, "barrier", &Value::Bool(true)) {
+            marks.push(crate::text::said(Text::HistoryBarrier, locale));
+        }
+        let unrecorded = steps.iter().any(|step| {
+            field(step, "unit") == field(next, "unit") && is(step, "recorded", &Value::Bool(false))
+        });
+        if unrecorded {
+            marks.push(crate::text::said(Text::HistoryUnrecorded, locale));
+        }
+    }
+    let steps = steps
+        .into_iter()
+        .map(|step| {
+            let by = match field(step, "agent") {
+                Some(Value::Text(agent)) => {
+                    crate::text::said_with(Text::HistoryByAgent, locale, &[("agent", agent)])
+                }
+                _ => crate::text::said(Text::HistoryByYou, locale),
+            };
+            let undone = is(step, "state", &Value::text("undone"));
+            let state = if undone {
+                crate::text::said(Text::HistoryUndone, locale)
+            } else {
+                crate::text::said(Text::HistoryDone, locale)
+            };
+            let undo = if is(step, "recorded", &Value::Bool(false)) {
+                crate::text::said(Text::HistoryNotRecorded, locale)
+            } else if !undone && is(step, "barrier", &Value::Bool(true)) {
+                crate::text::said(Text::HistoryStops, locale)
+            } else {
+                String::new()
+            };
+            [text_of(field(step, "label")), by, state, undo]
+        })
+        .collect();
+    Stepped { said, marks, steps }
+}
+
+/// The page of the person's steps: the next undo named, what else stands of
+/// it, and a table of every step an undo can reach, its columns named in the
+/// window's locale.
+#[component]
+fn Steps(place: Place, locale: Locale, stepped: Stepped) -> Element {
+    let columns = [
+        Text::HistoryColumnStep,
+        Text::HistoryColumnBy,
+        Text::HistoryColumnState,
+        Text::HistoryColumnUndo,
+    ]
+    .map(|column| crate::text::said(column, locale));
+    let Stepped { said, marks, steps } = stepped;
+    rsx! {
+        Paragraph { "{said}" }
+        for mark in marks {
+            MessageBar { tone: "warning", icon: IconDrawing::WARNING, "{mark}" }
+        }
+        if steps.is_empty() {
+            Paragraph { tone: ParagraphTone::Muted, {crate::text::said(Text::PageNothing, locale)} }
+        } else {
+            Table {
+                name: format!("noctua-{}-steps", letter(place)),
+                caption: columns.join(", "),
+                hide_caption: true,
+                TableSection { kind: TableSectionKind::Head,
+                    TableRow {
+                        for column in columns.clone() {
+                            TableHeaderCell { "{column}" }
+                        }
+                    }
+                }
+                TableSection { kind: TableSectionKind::Body,
+                    for [label, by, state, undo] in steps {
+                        TableRow {
+                            TableCell { Code { "{label}" } }
+                            TableCell { "{by}" }
+                            TableCell { "{state}" }
+                            TableCell { "{undo}" }
                         }
                     }
                 }
@@ -4271,8 +4488,7 @@ pub(crate) mod tests {
     }
 
     /// The help list holds every page an install carries that help lists,
-    /// then every entry's wiki text written in Markdown in the window's
-    /// locale, and an entry chosen runs `page.open` of help on it (§12.16).
+    /// then every entry's wiki text in the window's locale, and an entry chosen runs `page.open` of help on it (§12.16).
     #[test]
     pub(crate) fn the_help_list_holds_the_pages_help_lists_and_every_wiki_text() {
         for locale in Locale::ALL {
@@ -4728,6 +4944,231 @@ pub(crate) mod tests {
                 written.contains("data-noctua-page=\"read:refused\""),
                 "{written}"
             );
+        }
+    }
+
+    /// The page of the person's steps is a dev page that reads
+    /// `kernel.history`, listed in the dev list, and draws what it answered:
+    /// the next undo named before it is taken, with the agent that made it,
+    /// that an undo stops at it or refuses it where it does, and every step
+    /// listed newest first with who made it, whether it stands, and where an
+    /// undo stops at it or refuses it — each in the window's locale, a step
+    /// made by no agent as the person's own. A refusal is drawn where the
+    /// answer would be, and nothing answered yet draws no step.
+    #[test]
+    pub(crate) fn the_history_page_names_the_next_undo_and_whose_each_step_is() {
+        let commands = Commands::from_catalog();
+        let history = page(Kind::Dev, Some(super::HISTORY), &[]);
+        let topic = topic_of(&history, &commands).expect("the history page");
+        assert_eq!(topic, Topic::History);
+        assert_eq!(
+            read_of(&topic, &commands),
+            Some((
+                super::HISTORY_READ.to_owned(),
+                Value::object(Vec::<(&str, Value)>::new())
+            ))
+        );
+        let listed = shown(&page(Kind::Dev, None, &[]), None, Locale::En);
+        let Shows::Listed { entries, .. } = &listed.shows else {
+            panic!("the dev list");
+        };
+        assert!(
+            entries.iter().any(|entry| entry.value == super::HISTORY),
+            "{entries:?}"
+        );
+        let answer = answered(
+            r#"{"steps":[{"agent":"ana-assistant","barrier":true,"committed_at_ms":2,"label":"reference.compensated.post","recorded":true,"state":"committed","unit":"B"},{"agent":null,"barrier":false,"committed_at_ms":1,"label":"reference.note.put","recorded":false,"state":"undone","unit":"A"}],"undo":{"agent":"ana-assistant","barrier":true,"committed_at_ms":2,"label":"reference.compensated.post","unit":"B"}}"#,
+        );
+        for locale in Locale::ALL {
+            let said = |text| crate::text::said(text, *locale);
+            let drawn = shown(&history, Some(&answer), *locale);
+            let Shows::History {
+                heading,
+                steps: Some(Ok(stepped)),
+            } = &drawn.shows
+            else {
+                panic!("the steps: {:?}", drawn.shows);
+            };
+            assert_eq!(*heading, said(Text::PageHistory));
+            assert_eq!(
+                stepped.said,
+                crate::text::said_with(
+                    Text::HistoryUndoOfAnAgent,
+                    *locale,
+                    &[
+                        ("step", "reference.compensated.post"),
+                        ("agent", "ana-assistant")
+                    ]
+                )
+            );
+            assert_eq!(stepped.marks, [said(Text::HistoryBarrier)]);
+            assert_eq!(
+                stepped.steps,
+                [
+                    [
+                        "reference.compensated.post".to_owned(),
+                        crate::text::said_with(
+                            Text::HistoryByAgent,
+                            *locale,
+                            &[("agent", "ana-assistant")]
+                        ),
+                        said(Text::HistoryDone),
+                        said(Text::HistoryStops),
+                    ],
+                    [
+                        "reference.note.put".to_owned(),
+                        said(Text::HistoryByYou),
+                        said(Text::HistoryUndone),
+                        said(Text::HistoryNotRecorded),
+                    ],
+                ]
+            );
+            let written = markup(&drawn);
+            for text in [
+                said(Text::HistoryColumnBy),
+                said(Text::HistoryBarrier),
+                said(Text::HistoryNotRecorded),
+            ] {
+                assert!(written.contains(&text), "{text}: {written}");
+            }
+            assert!(
+                written.contains("data-noctua-page=\"history:answered\""),
+                "{written}"
+            );
+            assert_eq!(
+                super::identity(&drawn).map(|identity| identity.title),
+                Some(said(Text::PageHistory))
+            );
+        }
+    }
+
+    /// The page of the person's steps says, of the next undo, that the
+    /// journal does not record it where it does not, and that there is
+    /// nothing to undo where there is no step; a refusal is drawn where the
+    /// answer would be — the page's denial case — and nothing answered yet
+    /// draws no step.
+    #[test]
+    pub(crate) fn the_history_page_says_an_unrecorded_step_nothing_to_undo_and_a_refusal() {
+        let history = page(Kind::Dev, Some(super::HISTORY), &[]);
+        let unrecorded = answered(
+            r#"{"steps":[{"agent":null,"barrier":false,"committed_at_ms":1,"label":"reference.note.put","recorded":false,"state":"committed","unit":"A"}],"undo":{"agent":null,"barrier":false,"committed_at_ms":1,"label":"reference.note.put","unit":"A"}}"#,
+        );
+        let drawn = shown(&history, Some(&unrecorded), Locale::En);
+        let Shows::History {
+            steps: Some(Ok(stepped)),
+            ..
+        } = &drawn.shows
+        else {
+            panic!("the steps");
+        };
+        assert_eq!(
+            (stepped.said.as_str(), stepped.marks.as_slice()),
+            (
+                crate::text::said_with(
+                    Text::HistoryUndoTakesBack,
+                    Locale::En,
+                    &[("step", "reference.note.put")]
+                )
+                .as_str(),
+                &[crate::text::said(Text::HistoryUnrecorded, Locale::En)][..]
+            ),
+            "a step of the person's own that the journal does not record"
+        );
+        let nothing = shown(
+            &history,
+            Some(&answered(r#"{"steps":[],"undo":null}"#)),
+            Locale::PtBR,
+        );
+        let Shows::History {
+            steps: Some(Ok(stepped)),
+            ..
+        } = &nothing.shows
+        else {
+            panic!("the steps");
+        };
+        assert_eq!(
+            (
+                stepped.said.clone(),
+                stepped.marks.len(),
+                stepped.steps.len()
+            ),
+            (
+                crate::text::said(Text::HistoryNothingToUndo, Locale::PtBR),
+                0,
+                0
+            )
+        );
+        let denied = format!("{} denied", nc_catalog::ErrorCode::PolicyDenied.code());
+        let refused = shown(&history, Some(&Answer::Refused(denied.clone())), Locale::En);
+        let written = markup(&refused);
+        assert!(
+            written.contains(&denied) && written.contains("data-noctua-page=\"history:refused\""),
+            "{written}"
+        );
+        assert!(matches!(
+            shown(&history, None, Locale::En).shows,
+            Shows::History { steps: None, .. }
+        ));
+    }
+
+    /// A wiki text is drawn in the format it is written in: Markdown from
+    /// the one reader's tree, plain text as one block of preformatted text as
+    /// written, its last line ended, and Typst said not drawn in the window's
+    /// locale, its source never drawn as a page; a link to a wiki text names
+    /// the extension its format is written under.
+    #[test]
+    pub(crate) fn a_wiki_text_is_drawn_in_the_format_it_is_written_in() {
+        use nc_catalog::WikiFormat;
+        use nc_markdown::{Block, Inline, Target};
+        assert_eq!(
+            super::drawn_from(WikiFormat::PlainText, "one\n  two", Locale::En),
+            Some(nc_markdown::Document {
+                blocks: vec![Block::Code {
+                    info: "",
+                    text: "one\n  two\n".to_owned()
+                }]
+            })
+        );
+        assert_eq!(
+            super::drawn_from(WikiFormat::PlainText, "*kept* as written\n", Locale::En)
+                .map(|document| document.blocks),
+            Some(vec![Block::Code {
+                info: "",
+                text: "*kept* as written\n".to_owned()
+            }])
+        );
+        for locale in Locale::ALL {
+            assert_eq!(
+                super::drawn_from(WikiFormat::Typst, "= A heading", *locale),
+                Some(nc_markdown::Document {
+                    blocks: vec![Block::Paragraph(vec![Inline::Text(crate::text::said(
+                        Text::HelpNotDrawn,
+                        *locale
+                    ))])]
+                })
+            );
+        }
+        assert_eq!(
+            super::drawn_from(WikiFormat::Markdown, "# A\n", Locale::En),
+            nc_markdown::parse("# A\n").ok()
+        );
+        let text = nc_catalog::WIKI
+            .iter()
+            .find(|text| text.format == WikiFormat::Markdown)
+            .expect("a wiki text written in Markdown");
+        let link = |extension: &str| Target::Page {
+            path: format!(
+                "../catalog/wiki/en/{}/{}.{extension}",
+                text.registry, text.name
+            ),
+            anchor: None,
+        };
+        assert_eq!(
+            super::opened_by(&link("md")),
+            Some(Source::Wiki(text, Locale::En).topic())
+        );
+        for other in ["txt", "typ"] {
+            assert_eq!(super::opened_by(&link(other)), None, "{other}");
         }
     }
 

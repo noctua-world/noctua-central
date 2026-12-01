@@ -20366,25 +20366,25 @@ mod the_frozen_path_rule {
         ("daemon/the_binary_prepares_a_profile.rs", 7, 4),
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
-        ("desktop/assets.rs", 21, 3),
+        ("desktop/assets.rs", 36, 8),
         ("desktop/bench.rs", 35, 3),
         ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 42, 6),
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 103, 4),
-        ("desktop/host.rs", 276, 15),
+        ("desktop/host.rs", 279, 15),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 114, 22),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 26, 1),
-        ("desktop/pages.rs", 185, 3),
+        ("desktop/pages.rs", 194, 3),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 17, 2),
-        ("desktop/surface.rs", 82, 19),
+        ("desktop/surface.rs", 83, 19),
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 68, 8),
         ("desktop/the_window_answers_what_waits.rs", 42, 3),
@@ -20429,7 +20429,7 @@ mod the_frozen_path_rule {
         ("nc-catalog/i18n.rs", 16, 1),
         ("nc-catalog/interface.rs", 6, 1),
         ("nc-catalog/lib.rs", 0, 12),
-        ("nc-catalog/limits.rs", 18, 0),
+        ("nc-catalog/limits.rs", 19, 0),
         ("nc-catalog/notifications.rs", 7, 1),
         ("nc-catalog/the_generated_surface.rs", 10, 15),
         ("nc-catalog/wiki.rs", 6, 2),
@@ -20485,7 +20485,7 @@ mod the_frozen_path_rule {
         ("nc-journal/unit.rs", 30, 43),
         ("nc-kernel/activation.rs", 32, 68),
         ("nc-kernel/agents.rs", 54, 18),
-        ("nc-kernel/backend.rs", 36, 40),
+        ("nc-kernel/backend.rs", 37, 41),
         ("nc-kernel/bindings.rs", 34, 8),
         ("nc-kernel/blobs.rs", 69, 52),
         ("nc-kernel/both_stores_answer_alike.rs", 54, 21),
@@ -20494,13 +20494,13 @@ mod the_frozen_path_rule {
         ("nc-kernel/capabilities.rs", 10, 16),
         ("nc-kernel/capability.rs", 13, 8),
         ("nc-kernel/confirmations.rs", 20, 3),
-        ("nc-kernel/dev.rs", 47, 1),
+        ("nc-kernel/dev.rs", 50, 1),
         ("nc-kernel/dispatch.rs", 154, 32),
         ("nc-kernel/engine.rs", 23, 9),
         ("nc-kernel/entries.rs", 27, 13),
         ("nc-kernel/events.rs", 16, 10),
         ("nc-kernel/find.rs", 35, 2),
-        ("nc-kernel/history.rs", 59, 7),
+        ("nc-kernel/history.rs", 60, 7),
         ("nc-kernel/host.rs", 49, 18),
         ("nc-kernel/host/blobs.rs", 36, 41),
         ("nc-kernel/host/commands.rs", 38, 15),
@@ -20525,13 +20525,13 @@ mod the_frozen_path_rule {
         ("nc-kernel/settings.rs", 62, 2),
         ("nc-kernel/shell.rs", 245, 39),
         ("nc-kernel/supervisor.rs", 58, 12),
-        ("nc-kernel/the_decision_point.rs", 353, 96),
+        ("nc-kernel/the_decision_point.rs", 357, 96),
         ("nc-kernel/the_reference_plugin_activates.rs", 15, 0),
         ("nc-kernel/the_rest_of_the_world.rs", 77, 65),
         ("nc-kernel/timers.rs", 18, 5),
-        ("nc-kernel/ui.rs", 100, 16),
+        ("nc-kernel/ui.rs", 109, 17),
         ("nc-kernel/units.rs", 117, 18),
-        ("nc-kernel/units_and_history.rs", 166, 49),
+        ("nc-kernel/units_and_history.rs", 171, 49),
         ("nc-kernel/where_a_blob_is.rs", 40, 37),
         ("nc-kernel/world.rs", 4, 1),
         ("nc-local/a_unit_lands_whole_or_not_at_all.rs", 54, 15),
@@ -20541,7 +20541,7 @@ mod the_frozen_path_rule {
         ("nc-local/open.rs", 32, 6),
         ("nc-local/opening_refuses_what_it_did_not_make.rs", 71, 4),
         ("nc-local/schema.rs", 23, 2),
-        ("nc-local/store.rs", 95, 16),
+        ("nc-local/store.rs", 96, 16),
         ("nc-local/the_local_journal.rs", 33, 12),
         ("nc-log/events.rs", 33, 165),
         ("nc-log/every_event_reaches_the_store.rs", 5, 1),
@@ -20572,10 +20572,10 @@ mod the_frozen_path_rule {
         ("nc-policy/the_denial_gate_fires.rs", 66, 25),
         ("nc-policy/value.rs", 4, 9),
         ("nc-prune/in_postgres.rs", 45, 21),
-        ("nc-prune/in_sqlite.rs", 20, 7),
+        ("nc-prune/in_sqlite.rs", 21, 7),
         ("nc-prune/lib.rs", 50, 45),
         ("nc-prune/postgres.rs", 21, 10),
-        ("nc-prune/sqlite.rs", 22, 6),
+        ("nc-prune/sqlite.rs", 23, 6),
         ("nc-schema/descriptor.rs", 14, 17),
         ("nc-schema/entry.rs", 53, 42),
         ("nc-schema/keys.rs", 96, 21),
@@ -20583,7 +20583,7 @@ mod the_frozen_path_rule {
         ("nc-schema/properties.rs", 36, 2),
         ("nc-schema/selector.rs", 22, 20),
         ("reference/adapter.rs", 18, 28),
-        ("reference/behaviour.rs", 136, 60),
+        ("reference/behaviour.rs", 137, 60),
         ("reference/lib.rs", 0, 2),
         ("xtask/bench.rs", 101, 3),
         ("xtask/build.rs", 31, 6),
@@ -23397,8 +23397,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 970 scratches this tree
-    /// builds, 882 of the 970 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 971 scratches this tree
+    /// builds, 883 of the 971 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23533,7 +23533,7 @@ mod the_frozen_path_rule {
         ("nc-platform/service.rs", 7, 7),
         ("nc-platform/x11.rs", 10, 10),
         ("nc-policy/the_denial_gate_fires.rs", 87, 87),
-        ("nc-prune/in_sqlite.rs", 15, 15),
+        ("nc-prune/in_sqlite.rs", 16, 16),
         ("xtask/bench.rs", 2, 2),
         ("xtask/build.rs", 9, 9),
         ("xtask/check.rs", 44, 32),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27636;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27754;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9515;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9594;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3273;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3300;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [540, 65, 99, 103, 134];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [559, 65, 105, 109, 134];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 36682;
+    const THE_REARRANGEMENTS_JUDGED: usize = 36861;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1240;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1272;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1240 of 36,682 are accepted by the first-line
-    /// rule alone, and 941 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1272 of 36,861 are accepted by the first-line
+    /// rule alone, and 972 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **540 ascending sorts, 65 descending, 99
-    /// swaps, 103 rotations and 134 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **559 ascending sorts, 65 descending, 105
+    /// swaps, 109 rotations and 134 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26733,7 +26733,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3273 of
+    /// this tree offers, **3300 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39352,7 +39352,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4135] = [
+    static OPERATORS: [(&str, &str, &str); 4172] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -44593,6 +44593,11 @@ Options:
         ),
         (
             "reference_behaviour",
+            "blob_put",
+            "a blob's bytes written in hex are the piece written",
+        ),
+        (
+            "reference_behaviour",
             "execute",
             "a declared command is told apart from an unknown one",
         ),
@@ -44877,6 +44882,21 @@ Options:
             "a connection without foreign keys is refused",
         ),
         ("prune_sqlite", "delete_oldest", "the oldest go first"),
+        (
+            "prune_sqlite",
+            "largest",
+            "the owner holding the most rows is answered",
+        ),
+        (
+            "prune_sqlite",
+            "largest",
+            "a column is named through its table, so one it lacks is refused",
+        ),
+        (
+            "prune_sqlite",
+            "largest",
+            "an owner is asked for by some column",
+        ),
         (
             "prune_sqlite",
             "WAITED_RATHER_THAN_REFUSED",
@@ -45441,6 +45461,28 @@ Options:
             "what is put back is each key's before image over its after",
         ),
         (
+            "kernel_ui",
+            "image",
+            "a picture is read only where a surface shows it",
+        ),
+        (
+            "kernel_ui",
+            "image",
+            "a picture no committed unit pins is not on this machine",
+        ),
+        ("kernel_ui", "image", "a picture past its bound is not read"),
+        (
+            "kernel_ui",
+            "image",
+            "a blob of no kind a window draws is refused",
+        ),
+        ("kernel_ui", "shows", "an image a list holds is shown"),
+        (
+            "kernel_ui",
+            "picture_of",
+            "a WebP is read inside its container alone",
+        ),
+        (
             "kernel_history",
             "next",
             "the history names the agent whose step it is",
@@ -45449,6 +45491,27 @@ Options:
             "kernel_history",
             "next",
             "the history says whether undo stops at the step",
+        ),
+        (
+            "kernel_history",
+            "next",
+            "the history names the next committed step, never an undone one",
+        ),
+        (
+            "kernel_history",
+            "next",
+            "a step undone is listed as undone",
+        ),
+        (
+            "local_store",
+            "notes",
+            "a unit's notes are read in the order it made them",
+        ),
+        ("local_store", "notes", "a unit's notes are its own"),
+        (
+            "kernel_history",
+            "closed_as",
+            "a step the journal does not record as kept is listed so",
         ),
         (
             "kernel_history",
@@ -54418,6 +54481,31 @@ Options:
         ),
         (
             "desktop_assets",
+            "blob_of",
+            "a picture is asked for by a whole hash",
+        ),
+        (
+            "desktop_assets",
+            "picture_of",
+            "a picture is served only as a type of the closed set",
+        ),
+        (
+            "desktop_assets",
+            "picture_of",
+            "a picture holds as many bytes as it says",
+        ),
+        (
+            "desktop_assets",
+            "pictured",
+            "a picture is sniffed past by nothing",
+        ),
+        (
+            "desktop_assets",
+            "drop",
+            "a request for a picture dropped unanswered is answered 404",
+        ),
+        (
+            "desktop_assets",
             "answer",
             "a method other than GET is not allowed",
         ),
@@ -54950,6 +55038,11 @@ Options:
             "a list holding nothing says its empty text",
         ),
         ("desktop_surface", "Drawn", "an image is said by its words"),
+        (
+            "desktop_surface",
+            "Drawn",
+            "an image is asked for by its blob's hash",
+        ),
         ("desktop_surface", "holds", "a heading holds its level"),
         (
             "desktop_surface",
@@ -55705,6 +55798,26 @@ Options:
             "kernel_dev",
             "tables",
             "a table is answered with the bound the catalog declares",
+        ),
+        (
+            "kernel_dev",
+            "tables",
+            "a table bounded per owner is answered with its largest owner",
+        ),
+        (
+            "kernel_dev",
+            "tables",
+            "a table is answered with whose rows its bound counts",
+        ),
+        (
+            "kernel_dev",
+            "owner_columns",
+            "a plugin's rows are its realm's and its own",
+        ),
+        (
+            "kernel_dev",
+            "most_held",
+            "a unit is named as the history writes its identifier",
         ),
         (
             "kernel_dev",
@@ -57392,6 +57505,62 @@ Options:
             "desktop_pages",
             "opened_by",
             "a link to a wiki text opens it",
+        ),
+        (
+            "desktop_pages",
+            "opened_by",
+            "a link to a wiki text names the extension its format is written under",
+        ),
+        (
+            "desktop_pages",
+            "topic_of",
+            "the page of the person's steps is a dev page's topic",
+        ),
+        (
+            "desktop_pages",
+            "read_of",
+            "the page of the person's steps reads the history",
+        ),
+        (
+            "desktop_pages",
+            "dev_shown",
+            "the dev list holds the page of the person's steps",
+        ),
+        (
+            "desktop_pages",
+            "stepped",
+            "the next undo's step is said to stop undo where it does",
+        ),
+        (
+            "desktop_pages",
+            "stepped",
+            "the next undo's step is said refused where the journal does not record it",
+        ),
+        (
+            "desktop_pages",
+            "stepped",
+            "a step an agent made is said to be the agent's",
+        ),
+        ("desktop_pages", "stepped", "a step undone is said undone"),
+        (
+            "desktop_pages",
+            "stepped",
+            "a step that stands and reached outside is where undo stops",
+        ),
+        (
+            "desktop_pages",
+            "stepped",
+            "a step the journal does not record is said not recorded",
+        ),
+        (
+            "desktop_pages",
+            "drawn_from",
+            "a plain text is drawn as preformatted text, as written",
+        ),
+        (
+            "desktop_pages",
+            "drawn_from",
+            "a text written in Typst is said not drawn",
         ),
         (
             "desktop_pages",

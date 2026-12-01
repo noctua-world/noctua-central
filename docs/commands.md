@@ -555,7 +555,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Show the next undo | Mostrar o próximo desfazer |
 | Line description | Name the step your next undo takes back, and whether an agent took it. | Dizer qual passo o seu próximo desfazer desfaz, e se um agente o deu. |
-| Paragraph | Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It changes nothing. | Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Não altera nada. |
+| Paragraph | Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It also lists every step an undo can reach, newest first, each with who took it, whether it was undone, and whether the activity history records it as done, since undo refuses a step it does not. It changes nothing. | Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Também lista cada passo que um desfazer alcança, do mais novo ao mais antigo, cada um com quem o deu, se foi desfeito e se o histórico de atividades o registra como feito, já que o desfazer recusa um passo que ele não registra. Não altera nada. |
 | Tags | history, undo, next step, agent, steps | histórico, desfazer, próximo passo, agente, passos |
 
 ```json
@@ -1532,6 +1532,26 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 
 ```json
 {"type":"object","properties":{"surface":{"type":"string","minLength":1,"maxLength":64},"node":{"type":"string","maxLength":512},"inputs":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"value":{"type":"string","maxLength":4096}},"required":["name","value"],"additionalProperties":false},"maxItems":2000}},"required":["surface","node"],"additionalProperties":false}
+```
+
+## `surfaces.image.read`
+
+| | |
+|---|---|
+| Action | `Read` |
+| Resource selector | `feature:interface` |
+| Mutating | no |
+| Can it be undone | nothing to undo — it makes no step, so undo passes over it (§11.5) |
+
+| | en | pt-BR |
+|---|---|---|
+| Display name | Read a picture a surface shows | Ler uma imagem de uma superfície |
+| Line description | Read the picture a surface open now shows, by the hash of its file. | Ler a imagem que uma superfície aberta mostra, pelo hash do seu arquivo. |
+| Paragraph | Reads the file a picture on a surface open now is drawn from, named by its hash, with the kind of picture it is: PNG, JPEG, GIF or WebP. A hash no surface shows is refused, so it reads no other file on this computer, and so is a picture too large to draw or of another kind. It changes nothing. | Lê o arquivo de que uma imagem numa superfície aberta agora é desenhada, indicado pelo seu hash, com o tipo de imagem que ele é: PNG, JPEG, GIF ou WebP. Um hash que nenhuma superfície mostra é recusado, então ela não lê nenhum outro arquivo deste computador, e o mesmo vale para uma imagem grande demais para desenhar ou de outro tipo. Não altera nada. |
+| Tags | image, picture, surface, blob, read, plugin | imagem, figura, superfície, arquivo, ler, plugin |
+
+```json
+{"type":"object","properties":{"blob":{"type":"string","minLength":64,"maxLength":64}},"required":["blob"],"additionalProperties":false}
 ```
 
 ## `surfaces.list`

@@ -307,6 +307,90 @@ params = []
 shown = "The live log's dev page, on the control that goes to the newest line and follows the log again."
 
 [[text]]
+id = "page.history"
+text = "interface.page.history"
+params = []
+shown = "The heading of the page of the person's steps, among the dev pages, and its row in the dev list."
+
+[[text]]
+id = "history.column.step"
+text = "interface.history.column.step"
+params = []
+shown = "The page of the person's steps, heading the column that names each step."
+
+[[text]]
+id = "history.column.by"
+text = "interface.history.column.by"
+params = []
+shown = "The page of the person's steps, heading the column that says who made each step."
+
+[[text]]
+id = "history.column.state"
+text = "interface.history.column.state"
+params = []
+shown = "The page of the person's steps, heading the column that says whether each step stands or was undone."
+
+[[text]]
+id = "history.column.undo"
+text = "interface.history.column.undo"
+params = []
+shown = "The page of the person's steps, heading the column that says where an undo stops or refuses a step."
+
+[[text]]
+id = "history.by-you"
+text = "interface.history.by-you"
+params = []
+shown = "The page of the person's steps, in the column of who made a step, for a step the person made."
+
+[[text]]
+id = "history.by-agent"
+text = "interface.history.by-agent"
+params = ["agent"]
+shown = "The page of the person's steps, in the column of who made a step, for a step one of the person's agents made."
+
+[[text]]
+id = "history.done"
+text = "interface.history.done"
+params = []
+shown = "The page of the person's steps, in the column of a step's state, for a step that stands."
+
+[[text]]
+id = "history.undone"
+text = "interface.history.undone"
+params = []
+shown = "The page of the person's steps, in the column of a step's state, for a step an undo took back."
+
+[[text]]
+id = "history.stops"
+text = "interface.history.stops"
+params = []
+shown = "The page of the person's steps, in the undo column, for a step that reached outside this device, where an undo stops."
+
+[[text]]
+id = "history.not-recorded"
+text = "interface.history.not-recorded"
+params = []
+shown = "The page of the person's steps, in the undo column, for a step the activity history does not record as done."
+
+[[text]]
+id = "history.barrier"
+text = "interface.history.barrier"
+params = []
+shown = "The page of the person's steps, under the step the next undo takes back, when that step reached outside this device."
+
+[[text]]
+id = "history.unrecorded"
+text = "interface.history.unrecorded"
+params = []
+shown = "The page of the person's steps, under the step the next undo takes back, when the activity history does not record it as done."
+
+[[text]]
+id = "help.not-drawn"
+text = "interface.help.not-drawn"
+params = []
+shown = "A help page for an entry's manual text written in Typst, which the window does not draw."
+
+[[text]]
 id = "settings.capture.listening"
 text = "interface.settings.capture.listening"
 params = []

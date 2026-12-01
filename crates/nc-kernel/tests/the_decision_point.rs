@@ -10525,6 +10525,10 @@ const FITTING: &[(&str, &str)] = &[
     ("sidebar.hide", "{}"),
     ("sidebar.show", "{}"),
     ("surfaces.activate", r#"{"node":"","surface":"surface-1"}"#),
+    (
+        "surfaces.image.read",
+        r#"{"blob":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+    ),
     ("surfaces.list", "{}"),
     ("surfaces.read", r#"{"surface":"surface-1"}"#),
     ("window.close", "{}"),
@@ -12912,7 +12916,7 @@ async fn the_agents_read_answers_the_two_tables_of_agents_with_the_rows_they_hol
     assert_eq!(
         agents,
         format!(
-            r#"{{"tables":[{{"max_rows":{},"rows":0,"strategy":"refuse-at-limit","table":"agent_grants"}},{{"max_rows":{},"rows":1,"strategy":"refuse-at-limit","table":"agents"}}]}}"#,
+            r#"{{"tables":[{{"max_rows":{},"most":null,"per":null,"rows":0,"strategy":"refuse-at-limit","table":"agent_grants"}},{{"max_rows":{},"most":null,"per":null,"rows":1,"strategy":"refuse-at-limit","table":"agents"}}]}}"#,
             bound("agent_grants"),
             bound("agents"),
         )

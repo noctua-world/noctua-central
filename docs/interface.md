@@ -187,6 +187,106 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.connection.online` | Online | Conectado |
 
+## `help.not-drawn`
+
+A help page for an entry's manual text written in Typst, which the window does not draw.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.help.not-drawn` | This text is written in Typst, which this window does not draw. | Este texto está escrito em Typst, que esta janela não desenha. |
+
+## `history.barrier`
+
+The page of the person's steps, under the step the next undo takes back, when that step reached outside this device.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.barrier` | Undo stops at this step: it reached outside this device. | Desfazer para neste passo: ele foi além deste aparelho. |
+
+## `history.by-agent`
+
+The page of the person's steps, in the column of who made a step, for a step one of the person's agents made.
+
+Parameters: `{agent}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.by-agent` | The agent {agent} | O agente {agent} |
+
+## `history.by-you`
+
+The page of the person's steps, in the column of who made a step, for a step the person made.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.by-you` | You | Você |
+
+## `history.column.by`
+
+The page of the person's steps, heading the column that says who made each step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.by` | Made by | Feito por |
+
+## `history.column.state`
+
+The page of the person's steps, heading the column that says whether each step stands or was undone.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.state` | State | Estado |
+
+## `history.column.step`
+
+The page of the person's steps, heading the column that names each step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.step` | Step | Passo |
+
+## `history.column.undo`
+
+The page of the person's steps, heading the column that says where an undo stops or refuses a step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.undo` | Undo | Desfazer |
+
+## `history.done`
+
+The page of the person's steps, in the column of a step's state, for a step that stands.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.done` | Done | Feito |
+
+## `history.not-recorded`
+
+The page of the person's steps, in the undo column, for a step the activity history does not record as done.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.not-recorded` | Not recorded | Não registrado |
+
 ## `history.nothing-to-undo`
 
 The info line, when the person's history holds no step an undo could take back.
@@ -196,6 +296,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.history.nothing-to-undo` | There is nothing to undo | Não há nada para desfazer |
+
+## `history.stops`
+
+The page of the person's steps, in the undo column, for a step that reached outside this device, where an undo stops.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.stops` | Stops here | Para aqui |
 
 ## `history.undo-of-an-agent`
 
@@ -216,6 +326,26 @@ Parameters: `{step}`
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.history.undo-takes-back` | Undo takes back: {step} | Desfazer reverte: {step} |
+
+## `history.undone`
+
+The page of the person's steps, in the column of a step's state, for a step an undo took back.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.undone` | Undone | Desfeito |
+
+## `history.unrecorded`
+
+The page of the person's steps, under the step the next undo takes back, when the activity history does not record it as done.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.unrecorded` | The activity history does not record this step as done, so undo refuses it. | O histórico de atividades não registra este passo como feito, então desfazer o recusa. |
 
 ## `leader.bind`
 
@@ -276,6 +406,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.page.help` | Help | Ajuda |
+
+## `page.history`
+
+The heading of the page of the person's steps, among the dev pages, and its row in the dev list.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.history` | Your steps | Seus passos |
 
 ## `page.listed`
 

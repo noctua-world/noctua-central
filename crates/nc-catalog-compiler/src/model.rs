@@ -361,6 +361,8 @@ pub struct KernelLimits {
     pub ui_tree_depth: u32,
     /// How long one text in a rendered tree may be.
     pub ui_text_bytes: u64,
+    /// How large a picture a rendered tree's image is drawn with.
+    pub ui_image_bytes: u64,
     /// How many lines of its own log the kernel keeps for one plugin.
     pub log_ring_lines: u32,
     /// How long one line of a plugin's log may be.
@@ -511,6 +513,7 @@ impl KernelLimits {
             ui_tree_nodes,
             ui_tree_depth,
             ui_text_bytes,
+            ui_image_bytes,
             log_ring_lines,
             log_line_bytes,
             undo_history,
@@ -779,6 +782,12 @@ impl KernelLimits {
                 ui_text_bytes,
                 Unit::Bytes,
                 "How long one text in a rendered tree may be",
+            ),
+            wide(
+                "ui_image_bytes",
+                ui_image_bytes,
+                Unit::Bytes,
+                "How large a picture a rendered tree's image is drawn with",
             ),
             narrow(
                 "log_ring_lines",

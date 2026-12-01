@@ -972,6 +972,10 @@ const FITTING: &[(&str, &str)] = &[
     ("sidebar.hide", "{}"),
     ("sidebar.show", "{}"),
     ("surfaces.activate", r#"{"node":"","surface":"surface-1"}"#),
+    (
+        "surfaces.image.read",
+        r#"{"blob":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+    ),
     ("surfaces.list", "{}"),
     ("surfaces.read", r#"{"surface":"surface-1"}"#),
     ("window.close", "{}"),

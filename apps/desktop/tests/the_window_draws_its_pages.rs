@@ -619,6 +619,27 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         paged(line, "read:refused") && whole(line)
     });
 
+    // **The person's steps**: a step of carla's, named before an undo takes
+    // it back, drawn whole inside the window and inside the smallest.
+    ask(
+        "settings.mcp.set",
+        Value::object([("on", Value::Bool(false))]),
+    )
+    .expect("a step of carla's");
+    ask("page.open", opened("dev", "history")).expect("the page of her steps opened");
+    window.until("the page of her steps answered", |line| {
+        paged(line, "history:answered") && whole(line)
+    });
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the page of her steps in the smallest window", |line| {
+        paged(line, "history:answered") && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window back at its size", |line| {
+        word(line, "page") == "800x600"
+    });
+
     // **The registries page**: every entry of every registry, the one the
     // keyboard is on drawn whole beside the list; filtered from the prompt
     // line, the prompt's text finding the daemon's pump among them and the

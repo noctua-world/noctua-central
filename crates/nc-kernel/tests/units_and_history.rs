@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use nc_authz::{Directory, DirectoryError, EntityRef, MemoryDirectory, Pdp, PrincipalKind};
 use nc_canon::Value;
-use nc_catalog::ErrorCode;
+use nc_catalog::{ErrorCode, KERNEL};
 use nc_ids::{MachineFlake, Minter, OpaqueId, Snowflake};
 use nc_journal::{Entry, Outcome};
 use nc_kernel::blobs::{BlobStore as _, Hash, MemoryBlobs};
@@ -3249,11 +3249,25 @@ async fn a_step_its_undo_could_not_stage_is_refused_and_one_it_can_is_undone_who
 }
 
 /// A step the store keeps and the journal does not record as kept — one
-/// nobody dispatched — is not undone.
+/// nobody dispatched — is not undone, and the history says so before an undo
+/// is asked: it lists the step as not recorded.
 #[tokio::test]
 async fn a_step_the_journal_does_not_record_is_not_undone() {
     let fixture = opened(in_memory().await, "", false).await;
     seeded(&fixture.store, REFERENCE, "note/photo", &kept_as("seeded")).await;
+    let history = fixture
+        .as_ana("kernel.history", "{}")
+        .await
+        .expect("the history reads");
+    let (_, steps) = history_of(&history);
+    assert_eq!(
+        steps
+            .iter()
+            .map(|[_, agent, state, recorded]| (agent.clone(), state.clone(), recorded.clone()))
+            .collect::<Vec<_>>(),
+        [(Value::Null, Value::text("committed"), Value::Bool(false))],
+        "{history}"
+    );
     let refused = fixture.undo().await;
     assert!(
         is(
@@ -4868,6 +4882,136 @@ async fn a_form_ana_shows(fixture: &Fixture<nc_journal::InMemory>) -> String {
         .unwrap_or_else(|| panic!("a surface: {shown}"))
 }
 
+/// A picture of one transparent dot, as a PNG file holds it, in hex.
+const A_DOT: &str = "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c6360000200000500017a5eab3f0000000049454e44ae426082";
+
+/// The blob ana's reference plugin makes of `bytes` — the hex of a picture,
+/// or a text written `times` over — and its hash.
+async fn a_blob_ana_makes(fixture: &Fixture<nc_journal::InMemory>, bytes: &str) -> String {
+    let made = fixture
+        .as_ana("reference.blob.put", bytes)
+        .await
+        .expect("the blob is made");
+    field(&made, "hash")
+        .into_text()
+        .unwrap_or_else(|| panic!("a hash: {made}"))
+}
+
+/// A picture a surface shows is read by the person's window, and no other
+/// blob is.
+///
+/// **The door is the tree**: ana's reference plugin makes a PNG of one dot
+/// and shows it in a surface, and her read of it answers its bytes in hex,
+/// its size and its type, read off its bytes. A blob of hers no surface
+/// shows, a hash written any other way, a picture past `ui_image_bytes` and a
+/// blob that is no picture are each refused with their own code, and a hash a
+/// tree names that this machine does not hold — none, or one whose step was
+/// undone, its bytes kept for the sweep's grace — is unavailable. An agent's
+/// session reads none of them: the read is decided on the interface's
+/// feature, which the pack gives no agent.
+#[tokio::test]
+async fn a_picture_a_surface_shows_is_read_and_no_other_blob_is() {
+    let fixture = the_assistant_writes_and_surfaces_show().await;
+    let dot = a_blob_ana_makes(
+        &fixture,
+        &format!(r#"{{"hex":"{A_DOT}","note":"photo","text":""}}"#),
+    )
+    .await;
+    let unshown =
+        a_blob_ana_makes(&fixture, r#"{"note":"photo","text":"kept, never shown"}"#).await;
+    let large = a_blob_ana_makes(
+        &fixture,
+        &format!(
+            r#"{{"hex":"{A_DOT}","note":"photo","text":"","times":{}}}"#,
+            KERNEL.ui_image_bytes / 68 + 1
+        ),
+    )
+    .await;
+    let words = a_blob_ana_makes(&fixture, r#"{"note":"photo","text":"no picture"}"#).await;
+    // A picture whose step ana undid: its bytes stay for the sweep's grace,
+    // and no committed unit pins it.
+    let undone = a_blob_ana_makes(
+        &fixture,
+        &format!(r#"{{"hex":"{A_DOT}","note":"photo","text":"","times":2}}"#),
+    )
+    .await;
+    fixture
+        .undo()
+        .await
+        .expect("the step that made it is undone");
+    let absent = "0".repeat(64);
+    let image = |blob: &str| format!(r#"{{"node":"image","blob":"{blob}","alt":"A dot"}}"#);
+    let tree = format!(
+        r#"{{"node":"column","children":[{},{{"node":"list","items":[{},{},{},{}]}}]}}"#,
+        image(&dot),
+        image(&large),
+        image(&words),
+        image(&absent),
+        image(&undone)
+    );
+    fixture
+        .as_ana(
+            "reference.ui.show",
+            &Value::object([("note", Value::text("photo")), ("tree", Value::text(tree))])
+                .to_canonical(),
+        )
+        .await
+        .expect("the surface is shown");
+    let read = |blob: &str| format!(r#"{{"blob":"{blob}"}}"#);
+    assert_eq!(
+        fixture.as_ana("surfaces.image.read", &read(&dot)).await,
+        Ok(Value::object([
+            ("bytes", Value::text(A_DOT)),
+            ("size", Value::Integer(68)),
+            ("type", Value::text("image/png")),
+        ])
+        .to_canonical())
+    );
+    for (blob, kind, code) in [
+        (
+            unshown.as_str(),
+            RefusalKind::NotFound,
+            ErrorCode::KernelImageNotShown,
+        ),
+        (
+            &dot.to_uppercase(),
+            RefusalKind::NotFound,
+            ErrorCode::KernelImageNotShown,
+        ),
+        (
+            large.as_str(),
+            RefusalKind::Invalid,
+            ErrorCode::KernelImageNotDrawn,
+        ),
+        (
+            words.as_str(),
+            RefusalKind::Invalid,
+            ErrorCode::KernelImageNotDrawn,
+        ),
+        (
+            absent.as_str(),
+            RefusalKind::Unavailable,
+            ErrorCode::BlobNotLocal,
+        ),
+        (
+            undone.as_str(),
+            RefusalKind::Unavailable,
+            ErrorCode::BlobNotLocal,
+        ),
+    ] {
+        let refused = fixture.as_ana("surfaces.image.read", &read(blob)).await;
+        assert!(is(&refused, kind, code), "{blob}: {refused:?}");
+    }
+    let assistant = fixture.the_assistant().await;
+    let theirs = fixture
+        .by(&assistant, "surfaces.image.read", &read(&dot))
+        .await;
+    assert!(
+        is(&theirs, RefusalKind::Denied, ErrorCode::PolicyDenied),
+        "{theirs:?}"
+    );
+}
+
 /// The arguments of a click on the node `node` of `surface`, `typed` given
 /// to the inputs it binds.
 fn click(surface: &str, node: &str, typed: &[(&str, &str)]) -> String {
@@ -4892,23 +5036,52 @@ fn click(surface: &str, node: &str, typed: &[(&str, &str)]) -> String {
     .to_canonical()
 }
 
-/// What `kernel.history` answers of `row`, a step of the note's, kept by
-/// `by`'s call tree.
-fn next_undo(by: Value, row: &UnitRow) -> String {
-    Value::object([(
-        "undo",
-        Value::object([
-            ("agent", by),
-            ("barrier", Value::Bool(false)),
-            (
-                "committed_at_ms",
-                Value::Integer(i64::try_from(row.meta.committed_at_ms).expect("fits")),
-            ),
-            ("label", Value::text("reference.note.put")),
-            ("unit", Value::text(row.unit.to_crockford())),
-        ]),
-    )])
-    .to_canonical()
+/// What `kernel.history` names as the step the next undo takes back, `row`,
+/// a step of the note's kept by `by`'s call tree.
+fn next_undo(by: Value, row: &UnitRow) -> Value {
+    Value::object([
+        ("agent", by),
+        ("barrier", Value::Bool(false)),
+        (
+            "committed_at_ms",
+            Value::Integer(i64::try_from(row.meta.committed_at_ms).expect("fits")),
+        ),
+        ("label", Value::text("reference.note.put")),
+        ("unit", Value::text(row.unit.to_crockford())),
+    ])
+}
+
+/// What `kernel.history` answers, `answered`: the step it names for the next
+/// undo, and each step it lists — its unit, who kept it, whether it stands
+/// and whether the journal records it — newest first.
+fn history_of(answered: &str) -> (Value, Vec<[Value; 4]>) {
+    let steps = field(answered, "steps")
+        .into_array()
+        .unwrap_or_else(|| panic!("no steps listed: {answered}"))
+        .into_iter()
+        .map(|step| {
+            let mut fields = step
+                .into_object()
+                .unwrap_or_else(|| panic!("a step is an object: {answered}"));
+            ["unit", "agent", "state", "recorded"].map(|name| {
+                fields
+                    .remove(name)
+                    .unwrap_or_else(|| panic!("a step holds no `{name}`: {answered}"))
+            })
+        })
+        .collect();
+    (field(answered, "undo"), steps)
+}
+
+/// A step `history_of` lists: its unit, the agent that kept it, its state,
+/// and that the journal records it.
+fn listed(row: &UnitRow, by: Value, state: &str) -> [Value; 4] {
+    [
+        Value::text(row.unit.to_crockford()),
+        by,
+        Value::text(state),
+        Value::Bool(true),
+    ]
 }
 
 /// A person's click runs what the tree names nested, as theirs, and its step
@@ -4957,9 +5130,20 @@ async fn a_persons_click_runs_what_the_tree_names_nested_and_its_step_is_the_com
             .collect::<Vec<_>>(),
         [("ana", Some(step.unit))]
     );
+    let history = || async {
+        history_of(
+            &fixture
+                .as_ana("kernel.history", "{}")
+                .await
+                .expect("the history reads"),
+        )
+    };
     assert_eq!(
-        fixture.as_ana("kernel.history", "{}").await,
-        Ok(next_undo(Value::Null, &step))
+        history().await,
+        (
+            next_undo(Value::Null, &step),
+            vec![listed(&step, Value::Null, "committed")]
+        )
     );
     let assistant = fixture.the_assistant().await;
     fixture
@@ -4967,9 +5151,17 @@ async fn a_persons_click_runs_what_the_tree_names_nested_and_its_step_is_the_com
         .await
         .expect("the assistant writes what ana owns");
     let theirs = fixture.newest_step().await;
+    let assistants = || Value::text("ana-assistant");
     assert_eq!(
-        fixture.as_ana("kernel.history", "{}").await,
-        Ok(next_undo(Value::text("ana-assistant"), &theirs))
+        history().await,
+        (
+            next_undo(assistants(), &theirs),
+            vec![
+                listed(&theirs, assistants(), "committed"),
+                listed(&step, Value::Null, "committed")
+            ]
+        ),
+        "her assistant's step is named as theirs and listed first, hers after it"
     );
     fixture
         .undo()
@@ -4978,8 +5170,15 @@ async fn a_persons_click_runs_what_the_tree_names_nested_and_its_step_is_the_com
     fixture.undo().await.expect("her own step is undone");
     assert_eq!(held(&fixture.store, REFERENCE, "note/photo").await, None);
     assert_eq!(
-        fixture.as_ana("kernel.history", "{}").await,
-        Ok(r#"{"undo":null}"#.to_owned())
+        history().await,
+        (
+            Value::Null,
+            vec![
+                listed(&theirs, assistants(), "undone"),
+                listed(&step, Value::Null, "undone")
+            ]
+        ),
+        "nothing left to undo, and both steps listed as undone"
     );
 }
 

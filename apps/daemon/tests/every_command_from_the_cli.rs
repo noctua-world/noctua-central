@@ -408,6 +408,18 @@ const ROWS: &[Row] = &[
         ErrorCode::KernelSurfaceUnknown,
         Journaled::Failed("surface-unknown"),
     ),
+    // **Nothing on it to read a picture of**: a hash no surface shows is
+    // refused, so the read reaches no blob of the machine's.
+    ended(
+        "surfaces.image.read",
+        &[
+            "--blob",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+        Exit::NotFound,
+        ErrorCode::KernelImageNotShown,
+        Journaled::Failed("image-not-shown"),
+    ),
     ran("reference.context.read", A_NOTE),
     ran(
         "reference.log.write",

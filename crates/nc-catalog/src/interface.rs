@@ -48,12 +48,38 @@ pub enum Text {
     ConnectionOffline,
     /// The text `connection.online`.
     ConnectionOnline,
+    /// The text `help.not-drawn`.
+    HelpNotDrawn,
+    /// The text `history.barrier`.
+    HistoryBarrier,
+    /// The text `history.by-agent`.
+    HistoryByAgent,
+    /// The text `history.by-you`.
+    HistoryByYou,
+    /// The text `history.column.by`.
+    HistoryColumnBy,
+    /// The text `history.column.state`.
+    HistoryColumnState,
+    /// The text `history.column.step`.
+    HistoryColumnStep,
+    /// The text `history.column.undo`.
+    HistoryColumnUndo,
+    /// The text `history.done`.
+    HistoryDone,
+    /// The text `history.not-recorded`.
+    HistoryNotRecorded,
     /// The text `history.nothing-to-undo`.
     HistoryNothingToUndo,
+    /// The text `history.stops`.
+    HistoryStops,
     /// The text `history.undo-of-an-agent`.
     HistoryUndoOfAnAgent,
     /// The text `history.undo-takes-back`.
     HistoryUndoTakesBack,
+    /// The text `history.undone`.
+    HistoryUndone,
+    /// The text `history.unrecorded`.
+    HistoryUnrecorded,
     /// The text `leader.bind`.
     LeaderBind,
     /// The text `list.nothing-matches`.
@@ -66,6 +92,8 @@ pub enum Text {
     PageDev,
     /// The text `page.help`.
     PageHelp,
+    /// The text `page.history`.
+    PageHistory,
     /// The text `page.listed`.
     PageListed,
     /// The text `page.newest`.
@@ -157,15 +185,29 @@ impl Text {
         Self::ConfirmIrreversible,
         Self::ConnectionOffline,
         Self::ConnectionOnline,
+        Self::HelpNotDrawn,
+        Self::HistoryBarrier,
+        Self::HistoryByAgent,
+        Self::HistoryByYou,
+        Self::HistoryColumnBy,
+        Self::HistoryColumnState,
+        Self::HistoryColumnStep,
+        Self::HistoryColumnUndo,
+        Self::HistoryDone,
+        Self::HistoryNotRecorded,
         Self::HistoryNothingToUndo,
+        Self::HistoryStops,
         Self::HistoryUndoOfAnAgent,
         Self::HistoryUndoTakesBack,
+        Self::HistoryUndone,
+        Self::HistoryUnrecorded,
         Self::LeaderBind,
         Self::ListNothingMatches,
         Self::PageBack,
         Self::PageCategories,
         Self::PageDev,
         Self::PageHelp,
+        Self::PageHistory,
         Self::PageListed,
         Self::PageNewest,
         Self::PageNext,
@@ -224,15 +266,29 @@ impl Text {
             Self::ConfirmIrreversible => "confirm.irreversible",
             Self::ConnectionOffline => "connection.offline",
             Self::ConnectionOnline => "connection.online",
+            Self::HelpNotDrawn => "help.not-drawn",
+            Self::HistoryBarrier => "history.barrier",
+            Self::HistoryByAgent => "history.by-agent",
+            Self::HistoryByYou => "history.by-you",
+            Self::HistoryColumnBy => "history.column.by",
+            Self::HistoryColumnState => "history.column.state",
+            Self::HistoryColumnStep => "history.column.step",
+            Self::HistoryColumnUndo => "history.column.undo",
+            Self::HistoryDone => "history.done",
+            Self::HistoryNotRecorded => "history.not-recorded",
             Self::HistoryNothingToUndo => "history.nothing-to-undo",
+            Self::HistoryStops => "history.stops",
             Self::HistoryUndoOfAnAgent => "history.undo-of-an-agent",
             Self::HistoryUndoTakesBack => "history.undo-takes-back",
+            Self::HistoryUndone => "history.undone",
+            Self::HistoryUnrecorded => "history.unrecorded",
             Self::LeaderBind => "leader.bind",
             Self::ListNothingMatches => "list.nothing-matches",
             Self::PageBack => "page.back",
             Self::PageCategories => "page.categories",
             Self::PageDev => "page.dev",
             Self::PageHelp => "page.help",
+            Self::PageHistory => "page.history",
             Self::PageListed => "page.listed",
             Self::PageNewest => "page.newest",
             Self::PageNext => "page.next",
@@ -292,15 +348,29 @@ impl Text {
             Self::ConfirmIrreversible => "interface.confirm.irreversible",
             Self::ConnectionOffline => "interface.connection.offline",
             Self::ConnectionOnline => "interface.connection.online",
+            Self::HelpNotDrawn => "interface.help.not-drawn",
+            Self::HistoryBarrier => "interface.history.barrier",
+            Self::HistoryByAgent => "interface.history.by-agent",
+            Self::HistoryByYou => "interface.history.by-you",
+            Self::HistoryColumnBy => "interface.history.column.by",
+            Self::HistoryColumnState => "interface.history.column.state",
+            Self::HistoryColumnStep => "interface.history.column.step",
+            Self::HistoryColumnUndo => "interface.history.column.undo",
+            Self::HistoryDone => "interface.history.done",
+            Self::HistoryNotRecorded => "interface.history.not-recorded",
             Self::HistoryNothingToUndo => "interface.history.nothing-to-undo",
+            Self::HistoryStops => "interface.history.stops",
             Self::HistoryUndoOfAnAgent => "interface.history.undo-of-an-agent",
             Self::HistoryUndoTakesBack => "interface.history.undo-takes-back",
+            Self::HistoryUndone => "interface.history.undone",
+            Self::HistoryUnrecorded => "interface.history.unrecorded",
             Self::LeaderBind => "interface.leader.bind",
             Self::ListNothingMatches => "interface.list.nothing-matches",
             Self::PageBack => "interface.page.back",
             Self::PageCategories => "interface.page.categories",
             Self::PageDev => "interface.page.dev",
             Self::PageHelp => "interface.page.help",
+            Self::PageHistory => "interface.page.history",
             Self::PageListed => "interface.page.listed",
             Self::PageNewest => "interface.page.newest",
             Self::PageNext => "interface.page.next",
@@ -362,15 +432,29 @@ impl Text {
             Self::ConfirmIrreversible => &[],
             Self::ConnectionOffline => &[],
             Self::ConnectionOnline => &[],
+            Self::HelpNotDrawn => &[],
+            Self::HistoryBarrier => &[],
+            Self::HistoryByAgent => &["agent"],
+            Self::HistoryByYou => &[],
+            Self::HistoryColumnBy => &[],
+            Self::HistoryColumnState => &[],
+            Self::HistoryColumnStep => &[],
+            Self::HistoryColumnUndo => &[],
+            Self::HistoryDone => &[],
+            Self::HistoryNotRecorded => &[],
             Self::HistoryNothingToUndo => &[],
+            Self::HistoryStops => &[],
             Self::HistoryUndoOfAnAgent => &["step", "agent"],
             Self::HistoryUndoTakesBack => &["step"],
+            Self::HistoryUndone => &[],
+            Self::HistoryUnrecorded => &[],
             Self::LeaderBind => &["chord", "command"],
             Self::ListNothingMatches => &[],
             Self::PageBack => &[],
             Self::PageCategories => &[],
             Self::PageDev => &[],
             Self::PageHelp => &[],
+            Self::PageHistory => &[],
             Self::PageListed => &["shown", "found"],
             Self::PageNewest => &[],
             Self::PageNext => &[],
@@ -460,14 +544,53 @@ impl Text {
             Self::ConnectionOnline => {
                 "The modeline's connection state, spoken for its glyph, while the realm's server is reached."
             }
+            Self::HelpNotDrawn => {
+                "A help page for an entry's manual text written in Typst, which the window does not draw."
+            }
+            Self::HistoryBarrier => {
+                "The page of the person's steps, under the step the next undo takes back, when that step reached outside this device."
+            }
+            Self::HistoryByAgent => {
+                "The page of the person's steps, in the column of who made a step, for a step one of the person's agents made."
+            }
+            Self::HistoryByYou => {
+                "The page of the person's steps, in the column of who made a step, for a step the person made."
+            }
+            Self::HistoryColumnBy => {
+                "The page of the person's steps, heading the column that says who made each step."
+            }
+            Self::HistoryColumnState => {
+                "The page of the person's steps, heading the column that says whether each step stands or was undone."
+            }
+            Self::HistoryColumnStep => {
+                "The page of the person's steps, heading the column that names each step."
+            }
+            Self::HistoryColumnUndo => {
+                "The page of the person's steps, heading the column that says where an undo stops or refuses a step."
+            }
+            Self::HistoryDone => {
+                "The page of the person's steps, in the column of a step's state, for a step that stands."
+            }
+            Self::HistoryNotRecorded => {
+                "The page of the person's steps, in the undo column, for a step the activity history does not record as done."
+            }
             Self::HistoryNothingToUndo => {
                 "The info line, when the person's history holds no step an undo could take back."
+            }
+            Self::HistoryStops => {
+                "The page of the person's steps, in the undo column, for a step that reached outside this device, where an undo stops."
             }
             Self::HistoryUndoOfAnAgent => {
                 "The info line, naming a step the next undo takes back that an agent made."
             }
             Self::HistoryUndoTakesBack => {
                 "The info line, naming the step the next undo takes back before it is undone."
+            }
+            Self::HistoryUndone => {
+                "The page of the person's steps, in the column of a step's state, for a step an undo took back."
+            }
+            Self::HistoryUnrecorded => {
+                "The page of the person's steps, under the step the next undo takes back, when the activity history does not record it as done."
             }
             Self::LeaderBind => {
                 "The info line, where a Wayland compositor's own binding delivers the Leader."
@@ -486,6 +609,9 @@ impl Text {
             }
             Self::PageHelp => {
                 "The help list's heading and its list's name, above every page help shows."
+            }
+            Self::PageHistory => {
+                "The heading of the page of the person's steps, among the dev pages, and its row in the dev list."
             }
             Self::PageListed => {
                 "The registries page, under its heading, and a shortcut setting's list of commands a binding is added for, under its name, while the prompt's text finds more than the list holds at once: how many it lists, and how many it found."

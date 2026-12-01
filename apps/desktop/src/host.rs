@@ -1022,6 +1022,11 @@ pub enum Arrived {
     Settled(u64, bool),
     /// What `surfaces.read` came to for the surface it names.
     Surface(String, Surfaced),
+    /// The page asked for the picture of a blob, by its hash.
+    Image(crate::assets::Imaging),
+    /// What `surfaces.image.read` came to for a blob: its picture, or none
+    /// where it was refused or no daemon answered.
+    Imaged(String, Option<crate::assets::Picture>),
     /// What a read a settings or a dev page shows came to, for the page of
     /// that identifier drawn in that place: answered, refused, or none where
     /// no daemon answered.
@@ -1397,14 +1402,30 @@ pub fn open(
     let origin = crate::assets::origin();
     let allowed = origin.clone();
     let mut kept = nc_platform::webview::Kept::in_folder(profile);
+    let images = proxy.clone();
     let mut builder = wry::WebViewBuilder::new_with_attributes(attributes(&mut kept))
-        .with_custom_protocol(crate::assets::SCHEME.to_owned(), move |_, request| {
-            crate::assets::response(crate::assets::answer(
-                request.method().as_str(),
-                request.uri().path(),
-                &document,
-            ))
-        })
+        .with_asynchronous_custom_protocol(
+            crate::assets::SCHEME.to_owned(),
+            move |_, request, responder| {
+                let (method, path) = (request.method().as_str(), request.uri().path());
+                // **A picture a surface shows is the daemon's to answer**: the
+                // request waits on the loop, which asks for it as the person;
+                // one the loop never takes is answered 404 as it is dropped.
+                if method == "GET"
+                    && let Some(hash) = crate::assets::blob_of(path)
+                {
+                    let imaging = crate::assets::Imaging::new(hash, move |response| {
+                        responder.respond(response);
+                    });
+                    // A loop that has ended has no use for it.
+                    let _ = images.send_event(Arrived::Image(imaging));
+                    return;
+                }
+                responder.respond(crate::assets::response(crate::assets::answer(
+                    method, path, &document,
+                )));
+            },
+        )
         .with_url(origin)
         .with_navigation_handler(move |address| within(&allowed, &address))
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
@@ -2429,6 +2450,9 @@ pub enum Ask {
     /// `surfaces.read` for the surface of this identifier, which a page the
     /// window draws shows.
     Surface(String),
+    /// `surfaces.image.read` for the blob of this hash, whose picture the
+    /// page asked for.
+    Image(String),
     /// The read a settings or a dev page shows, for the page of that
     /// identifier drawn in that place (`crate::pages::read_of`).
     Read {
@@ -2453,6 +2477,7 @@ impl Ask {
             Self::Close(_) => Some("window.close"),
             Self::Held(_) => Some(HELD_READ),
             Self::Surface(_) => Some(SURFACE_READ),
+            Self::Image(_) => Some(crate::assets::IMAGE_READ),
             Self::Dispatch { command, .. } | Self::Read { command, .. } => Some(command),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
@@ -2476,6 +2501,10 @@ impl Ask {
             Self::Surface(surface) => Some(nc_canon::Value::object([(
                 "surface",
                 nc_canon::Value::text(surface.as_str()),
+            )])),
+            Self::Image(blob) => Some(nc_canon::Value::object([(
+                "blob",
+                nc_canon::Value::text(blob.as_str()),
             )])),
             Self::Dispatch { arguments, .. } | Self::Read { arguments, .. } => {
                 Some(arguments.clone())
@@ -2854,6 +2883,7 @@ async fn asks_in_turn(
                 };
                 let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
             }
+            Ask::Image(blob) => image_asked(&mut asker, proxy, blob).await,
             Ask::Read {
                 place,
                 page,
@@ -2905,6 +2935,24 @@ async fn asks_in_turn(
             let _ = proxy.send_event(Arrived::Standing(standing));
         }
     }
+}
+
+/// The picture of `blob`, asked of the daemon `asker` reaches by
+/// `surfaces.image.read`, sent to the loop through `proxy`: none where it was
+/// refused, answered in any other shape, or no daemon answered.
+async fn image_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>, blob: String) {
+    let read = Ask::Image(blob.clone());
+    let picture = match (read.command(), read.arguments()) {
+        (Some(command), Some(args)) => asker
+            .dispatch(command, args)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .as_ref()
+            .and_then(crate::assets::picture_of),
+        _ => None,
+    };
+    let _ = proxy.send_event(Arrived::Imaged(blob, picture));
 }
 
 /// The registry, asked of the daemon `asker` reaches in each locale, sent to
@@ -3690,6 +3738,10 @@ struct Running<'said> {
     /// How many times what the surfaces show had moved when each surface a
     /// page of the window shows was read, by its identifier.
     surfaces_read: std::collections::BTreeMap<String, Option<u64>>,
+    /// The page's requests for a picture waiting for the daemon's answer, by
+    /// the blob's hash: one `surfaces.image.read` asked for each hash however
+    /// many wait on it, and every one answered by what it came to.
+    images: std::collections::BTreeMap<String, Vec<crate::assets::Imaging>>,
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
@@ -3768,6 +3820,39 @@ impl Running<'_> {
     /// Sends `ask` to the asking thread, which outlives the loop.
     fn ask(&self, ask: Ask) {
         let _ = self.asks.send(ask);
+    }
+
+    /// What reached the loop of what the surfaces show: what `surfaces.read`
+    /// came to for a surface, and what came of a picture ([`Self::pictures`]).
+    fn of_the_surfaces(&mut self, opened: &mut Opened, arrived: Arrived) {
+        match arrived {
+            Arrived::Surface(surface, surfaced) => self.surfaced(opened, surface, surfaced),
+            pictured => self.pictures(pictured),
+        }
+    }
+
+    /// What reached the loop of a picture: the page's request for one, held
+    /// until the daemon answers for its blob, which is asked once whatever
+    /// else waits on it; and what the daemon came to for a blob, which
+    /// answers every request waiting on it.
+    fn pictures(&mut self, arrived: Arrived) {
+        match arrived {
+            Arrived::Image(imaging) => {
+                let blob = imaging.hash.clone();
+                let waiting = self.images.entry(blob.clone()).or_default();
+                let first = waiting.is_empty();
+                waiting.push(imaging);
+                if first {
+                    self.ask(Ask::Image(blob));
+                }
+            }
+            Arrived::Imaged(blob, picture) => {
+                for imaging in self.images.remove(&blob).unwrap_or_default() {
+                    imaging.served(picture.as_ref());
+                }
+            }
+            _ => {}
+        }
     }
 
     /// `command` with `arguments`, run as the person; once it ran, the prompt
@@ -4990,9 +5075,9 @@ impl Running<'_> {
                 Said::FirstFrame(_) | Said::Settled(_) | Said::Exercised(_) => {}
                 other => self.heard(opened, other),
             },
-            Event::UserEvent(Arrived::Surface(surface, surfaced)) => {
-                self.surfaced(opened, surface, surfaced);
-            }
+            Event::UserEvent(
+                arrived @ (Arrived::Surface(..) | Arrived::Image(_) | Arrived::Imaged(..)),
+            ) => self.of_the_surfaces(opened, arrived),
             Event::UserEvent(Arrived::Read {
                 place,
                 page,
@@ -5236,6 +5321,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         viewport: None,
         surfaces: std::collections::BTreeMap::new(),
         surfaces_read: std::collections::BTreeMap::new(),
+        images: std::collections::BTreeMap::new(),
         witness,
         bench: benched.then_some(Framing::Nothing),
         system_locale,

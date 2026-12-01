@@ -2750,6 +2750,7 @@ fn the_kernels_limits_are_the_ones_the_registry_declares() {
     assert_eq!(generated.ui_tree_nodes, declared.ui_tree_nodes);
     assert_eq!(generated.ui_tree_depth, declared.ui_tree_depth);
     assert_eq!(generated.ui_text_bytes, declared.ui_text_bytes);
+    assert_eq!(generated.ui_image_bytes, declared.ui_image_bytes);
     assert_eq!(generated.log_ring_lines, declared.log_ring_lines);
     assert_eq!(generated.log_line_bytes, declared.log_line_bytes);
     assert_eq!(generated.undo_history, declared.undo_history);
@@ -2769,7 +2770,7 @@ fn the_kernels_limits_are_the_ones_the_registry_declares() {
     // written out above and never published.
     assert_eq!(
         declared.each().len(),
-        58,
+        59,
         "a kernel limit was added or lost"
     );
 }

@@ -135,7 +135,10 @@ async fn a_committed_unit_is_read_back_whole() {
     let scratch = Scratch::new("whole");
     let store = LocalStore::open(&scratch.profile()).await.expect("opens");
     let first = UnitRecord {
-        notes: vec![r#"{"authorized":"note.put"}"#.to_owned()],
+        notes: vec![
+            r#"{"authorized":"note.put"}"#.to_owned(),
+            r#"{"authorized":"note.get"}"#.to_owned(),
+        ],
         blobs: vec![BlobCreated {
             hash: hash('a'),
             size: 12,
@@ -211,6 +214,11 @@ async fn a_committed_unit_is_read_back_whole() {
     assert_eq!(b.after, None, "a deleted key's after image is absent");
     let first_detail = store.unit(unit(1)).await.expect("reads").expect("held");
     assert_eq!(first_detail.notes, first.notes);
+    assert!(first.notes.len() > 1, "the unit notes more than one thing");
+    for (at, notes) in [(1, &first.notes), (2, &second.notes), (99, &Vec::new())] {
+        let read = store.notes(unit(at)).await.expect("reads");
+        assert_eq!(&read, notes, "unit {at}'s notes, read alone, in its order");
+    }
     assert_eq!(
         first_detail.images.len(),
         3,

@@ -376,13 +376,13 @@ In `pt-BR`:
 In `en`:
 
 ```json
-{"name":"kernel_history","description":"Name the step your next undo takes back, and whether an agent took it.\n\nShows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It changes nothing.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}
+{"name":"kernel_history","description":"Name the step your next undo takes back, and whether an agent took it.\n\nShows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It also lists every step an undo can reach, newest first, each with who took it, whether it was undone, and whether the activity history records it as done, since undo refuses a step it does not. It changes nothing.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}
 ```
 
 In `pt-BR`:
 
 ```json
-{"name":"kernel_history","description":"Dizer qual passo o seu próximo desfazer desfaz, e se um agente o deu.\n\nMostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Não altera nada.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}
+{"name":"kernel_history","description":"Dizer qual passo o seu próximo desfazer desfaz, e se um agente o deu.\n\nMostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Também lista cada passo que um desfazer alcança, do mais novo ao mais antigo, cada um com quem o deu, se foi desfeito e se o histórico de atividades o registra como feito, já que o desfazer recusa um passo que ele não registra. Não altera nada.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}
 ```
 
 ## `kernel.redo`
@@ -1027,6 +1027,20 @@ In `pt-BR`:
 
 ```json
 {"name":"surfaces_activate","description":"Executar o que um botão ou chave de uma superfície executa, como um clique.\n\nFaz o que clicar em um botão ou chave de uma superfície faz: executa a ação que a própria superfície indica, com o que você digitou nos campos que ela usa, e nada que você mesmo indique. Algo desenhado por um agente nunca é executado assim, pois rodaria com a sua autoridade. O que ele executa é decidido e registrado como si mesmo, e desfazer o trata como um passo daquele comando.","inputSchema":{"type":"object","properties":{"surface":{"type":"string","minLength":1,"maxLength":64},"node":{"type":"string","maxLength":512},"inputs":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"value":{"type":"string","maxLength":4096}},"required":["name","value"],"additionalProperties":false},"maxItems":2000}},"required":["surface","node"],"additionalProperties":false},"annotations":{"readOnlyHint":false}}
+```
+
+## `surfaces.image.read`
+
+In `en`:
+
+```json
+{"name":"surfaces_image_read","description":"Read the picture a surface open now shows, by the hash of its file.\n\nReads the file a picture on a surface open now is drawn from, named by its hash, with the kind of picture it is: PNG, JPEG, GIF or WebP. A hash no surface shows is refused, so it reads no other file on this computer, and so is a picture too large to draw or of another kind. It changes nothing.","inputSchema":{"type":"object","properties":{"blob":{"type":"string","minLength":64,"maxLength":64}},"required":["blob"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
+```
+
+In `pt-BR`:
+
+```json
+{"name":"surfaces_image_read","description":"Ler a imagem que uma superfície aberta mostra, pelo hash do seu arquivo.\n\nLê o arquivo de que uma imagem numa superfície aberta agora é desenhada, indicado pelo seu hash, com o tipo de imagem que ele é: PNG, JPEG, GIF ou WebP. Um hash que nenhuma superfície mostra é recusado, então ela não lê nenhum outro arquivo deste computador, e o mesmo vale para uma imagem grande demais para desenhar ou de outro tipo. Não altera nada.","inputSchema":{"type":"object","properties":{"blob":{"type":"string","minLength":64,"maxLength":64}},"required":["blob"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}
 ```
 
 ## `surfaces.list`

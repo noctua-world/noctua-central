@@ -1268,12 +1268,33 @@ mutating = true
 args_schema = """
 {"type":"object","properties":{"surface":{"type":"string","minLength":1,"maxLength":64},"node":{"type":"string","maxLength":512},"inputs":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"value":{"type":"string","maxLength":4096}},"required":["name","value"],"additionalProperties":false},"maxItems":2000}},"required":["surface","node"],"additionalProperties":false}"""
 
+# A picture a surface shows (`NOCTUA.md §11.6`, `§12.1`): the bytes of the blob
+# an `image` node of a tree the kernel keeps names, read for the person's
+# window, which draws it — and no other blob, so the read is no door to the
+# machine's blobs. A closed set of kinds, read off the bytes, no larger than
+# `[kernel] ui_image_bytes`, answered in hex inside one payload. A read on
+# `Feature::"interface"`, as the surfaces themselves are.
+[[command]]
+name = "surfaces.image.read"
+title = "command.surfaces.image.read.title"
+description = "command.surfaces.image.read.description"
+paragraph = "command.surfaces.image.read.paragraph"
+tags = "command.surfaces.image.read.tags"
+action = "Read"
+resource_selector = "feature:interface"
+reversibility = "read"
+mutating = false
+args_schema = """
+{"type":"object","properties":{"blob":{"type":"string","minLength":64,"maxLength":64}},"required":["blob"],"additionalProperties":false}"""
+
 # The history as a person is shown it before an undo (`NOCTUA.md §11.5`): the
 # step their next `kernel.undo` takes back — its label, when it was kept,
 # whether undo stops at it, and the agent whose call tree kept it when an agent
 # did, since an agent's steps join its person's history and have no bound of
-# their own. A read on `Feature::"interface"`: the person's own history, shown
-# by their interface, and nothing of the realm's.
+# their own — and every step an undo can reach, each with whether it stands
+# or was undone and whether the journal records its unit as kept. A read on
+# `Feature::"interface"`: the person's own history, shown by their interface,
+# and nothing of the realm's.
 [[command]]
 name = "kernel.history"
 title = "command.kernel.history.title"

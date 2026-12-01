@@ -22,7 +22,7 @@
 //! | `toggle` | `Switch`, on where the node is checked |
 //! | `input` | `Input`, or `NumberInput` for an integer and `Textarea` for several lines, with its value and its bound |
 //! | `list` | `List`, an item for each of its nodes — or, holding none, its `empty` text, quieter |
-//! | `image` | its `alt` text, quieter |
+//! | `image` | `Image`, its picture asked for by its blob's hash through the window's own protocol (`crate::assets::blob_of`) and its `alt` the words that stand in for it |
 //! | `divider` | `Divider` |
 //!
 //! **Every text is the plugin's, and is drawn as text** (§11.6): what a
@@ -65,8 +65,13 @@
 //! — never the command it runs — so a refusal, the one for a tree an agent
 //! rendered among them, is said on the info line as any command's is.
 //!
-//! **Not drawn yet**, and why: an image's picture, since no blob reaches the
-//! webview, so its `alt` stands in for it.
+//! **A picture is asked for, never handed over**: an `image` is the design
+//! system's `Image` whose source is `blob/<hash>` under the document's root,
+//! which the window answers by `surfaces.image.read` asked of the daemon as
+//! the person — a blob only a tree the kernel keeps shows, of a closed set of
+//! kinds and bounded — so the page names no address and no file, and a
+//! picture refused or not on this machine is a broken picture its `alt`
+//! stands in for (`crate::assets::Imaging`).
 
 use std::collections::BTreeMap;
 
@@ -1048,8 +1053,13 @@ fn Drawn(node: Node, surface: String) -> Element {
                 }
             }
         }
-        Node::Image { alt, .. } => rsx! {
-            Paragraph { tone: ParagraphTone::Muted, "{alt}" }
+        Node::Image { blob, alt } => rsx! {
+            noctua_design::Image {
+                src: format!("{}{blob}", crate::assets::BLOB),
+                alt,
+                fit: noctua_design::ImageFit::Contain,
+                loading: noctua_design::ImageLoading::Eager,
+            }
         },
         Node::Divider => rsx! {
             Divider {}
@@ -1328,7 +1338,8 @@ pub(crate) mod tests {
             ("<button class=\"nd-button\"", 1),
             ("<button class=\"nd-switch\"", 1),
             (">Nothing yet</p>", 1),
-            (">A picture</p>", 1),
+            ("<img class=\"nd-image nd-image-media\"", 1),
+            ("alt=\"A picture\"", 1),
         ] {
             assert_eq!(written.matches(root).count(), count, "{root} in {written}");
         }
@@ -1341,7 +1352,14 @@ pub(crate) mod tests {
             !written.contains("<ul"),
             "an empty list draws its text: {written}"
         );
-        assert!(!written.contains("<img"), "no picture is loaded: {written}");
+        assert!(
+            written.contains(&format!(
+                "src=\"{}{}\"",
+                crate::assets::BLOB,
+                "0".repeat(64)
+            )),
+            "the picture is asked of the window by its blob's hash: {written}"
+        );
     }
 
     /// Each tree a window does not read, where it is refused, and what the
@@ -1863,9 +1881,14 @@ pub(crate) mod tests {
         )
         .expect("read");
         let written = markup(&view);
-        for element in ["<script", "<img", "<b>", "onerror=\""] {
+        for element in ["<script", "<img src=x", "<b>", "onerror=\""] {
             assert!(!written.contains(element), "{element} in {written}");
         }
+        assert_eq!(
+            written.matches("<img").count(),
+            1,
+            "the image's own picture, and no element of the plugin's: {written}"
+        );
         assert!(
             written
                 .matches("&#60;script&#62;alert(1)&#60;/script&#62;")
@@ -1877,6 +1900,37 @@ pub(crate) mod tests {
             written.contains("aria-label=\"&#60;b&#62;&#34;Notes&#34;&#60;/b&#62;\""),
             "{written}"
         );
+    }
+
+    /// An image is the design system's picture, asked for by its blob's hash
+    /// under the document's root — the path the window answers
+    /// (`crate::assets::blob_of`) — with its `alt` the words that stand in
+    /// for it, and no address of anywhere else.
+    #[test]
+    fn an_image_is_the_picture_its_blob_holds_asked_of_the_window() {
+        let hash = "ab".repeat(32);
+        let tree = format!(r#"{{"node":"image","blob":"{hash}","alt":"A dot"}}"#);
+        let view = View::read(
+            "surface-1",
+            "Notes",
+            Some(&nc_canon::parse(&tree).expect("a tree")),
+        )
+        .expect("read");
+        let written = markup(&view);
+        let source = format!("{}{hash}", crate::assets::BLOB);
+        assert!(
+            written.contains(&format!("src=\"{source}\"")) && written.contains("alt=\"A dot\""),
+            "{written}"
+        );
+        assert_eq!(
+            crate::assets::blob_of(&format!("/{source}")),
+            Some(hash.as_str())
+        );
+        assert!(
+            written.contains("nd-image"),
+            "the design system's Image: {written}"
+        );
+        assert!(!written.contains("://"), "no address: {written}");
     }
 
     /// A text keeps every line break it holds, and is drawn in its tone:

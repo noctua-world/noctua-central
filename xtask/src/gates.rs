@@ -4578,18 +4578,24 @@ pub(crate) const ASSERTED_STATEMENTS: [Asserted; 9] = [
     // through `identifier` too, and `key` again. The count a reader is shown
     // (`rows`) names `quoted` alone, and the end of a dense table's key
     // (`rows_to_the_end`) `quoted` and `column`, the key's name put through
-    // `identifier` as well, both from the catalog.
+    // `identifier` as well, both from the catalog. The owner holding the most
+    // rows (`largest`) names `quoted`, and `owners` and `grouped`, each the
+    // owner's columns put through `identifier` and named through the table's
+    // alias — the columns a `&'static` list of the kernel's names.
     Asserted {
         file: "crates/nc-prune/src/sqlite.rs",
-        calls: 4,
-        from: &["column", "key", "ordered", "quoted", "unheld"],
+        calls: 5,
+        from: &[
+            "column", "grouped", "key", "ordered", "owners", "quoted", "unheld",
+        ],
     },
     // The decision point's schemas, one per test, each named from a literal,
     // the process id and the test's own word, dropped and created in one loop
-    // over the two statements.
+    // over the two statements; and what the limits' test plants in the local
+    // database, each statement written out by the test itself.
     Asserted {
         file: "crates/nc-kernel/tests/the_decision_point.rs",
-        calls: 1,
+        calls: 2,
         from: &["statement"],
     },
     // The local journal's PostgreSQL leg, the same shape: one schema per

@@ -160,6 +160,8 @@ Every error this platform declares. A code is **append-only**: it identifies one
 | `NC-KERN-0035` | warning | no | yes | none | A node of a surface was activated whose tree an agent's call tree rendered, and nothing it names is run for the person | That was drawn by an agent acting for you, so Noctua did not run it as you. Nothing was done. | Isso foi desenhado por um agente agindo por você, então o Noctua não o executou como você. Nada foi feito. |
 | `NC-KERN-0036` | warning | no | yes | none | A command of the surfaces named a surface that is not open, that shows no tree yet, or a node its tree does not hold | That is not shown on any surface open now, so nothing was done. | Isso não aparece em nenhuma superfície aberta agora, então nada foi feito. |
 | `NC-KERN-0037` | warning | no | yes | none | A node of a surface was activated that runs nothing, is disabled, or was given an input it does not bind or cannot read | That part of the surface does not run anything with what was given, so nothing was done. | Essa parte da superfície não executa nada com o que foi dado, então nada foi feito. |
+| `NC-KERN-0038` | warning | no | yes | none | A picture was asked for that no surface open now shows | No surface open now shows that picture, so it was not read. | Nenhuma superfície aberta agora mostra essa imagem, então ela não foi lida. |
+| `NC-KERN-0039` | warning | no | yes | none | A picture a surface shows is larger than a window draws, or of a kind it does not draw | That picture is too large, or of a kind this window does not draw. | Essa imagem é grande demais, ou de um tipo que esta janela não desenha. |
 | `NC-LOG-0001` | warning | yes | not yet — the number is held | none | The central log store did not accept a batch | Diagnostics are not being recorded right now. Everything else works normally. | Os diagnósticos não estão sendo registrados agora. Todo o resto funciona normalmente. |
 | `NC-LOG-0002` | warning | no | not yet — the number is held | none | Log events were dropped because the queue was full | Some diagnostics were skipped because too many arrived at once. Everything else works normally. | Alguns diagnósticos foram deixados de lado porque chegaram muitos de uma vez. Todo o resto funciona normalmente. |
 | `NC-PLUG-0001` | warning | no | yes | none | A plugin called a host function of a capability its manifest was not granted | A part of Noctua asked for something it is not allowed to use, and was refused. | Uma parte do Noctua pediu algo que não tem permissão de usar e foi recusada. |
@@ -223,7 +225,7 @@ An area with no codes is a reservation: the prefix is spoken for and the subsyst
 | `IDS` | 9 | Identifiers: Snowflake, the machine flake, file names |
 | `IPC` | 17 | The IPC channel a daemon is reached through: its endpoint, its frames, the handshake that proves both ends, and the heartbeat (§11.1) |
 | `JRNL` | 10 | The command journal and its hash chain |
-| `KERN` | 37 | The local kernel and command dispatch |
+| `KERN` | 39 | The local kernel and command dispatch |
 | `LOG` | 2 | The central log and its shipper |
 | `P2P` | none yet | Peer-to-peer transport and availability |
 | `PLUG` | 29 | The WASM plugin host |

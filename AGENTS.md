@@ -770,6 +770,7 @@ fails a gate a minute or two later.
 | a call the kernel asks of the journal store | `nc_journal::Store` in `crates/nc-journal/src/lib.rs` | a **required** method — one provided over `from(0)` would be the slow path, and the blind spot of a row that does not decode, inherited in silence — answered in the same change by all three stores: `InMemory` (`memory.rs`, the specification), `Postgres` (`postgres.rs`, one statement over the columns that bracket a unit, and nothing decoded but the unit each open one names) and `nc_local::LocalJournal` (`crates/nc-local/src/journal.rs`, every statement in that crate), and by every test store that implements the trait — `unit.rs`, `tampering.rs` and the kernel suites' wrappers. Its `# Errors` section names what each implementation builds (`every_errors_section_names_what_its_body_builds`, whose count of sections is written down), the shared scripts of `crates/nc-journal/tests/in_postgres.rs` ask it of the two stores in that crate, and `crates/nc-local/tests/the_local_journal.rs` holds the local journal's transcript to both, over written scripts and generated ones |
 | a call the kernel asks of the blobs | `BlobStore` in `crates/nc-kernel/src/blobs.rs` | the same method on `DirectoryBlobs` first — the one a daemon keeps a person's files in — then on `MemoryBlobs` beside it, which `the_two_stores_answer_one_script_alike` holds to one script; the trait is asynchronous because the disk may not answer, so a host function that calls it goes through `supervisor::in_time` like any other that waits, and a writer is moved into a write and handed back, so one a deadline abandons takes its writing with it. What a blob is to the decision point — which unit made it, whether one still holds it — is the store's, in `nc_local`'s `blobs` table, never the blob store's |
 | a kind of node a surface shows | `KINDS` in `crates/nc-kernel/src/ui.rs` | the table in that module's header is what a plugin author reads, and changes in the same edit; the kind's keys are a row of `KINDS`, a key holding a person's text is in `TEXTS` and a closed choice in `CHOICES`, so every text of every kind is held to the same bound and characters; and a test in that file keeps a tree of the new kind and refuses each rule it is held to, and a kind a person activates — whose `command` and `args` `surfaces.activate` reads from the kept tree — is a row of `ACTIVE` there too, with a case in `what_a_node_does_not_run_and_what_names_no_node_are_refused` for a node of another kind holding a `command`; **and the desktop's renderer draws it**: a variant of `Kind` in `apps/desktop/src/surface.rs`, in its `ALL`, with the keys it holds and may hold, its reading in `Reading::node` and its drawing in `Drawn`, by a component of the design system's — a word of a closed choice a variant of that choice's `Choice` there — since `every_kind_the_kernel_keeps_is_one_the_window_draws` reads `KINDS` and `CHOICES` from the kernel's file and fails until the window's tables are the kernel's, and a tree holding a kind the window does not read is refused whole; a control is found in the page by its surface and its node's pointer (`hook`), never by the command it runs, which the window neither keeps nor writes |
+| a kind of picture a surface's image is drawn as | `PICTURES` in `crates/nc-kernel/src/ui.rs` — its type, the bytes it opens with and where — and `PICTURES` in `apps/desktop/src/assets.rs` | both, since the window serves no type it does not list whatever the daemon answers: `a_pictures_kind_is_read_off_its_first_bytes_from_a_closed_set` holds the first and `a_picture_is_read_from_the_daemons_answer_and_nothing_else_is` the second. Never a kind that may run a script — SVG — and never one read off a name |
 | a name the system sees | a field of `Layout` in `crates/nc-channel/src/lib.rs`, derived in `layout` and in the table of that crate's header | a line of `parts` in `crates/nc-channel/tests/the_names_are_disjoint.rs`, which destructures `Layout` without `..` and does not compile until the field is read — what it reads is held apart from every other install's name, case-folded; a name the whole machine shares carries the user and is a row of `MACHINE_WIDE` there too, unless it is a checkout's stack's, which is the checkout's; its spelling is written out in `each_name_is_spelled_as_the_crate_header_writes_it`; a relocated install's must carry its namespace and lie under its root, or be `None` as the update feed and the stack are; and nothing outside the crate spells one — `cargo xtask dev` names its stack's project and binds its ports through `Checkout::stack`, and `POSTGRES_PORT` or `LOGS_PORT` only moves a port |
 | a restorer's shape | its generator in `crates/nc-platform/src/service.rs` — `systemd_unit`, `launchd_plist` or `task_xml` — and the table of restorers in that module's header | the generator's text is written out whole in the module's tests, and every character its format reads specially is escaped there or refused when the service is described; what each restorer does is measured, not assumed, so a change to one is measured again on its system's runner by the scratch services in `with_the_manager` in the same file — the test binary registered under this checkout's test prefix, killed, and read back through the manager's own counters — and `NOCTUA.md §17.3` says what each system's restorer is |
 | a way a system reads the keyboard layout's labels, or a change to one | `crates/nc-platform/src/keyboard.rs` for what is decided — which key prints a character (`prints`), what a system's answer is as a label (`label_of`), what a session that tells no layout is answered — and the system's half for the call alone: `x11.rs` (`session::labels`, over the Leader's own client), `windows.rs` and `macos.rs` (`layout_texts`) | the halves decide nothing, as the Leader's halves decide nothing: a decision is a function of `keyboard.rs` or `x11.rs` with its unit test and its operator in `xtask/mutants.py`; **a legacy keysym is a row of `LEGACY_KEYSYMS` copied from xorgproto's `keysymdef.h`, never from memory**, its approximate mappings left out; and **macOS reads its input sources on the main thread alone**, so the desktop asks on its event loop's thread, every system's, and `nc-platform`'s suite stands aside there by `nc_platform::system::A_TEST_THREAD_READS_THE_LAYOUT`, a row of `ANNOUNCES_WHAT_THE_SYSTEM_LACKS` and `THE_SUITES_A_SYSTEM_STANDS_ASIDE` in `xtask/src/check.rs`, while `apps/desktop/tests/the_window_draws_its_pages.rs` sets a key anew on its display (`Display::map_key`) and reads the window's labels off its witness (`labelled`). The desktop holds the labels in its `Keymap` (`apps/desktop/src/keys.rs`), reads them again only where keys come to be shown (`relabelled` in `apps/desktop/src/host.rs`), and tells the page them for the design system's capture (`navigator.keyboard.getLayoutMap`, `SCRIPT` in `apps/desktop/src/page.rs`) |
@@ -6303,7 +6304,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   which no test here presses, and begin no reveal — and a keyboard on the prompt line is
   one tap from the leader menu all the same, the line being open around it. `footer.hide` under `always` changes the state's flag and nothing a
   person sees. A setting set is no step, so nothing undoes one; and the appearance is the
-  mode alone — the palette stays the design system's default.
+  mode alone — the palette stays the design system's default, since neither
+  `NOCTUA.md §9.6` nor §12.15 makes a palette a person's choice.
 - **The interface's own texts, where nothing says them yet.** `catalog/interface.toml`
   holds every word the desktop says that is no command's and no error's, in both
   locales, and the desktop says each by its handle (`apps/desktop/src/text.rs`): the
@@ -6490,9 +6492,20 @@ rather than anything decided for the project, and each is a maintainer's to reop
   reads a tree's shape strictly — its kinds, its keys, the type and the closed choices of
   each value, and the kernel's count of nodes and depth — and takes the kernel's
   judgement of the rest: a text's bytes and the characters it may hold, an input's name
-  once in a tree, a bound name being an input's, and a command being registered. What
-  it does not draw yet is drawn as the nearest it can: an image by its `alt`, since no
-  blob reaches the webview. An integer input's bound is the box's own `maxlength`, which
+  once in a tree, a bound name being an input's, and a command being registered. **An
+  image is the design system's `Image` whose source is `blob/<hash>`**, which the window's
+  own protocol answers asynchronously (`apps/desktop/src/assets.rs`): the request waits on
+  the event loop, which asks `surfaces.image.read` once for each hash however many
+  requests wait on it, on the asking thread, and answers every one with the picture as
+  one of a closed set of types — never sniffed, never cached — or 404; a request nothing
+  answers is answered 404 as it is dropped (`Imaging`), so none hangs. The kernel reads a
+  blob only where a kept tree's `image` shows it (`crates/nc-kernel/src/ui.rs`, `image`),
+  pinned by a committed unit, of a kind read off its first bytes — PNG, JPEG, GIF, WebP,
+  never SVG — and no larger than `[kernel] ui_image_bytes`, answered in hex inside one
+  payload. Not claimed: a picture the window drew, which no real window's suite loads —
+  the kernel's suite reads the reference plugin's picture and refuses a hash no surface
+  shows, and the desktop's own tests hold the route, the answer's reading and the
+  response. An integer input's bound is the box's own `maxlength`, which
   counts what a person types, a sign among them, and nothing a stepper writes — the
   kernel holds what is sent to it. A surface is drawn where a page shows it — the page in
   front of the workspace area, the drawer's page in focus — read by `surfaces.read` when it is
@@ -6895,12 +6908,15 @@ rather than anything decided for the project, and each is a maintainer's to reop
 
 **The catalog's entries**
 
-- **A wiki text is compiled in and linked, and never shown.** No surface in this build
-  prints one — the CLI shows no wiki text, and `docs/commands.md` and
-  `docs/external-identifiers.md` link the file — so
-  whether its Markdown renders as its author meant is not checked beyond its being of the
-  subset (`markdown-outside-the-subset`), and Typst is neither parsed nor rendered anywhere
-  (`NOCTUA-PLAN.md`, Stage 27+).
+- **A wiki text is shown by the desktop's help pages alone**, in the format it is written
+  in (`drawn_from` in `apps/desktop/src/pages.rs`): Markdown from the one reader's tree,
+  plain text as one block of preformatted text as written, and Typst said not drawn, in
+  the window's language — the CLI shows none, and `docs/commands.md` and
+  `docs/external-identifiers.md` link the file. So whether Markdown renders as its author
+  meant is not checked beyond its being of the subset (`markdown-outside-the-subset`) and
+  the help page drawing its tree, and Typst is neither parsed nor rendered anywhere
+  (`NOCTUA-PLAN.md`, Stage 27+). No `txt` or `typ` text ships, so the drawing of each is
+  held by the desktop's unit tests over a text they write.
 - **A glyph's name is a comment.** The table holds code points the font draws, not what
   each depicts, so a glyph that draws something other than its comment says is accepted.
 - **A category is what its standard said when it was read.** The `freedesktop` set is every
@@ -7042,7 +7058,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   and the steps before it stay out of reach until a desktop is there to confirm it. Not
   taken: a switch-off made a barrier to undo, which would put every step before it out of
   the person's reach for good. `kernel.history` names the step before it is undone, and says
-  whether an agent's call tree kept it.
+  whether an agent's call tree kept it; and it lists every step an undo can reach, each
+  with whether it stands, whose it is and whether the journal records its unit as kept —
+  each step's notes read alone (`StoreBackend::notes`), never its images, and the journal
+  asked one unit at a time — which the dev pages' page of the person's steps draws
+  (`apps/desktop/src/pages.rs`, `HISTORY`).
 - **An agent's steps have no bound of their own** (Stage 16): they count among their
   person's newest `undo_history`, as the person's own do, so an agent that writes often
   pushes the person's own steps out of reach sooner — what the history shows of each step

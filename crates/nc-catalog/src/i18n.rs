@@ -2545,8 +2545,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.kernel.history.paragraph",
         [
-            "Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It changes nothing.",
-            "Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Não altera nada.",
+            "Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It also lists every step an undo can reach, newest first, each with who took it, whether it was undone, and whether the activity history records it as done, since undo refuses a step it does not. It changes nothing.",
+            "Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Também lista cada passo que um desfazer alcança, do mais novo ao mais antigo, cada um com quem o deu, se foi desfeito e se o histórico de atividades o registra como feito, já que o desfazer recusa um passo que ele não registra. Não altera nada.",
         ],
     ),
     (
@@ -3397,6 +3397,27 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         [
             "Press something on a surface",
             "Acionar algo em uma superfície",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.description",
+        [
+            "Read the picture a surface open now shows, by the hash of its file.",
+            "Ler a imagem que uma superfície aberta mostra, pelo hash do seu arquivo.",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.paragraph",
+        [
+            "Reads the file a picture on a surface open now is drawn from, named by its hash, with the kind of picture it is: PNG, JPEG, GIF or WebP. A hash no surface shows is refused, so it reads no other file on this computer, and so is a picture too large to draw or of another kind. It changes nothing.",
+            "Lê o arquivo de que uma imagem numa superfície aberta agora é desenhada, indicado pelo seu hash, com o tipo de imagem que ele é: PNG, JPEG, GIF ou WebP. Um hash que nenhuma superfície mostra é recusado, então ela não lê nenhum outro arquivo deste computador, e o mesmo vale para uma imagem grande demais para desenhar ou de outro tipo. Não altera nada.",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.title",
+        [
+            "Read a picture a surface shows",
+            "Ler uma imagem de uma superfície",
         ],
     ),
     (
@@ -4402,6 +4423,20 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ],
     ),
     (
+        "error.kernel.image-not-drawn",
+        [
+            "That picture is too large, or of a kind this window does not draw.",
+            "Essa imagem é grande demais, ou de um tipo que esta janela não desenha.",
+        ],
+    ),
+    (
+        "error.kernel.image-not-shown",
+        [
+            "No surface open now shows that picture, so it was not read.",
+            "Nenhuma superfície aberta agora mostra essa imagem, então ela não foi lida.",
+        ],
+    ),
+    (
         "error.kernel.malformed-name",
         [
             "That is not a command name Noctua can read. Nothing was done.",
@@ -5001,9 +5036,38 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ("interface.connection.offline", ["Offline", "Sem conexão"]),
     ("interface.connection.online", ["Online", "Conectado"]),
     (
+        "interface.help.not-drawn",
+        [
+            "This text is written in Typst, which this window does not draw.",
+            "Este texto está escrito em Typst, que esta janela não desenha.",
+        ],
+    ),
+    (
+        "interface.history.barrier",
+        [
+            "Undo stops at this step: it reached outside this device.",
+            "Desfazer para neste passo: ele foi além deste aparelho.",
+        ],
+    ),
+    (
+        "interface.history.by-agent",
+        ["The agent {agent}", "O agente {agent}"],
+    ),
+    ("interface.history.by-you", ["You", "Você"]),
+    ("interface.history.column.by", ["Made by", "Feito por"]),
+    ("interface.history.column.state", ["State", "Estado"]),
+    ("interface.history.column.step", ["Step", "Passo"]),
+    ("interface.history.column.undo", ["Undo", "Desfazer"]),
+    ("interface.history.done", ["Done", "Feito"]),
+    (
+        "interface.history.not-recorded",
+        ["Not recorded", "Não registrado"],
+    ),
+    (
         "interface.history.nothing-to-undo",
         ["There is nothing to undo", "Não há nada para desfazer"],
     ),
+    ("interface.history.stops", ["Stops here", "Para aqui"]),
     (
         "interface.history.undo-of-an-agent",
         [
@@ -5014,6 +5078,14 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "interface.history.undo-takes-back",
         ["Undo takes back: {step}", "Desfazer reverte: {step}"],
+    ),
+    ("interface.history.undone", ["Undone", "Desfeito"]),
+    (
+        "interface.history.unrecorded",
+        [
+            "The activity history does not record this step as done, so undo refuses it.",
+            "O histórico de atividades não registra este passo como feito, então desfazer o recusa.",
+        ],
     ),
     (
         "interface.leader.bind",
@@ -5030,6 +5102,7 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ("interface.page.categories", ["Categories", "Categorias"]),
     ("interface.page.dev", ["Dev pages", "Páginas de dev"]),
     ("interface.page.help", ["Help", "Ajuda"]),
+    ("interface.page.history", ["Your steps", "Seus passos"]),
     (
         "interface.page.listed",
         [
@@ -5817,6 +5890,9 @@ pub const KEYS: &[&str] = &[
     "command.surfaces.activate.description",
     "command.surfaces.activate.paragraph",
     "command.surfaces.activate.title",
+    "command.surfaces.image.read.description",
+    "command.surfaces.image.read.paragraph",
+    "command.surfaces.image.read.title",
     "command.surfaces.list.description",
     "command.surfaces.list.paragraph",
     "command.surfaces.list.title",
@@ -5964,6 +6040,8 @@ pub const KEYS: &[&str] = &[
     "error.kernel.compensation-ungranted",
     "error.kernel.deadline",
     "error.kernel.declined",
+    "error.kernel.image-not-drawn",
+    "error.kernel.image-not-shown",
     "error.kernel.malformed-name",
     "error.kernel.mcp-declined",
     "error.kernel.mcp-not-confirmed-in-time",
@@ -6059,15 +6137,29 @@ pub const KEYS: &[&str] = &[
     "interface.confirm.irreversible",
     "interface.connection.offline",
     "interface.connection.online",
+    "interface.help.not-drawn",
+    "interface.history.barrier",
+    "interface.history.by-agent",
+    "interface.history.by-you",
+    "interface.history.column.by",
+    "interface.history.column.state",
+    "interface.history.column.step",
+    "interface.history.column.undo",
+    "interface.history.done",
+    "interface.history.not-recorded",
     "interface.history.nothing-to-undo",
+    "interface.history.stops",
     "interface.history.undo-of-an-agent",
     "interface.history.undo-takes-back",
+    "interface.history.undone",
+    "interface.history.unrecorded",
     "interface.leader.bind",
     "interface.list.nothing-matches",
     "interface.page.back",
     "interface.page.categories",
     "interface.page.dev",
     "interface.page.help",
+    "interface.page.history",
     "interface.page.listed",
     "interface.page.newest",
     "interface.page.next",
@@ -7281,6 +7373,13 @@ const TAGS: &[(&str, [&[&str]; 2])] = &[
                 "enviar",
                 "interface",
             ],
+        ],
+    ),
+    (
+        "command.surfaces.image.read.tags",
+        [
+            &["image", "picture", "surface", "blob", "read", "plugin"],
+            &["imagem", "figura", "superfície", "arquivo", "ler", "plugin"],
         ],
     ),
     (

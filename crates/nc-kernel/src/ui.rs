@@ -69,6 +69,15 @@
 //! command's schema cannot say, since its `maxLength` counts characters — is
 //! `[NC-KERN-0037]`.
 //!
+//! **A picture an image shows is read for the person's window, and no other
+//! blob is** (`surfaces.image.read`, [`image`]): the blob of a hash an
+//! `image` of a tree kept for a surface open now names, pinned by a committed
+//! unit, of a closed set of kinds read off its first bytes ([`PICTURES`]) and
+//! no larger than `ui_image_bytes`, answered in hex inside one payload — a
+//! read on `Feature::"interface"`. A hash no tree shows is `[NC-KERN-0038]`, a
+//! picture too large or of another kind `[NC-KERN-0039]`, and one not on this
+//! machine `[NC-BLOB-0002]`.
+//!
 //! What this answers (`NOCTUA.md §2.4`): a plugin drawing what the host does
 //! not render — markup, a script, a remote image, a style — an interaction
 //! that dispatches a command nothing registered or with arguments its command
@@ -79,10 +88,13 @@
 //! from its own store, which an agent's command may have written, renders as
 //! the person; a renderer that dispatches a node's command by its name rather
 //! than through `surfaces.activate`, which is any client's to do as the
-//! person, and a click is never a confirmation; and whether this
-//! machine holds the blob an image names, which judging a tree does not ask —
-//! a blob can arrive or be swept after the tree naming it is kept, so it is the
-//! renderer's to ask where the blob is when it draws one.
+//! person, and a click is never a confirmation; whether this machine holds
+//! the blob an image names, which judging a tree does not ask — a blob can
+//! arrive or be swept after the tree naming it is kept, so it is asked when
+//! the picture is read; and a picture read through a tree whose plugin named
+//! a blob of the machine's it never made, which the person then sees — a hash
+//! is a capability to its bytes (`NOCTUA.md §13.3`), and the read decides
+//! nothing of who made the blob.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +102,7 @@ use nc_authz::Principal;
 use nc_canon::Value;
 use nc_catalog::{ErrorCode, KERNEL};
 
+use crate::backend::StoreBackend as _;
 use crate::dispatch::{Failure, Refusal, RefusalKind};
 use crate::registry::Admitted;
 use crate::session::Acting;
@@ -104,6 +117,67 @@ pub(crate) const READ: &str = "surfaces.read";
 /// The command that activates a node of a surface's tree: what a click or a
 /// submit is.
 pub(crate) const ACTIVATE: &str = "surfaces.activate";
+
+/// The command that reads a picture an image of a surface shows.
+pub(crate) const IMAGE: &str = "surfaces.image.read";
+
+/// The blob `surfaces.image.read` names.
+const BLOB: &str = "blob";
+
+/// A kind of picture a window draws: the type it is served as, and the
+/// bytes it opens with, `at` bytes in.
+#[derive(Debug)]
+pub(crate) struct Picture {
+    /// The type it is served as.
+    pub(crate) kind: &'static str,
+    /// The bytes it opens with.
+    opens: &'static [u8],
+    /// Where they stand: past a WebP's `RIFF` header, whose container names
+    /// it eight bytes in.
+    at: usize,
+}
+
+/// Each kind of picture a window draws: PNG, JPEG, GIF in both its versions,
+/// and WebP. **Read off the bytes, never off a name**, and no kind that may
+/// run a script — SVG — among them.
+pub(crate) static PICTURES: [Picture; 5] = [
+    Picture {
+        kind: "image/png",
+        opens: b"\x89PNG\r\n\x1a\n",
+        at: 0,
+    },
+    Picture {
+        kind: "image/jpeg",
+        opens: b"\xff\xd8\xff",
+        at: 0,
+    },
+    Picture {
+        kind: "image/gif",
+        opens: b"GIF87a",
+        at: 0,
+    },
+    Picture {
+        kind: "image/gif",
+        opens: b"GIF89a",
+        at: 0,
+    },
+    Picture {
+        kind: "image/webp",
+        opens: b"WEBP",
+        at: 8,
+    },
+];
+
+/// The kind of picture `bytes` open as ([`PICTURES`]); none where they open
+/// as none a window draws. A WebP is a `RIFF` container as well.
+pub(crate) fn picture_of(bytes: &[u8]) -> Option<&'static Picture> {
+    PICTURES.iter().find(|picture| {
+        let riff = picture.at == 0 || bytes.starts_with(b"RIFF");
+        riff && bytes
+            .get(picture.at..)
+            .is_some_and(|rest| rest.starts_with(picture.opens))
+    })
+}
 
 /// The surface `surfaces.read` and `surfaces.activate` name.
 const SURFACE: &str = "surface";
@@ -367,6 +441,36 @@ impl Shown {
 pub(crate) struct Surfaces {
     open: BTreeMap<String, Surface>,
     minted: u64,
+}
+
+impl Surfaces {
+    /// Whether the tree kept for a surface open now holds an `image` that
+    /// shows the blob `hash`: what a person's window may read the bytes of.
+    pub(crate) fn shows_image(&self, hash: &str) -> bool {
+        self.open
+            .values()
+            .filter_map(|surface| surface.tree.as_deref())
+            .filter_map(|tree| nc_canon::parse(tree).ok())
+            .any(|tree| shows(&tree, hash))
+    }
+}
+
+/// Whether `node`, or a node it holds as its `children` or its `items`, is an
+/// `image` showing the blob `hash` — never a value inside a control's `args`,
+/// which is no node of the tree.
+fn shows(node: &Value, hash: &str) -> bool {
+    let Value::Object(fields) = node else {
+        return false;
+    };
+    let image = fields.get("node") == Some(&Value::text("image"))
+        && fields.get(BLOB) == Some(&Value::text(hash));
+    image
+        || ["children", "items"]
+            .iter()
+            .any(|held| match fields.get(*held) {
+                Some(Value::Array(nodes)) => nodes.iter().any(|inner| shows(inner, hash)),
+                _ => false,
+            })
 }
 
 impl Surfaces {
@@ -891,6 +995,108 @@ pub(crate) fn read<E: Environment>(
     Ok(Value::Object(fields).to_canonical())
 }
 
+/// `surfaces.image.read`: the picture the blob `args` names is, where an
+/// `image` of a tree kept for a surface open now shows it — `{"bytes":…,
+/// "size":…,"type":…}`, its bytes in lowercase hex, how many, and the type it
+/// is served as ([`PICTURES`]).
+///
+/// **A door to the pictures the surfaces show, and to no other blob**: the
+/// hash is a capability to its bytes (`NOCTUA.md §13.3`), and the person's
+/// window is handed one only where a plugin's tree named it, so the read
+/// reaches nothing of the machine's blobs no surface shows — a decision made
+/// on `Feature::"interface"`, which no agent or device is given. **Bounded**:
+/// a picture past `ui_image_bytes` is refused before it is read, so its
+/// answer, two characters a byte, stays inside one payload.
+///
+/// # Errors
+///
+/// `not-found` with `[NC-KERN-0038]` for a hash no image of a kept tree
+/// shows; `unavailable` with `[NC-BLOB-0002]` for a blob not on this machine —
+/// no committed unit pins its row, or its bytes are gone; `invalid` with
+/// `[NC-KERN-0039]` for one past `ui_image_bytes` or of a kind no window
+/// draws; and the store's or the blobs' refusal when either could not be read.
+pub(crate) async fn image<E: Environment>(
+    shared: &Shared<E>,
+    args: &serde_json::Value,
+) -> Result<String, Failure> {
+    let named = text_of(args, BLOB);
+    let shown = crate::dispatch::lock(&shared.surfaces).shows_image(named);
+    let Some(hash) = crate::blobs::Hash::parse(named).filter(|_| shown) else {
+        return Err(Failure::new(
+            Refusal::new(
+                RefusalKind::NotFound,
+                ErrorCode::KernelImageNotShown,
+                format!("no surface open now shows a picture {}", quoted(named)),
+            ),
+            "image-not-shown",
+        ));
+    };
+    let not_here = || {
+        Failure::new(
+            Refusal::new(
+                RefusalKind::Unavailable,
+                ErrorCode::BlobNotLocal,
+                format!("the picture {} is not on this machine", quoted(named)),
+            ),
+            "image-not-local",
+        )
+    };
+    let not_drawn = |why: String| {
+        Failure::new(
+            Refusal::new(RefusalKind::Invalid, ErrorCode::KernelImageNotDrawn, why),
+            "image-not-drawn",
+        )
+    };
+    let row = shared
+        .store
+        .blob(hash.as_str())
+        .await
+        .map_err(|failed| Failure::new(crate::units::store_failed(&failed), "store-refused"))?;
+    if !row.is_some_and(|row| row.pinned) {
+        return Err(not_here());
+    }
+    let blobs = &shared.blobs;
+    let size = crate::blobs::BlobStore::size(&**blobs, &hash)
+        .await
+        .map_err(|failed| Failure::new(failed.refusal(), "image-unread"))?
+        .ok_or_else(not_here)?;
+    if size > KERNEL.ui_image_bytes {
+        return Err(not_drawn(format!(
+            "the picture {} is {size} bytes, past the {} a window draws",
+            quoted(named),
+            KERNEL.ui_image_bytes
+        )));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+    while u64::try_from(bytes.len()).unwrap_or(u64::MAX) < size {
+        let offset = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let left = usize::try_from(size.saturating_sub(offset)).unwrap_or(usize::MAX);
+        let read = crate::blobs::BlobStore::read(&**blobs, &hash, offset, left)
+            .await
+            .map_err(|failed| Failure::new(failed.refusal(), "image-unread"))?
+            .ok_or_else(not_here)?;
+        if read.is_empty() {
+            return Err(not_here());
+        }
+        bytes.extend(read);
+    }
+    let Some(picture) = picture_of(&bytes) else {
+        return Err(not_drawn(format!(
+            "the picture {} is of no kind a window draws: PNG, JPEG, GIF or WebP",
+            quoted(named)
+        )));
+    };
+    Ok(Value::object([
+        ("bytes", Value::text(nc_canon::to_hex(&bytes))),
+        (
+            "size",
+            Value::Integer(i64::try_from(size).unwrap_or(i64::MAX)),
+        ),
+        ("type", Value::text(picture.kind)),
+    ])
+    .to_canonical())
+}
+
 /// `surfaces.activate`: the node `args` names of the surface it names,
 /// activated — the command the tree names dispatched nested in `tree`, as it
 /// acts, with the arguments [`Surfaces::activation`] reads, and answered as
@@ -1305,9 +1511,9 @@ mod tests {
     use nc_authz::{Principal, PrincipalKind};
 
     use super::{
-        ACTIVATE, Activation, Fault, INPUT_NAME, INPUT_NAME_MAX, INPUT_VALUE, INPUTS, LIST, NODE,
-        NODE_CHARS, READ, Renderer, SURFACE, SURFACE_CHARS, Shown, Surface, SurfaceKind, Surfaces,
-        Walk, dispatches_what_it_shows, titled, validated,
+        ACTIVATE, Activation, BLOB, Fault, IMAGE, INPUT_NAME, INPUT_NAME_MAX, INPUT_VALUE, INPUTS,
+        LIST, NODE, NODE_CHARS, READ, Renderer, SURFACE, SURFACE_CHARS, Shown, Surface,
+        SurfaceKind, Surfaces, Walk, dispatches_what_it_shows, titled, validated,
     };
     use crate::PluginSlot;
     use crate::dispatch::{Refusal, RefusalKind};
@@ -1375,6 +1581,31 @@ mod tests {
             sentence.contains(&format!("refused at `{at}`")) && sentence.contains(saying),
             "{tree}: {sentence}"
         );
+    }
+
+    /// A picture's kind is read off its first bytes, from a closed set: PNG,
+    /// JPEG, GIF in both versions and WebP inside its `RIFF` container — and
+    /// nothing else, SVG and a WebP's word outside a container among them.
+    #[test]
+    fn a_pictures_kind_is_read_off_its_first_bytes_from_a_closed_set() {
+        for (bytes, kind) in [
+            (&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], Some("image/png")),
+            (b"\xff\xd8\xff\xe0\0\x10JFIF", Some("image/jpeg")),
+            (b"GIF87a\x01\0\x01\0", Some("image/gif")),
+            (b"GIF89a\x01\0\x01\0", Some("image/gif")),
+            (b"RIFF\x24\0\0\0WEBPVP8 ", Some("image/webp")),
+            (b"RIFX\x24\0\0\0WEBPVP8 ", None),
+            (b"\x89PNG\r\n\x1a", None),
+            (b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>", None),
+            (b"GIF88a", None),
+            (b"", None),
+        ] {
+            assert_eq!(
+                super::picture_of(bytes).map(|picture| picture.kind),
+                kind,
+                "{bytes:?}"
+            );
+        }
     }
 
     #[test]
@@ -2196,6 +2427,7 @@ mod tests {
             (LIST, &[][..], "Read", false),
             (READ, &[SURFACE][..], "Read", false),
             (ACTIVATE, &[SURFACE, NODE, INPUTS][..], "Write", true),
+            (IMAGE, &[BLOB][..], "Read", false),
         ] {
             let declared =
                 nc_catalog::command(name).unwrap_or_else(|| panic!("`{name}` is declared"));
@@ -2221,6 +2453,7 @@ mod tests {
                 "`{name}`"
             );
         }
+        assert_eq!((IMAGE, BLOB), ("surfaces.image.read", "blob"));
         assert_eq!(
             (
                 LIST,
@@ -2285,6 +2518,36 @@ mod tests {
         assert!(
             format!("surface-{}", u64::MAX).len() <= SURFACE_CHARS,
             "every identifier the kernel hands out fits"
+        );
+        // **A picture is named by its hash, and its answer fits a payload**:
+        // sixty-four characters exactly, and its largest bytes in hex — two
+        // characters a byte — with the rest of the answer, well inside one.
+        let image = schema(IMAGE);
+        assert_eq!(
+            (
+                image["properties"][BLOB]["minLength"].as_u64(),
+                image["properties"][BLOB]["maxLength"].as_u64(),
+            ),
+            (Some(64), Some(64))
+        );
+        let largest = nc_canon::Value::object([
+            (
+                "bytes",
+                nc_canon::Value::text(
+                    "f".repeat(usize::try_from(KERNEL.ui_image_bytes * 2).expect("fits")),
+                ),
+            ),
+            (
+                "size",
+                nc_canon::Value::Integer(i64::try_from(KERNEL.ui_image_bytes).expect("fits")),
+            ),
+            ("type", nc_canon::Value::text("image/webp")),
+        ])
+        .to_canonical();
+        assert!(
+            u64::try_from(largest.len()).expect("fits") <= KERNEL.payload_bytes,
+            "the largest picture's answer, {} bytes, passes a payload",
+            largest.len()
         );
     }
 }

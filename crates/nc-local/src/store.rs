@@ -1085,6 +1085,25 @@ impl LocalStore {
         Ok(Some(UnitDetail { row, images, notes }))
     }
 
+    /// One committed unit's notes, in the order it made them, without its
+    /// images — none for a unit the store does not hold.
+    ///
+    /// **What a listing of steps reads of each**: the notes say who a step was
+    /// for and whether it left the machine, and a unit's images, which can be
+    /// many and large, are no part of that.
+    ///
+    /// # Errors
+    ///
+    /// When SQLite cannot be asked.
+    pub async fn notes(&self, unit: Snowflake) -> Result<Vec<String>, LocalError> {
+        let id = as_signed(unit.value(), "a unit")?;
+        sqlx::query_scalar("SELECT note FROM main.store_notes WHERE unit = ?1 ORDER BY seq ASC")
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| said("reading a unit's notes", &error))
+    }
+
     /// The largest unit the store holds, of any realm and any kind, or
     /// nothing in a store that holds none.
     ///
