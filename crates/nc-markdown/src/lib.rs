@@ -57,9 +57,10 @@
 //! them — an indented code block, a tilde fence, a `*` or `+` bullet, a `1)`
 //! item, a table's alignment colons, strikethrough, math between two `$`, a
 //! hard line break, a tab or any other control character, the line and the
-//! paragraph separators, a line ending in a space, and an entity not listed
-//! above. Each is refused with a [`Rule`] of its own, at the line and the
-//! column it was read at ([`Refused`]) — never read as text, since the same
+//! paragraph separators, a line ending in a space, an entity not listed
+//! above, and a mark inside an address written bare, below. Each is refused
+//! with a [`Rule`] of its own, at the line and the column it was read at
+//! ([`Refused`]) — never read as text, since the same
 //! source would then be one page here and another wherever Markdown is read
 //! whole.
 //!
@@ -72,6 +73,17 @@
 //! refuse the words of a person who writes one, and the names of emoji are a
 //! table of GitHub's, which this crate does not hold and a shape alone cannot
 //! stand in for without refusing a time written `10:30:45`.
+//!
+//! **What GitHub's Markdown takes into such an address is the characters as
+//! written**, so a mark this reader reads inside one — an escape, a code
+//! span, an `*`, a link's bracket or an entity — is read there as a
+//! character of the address and here as markup: `https://example.com/a\_b`
+//! links an address holding the backslash there and shows `a_b` here. Each
+//! such mark is refused ([`Rule::Address`]), inside the most of a text any
+//! reader of GitHub's Markdown takes as an address ([`address`]), so the
+//! words shown are the same in both and only the link is not. An e-mail
+//! address is letters, digits, `.`, `+`, `-`, `_` and its `@`, none of them
+//! a mark, so it needs no such rule.
 //!
 //! # The coordinates
 //!
@@ -119,6 +131,11 @@ pub const INFO: [&str; 6] = ["", "json", "rust", "sh", "text", "toml"];
 
 /// The only scheme a link's target may name.
 pub const SCHEME: &str = "https://";
+
+/// What an address GitHub's Markdown links where it is written bare opens
+/// with: three schemes and the web's own prefix, each in any case of its
+/// letters ([`address`]).
+pub const BARE_ADDRESS: [&str; 4] = ["https://", "http://", "ftp://", "www."];
 
 /// What a link to another text ends in, before its anchor: Markdown, plain
 /// text or Typst — the formats a registry's wiki text is written in
@@ -274,11 +291,16 @@ pub enum Rule {
     Image,
     /// An entity other than `&lt;`, `&gt;` and `&amp;`.
     Entity,
+    /// A mark this reader reads — an escape, a code span's backtick, an `*`,
+    /// a link's bracket or an entity — inside an address GitHub's Markdown
+    /// links where it stands ([`address`]), which reads it there as a
+    /// character of the address, for any reader.
+    Address,
 }
 
 impl Rule {
     /// Every rule, in the order declared.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Control,
         Self::Trailing,
         Self::Indent,
@@ -309,6 +331,7 @@ impl Rule {
         Self::Target,
         Self::Image,
         Self::Entity,
+        Self::Address,
     ];
 
     /// The one word the rule is named by, in the corpus and in a build's
@@ -346,6 +369,7 @@ impl Rule {
             Self::Target => "target",
             Self::Image => "image",
             Self::Entity => "entity",
+            Self::Address => "address",
         }
     }
 
@@ -447,6 +471,9 @@ impl Rule {
             Self::Image => "an image: this subset holds none, so link to it or describe it",
             Self::Entity => {
                 "an entity other than `&lt;`, `&gt;` and `&amp;`: write the character itself"
+            }
+            Self::Address => {
+                "a mark inside an address GitHub links where it stands: set it in a code span"
             }
         }
     }
@@ -1456,15 +1483,19 @@ fn linked(
 }
 
 /// What a block's text writes — a heading's, a paragraph's or a cell's — as
-/// its inlines, refused where GitHub's Markdown may read math in it
+/// its inlines, refused where GitHub's Markdown reads a mark of it as an
+/// address's own character ([`marked_address`]) or may read math in it
 /// ([`opening_math`]).
 ///
 /// # Errors
 ///
-/// [`Refused`] by the first rule its inlines break, and then by
-/// [`Rule::Dollar`].
+/// [`Refused`] by the first rule its inlines break, then by
+/// [`Rule::Address`], and then by [`Rule::Dollar`].
 fn text_of(characters: &[Character]) -> Result<Vec<Inline>, Refused> {
     let read = inlines(characters, Within::default())?;
+    if let Some(mark) = marked_address(characters) {
+        return Err(mark.refused(Rule::Address));
+    }
     match opening_math(characters) {
         Some(open) => Err(open.refused(Rule::Dollar)),
         None => Ok(read),
@@ -1522,6 +1553,127 @@ fn opening_math(characters: &[Character]) -> Option<Character> {
 /// text.
 fn spaces_math(beside: Option<&Character>) -> bool {
     matches!(beside.map(|held| held.written), None | Some(' '))
+}
+
+/// How many of `written`'s characters the address it opens with takes,
+/// where GitHub's Markdown links an address written bare; none where it
+/// opens with no address.
+///
+/// **The most a reader of GitHub's Markdown may take**, so a writer that
+/// keeps a mark out of what this answers keeps it out of every reader's
+/// link. An address opens with one of [`BARE_ADDRESS`], in any case of its
+/// letters, wherever it stands and whatever is before it; it runs to a
+/// space, to a `]` before which it holds no `(`, or to the end of the text,
+/// a no-break space and every other space read through; and it gives
+/// back at its end, one character at a time until none is, what GitHub's
+/// Markdown's own specification says an address gives back there: a `?`,
+/// `!`, `.`, `,`, `:`, `*`, `_` or `~`, and a `)` while it holds more `)`
+/// than `(`.
+///
+/// **A reader takes as much or less**: the specification links an address
+/// only at a line's start, after whitespace or after a `*`, `_`, `~` or
+/// `(`, ends one at a `<`, and asks for a host after the scheme; `pandoc -f
+/// gfm` links one only in lower case and at a word's start, ends one at a
+/// `<` after a word and at a `)` no `(` opened, and gives back a quotation
+/// mark, an apostrophe, an entity and a `)` a `(` balances as well. But
+/// `pandoc` reads a no-break space as part of an address, an address on past
+/// a `<` that follows a `.`, a `;` or a `!`, and on past a link's `]` where
+/// it counts a `(` of the address open — `(.)` among them, whose `)` it
+/// does not count — so no other character ends one here. Measured against
+/// `pandoc` over random sources, which no suite runs.
+#[must_use]
+pub fn address(written: &[char]) -> Option<usize> {
+    let opens = BARE_ADDRESS.iter().any(|opening| {
+        written.get(..opening.len()).is_some_and(|head| {
+            head.iter()
+                .zip(opening.chars())
+                .all(|(held, wanted)| held.eq_ignore_ascii_case(&wanted))
+        })
+    });
+    if !opens {
+        return None;
+    }
+    let (mut opened, mut closed) = (0_usize, 0_usize);
+    let mut end = 0;
+    while let Some(held) = written.get(end) {
+        match held {
+            ' ' => break,
+            ']' if opened == 0 => break,
+            '(' => opened += 1,
+            ')' => closed += 1,
+            _ => {}
+        }
+        end += 1;
+    }
+    while let Some(last) = end.checked_sub(1).and_then(|last| written.get(last)) {
+        match last {
+            '?' | '!' | '.' | ',' | ':' | '*' | '_' | '~' => end -= 1,
+            ')' if closed > opened => {
+                closed -= 1;
+                end -= 1;
+            }
+            _ => break,
+        }
+    }
+    Some(end)
+}
+
+/// The first mark of a block's text that this reader reads as one and
+/// GitHub's Markdown as a character of an address it links where it stands
+/// ([`address`]): an escape's backslash, a code span's backtick, an `*`, a
+/// link's `[` or `]`, or an entity's `&`.
+///
+/// **An address is looked for as a reader reads the text, left to right**:
+/// not inside an escape, nor inside a code span that opened before it, which
+/// is read before an address in it, nor in a link's target, which is no
+/// text; and in a link's text too, where `pandoc` links one, so a mark there
+/// is a character of the address to it. A `_`, a `~` and a `$` this reader
+/// has let through are text to every reader, inside an address or out of
+/// one, so none is a mark here, and a `!` before a `[` is refused before
+/// this is asked.
+fn marked_address(characters: &[Character]) -> Option<Character> {
+    let written: Vec<char> = characters.iter().map(|held| held.written).collect();
+    let mut at = 0;
+    while let Some(held) = characters.get(at) {
+        let taken = match held.written {
+            '\\' | '`' => {
+                at = stepped_over(characters, at);
+                continue;
+            }
+            // A link's closing bracket, and the target after it, which holds
+            // no `)` and is read whole.
+            ']' => {
+                at += written
+                    .get(at..)
+                    .unwrap_or(&[])
+                    .iter()
+                    .position(|held| *held == ')')
+                    .map_or(written.len(), |close| close + 1);
+                continue;
+            }
+            _ => address(written.get(at..).unwrap_or(&[])),
+        };
+        let Some(taken) = taken else {
+            at += 1;
+            continue;
+        };
+        if let Some(mark) = (at..at + taken).find(|inside| is_a_mark(characters, *inside)) {
+            return characters.get(mark).copied();
+        }
+        at += taken;
+    }
+    None
+}
+
+/// Whether the character at `at` is one this reader reads as a mark where a
+/// text it has let through holds it: a backslash, a backtick, an `*`, a `[`
+/// or a `]`, or an `&` that writes an entity.
+fn is_a_mark(characters: &[Character], at: usize) -> bool {
+    match characters.get(at).map(|held| held.written) {
+        Some('\\' | '`' | '*' | '[' | ']') => true,
+        Some('&') => matches!(entity(characters, at), Ok(Some(_))),
+        _ => false,
+    }
 }
 
 /// The inlines `characters` write, read `within` what already holds them.
@@ -1620,7 +1772,82 @@ fn inlines(characters: &[Character], within: Within) -> Result<Vec<Inline>, Refu
 
 #[cfg(test)]
 mod tests {
-    use super::{Block, DEPTH_MAX, INFO, Inline, Refused, Rule, parse};
+    use super::{BARE_ADDRESS, Block, DEPTH_MAX, INFO, Inline, Refused, Rule, address, parse};
+
+    /// How many characters of `text` the address it opens with takes.
+    fn taken(text: &str) -> Option<usize> {
+        let written: Vec<char> = text.chars().collect();
+        address(&written)
+    }
+
+    /// An address opens with each of its four openings, in any case of their
+    /// letters, and with nothing else.
+    #[test]
+    fn an_address_opens_with_a_scheme_or_the_webs_prefix_in_any_case() {
+        for opening in BARE_ADDRESS {
+            for written in [opening.to_owned(), opening.to_ascii_uppercase()] {
+                let text = format!("{written}e.x/a");
+                assert_eq!(taken(&text), Some(text.len()), "{text}");
+            }
+        }
+        assert_eq!(taken("WwW.e.x"), Some(7));
+        for none in [
+            "https:/e.x",
+            "https:e.x",
+            "httpx://e.x",
+            "ww.e.x",
+            "wwwe.x",
+            "ww",
+            "",
+            "a https://e.x",
+        ] {
+            assert_eq!(taken(none), None, "{none}");
+        }
+    }
+
+    /// An address runs to a space, or to a `]` before which it holds no `(`,
+    /// and reads every other character through: a no-break space and a `<`
+    /// among them.
+    #[test]
+    fn an_address_runs_to_a_space_or_to_a_bracket_no_parenthesis_holds() {
+        for (text, runs) in [
+            ("https://e.x/a b", 13),
+            ("https://e.x/a\u{a0}b", 15),
+            ("https://e.x/a\u{3000}b c", 15),
+            ("https://e.x/a<b", 15),
+            ("https://e.x/a]b", 13),
+            ("https://e.x/(a]b", 16),
+            ("https://e.x/(a)]b", 17),
+            ("https://e.x/a\"b'c;d&amp;", 24),
+        ] {
+            assert_eq!(taken(text), Some(runs), "{text}");
+        }
+    }
+
+    /// An address gives back at its end what the specification of GitHub's
+    /// Markdown says it does, one character at a time, and nothing else.
+    #[test]
+    fn an_address_gives_back_what_the_specification_says_at_its_end() {
+        for given in ['?', '!', '.', ',', ':', '*', '_', '~'] {
+            assert_eq!(taken(&format!("https://e.x/a{given}")), Some(13), "{given}");
+            assert_eq!(
+                taken(&format!("https://e.x/a{given}{given}*")),
+                Some(13),
+                "{given}"
+            );
+        }
+        for kept in ['\'', '"', ';', '&', '-', '/', '=', '#'] {
+            assert_eq!(taken(&format!("https://e.x/a{kept}")), Some(14), "{kept}");
+        }
+        assert_eq!(taken("https://e.x/a)"), Some(13));
+        assert_eq!(taken("https://e.x/a))."), Some(13));
+        assert_eq!(taken("https://e.x/(a)"), Some(15));
+        assert_eq!(taken("https://e.x/(a))"), Some(15));
+        assert_eq!(taken("https://e.x/((a))."), Some(17));
+        assert_eq!(taken("https://e.x/a&amp;"), Some(18));
+        assert_eq!(taken("https://"), Some(8));
+        assert_eq!(taken("www.:"), Some(3));
+    }
 
     /// What `source` is refused by, and where.
     fn refused(source: &str) -> (usize, usize, Rule) {

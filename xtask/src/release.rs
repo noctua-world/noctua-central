@@ -1772,6 +1772,15 @@ fn the_entry(change: &Change) -> String {
 /// table's `|` — a run of three backticks or more, which opens a fence, and
 /// the mark after a first run of digits, which numbers a list; so an entry is
 /// one paragraph whatever its words begin with.
+///
+/// **But an address written bare is no place for an escape**
+/// ([`address_in_text`]): GitHub's Markdown, where `CHANGELOG.md` is read,
+/// links `https://example.com/a\_b` with the backslash in it, and the one
+/// reader refuses a mark inside an address for that reason. So an address
+/// whose word holds a character written otherwise here is set in a code
+/// span, as written — at an entry's start, with its first letter before the
+/// span where the span's fence would be three backticks, which open a
+/// fenced block there — and one whose word holds none is left as it stands.
 fn as_text(words: &str, begin: bool) -> String {
     let characters: Vec<char> = words.chars().collect();
     let ticks_at = |at: usize| {
@@ -1812,6 +1821,17 @@ fn as_text(words: &str, begin: bool) -> String {
         }
     }
     while let Some(&here) = characters.get(at) {
+        if let Some(address) = address_in_text(characters.get(at..).unwrap_or(&[])) {
+            let spanned = code_span(address);
+            if begin && at == 0 && spanned.starts_with("```") {
+                written.extend(address.first());
+                written.push_str(&code_span(address.get(1..).unwrap_or(&[])));
+            } else {
+                written.push_str(&spanned);
+            }
+            at += address.len();
+            continue;
+        }
         if here == '`' {
             let ticks = ticks_at(at);
             let mut close = at + ticks;
@@ -1854,6 +1874,46 @@ fn as_text(words: &str, begin: bool) -> String {
 /// stands.
 const fn escaped_in_text(character: char) -> bool {
     matches!(character, '\\' | '*' | '_' | '[' | ']' | '&' | '~' | '$')
+}
+
+/// The address `rest` opens with, where [`as_text`] sets it in a code span:
+/// as far as GitHub's Markdown may link it (`nc_markdown::address`), where
+/// the word it opens — to the next space — holds a character `as_text`
+/// writes otherwise, which would be a character of the address there. Which
+/// those are is asked of `as_text` itself, a character at a time — no
+/// address is one character long — so the two never disagree; a backtick
+/// is one, escaped where it stands alone, and a code span the words close
+/// would open inside the address.
+fn address_in_text(rest: &[char]) -> Option<&[char]> {
+    let taken = nc_markdown::address(rest)?;
+    let otherwise = |character: &char| {
+        let alone = character.to_string();
+        as_text(&alone, false) != alone
+    };
+    rest.iter()
+        .take_while(|character| **character != ' ')
+        .any(otherwise)
+        .then(|| rest.get(..taken))
+        .flatten()
+}
+
+/// `characters` as a code span, its fence one backtick longer than its
+/// longest run of them, and a space inside each end where it ends in one,
+/// which a reader of the span drops.
+fn code_span(characters: &[char]) -> String {
+    let held: String = characters.iter().collect();
+    let longest = held
+        .split(|character| character != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    let pad = if held.starts_with('`') || held.ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{held}{pad}{fence}")
 }
 
 /// Refuses a changelog the one reader of Markdown refuses (`nc_markdown`).
@@ -3963,12 +4023,14 @@ mod tests {
     /// that is not written here fails, and a name written here that the module
     /// stopped calling fails too. The three rules this module reads with rather
     /// than writes again: a conventional subject, a character nobody can see,
-    /// and the Markdown the changelog is held to — `nc_markdown::parse`, which
-    /// reads a text and writes nothing. The gate is not a call: it runs in a
-    /// child of its own, this same tool's `check`, which the `Command` census
-    /// counts.
-    const MAY_REACH: [&str; 3] = [
+    /// and the Markdown the changelog is held to — `nc_markdown::parse`, and
+    /// `nc_markdown::address` for how far an address a commit's words hold
+    /// is linked where the changelog is read, each reading a text and writing
+    /// nothing. The gate is not a call: it runs in a child of its own, this
+    /// same tool's `check`, which the `Command` census counts.
+    const MAY_REACH: [&str; 4] = [
         "crate::history::subject",
+        "nc_markdown::address",
         "nc_markdown::parse",
         "nc_schema::unseen",
     ];
@@ -5730,6 +5792,110 @@ mod tests {
                     ),
                     "`{subject}`:\n{changelog}"
                 );
+            }
+        }
+    }
+
+    /// An address a commit's words hold is shown as its own characters by the
+    /// one reader of Markdown and by GitHub's alike: set in a code span where
+    /// its word holds a character the changelog would otherwise escape, which
+    /// GitHub would link with the escape in it, and left bare where it holds
+    /// none, so GitHub still links it.
+    ///
+    /// **Each with no scope and with one** — a scope that is an address too —
+    /// and with a note holding the same words; the changelog parses, which it
+    /// does not where a backslash, an entity, an `*`, a bracket or a backtick
+    /// is written inside an address (`nc_markdown::Rule::Address`), and each
+    /// entry reads as the words, a code span written between backticks.
+    #[test]
+    fn an_address_a_commit_holds_is_its_own_characters_in_the_changelog() {
+        // The words, how an entry shows them where they begin it, and how
+        // anywhere else.
+        let cases = [
+            (
+                "read https://example.com/a_b?x=1&y=2 now",
+                "read `https://example.com/a_b?x=1&y=2` now",
+                "read `https://example.com/a_b?x=1&y=2` now",
+            ),
+            (
+                "see https://example.com/*draft*, then more",
+                "see `https://example.com/*draft`*, then more",
+                "see `https://example.com/*draft`*, then more",
+            ),
+            (
+                "open www.example.com/a\\b and http://example.com/a_b",
+                "open `www.example.com/a\\b` and `http://example.com/a_b`",
+                "open `www.example.com/a\\b` and `http://example.com/a_b`",
+            ),
+            (
+                "fetch ftp://example.com/~user/$HOME and http://example.com/a<b>c",
+                "fetch `ftp://example.com/~user/$HOME` and `http://example.com/a<b>c`",
+                "fetch `ftp://example.com/~user/$HOME` and `http://example.com/a<b>c`",
+            ),
+            (
+                "see [https://example.com/a_b] and https://example.com/`x` now",
+                "see [`https://example.com/a_b`] and `https://example.com/`x`` now",
+                "see [`https://example.com/a_b`] and `https://example.com/`x`` now",
+            ),
+            (
+                "https://example.com/a_b opens it",
+                "`https://example.com/a_b` opens it",
+                "`https://example.com/a_b` opens it",
+            ),
+            (
+                "www.example.com/a``b opens a fence",
+                "w`ww.example.com/a``b` opens a fence",
+                "`www.example.com/a``b` opens a fence",
+            ),
+            (
+                "keep https://example.com/plain/path, bare",
+                "keep https://example.com/plain/path, bare",
+                "keep https://example.com/plain/path, bare",
+            ),
+        ];
+        for (described, at_its_start, elsewhere) in cases {
+            for scope in [None, Some("nc_kernel"), Some("www.a_b")] {
+                let subject = scope.map_or_else(
+                    || format!("fix: {described}"),
+                    |scope| format!("fix({scope}): {described}"),
+                );
+                crate::history::subject(&subject)
+                    .unwrap_or_else(|why| panic!("`{subject}` is refused by the rule: {why}"));
+                let mut change = a_change_of("fix", scope, false, described);
+                change.note = Some(described.to_owned());
+                let changelog = super::the_changelog(&[super::Section {
+                    version: v("0.2.0"),
+                    changes: vec![change.clone()],
+                }]);
+                let read = nc_markdown::parse(&changelog)
+                    .unwrap_or_else(|refused| panic!("`{subject}`: {refused}\n{changelog}"));
+                let Some(nc_markdown::Block::List { items, .. }) = read.blocks.last() else {
+                    panic!("`{subject}`: {read:?}");
+                };
+                let [nc_markdown::Block::Paragraph(said)] = items[0].as_slice() else {
+                    panic!("`{subject}`: {items:?}");
+                };
+                let (scoped, shown) = match scope {
+                    None => (String::new(), at_its_start),
+                    Some("www.a_b") => ("<`www.a_b`:> ".to_owned(), elsewhere),
+                    Some(scope) => (format!("<{scope}:> "), elsewhere),
+                };
+                assert_eq!(
+                    read_back(said),
+                    format!(
+                        "{scoped}{shown} ({}) What to do: {elsewhere}",
+                        super::short(&change.hash)
+                    ),
+                    "`{subject}`:\n{changelog}"
+                );
+                if described.starts_with("keep") {
+                    assert!(
+                        !said
+                            .iter()
+                            .any(|inline| matches!(inline, nc_markdown::Inline::Code(_))),
+                        "an address that holds no mark is left bare: {said:?}"
+                    );
+                }
             }
         }
     }

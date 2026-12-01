@@ -2666,7 +2666,10 @@ what a page is drawn from:
   two `$`, an indented block, a hard break, a tab, the line or the paragraph separator, or
   another control character. Two constructs of GitHub's are read and not refused, an
   address written bare and an emoji's name between two colons, which "What is
-  deliberately not claimed" names.
+  deliberately not claimed" names; but a mark this reader reads inside a bare address —
+  an escape, a code span, an `*`, a link's bracket or an entity — is refused (`address`),
+  since GitHub's Markdown takes it into the link as a character of the address and the
+  words shown would differ.
 - **No markup of a text's own reaches a reader of the tree.** There is no node for raw
   HTML, so none is passed through; what a node holds is text, its escapes and entities
   already read, for whoever draws it to escape as its own.
@@ -2686,18 +2689,27 @@ what a page is drawn from:
   escaped as text first, so no translation fails it; `cargo xtask release` writes each
   commit's words as text and refuses a changelog the reader refuses before writing it;
   and the pages `crates/nc-pages` embeds are read again by its own suite, the changelog
-  among them.
+  among them. Both writers of a person's words set a bare address in a code span, as
+  written, where the word it opens holds a character they would escape — which
+  GitHub's Markdown would link with the escape in it — and leave one bare that holds
+  none, so GitHub still links it: `words` in `crates/nc-catalog-compiler/src/docs.rs`
+  and `as_text` in `xtask/src/release.rs`, each reading how far the address runs from
+  `nc_markdown::address`, the reader's own.
 
 **Enforced by** `crates/nc-markdown/tests/the_corpus_is_the_subset.rs`, which replays
 every row of `crates/nc-markdown/tests/markdown-corpus.tsv` — a source and its tree, or a
 source, where it is refused and by which rule — and holds every rule to a row that refuses
 by it; the unit tests beside the reader, for the coordinates, the nesting bound, the six
-kinds of fence and every form a target is refused in; the operators under `markdown` in
+kinds of fence, every form a target is refused in, and where a bare address opens, how
+far it runs and what it gives back at its end; the operators under `markdown` in
 `xtask/mutants.py`; `a_markdown_wiki_text_outside_the_subset_fails_the_build_naming_its_line`
 and `a_page_outside_the_subset_fails_the_build_naming_the_page` in
 `crates/nc-catalog-compiler/tests/the_gates_fire.rs`, with
-`a_label_that_is_markdown_is_escaped_in_a_cell` there for a person's words;
+`a_label_that_is_markdown_is_escaped_in_a_cell` and
+`an_address_in_a_persons_words_is_set_in_a_code_span_where_it_holds_a_mark` there for a
+person's words;
 `every_subject_the_history_rule_accepts_is_its_own_words_in_the_changelog`,
+`an_address_a_commit_holds_is_its_own_characters_in_the_changelog`,
 `backticks_that_begin_an_entry_open_no_fence_though_they_close` and
 `a_changelog_outside_the_subset_is_refused_before_anything_is_written` in
 `xtask/src/release.rs`; and
@@ -6310,7 +6322,22 @@ rather than anything decided for the project, and each is a maintainer's to reop
   known, and kept: an address GitHub's Markdown links where it stands, written bare — one
   opening with `https://`, `http://` or `www.`, an `ftp` address, or an e-mail address — is
   text here and a link there, as `docs/keybindings.md`'s sources are; refusing it would refuse
-  a person's words that hold an address, and no target is ever read from one. And an
+  a person's words that hold an address, and no target is ever read from one. **Only the
+  link differs, never the words**: GitHub's Markdown takes the address's characters into
+  the link as written, so an escape, a code span, an `*`, a link's bracket or an entity
+  inside one — `https://example.com/a\_b`, which it links with the backslash and this
+  reader shows as `a_b` — is refused (`address`). How far an address runs is the most a
+  reader of GitHub's Markdown may take (`nc_markdown::address`): opening with a scheme in
+  any case or `www.`, wherever it stands; running through every character but a space,
+  and but a `]` before which it holds no `(`; and giving back at its end only what the
+  specification lists, a `?`, `!`, `.`, `,`, `:`, `*`, `_` or `~` and a `)` it holds
+  more of than `(`. So it refuses some text `pandoc -f gfm` reads alike — an address in
+  capitals or after a digit, which `pandoc` does not link, and one ending in a quotation
+  mark or an entity, which `pandoc` gives back — and none that it reads apart: measured
+  by hand over some eighty thousand random sources of addresses and marks, which no
+  suite runs, every one the reader let through reading the same to `pandoc -f gfm`, an
+  emoji's name aside, and to `-f commonmark`; with the rule taken out, about one in ten
+  read apart. An e-mail address holds none of those marks. And an
   emoji's name between two colons, `:smile:`, is text here and the emoji there: which
   names GitHub draws is a table this crate does not hold, and the shape alone is a time's
   too, `10:30:45`, so a commit subject holding one shows the emoji in `CHANGELOG.md` on
@@ -6318,7 +6345,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   beside a word is refused (`tilde`), and so is a `$` that may open math a later `$` of
   the block's text closes (`dollar`), and every writer of a person's words into a page —
   `as_text` in `xtask/src/release.rs`, `words` in `crates/nc-catalog-compiler/src/docs.rs`
-  — escapes a `~` and a `$`. Emphasis follows CommonMark's flanking rules for `*` and `_`,
+  — escapes a `~` and a `$`, outside a bare address, which each sets in a code span
+  where its word holds one. Emphasis follows CommonMark's flanking rules for `*` and `_`,
   and a character beside a run that is neither a letter, a digit, whitespace nor
   punctuation of the basic Latin set — punctuation to one version of CommonMark, a symbol
   to another, and no table of Unicode's categories in this crate — is read both ways, the

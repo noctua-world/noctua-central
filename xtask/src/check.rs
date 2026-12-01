@@ -20369,7 +20369,7 @@ mod the_frozen_path_rule {
         ("nc-canon/lib.rs", 31, 40),
         ("nc-canon/parse.rs", 18, 40),
         ("nc-canon/properties.rs", 14, 0),
-        ("nc-catalog-compiler/docs.rs", 44, 15),
+        ("nc-catalog-compiler/docs.rs", 45, 15),
         ("nc-catalog-compiler/emit.rs", 38, 15),
         ("nc-catalog-compiler/ledger.rs", 24, 16),
         ("nc-catalog-compiler/lib.rs", 22, 17),
@@ -20380,7 +20380,7 @@ mod the_frozen_path_rule {
         ("nc-catalog-compiler/problem.rs", 4, 9),
         ("nc-catalog-compiler/registries.rs", 42, 4),
         ("nc-catalog-compiler/surfaces.rs", 15, 1),
-        ("nc-catalog-compiler/the_gates_fire.rs", 133, 111),
+        ("nc-catalog-compiler/the_gates_fire.rs", 134, 111),
         (
             "nc-catalog-compiler/the_order_on_disk_stays_on_disk.rs",
             18,
@@ -20515,7 +20515,7 @@ mod the_frozen_path_rule {
         ("nc-log/lib.rs", 28, 27),
         ("nc-log/ship.rs", 108, 50),
         ("nc-log/value.rs", 18, 36),
-        ("nc-markdown/lib.rs", 75, 9),
+        ("nc-markdown/lib.rs", 83, 9),
         ("nc-markdown/the_corpus_is_the_subset.rs", 13, 0),
         ("nc-pages/lib.rs", 13, 2),
         ("nc-platform/clipboard.rs", 16, 11),
@@ -20570,7 +20570,7 @@ mod the_frozen_path_rule {
         ("xtask/plugins.rs", 25, 5),
         ("xtask/policy.rs", 57, 5),
         ("xtask/references.rs", 54, 26),
-        ("xtask/release.rs", 242, 13),
+        ("xtask/release.rs", 245, 13),
         ("xtask/sections.rs", 38, 10),
         ("xtask/sha256.rs", 13, 1),
         ("xtask/store.rs", 29, 4),
@@ -26542,7 +26542,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27340;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27363;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26561,7 +26561,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9282;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9292;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26578,7 +26578,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3189;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3192;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [503, 58, 93, 97, 131];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [508, 59, 94, 98, 131];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 36084;
+    const THE_REARRANGEMENTS_JUDGED: usize = 36136;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26630,7 +26630,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1176;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1185;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26666,8 +26666,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1176 of 36,084 are accepted by the first-line
-    /// rule alone, and 882 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1185 of 36,136 are accepted by the first-line
+    /// rule alone, and 890 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26688,8 +26688,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **503 ascending sorts, 58 descending, 93
-    /// swaps, 97 rotations and 131 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **508 ascending sorts, 59 descending, 94
+    /// swaps, 98 rotations and 131 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26699,7 +26699,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3189 of
+    /// this tree offers, **3192 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39313,7 +39313,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4055] = [
+    static OPERATORS: [(&str, &str, &str); 4094] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -39601,6 +39601,31 @@ Options:
             "release",
             "escaped_in_text",
             "a dollar sign in a commit's words is escaped",
+        ),
+        (
+            "release",
+            "as_text",
+            "an address in a commit's words is set in a code span where its word holds a mark",
+        ),
+        (
+            "release",
+            "as_text",
+            "an address opening an entry keeps its first letter before a fence of three",
+        ),
+        (
+            "release",
+            "address_in_text",
+            "an address in a commit's words is left bare where its word holds no mark",
+        ),
+        (
+            "release",
+            "code_span",
+            "an address's fence is longer than any run of backticks in it",
+        ),
+        (
+            "release",
+            "code_span",
+            "an address's span is padded where it ends with a backtick",
         ),
         (
             "release",
@@ -56261,6 +56286,145 @@ Options:
             "an escaped `$` and one in a code span open no math",
         ),
         (
+            "markdown",
+            "text_of",
+            "a block's text is refused where a bare address holds a mark",
+        ),
+        (
+            "markdown",
+            "BARE_ADDRESS",
+            "an address opens with the https scheme",
+        ),
+        (
+            "markdown",
+            "BARE_ADDRESS",
+            "an address opens with the http scheme",
+        ),
+        (
+            "markdown",
+            "BARE_ADDRESS",
+            "an address opens with the ftp scheme",
+        ),
+        (
+            "markdown",
+            "BARE_ADDRESS",
+            "an address opens with the web's prefix",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address opens in any case of its letters",
+        ),
+        ("markdown", "address", "a space ends an address"),
+        (
+            "markdown",
+            "address",
+            "a bracket ends an address no parenthesis opened before",
+        ),
+        (
+            "markdown",
+            "address",
+            "a bracket ends an address only where no parenthesis opened before it",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address's opening parentheses are counted",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address's closing parentheses are counted",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `?` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `!` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `.` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `,` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `:` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `*` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `_` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `~` at its end",
+        ),
+        (
+            "markdown",
+            "address",
+            "an address gives back a `)` only while it holds more `)` than `(`",
+        ),
+        (
+            "markdown",
+            "address",
+            "each `)` an address gives back is counted off",
+        ),
+        (
+            "markdown",
+            "marked_address",
+            "no address is read inside an escape",
+        ),
+        (
+            "markdown",
+            "marked_address",
+            "no address is read inside a code span",
+        ),
+        (
+            "markdown",
+            "marked_address",
+            "no address is read inside a link's target",
+        ),
+        (
+            "markdown",
+            "is_a_mark",
+            "a backslash inside an address is a mark",
+        ),
+        (
+            "markdown",
+            "is_a_mark",
+            "a backtick inside an address is a mark",
+        ),
+        ("markdown", "is_a_mark", "a `*` inside an address is a mark"),
+        ("markdown", "is_a_mark", "a `[` inside an address is a mark"),
+        ("markdown", "is_a_mark", "a `]` inside an address is a mark"),
+        (
+            "markdown",
+            "is_a_mark",
+            "an `&` that writes an entity is a mark",
+        ),
+        (
+            "markdown",
+            "is_a_mark",
+            "an `&` that writes no entity is no mark",
+        ),
+        (
             "embedded_pages",
             "page",
             "a page is found by its whole name",
@@ -56490,6 +56654,21 @@ Options:
             "a dollar sign in a person's words is escaped",
         ),
         ("pages", "words", "a `<` in a person's words is no tag"),
+        (
+            "pages",
+            "words",
+            "an address in a person's words is set in a code span where its word holds a mark",
+        ),
+        (
+            "pages",
+            "address_in_words",
+            "an address in a person's words is left bare where its word holds no mark",
+        ),
+        (
+            "pages",
+            "address_in_words",
+            "an address in a person's words stops short of a bar",
+        ),
         (
             "compiler_surfaces",
             "on_each_keyboard",
