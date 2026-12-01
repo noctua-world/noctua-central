@@ -336,7 +336,8 @@ pub struct Row {
     /// The characters of its second line a query matched: a field a word
     /// matched elsewhere, drawn there (`crate::commands::marked`).
     pub detail_hits: Option<String>,
-    /// The key that acts on it, as a US board labels it.
+    /// The key that acts on it, labelled as its keyboard's layout labels it
+    /// (`crate::keys::Keymap::label`).
     pub shortcut: Option<String>,
     /// Whether the keyboard is on it.
     pub active: bool,
@@ -571,7 +572,7 @@ pub fn view(
                     hits: None,
                     detail: None,
                     detail_hits: None,
-                    shortcut: Some(entry.key.written_for(crate::keys::keyboard()).to_owned()),
+                    shortcut: Some(keymap.label(entry.key)),
                     active: false,
                 })
                 .collect(),
@@ -998,6 +999,33 @@ pub(crate) mod tests {
                 .expect("an entry");
             assert_eq!(settings.label, title_of("page.settings", *locale));
             assert_eq!(settings.shortcut.as_deref(), Some("S"));
+            // **A key is labelled as its keyboard's layout labels it**, read
+            // anew: a layout that types `ы` on the key of a US board's `s`.
+            let relabelled = keymap().labelled(nc_platform::keyboard::Labels::of([(
+                nc_schema::keys::Key::KeyS,
+                Some("ы".to_owned()),
+            )]));
+            let (_, _, labelled) = view(
+                Some(&with(Kind::Leader)),
+                "",
+                None,
+                (&relabelled, &Commands::from_catalog()),
+                *locale,
+            )
+            .list
+            .expect("a list");
+            let shortcut = |rows: &[super::Row], command: &str| {
+                rows.iter()
+                    .find(|row| row.value == command)
+                    .and_then(|row| row.shortcut.clone())
+            };
+            assert_eq!(shortcut(&labelled, "page.settings").as_deref(), Some("Ы"));
+            assert_eq!(shortcut(&labelled, "page.help").as_deref(), Some("H"));
+            assert_eq!(
+                shortcut(&labelled, "sidebar.cycle").as_deref(),
+                Some("Space"),
+                "a key that prints no character keeps its name"
+            );
             let written = markup(&shown);
             assert!(written.contains("data-nd-layout=\"columns\""), "{written}");
             assert!(

@@ -3922,6 +3922,83 @@ mod tests {
         serving.kernel.dispatch(&person, command, args).await
     }
 
+    /// The fields of the object `text` is.
+    fn fields_of(text: &str) -> std::collections::BTreeMap<String, nc_canon::Value> {
+        nc_canon::parse(text)
+            .ok()
+            .and_then(nc_canon::Value::into_object)
+            .expect("an object")
+    }
+
+    /// A shortcut setting's answer without the warnings beside its one
+    /// field: what a set takes, held apart from what the keys in force
+    /// raise.
+    fn setting_of(
+        answer: Result<String, nc_kernel::Refusal>,
+    ) -> Result<String, nc_kernel::Refusal> {
+        answer.map(|text| {
+            let mut fields = fields_of(&text);
+            fields.remove("warnings");
+            nc_canon::Value::Object(fields).to_canonical()
+        })
+    }
+
+    /// A shortcut setting answers the warnings the keybinding
+    /// configuration's judge raised, each by its code and its binding, in
+    /// the order it raised them (`NOCTUA.md §12.8`): over a test's install,
+    /// the development channel's Leader is a chord macOS keeps, and the
+    /// catalog's arrows held with it are chords GNOME and Windows keep.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shortcut_setting_answers_the_warnings_its_judge_raised() {
+        let serving = Serving::new().await;
+        let found = found_of(&serving);
+        serving
+            .kernel
+            .keep_shortcuts(Arc::new(crate::environment::Keybindings::new(
+                found.clone(),
+                Arc::downgrade(&serving.server),
+            )));
+        let read = dispatched(&serving, "settings.leader.read", "{}")
+            .await
+            .expect("read");
+        let raised = nc_channel::keys::effective(&found).warnings;
+        assert!(
+            !raised.is_empty(),
+            "the development channel's keys raise warnings"
+        );
+        let text_in = |warning: &nc_canon::Value, name: &str| match warning {
+            nc_canon::Value::Object(fields) => match fields.get(name) {
+                Some(nc_canon::Value::Text(text)) => text.clone(),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        };
+        let answered: Vec<(String, String)> = fields_of(&read)
+            .remove("warnings")
+            .and_then(nc_canon::Value::into_array)
+            .unwrap_or_default()
+            .iter()
+            .map(|warning| (text_in(warning, "code"), text_in(warning, "binding")))
+            .collect();
+        let judged: Vec<(String, String)> = raised
+            .iter()
+            .map(|warned| {
+                let binding = match warned.warning {
+                    nc_schema::keys::Warning::TheSystemUses { binding, .. } => binding,
+                    nc_schema::keys::Warning::Unpressable { binding } => Some(binding),
+                };
+                (
+                    warned.code().code().to_owned(),
+                    binding
+                        .map(nc_schema::keys::Binding::written)
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(answered, judged, "{read}");
+        serving.closed().await;
+    }
+
     /// A shortcut setting writes the install's keybinding configuration
     /// through its judge, and each write is counted in the watched state.
     ///
@@ -3950,9 +4027,7 @@ mod tests {
         };
         let (revision, _) = counted();
         assert_eq!(
-            dispatched(&serving, "settings.leader.read", "{}")
-                .await
-                .as_deref(),
+            setting_of(dispatched(&serving, "settings.leader.read", "{}").await).as_deref(),
             Ok(format!(r#"{{"leader":"{default}"}}"#).as_str())
         );
         assert_eq!(counted(), (revision, 0), "a read was counted as a write");
@@ -3970,17 +4045,13 @@ mod tests {
         ];
         for (at, (setting, to)) in (1..).zip(sets) {
             assert_eq!(
-                dispatched(&serving, &format!("{setting}.set"), to)
-                    .await
-                    .as_deref(),
+                setting_of(dispatched(&serving, &format!("{setting}.set"), to).await).as_deref(),
                 Ok(to),
                 "{setting}"
             );
             assert_eq!(counted(), (revision + at, at), "{setting}");
             assert_eq!(
-                dispatched(&serving, &format!("{setting}.read"), "{}")
-                    .await
-                    .as_deref(),
+                setting_of(dispatched(&serving, &format!("{setting}.read"), "{}").await).as_deref(),
                 Ok(to),
                 "{setting}"
             );
@@ -4065,9 +4136,7 @@ mod tests {
         // Set, a new Leader is asked for before the file is written.
         let to = r#"{"leader":"Control+Alt+KeyK"}"#;
         assert_eq!(
-            dispatched(&serving, "settings.leader.set", to)
-                .await
-                .as_deref(),
+            setting_of(dispatched(&serving, "settings.leader.set", to).await).as_deref(),
             Ok(to)
         );
         let first = r#"{"format":1,"leader":"Control+Alt+KeyK"}"#;
@@ -4075,9 +4144,7 @@ mod tests {
         // The chord modifier alone leaves the Leader as it is.
         let chord = r#"{"chord":"Super"}"#;
         assert_eq!(
-            dispatched(&serving, "settings.chord.set", chord)
-                .await
-                .as_deref(),
+            setting_of(dispatched(&serving, "settings.chord.set", chord).await).as_deref(),
             Ok(chord)
         );
         let second = r#"{"chord":"Super","format":1,"leader":"Control+Alt+KeyK"}"#;
@@ -4217,9 +4284,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).expect("the file"), after);
         let to = r#"{"leader":"Control+Alt+KeyK"}"#;
         assert_eq!(
-            dispatched(&serving, "settings.leader.set", to)
-                .await
-                .as_deref(),
+            setting_of(dispatched(&serving, "settings.leader.set", to).await).as_deref(),
             Ok(to)
         );
         assert!(

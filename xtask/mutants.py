@@ -670,6 +670,11 @@ SOURCES = {
     # module's own unit tests, a server written beside them at the other end of
     # a connection made in memory.
     "platform_x11": os.path.join(ROOT, "crates/nc-platform/src/x11.rs"),
+    # **The keyboard layout's own labels**: which key prints a character, what a
+    # system's answer for one is as a label, and what a session that tells no
+    # layout is answered. Decided by the module's own unit tests, and on Linux
+    # by a real X server whose map the test sets anew.
+    "platform_keyboard": os.path.join(ROOT, "crates/nc-platform/src/keyboard.rs"),
     # **The protocol over it**: a frame bounded before it is read and refused
     # unless canonical, the handshake's two proofs and their domains, the
     # heartbeat, one request at a time, and every message read strictly.
@@ -10513,7 +10518,7 @@ WEAKENINGS = [
     ("platform_x11", "TRIES", "a chord found taken is asked for as many times as is written down",
      "TRIES: u32 = 20;",
      "TRIES: u32 = 4;"),
-    ("platform_x11", "register_paced", "a display that is not a text is not read around what does not read",
+    ("platform_x11", "dialled", "a display that is not a text is not read around what does not read",
      "        let Some(named) = named.to_str() else {\n            return Err(Display::unreadable(&named.to_string_lossy()));\n        };\n",
      "        let named = named.to_string_lossy();\n        let named = &*named;\n"),
     ("platform_x11", "over", "a chord lost with the registration held is told to its caller",
@@ -10531,6 +10536,42 @@ WEAKENINGS = [
     ("platform_x11", "regrab", "a chord granted in part is let go before it is asked for again",
      "                    tried += 1;\n                    let_go(writer, grabs)?;\n",
      "                    tried += 1;\n"),
+    ("platform_x11", "get_keyboard_mapping", "one key's columns are asked for at a time",
+     "    [101, 0, 2, 0, keycode, 1, 0, 0]",
+     "    [101, 0, 2, 0, keycode, 2, 0, 0]"),
+    ("platform_x11", "first_keysym", "a reply longer than its columns carries no keysym",
+     "    if per == 0 || rest.len() != usize::from(per) * 4 {",
+     "    if per == 0 || rest.len() < usize::from(per) * 4 {"),
+    ("platform_x11", "first_keysym", "NoSymbol is no keysym",
+     "    u32_at(rest, 0).filter(|keysym| *keysym != 0)",
+     "    u32_at(rest, 0)"),
+    ("platform_x11", "keysym_char", "a keysym of Unicode's is its code point",
+     "        0x0100_0100..=0x0110_ffff => char::from_u32(keysym - 0x0100_0000),",
+     "        0x0100_0100..=0x0110_ffff => char::from_u32(keysym - 0x0100_0100),"),
+    ("platform_x11", "keysym_char", "a dead key is labelled with its accent",
+     "        0xfe50..=0xfe5c => DEAD_KEYSYMS",
+     "        0xfe51..=0xfe5c => DEAD_KEYSYMS"),
+    ("platform_x11", "mapped", "a key the server has no keycode for is asked nothing",
+     "            if (setup.min_keycode..=setup.max_keycode).contains(&keycode) {\n                requests.extend(get_keyboard_mapping(keycode));",
+     "            if true {\n                requests.extend(get_keyboard_mapping(keycode));"),
+    ("platform_keyboard", "prints", "a key a layout moves is a key that prints a character",
+     "    physical(key).windows.is_none()\n",
+     "    physical(key).windows.is_some()\n"),
+    ("platform_keyboard", "of", "the first answer for a key is the one kept",
+     "        found.dedup_by_key(|(key, _)| *key);\n",
+     ""),
+    ("platform_keyboard", "label_of", "a label is one character",
+     "    let (Some(character), None) = (characters.next(), characters.next()) else {",
+     "    let (Some(character), _) = (characters.next(), characters.next()) else {"),
+    ("platform_keyboard", "label_of", "a character no reader sees is no label",
+     "    if character.is_whitespace() || nc_schema::unseen(character) || combines(character) {",
+     "    if character.is_whitespace() || combines(character) {"),
+    ("platform_keyboard", "label_of", "a label is upper-cased as a key cap shows it",
+     "        (Some(one), None) => one,",
+     "        (Some(_), None) => character,"),
+    ("platform_keyboard", "read_on", "a Wayland session is no layout read, and said so",
+     "            Ok(Delivery::CompositorBinding) => Labels::unread(Unread::Wayland),",
+     "            Ok(Delivery::CompositorBinding) => Labels::unread(Unread::NoSession),"),
     ("channel_record", "read", "no record is told from one that does not read",
      "            return Err(Unread::Missing);",
      "            return Err(Unread::Malformed(String::new()));"),
@@ -14565,6 +14606,7 @@ ELSEWHERE = {
     # for that, run only where these let a weakening through.
     "platform_leader": ["cargo", "test", "-q", "-p", "nc-platform", "--", "leader::", "--skip", "this_system_grants"],
     "platform_x11": ["cargo", "test", "-q", "-p", "nc-platform", "--", "x11::"],
+    "platform_keyboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "keyboard::"],
     # The pruner's crate, whose `in_sqlite.rs` needs no service.
     "prune_sqlite": ["cargo", "test", "-q", "-p", "nc-prune"],
     # **Built, not tested.** Each of these is compiled for `wasm32` alone, so

@@ -535,9 +535,11 @@ impl Asker {
     /// (`crate::host::SHOWN_BEFORE`), what it reads from — before an undo,
     /// what `kernel.history` names as the step it takes back and the agent
     /// that made it — said on the info line in `locale`; then the command;
-    /// its refusal said on the info line, never dropped; and once it ran, the
-    /// prompt cleared where `clear`. What the daemon answers otherwise
-    /// reaches the window through the state it then holds. **Answers the
+    /// its refusal said on the info line, never dropped; **the warnings a
+    /// setting's set answered said there too** (`crate::pages::warned_said`,
+    /// `NOCTUA.md §12.8`); and once it ran, the prompt cleared where `clear`. What
+    /// the daemon answers otherwise reaches the window through the state it
+    /// then holds. **Answers the
     /// refusal as it was said**, and none where the command was not refused,
     /// so a page that drew what the person chose before the kernel judged it
     /// — a key capture's chord — can draw what is in force again.
@@ -556,7 +558,15 @@ impl Asker {
                 .dispatch("info.say", crate::host::say_on_the_info_line(&said))
                 .await;
         }
-        match self.dispatch(command, arguments).await {
+        let ran = self.dispatch(command, arguments).await;
+        if let Ok(Ok(answer)) = &ran
+            && let Some(said) = crate::pages::warned_said(command, answer, locale)
+        {
+            let _ = self
+                .dispatch("info.say", crate::host::say_on_the_info_line(&said))
+                .await;
+        }
+        match ran {
             Ok(Ok(_)) if clear => {
                 let _ = self.dispatch("prompt.clear", none()).await;
                 None

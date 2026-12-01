@@ -143,6 +143,16 @@ pub const DRAFT: &str = "draft";
 /// in force, that its window was shown or drawn out of sight and the seats
 /// that are not the system's own, and ask it what it shows.
 ///
+/// **The keyboard layout's own labels are said as the engine says a
+/// layout's** (`NOCTUA.md §12.9`): the keys the window tells the page carry
+/// the label each key that prints a character is drawn with
+/// (`crate::keys::Keymap::told`), and the page answers
+/// `navigator.keyboard.getLayoutMap()` with them — the call by which the
+/// design system's key capture relabels a key cap for the layout in use, and
+/// which `WebKitGTK` and `WKWebView` do not have — and has the captures
+/// drawn relabelled each time it is told them, so a capture draws the labels
+/// the leader menu draws, on every system's webview.
+///
 /// **Its size is said whenever it changes**, once it has loaded and at each
 /// resize: `viewport` and its width and height in CSS pixels, which the
 /// window says to the state as the size its system gave it where nothing of
@@ -600,6 +610,13 @@ pub const SCRIPT: &str = r"(() => {
   const NATIVE = { hover: ':hover', focus: ':focus-within', active: ':active', drag: null, option: '[data-nd-active=true]' };
   const LOOKS = ['background-color', 'color', 'outline-style', 'outline-color', 'outline-width', 'box-shadow', 'border-top-color', 'border-left-color', 'border-right-color', 'text-decoration-line', 'opacity'];
   let keys = null;
+  let labels = new Map();
+  try {
+    Object.defineProperty(navigator, 'keyboard', {
+      configurable: true,
+      value: Object.freeze({ getLayoutMap: () => Promise.resolve(new Map(labels)) }),
+    });
+  } catch (_) {}
   let held = false;
   let downs = [false, false, false, false];
   const SUPER = ['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'];
@@ -723,7 +740,11 @@ pub const SCRIPT: &str = r"(() => {
       if (!area || area.value === text || area.closest('[data-nd-composing]')) return;
       area.value = text;
     },
-    keys(told) { keys = told; },
+    keys(told) {
+      keys = told;
+      labels = new Map(Object.entries((told && told.labels) || {}));
+      if (window.noctua.relabel) window.noctua.relabel();
+    },
     held() {
       if (!keys) return;
       if (holds()) held = true;
@@ -910,13 +931,24 @@ pub const SCRIPT: &str = r"(() => {
                 : one.getAttribute('data-nd-action');
           return found + '@' + middleOf(one);
         });
+      const hex = (text) => Array.from(text).map((one) => one.codePointAt(0).toString(16)).join('.');
+      const labelled = [
+        ...Array.from(root.querySelectorAll('[data-nd-option-list=leader] [role=option][data-nd-value]')).filter(rendered)
+          .map((one) => { const cap = one.querySelector('.nd-option-item-shortcut'); return 'menu:' + one.getAttribute('data-nd-value') + '=' + hex(cap ? cap.textContent : ''); }),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-nd-key-capture]')).filter(rendered)
+          .map((one) => 'capture:' + one.getAttribute('data-nd-key-capture') + '=' + Array.from(one.querySelectorAll('kbd[data-nd-code]'))
+            .filter((cap) => !cap.closest('.nd-key-capture-taken')).map((cap) => hex(cap.textContent)).join('+')),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-noctua-warned]')).filter(rendered)
+          .map((one) => 'warned:' + one.getAttribute('data-noctua-warned') + '=' + one.querySelectorAll('.nd-message-bar').length),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-noctua-labels]')).filter(rendered).map(() => 'labels:page=us'),
+      ];
       const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
       const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)
         .map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
         shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', rooted,
         paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-',
-        boxes.length ? boxes.join(',') : '-', ...seen].join(' '));
+        boxes.length ? boxes.join(',') : '-', labelled.length ? labelled.join(';') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -951,6 +983,7 @@ import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
 import { enhanceKeyCaptures, releaseKeyCaptures } from "./dist/key-capture.js";
 enhanceKeyCaptures();
+window.noctua.relabel = () => enhanceKeyCaptures();
 window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); };
 window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
@@ -1307,7 +1340,16 @@ pub(crate) mod tests {
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
              pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
              pageable.length ? pageable.join(';') : '-',\n        boxes.length ? \
-             boxes.join(',') : '-', ...seen].join(' '));",
+             boxes.join(',') : '-', labelled.length ? labelled.join(';') : '-', \
+             ...seen].join(' '));",
+            // Every key drawn by its label, and every warning drawn, said as
+            // the witness reads them.
+            "return 'menu:' + one.getAttribute('data-nd-value') + '=' + hex(cap ? \
+             cap.textContent : '');",
+            ".filter((cap) => !cap.closest('.nd-key-capture-taken')).map((cap) => \
+             hex(cap.textContent)).join('+')),",
+            ".map((one) => 'warned:' + one.getAttribute('data-noctua-warned') + '=' + \
+             one.querySelectorAll('.nd-message-bar').length),",
             // Every box that scrolls a page, by the page and how far it is.
             ".map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));",
             // A page's switch, pressed by its group and drawn by its state.

@@ -367,6 +367,16 @@ pub struct Witnessed {
     /// (`data-noctua-scrolls`) and how far from its top it is, in CSS pixels,
     /// in the order the page holds them.
     pub scrolled: Vec<(u64, u32)>,
+    /// Every key the page draws by its label, and what a page says of its
+    /// keys' labels and its warnings, each as `<kind>:<name>=<said>`: a
+    /// leader menu's entry by the command it runs and its key's label, `menu`;
+    /// a page's key capture by its name and each key cap's label in force,
+    /// joined by `+`, `capture`, each label written as the hexadecimal code
+    /// points of its characters joined by `.`; a page's capture, or the page,
+    /// with how many warnings are drawn under it, `warned`; and a page that
+    /// says its keys are labelled as a US board labels them, `labels:page=us`
+    /// (`NOCTUA.md §12.8`, §12.9).
+    pub labelled: Vec<String>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -523,6 +533,7 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         paged,
         pageable,
         scrolled,
+        labelled,
         seats @ ..,
     ] = words
     else {
@@ -530,6 +541,7 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
     };
     let root = root_of(root)?;
     let scrolled = scrolled_of(scrolled)?;
+    let labelled = labelled_of(labelled)?;
     let (paged, pageable) = paged_of(paged, pageable)?;
     let (asked, marked) = if *asked == "-" {
         (None, false)
@@ -582,10 +594,53 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 paged,
                 pageable,
                 scrolled,
+                labelled,
                 seats,
             })
         })
         .flatten()
+}
+
+/// The most keys and warnings a witness says a page draws: every key of the
+/// vocabulary in a capture, in each of the four kinds, with room to spare.
+const LABELLED_MAX: usize = 512;
+
+/// What a witness says of the keys a page draws by their labels, `written`
+/// ([`Witnessed::labelled`]): `-` for none, or each `<kind>:<name>=<said>`
+/// joined by `;` — the kind one of four, the name a command's, a capture's or
+/// `page`, and what is said labels in hexadecimal for `menu` and `capture`, a
+/// count for `warned` and `us` for `labels` — each held to a bound; nothing
+/// for any other shape.
+fn labelled_of(written: &str) -> Option<Vec<String>> {
+    if written == "-" {
+        return Some(Vec::new());
+    }
+    let said = written
+        .split(';')
+        .map(|one| {
+            let (kind, rest) = one.split_once(':')?;
+            let (name, said) = rest.split_once('=')?;
+            let named = !name.is_empty()
+                && name.len() <= VALUE_BYTES_MAX
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte));
+            let said_well = match kind {
+                "menu" | "capture" => {
+                    said.len() <= VALUE_BYTES_MAX
+                        && said.bytes().all(|byte| {
+                            (byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+                                || b".+".contains(&byte)
+                        })
+                }
+                "warned" => number::<u32>(said).is_some(),
+                "labels" => said == "us",
+                _ => false,
+            };
+            (named && said_well).then(|| one.to_owned())
+        })
+        .collect::<Option<Vec<String>>>()?;
+    (said.len() <= LABELLED_MAX).then_some(said)
 }
 
 /// The most boxes that scroll a page a witness says: the workspace area's,
@@ -679,7 +734,8 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
     format!(
         "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
          page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
-         pressable={pressable} root={} paged={} pageable={pageable} scrolled={scrolled} seats={}",
+         pressable={pressable} root={} paged={} pageable={pageable} scrolled={scrolled} \
+         labelled={} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -694,6 +750,11 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         listed(&seen.shows),
         seen.root,
         listed(&seen.paged),
+        if seen.labelled.is_empty() {
+            "-".to_owned()
+        } else {
+            seen.labelled.join(";")
+        },
         listed(&seen.seats),
     )
 }
@@ -2939,6 +3000,14 @@ pub fn bound_said(
     )
 }
 
+/// The keyboard layout's own labels, read now (`nc_platform::keyboard`) — on
+/// the thread this runs on, the event loop's, which is macOS's main one,
+/// where the system reads them — in the session this process's environment
+/// names.
+fn labels_read() -> nc_platform::keyboard::Labels {
+    nc_platform::keyboard::read(&|name| std::env::var_os(name))
+}
+
 /// Asks this system for the Leader of `keymap`, for the install `found`,
 /// where its desktop is the listener: what is held for as long as the window
 /// runs, and what the info line is to say where nothing is — the refusal,
@@ -3597,6 +3666,10 @@ struct Running<'said> {
     /// The count of writes of the keybinding configuration the keys in force
     /// were read at (`Mirror::keys`).
     keys_read: u64,
+    /// The pages that draw keys this window read the keyboard layout's labels
+    /// for last: the leader menu and the settings pages shown then
+    /// ([`Running::relabelled`]).
+    labelled_for: Vec<u64>,
     /// The asking thread.
     asks: Asks,
     /// The size the state asked last that the window applied, or the one it
@@ -3847,8 +3920,26 @@ impl Running<'_> {
     /// stale, a key capture's chord the set refused stands on its capture
     /// (`crate::pages::Kept::ran`), and each page shown is read again.
     fn ran(&mut self, command: &str, refused: Option<&str>) {
+        let mut added = Vec::new();
         for kept in &mut self.pages {
-            kept.ran(command, refused);
+            if kept.ran(command, refused)
+                && let Some(page) = kept.page()
+            {
+                added.push(page);
+            }
+        }
+        // **A binding added, its page goes back from the command it chose**
+        // (`crate::pages::Kept::ran`), as the kernel's `page.back`, so the
+        // row that adds one is ready for the next.
+        for page in added {
+            self.run(
+                "page.back",
+                nc_canon::Value::object([(
+                    "page",
+                    nc_canon::Value::Integer(i64::try_from(page).unwrap_or(i64::MAX)),
+                )]),
+                false,
+            );
         }
         self.read_pages();
     }
@@ -4030,6 +4121,7 @@ impl Running<'_> {
                   that names it"
     )]
     fn redraw(&mut self, opened: &mut Opened) {
+        self.relabelled(opened);
         self.read_surfaces();
         self.read_pages();
         let draft = self.mirror.draft().unwrap_or_default().to_owned();
@@ -4059,14 +4151,18 @@ impl Running<'_> {
             let page = page?;
             let topic = crate::pages::topic_of(page, &self.commands)?;
             let kept = &self.pages[slot(place)];
-            Some(crate::pages::view(
+            let mut view = crate::pages::view(
                 (page, &topic),
                 place,
                 &self.commands,
                 (kept.answer(), kept.refusal()),
                 (typed, selected.as_deref()),
                 locale,
-            ))
+            );
+            if let Some(labels) = self.keymap.labels() {
+                view.labelled(labels);
+            }
+            Some(view)
         };
         let mut paged = [
             page_of(
@@ -4756,13 +4852,51 @@ impl Running<'_> {
         }
     }
 
+    /// Reads the keyboard layout's labels again where a page that draws
+    /// keys comes to be shown (`NOCTUA.md §12.9`): the leader menu, and a
+    /// setting's page, in the window's workspace area or in the drawer — so a
+    /// layout switched since the last read is the one the keys are drawn by —
+    /// and tells the page the keys anew where a label moved. Never on a show
+    /// or a step of the prompt, which draw no key.
+    fn relabelled(&mut self, opened: &mut Opened) {
+        let Some(shell) = self.mirror.shell() else {
+            return;
+        };
+        let window = self.window();
+        let menu = shell.drawer.focused.filter(|id| {
+            shell
+                .pages
+                .get(id)
+                .is_some_and(|page| page.kind == crate::mirror::Kind::Leader)
+        });
+        let settings = [
+            window.and_then(|window| front_page(shell, window)),
+            crate::drawer::page_shown(shell),
+        ];
+        let showing: Vec<u64> = menu
+            .into_iter()
+            .chain(settings.into_iter().flatten().filter_map(|page| {
+                (page.kind == crate::mirror::Kind::Settings && page.topic.is_some())
+                    .then_some(page.id)
+            }))
+            .collect();
+        let anew = showing.iter().any(|id| !self.labelled_for.contains(id));
+        self.labelled_for = showing;
+        if anew && self.keymap.relabelled(labels_read()) {
+            opened.send(vec![format!(
+                "window.noctua.keys({});",
+                self.keymap.told().to_canonical()
+            )]);
+        }
+    }
+
     /// Reads the keys in force again, once a shortcut setting wrote the
     /// channel's keybinding configuration (§12.15): the page is told them,
     /// and a Leader that changed is asked of the system — **the new chord
     /// first, and the old one let go once it was asked for** — with what came
     /// of asking said on the info line as it is when the window opens.
     fn rebound(&mut self, opened: &mut Opened) {
-        let keymap = Keymap::of(&nc_channel::keys::effective(&self.found));
+        let keymap = Keymap::of(&nc_channel::keys::effective(&self.found)).labelled(labels_read());
         let (found, proxy, locale) = (&self.found, &self.proxy, self.context.locale);
         if let Some(unheard) = rebind(
             &mut self.held,
@@ -5039,7 +5173,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         locale: system_locale,
         channel: found.install.channel,
     };
-    let keymap = Keymap::of(&nc_channel::keys::effective(&found));
+    let keymap = Keymap::of(&nc_channel::keys::effective(&found)).labelled(labels_read());
     let mut opened = open(
         &event_loop,
         event_loop.create_proxy(),
@@ -5093,6 +5227,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         proxy: event_loop.create_proxy(),
         held,
         keys_read: 0,
+        labelled_for: Vec::new(),
         asks,
         sized: None,
         moved: None,
@@ -6460,7 +6595,8 @@ pub(crate) mod tests {
             "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
              surface-2#/children/1@40,50;surface-2#/@3,4 pt-BR/dark w:read:refused,d:text:commands \
              noctua-w-field-mode=dark*@10,20;page:w:next@3,4;capture=w.keys.0.key@5,6 \
-             4@120,5@0 2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
+             4@120,5@0 menu:page.settings=42b;capture:w.keys.0.key=41.6c.74+53;warned:page=2;labels:page=us \
+             2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -6490,6 +6626,12 @@ pub(crate) mod tests {
                     ("capture=w.keys.0.key".to_owned(), (5, 6)),
                 ],
                 scrolled: vec![(4, 120), (5, 0)],
+                labelled: vec![
+                    "menu:page.settings=42b".to_owned(),
+                    "capture:w.keys.0.key=41.6c.74+53".to_owned(),
+                    "warned:page=2".to_owned(),
+                    "labels:page=us".to_owned(),
+                ],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -6498,8 +6640,26 @@ pub(crate) mod tests {
                 ],
             }))
         );
+        for refused in [
+            "menu:page.settings=42B",
+            "menu:page.settings=Ы",
+            "other:page=1",
+            "menu:=42b",
+            "menu:page settings=42b",
+            "menu:page.settings",
+            "labels:page=gb",
+            "warned:page=two",
+        ] {
+            assert_eq!(
+                said(&format!(
+                    "seen 800 600 0 1 1 0 - - - - en/light - - - {refused}"
+                )),
+                None,
+                "{refused}"
+            );
+        }
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - - - - en/light - - -"),
+            said("seen 800 600 0 1 1 0 - - - - en/light - - - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -6515,6 +6675,7 @@ pub(crate) mod tests {
                 paged: Vec::new(),
                 pageable: Vec::new(),
                 scrolled: Vec::new(),
+                labelled: Vec::new(),
                 seats: Vec::new(),
             }))
         );
@@ -6522,7 +6683,7 @@ pub(crate) mod tests {
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
         assert!(
             said(&format!(
-                "seen 1 1 1 1 1 1 - footer - - en/light - - - {}",
+                "seen 1 1 1 1 1 1 - footer - - en/light - - - - {}",
                 seats(most)
             ))
             .is_some()
@@ -6556,30 +6717,30 @@ pub(crate) mod tests {
             "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer - - en/light - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - fr/light - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/system - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1 -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - - en/light - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - fr/light - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/system - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1 - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2 - -".to_owned(),
             // **A box that scrolls a page** is a page's identifier and a
             // whole number of pixels, and there are no more of them than a
             // window draws.
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - x@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 0@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@-1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1@2".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1,".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 1@1,2@1,3@1,4@1,5@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - x@1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 0@1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@-1 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@ -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1@2 -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 4@1, -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 1@1,2@1,3@1,4@1,5@1 -".to_owned(),
             format!(
-                "seen 1 1 1 1 1 1 - footer - - en/light - - - {}",
+                "seen 1 1 1 1 1 1 - footer - - en/light - - - - {}",
                 seats(most + 1)
             ),
         ] {
@@ -6600,7 +6761,7 @@ pub(crate) mod tests {
         let seen = said(
             "seen 800 600 1 1 1 1 workspace footer,workspace 3@-5,-6 surface-1#/@-7,8 en/light \
              w:registries:960:limits/0:1:0:33 \
-             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433 -",
+             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433 - -",
         );
         let Some(Said::Seen(seen)) = seen else {
             panic!("a witness with controls out of view was not read: {seen:?}");
@@ -6695,7 +6856,7 @@ pub(crate) mod tests {
         let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
         let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
         let seen = said(&format!(
-            "seen 1 1 1 1 1 1 - footer - {} en/light - - -",
+            "seen 1 1 1 1 1 1 - footer - {} en/light - - - -",
             pressable(nodes)
         ));
         assert!(
@@ -6703,14 +6864,14 @@ pub(crate) mod tests {
             "{seen:?}"
         );
         for other in [
-            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - - -"
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - - - -"
                 .to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - - -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - - - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - - - -".to_owned(),
             format!(
-                "seen 1 1 1 1 1 1 - footer - {} en/light - - -",
+                "seen 1 1 1 1 1 1 - footer - {} en/light - - - -",
                 pressable(nodes + 1)
             ),
         ] {
@@ -6740,6 +6901,7 @@ pub(crate) mod tests {
             paged: vec!["w:setting:answered".to_owned()],
             pageable: vec![("noctua-w-field-mode=dark*".to_owned(), (7, 8))],
             scrolled: vec![(4, 120), (5, 0)],
+            labelled: vec!["menu:page.help=48".to_owned(), "warned:page=1".to_owned()],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -6759,7 +6921,8 @@ pub(crate) mod tests {
              shows=footer,drawer asked=9!@440,253 \
              pressable=surface-3#/children/0@20,30;surface-3#/@5,6 root=pt-BR/dark \
              paged=w:setting:answered pageable=noctua-w-field-mode=dark*@7,8 \
-             scrolled=4@120,5@0 seats=2:hover:info.expand,2:focus:prompt"
+             scrolled=4@120,5@0 labelled=menu:page.help=48;warned:page=1 \
+             seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
             fits: false,
@@ -6773,6 +6936,7 @@ pub(crate) mod tests {
             paged: Vec::new(),
             pageable: Vec::new(),
             scrolled: Vec::new(),
+            labelled: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -6788,7 +6952,7 @@ pub(crate) mod tests {
             "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
              page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
-             root=pt-BR/dark paged=- pageable=- scrolled=- seats=-"
+             root=pt-BR/dark paged=- pageable=- scrolled=- labelled=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);

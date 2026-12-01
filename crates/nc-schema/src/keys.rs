@@ -167,6 +167,28 @@ pub enum Keyboard {
 impl Keyboard {
     /// Every keyboard, in the order the documents write them.
     pub const ALL: [Self; 3] = [Self::Linux, Self::Windows, Self::Mac];
+
+    /// The one word this keyboard is written as wherever it is said as data
+    /// — a warning a shortcut setting answers (`NOCTUA.md §12.15`), and the
+    /// design system's `KeyCapture`, which takes the same three: `linux`,
+    /// `windows` or `mac`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Linux => "linux",
+            Self::Windows => "windows",
+            Self::Mac => "mac",
+        }
+    }
+
+    /// The keyboard `word` is, as [`Keyboard::word`] writes it; nothing for
+    /// any other spelling.
+    #[must_use]
+    pub fn of_word(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|keyboard| keyboard.word() == word)
+    }
 }
 
 /// Modifiers held together: a set, which a chord writes in one order.
@@ -1541,6 +1563,22 @@ mod tests {
                 format!("{refused:?}").starts_with(why),
                 "`{text}` was refused as {refused:?}, not {why}"
             );
+        }
+    }
+
+    /// Each keyboard is written as one word, the one the design system's
+    /// `KeyCapture` takes, and read back from it alone.
+    #[test]
+    fn each_keyboard_is_one_word_and_read_back_from_it() {
+        assert_eq!(
+            Keyboard::ALL.map(Keyboard::word),
+            ["linux", "windows", "mac"]
+        );
+        for keyboard in Keyboard::ALL {
+            assert_eq!(Keyboard::of_word(keyboard.word()), Some(keyboard));
+        }
+        for other in ["", "Linux", "macos", "win", "linux "] {
+            assert_eq!(Keyboard::of_word(other), None, "{other:?}");
         }
     }
 

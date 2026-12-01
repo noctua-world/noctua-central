@@ -120,9 +120,10 @@ use nc_catalog::interface::Text;
 use nc_markdown::{Block, Inline, Target};
 use noctua_design::{
     Blockquote, Button, ButtonSize, ButtonTone, ButtonVariant, Code, CodeBlock, Divider, Em,
-    Heading, HeadingLevel, HeadingSize, KeyCapture, KeyCaptureKeyboard, List, ListItem, ListKind,
-    Log, LogLine, OptionItem, OptionList, Paragraph, ParagraphTone, Prose, ProseMeasure, Strong,
-    Switch, Table, TableCell, TableHeaderCell, TableRow, TableSection, TableSectionKind,
+    Heading, HeadingLevel, HeadingSize, IconDrawing, KeyCapture, KeyCaptureKeyboard, List,
+    ListItem, ListKind, Log, LogLine, MessageBar, OptionItem, OptionList, Paragraph, ParagraphTone,
+    Prose, ProseMeasure, Strong, Switch, Table, TableCell, TableHeaderCell, TableRow, TableSection,
+    TableSectionKind,
 };
 
 use crate::commands::{Command, Commands};
@@ -150,6 +151,10 @@ pub const CAPTURED: [&str; 2] = ["leader", "key"];
 /// The property of a setting that holds the chord modifier, one of the
 /// grammar's modifiers by its word, where it is text.
 pub const MODIFIER: &str = "chord";
+
+/// The last word of the path of the capture that adds a binding to a table of
+/// keys, after the table's: `keys.add`, `chords.add`.
+pub const ADD: &str = "add";
 
 /// The interface's own text for a word of a setting, where the registry
 /// holds one: by the setting and the word.
@@ -793,16 +798,25 @@ impl Kept {
         self.capturing = Some((path.to_owned(), command.to_owned()));
     }
 
+    /// The page whose read this is.
+    #[must_use]
+    pub const fn page(&self) -> Option<u64> {
+        self.page
+    }
+
     /// A command the window ran, `command`, has ended — refused, as the info
     /// line said, where `refused` holds what it said: it is stale, since what
     /// it answers may have moved; and where it was the set a key capture's
     /// chord ran, the refusal is that capture's, or none stands once the set
-    /// was not refused.
-    pub fn ran(&mut self, command: &str, refused: Option<&str>) {
+    /// was not refused. **Whether a binding was added**: the set the capture
+    /// that adds one ran, not refused — which the page then goes back from
+    /// the command it chose, so the row that adds is ready for the next.
+    pub fn ran(&mut self, command: &str, refused: Option<&str>) -> bool {
         self.stale();
         let Some((path, _)) = self.capturing.take_if(|(_, set)| set == command) else {
-            return;
+            return false;
         };
+        let added = refused.is_none() && path.ends_with(&format!(".{ADD}"));
         self.refused = refused.map(|said| {
             self.refusals += 1;
             Refusal {
@@ -811,6 +825,7 @@ impl Kept {
                 count: self.refusals,
             }
         });
+        added
     }
 
     /// What to ask now for `page`, whose read is `wanted`, at `now`: the read
@@ -1003,6 +1018,9 @@ pub enum Field {
         /// The refusal of the chord it recorded last, as said, and which
         /// refusal of its page's it is ([`Refusal`]); none where none stands.
         refused: Option<(String, u64)>,
+        /// What each warning the keys in force raise about it says, drawn
+        /// under it (`warned_on`).
+        warned: Vec<String>,
     },
     /// What a field holds that a person does not change here.
     Shown {
@@ -1013,11 +1031,40 @@ pub enum Field {
     },
     /// A list of objects, each a row of its own fields.
     Rows {
+        /// Where it is in the read's answer: its property.
+        path: String,
         /// What it is called.
         label: String,
         /// Each row: what it is called, and its fields.
         rows: Vec<(String, Vec<Self>)>,
+        /// Where it is a table of keys, the row that adds a binding to it
+        /// (`adding_to`).
+        add: Option<Box<Adding>>,
     },
+    /// What each warning the keys in force raise says that the page has no
+    /// capture or row for, drawn after its fields (`warned_on`).
+    Warnings(Vec<String>),
+}
+
+/// The row that adds a binding to a table of keys (`NOCTUA.md §12.15`): a
+/// command chosen from a list the prompt filters, then the key a capture
+/// records for it, and the table set whole with the new binding after its
+/// last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adding {
+    /// The commands a binding may be added for, the first [`LISTED_MAX`] the
+    /// prompt's text finds, the one chosen marked.
+    pub commands: Vec<Entry>,
+    /// How many the prompt's text finds in all.
+    pub found: usize,
+    /// The command chosen, by its name: the sub-page the setting's page went
+    /// into last, where it is one of them.
+    pub chosen: Option<String>,
+    /// Whether a row of the table says whether the chord modifier is held as
+    /// well, which a row added does not.
+    pub with_chord: bool,
+    /// The capture that records the key, once a command is chosen.
+    pub capture: Option<Box<Field>>,
 }
 
 /// What one page shows.
@@ -1045,6 +1092,10 @@ pub enum Shows {
         /// Its fields, once its read answered; the refusal, where it was
         /// refused.
         form: Option<Result<Vec<Field>, String>>,
+        /// What it says of the labels its keys are drawn with, where it
+        /// records a key and the layout gave the window none for some
+        /// ([`View::labelled`]).
+        labels: Option<String>,
     },
     /// A list of pages: the help list or the dev list.
     Listed {
@@ -1221,6 +1272,7 @@ fn drawn_as(
             value: text_of(held),
             removable: path.contains('.'),
             refused: None,
+            warned: Vec::new(),
         },
         Some(Value::Text(kind)) if kind == "string" && name == MODIFIER => Field::Choice {
             path: path.to_owned(),
@@ -1237,8 +1289,10 @@ fn drawn_as(
             chosen: Some(text_of(held)),
         },
         Some(Value::Text(kind)) if kind == "array" => Field::Rows {
+            path: path.to_owned(),
             label: label.to_owned(),
             rows: rows_of(setting, property, held, (path, locale)),
+            add: None,
         },
         _ => Field::Shown {
             label: label.to_owned(),
@@ -1341,6 +1395,13 @@ pub fn view(
                 form: refused(answer).map(|read| {
                     read.map(|value| {
                         let mut drawn = fields(name, &schema, &value, (&title, locale));
+                        warned_on(&mut drawn, &warnings_of(&value, locale));
+                        adding_to(
+                            &mut drawn,
+                            &schema,
+                            (commands, typed, page.trail.last().map(String::as_str)),
+                            locale,
+                        );
                         if let Some(standing) = refusal {
                             marked(&mut drawn, standing);
                         }
@@ -1349,6 +1410,7 @@ pub fn view(
                 }),
                 title,
                 line,
+                labels: None,
             }
         }
         Topic::Help => help_shown(typed, locale),
@@ -1440,6 +1502,23 @@ impl View {
                 list_name(self.place, &Part::Registries),
                 found.iter().map(|one| one.entry.value.clone()).collect(),
             )],
+            Shows::Setting {
+                form: Some(Ok(fields)),
+                ..
+            } => fields
+                .iter()
+                .filter_map(|field| match field {
+                    Field::Rows {
+                        path,
+                        add: Some(add),
+                        ..
+                    } => Some((
+                        list_name(self.place, &Part::Adding(path.clone())),
+                        values(&add.commands),
+                    )),
+                    _ => None,
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -1473,7 +1552,39 @@ impl View {
                     one.active = one.entry.value == value;
                 }
             }
+            Shows::Setting {
+                form: Some(Ok(fields)),
+                ..
+            } => {
+                for field in fields {
+                    if let Field::Rows {
+                        path,
+                        add: Some(add),
+                        ..
+                    } = field
+                        && list == list_name(place, &Part::Adding(path.clone()))
+                    {
+                        walked(&mut add.commands);
+                    }
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// What the page says, where it records a key, of the labels its keys
+    /// are drawn with, as `labels` — what the window read of the keyboard's
+    /// layout — leaves them ([`labels_said`]).
+    pub fn labelled(&mut self, labels: &nc_platform::keyboard::Labels) {
+        let locale = self.locale;
+        if let Shows::Setting {
+            form: Some(Ok(fields)),
+            labels: said,
+            ..
+        } = &mut self.shows
+            && records_a_key(fields)
+        {
+            *said = labels_said(labels, locale);
         }
     }
 }
@@ -1718,6 +1829,9 @@ pub enum Part {
     Registries,
     /// A setting's field of a closed set of words, by its path.
     Field(String),
+    /// The commands a binding may be added for to a setting's table of keys,
+    /// by the table's path.
+    Adding(String),
 }
 
 /// A press of a page's control, other than a list's.
@@ -1812,6 +1926,7 @@ pub fn list_name(place: Place, part: &Part) -> String {
         Part::Pages => "pages".to_owned(),
         Part::Registries => "registries".to_owned(),
         Part::Field(path) => format!("field-{path}"),
+        Part::Adding(path) => format!("adding-{path}"),
     };
     format!("noctua-{}-{named}", letter(place))
 }
@@ -1828,6 +1943,11 @@ pub fn listed(name: &str) -> Option<(Place, Part)> {
         "settings" => Part::Settings,
         "pages" => Part::Pages,
         "registries" => Part::Registries,
+        _ if part.starts_with("adding-") => Part::Adding(
+            part.strip_prefix("adding-")
+                .filter(|path| is_a_path(path))?
+                .to_owned(),
+        ),
         _ => Part::Field(
             part.strip_prefix("field-")
                 .filter(|path| is_a_path(path))?
@@ -1914,9 +2034,12 @@ fn marked(fields: &mut [Field], refusal: &Refusal) {
             Field::Capture { path, refused, .. } if *path == refusal.path => {
                 *refused = Some((refusal.said.clone(), refusal.count));
             }
-            Field::Rows { rows, .. } => {
+            Field::Rows { rows, add, .. } => {
                 for (_, cells) in rows {
                     marked(cells, refusal);
+                }
+                if let Some(capture) = add.as_mut().and_then(|add| add.capture.as_mut()) {
+                    marked(core::slice::from_mut(capture.as_mut()), refusal);
                 }
             }
             _ => {}
@@ -1934,9 +2057,345 @@ fn field_at<'a>(fields: &'a [Field], path: &str) -> Option<&'a Field> {
         {
             Some(field)
         }
-        Field::Rows { rows, .. } => rows.iter().find_map(|(_, cells)| field_at(cells, path)),
+        Field::Rows { rows, add, .. } => rows
+            .iter()
+            .find_map(|(_, cells)| field_at(cells, path))
+            .or_else(|| {
+                add.as_ref()
+                    .and_then(|add| add.capture.as_deref())
+                    .and_then(|capture| field_at(core::slice::from_ref(capture), path))
+            }),
         _ => None,
     })
+}
+
+/// Whether the row that adds a binding to the table of keys at `path`, among
+/// `fields`, offers the command `value`.
+fn offers(fields: &[Field], path: &str, value: &str) -> bool {
+    fields.iter().any(|field| {
+        matches!(field, Field::Rows { path: at, add: Some(add), .. }
+            if at == path && add.commands.iter().any(|entry| entry.value == value))
+    })
+}
+
+/// The table of keys whose capture that adds a binding is at `path`, by its
+/// path, and its row that adds; none where `path` is no such capture.
+fn added_at<'a>(fields: &'a [Field], path: &str) -> Option<(&'a str, &'a Adding)> {
+    fields.iter().find_map(|field| match field {
+        Field::Rows {
+            path: list,
+            add: Some(add),
+            ..
+        } if add.capture.as_deref().is_some_and(
+            |capture| matches!(capture, Field::Capture { path: at, .. } if at == path),
+        ) =>
+        {
+            Some((list.as_str(), add.as_ref()))
+        }
+        _ => None,
+    })
+}
+
+/// `value` with `row` after the last of the list at `path`; nothing where
+/// `path` names no list `value` holds.
+#[must_use]
+pub fn appended(value: &Value, path: &str, row: Value) -> Option<Value> {
+    let Value::Array(rows) = field(value, path)? else {
+        return None;
+    };
+    let mut rows = rows.clone();
+    rows.push(row);
+    edited(value, path, Value::Array(rows))
+}
+
+/// What a shortcut setting's read answers beside the one object its set
+/// takes whole, which the set takes none of: the warnings the keys in force
+/// raise (`NOCTUA.md §12.15`).
+pub const WARNINGS: &str = "warnings";
+
+/// What a set is asked with, over what its read answered, `answered`: the
+/// answer without [`WARNINGS`], which only a read says.
+fn settable(answered: &Value) -> Value {
+    match answered {
+        Value::Object(fields) => {
+            let mut fields = fields.clone();
+            fields.remove(WARNINGS);
+            Value::Object(fields)
+        }
+        other => other.clone(),
+    }
+}
+
+/// One warning a shortcut setting answered (`NOCTUA.md §12.8`), as the page
+/// and the info line say it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warned {
+    /// The binding it is about, as the grammar writes it; none for the
+    /// Leader itself.
+    pub binding: Option<String>,
+    /// Its code, as the catalog writes it.
+    pub code: String,
+    /// What it says, in the window's locale.
+    pub said: String,
+}
+
+/// Every warning `answer`, a shortcut setting's read or set answer, holds
+/// beside its field, each said in `locale` by the interface's own text for
+/// it: **a chord a system keeps named with that system and the chord as its
+/// keyboard labels it**, the command a binding runs named by its display
+/// name, and a binding on the Leader's own key named with that key. A
+/// warning of a code no text says, or of another shape, is passed over.
+#[must_use]
+pub fn warnings_of(answer: &Value, locale: Locale) -> Vec<Warned> {
+    let Some(Value::Array(warnings)) = field(answer, WARNINGS) else {
+        return Vec::new();
+    };
+    warnings
+        .iter()
+        .filter_map(|warning| {
+            let text = |name: &str| match field(warning, name) {
+                Some(Value::Text(text)) => Some(text.as_str()),
+                _ => None,
+            };
+            let code = text("code")?;
+            let binding = text("binding");
+            let command = || {
+                text("command").map_or_else(
+                    || binding.unwrap_or_default().to_owned(),
+                    |command| title_of(command, locale),
+                )
+            };
+            let said = if code == nc_catalog::ErrorCode::ChannelKeyTheSystemUses.code() {
+                let keyboard = nc_schema::keys::Keyboard::of_word(text("keyboard")?)?;
+                let shortcut = nc_schema::keys::Chord::parse(text("shortcut")?)
+                    .ok()?
+                    .written_for(keyboard);
+                let system = text("system")?;
+                match binding {
+                    None => crate::text::said_with(
+                        Text::SettingsWarningLeaderKept,
+                        locale,
+                        &[("system", system), ("shortcut", &shortcut)],
+                    ),
+                    Some(_) => crate::text::said_with(
+                        Text::SettingsWarningBindingKept,
+                        locale,
+                        &[
+                            ("command", &command()),
+                            ("shortcut", &shortcut),
+                            ("system", system),
+                        ],
+                    ),
+                }
+            } else if code == nc_catalog::ErrorCode::ChannelKeyUnpressable.code() {
+                let key = nc_schema::keys::Binding::parse(binding?)
+                    .ok()?
+                    .key
+                    .written_for(crate::keys::keyboard());
+                crate::text::said_with(
+                    Text::SettingsWarningBindingUnpressable,
+                    locale,
+                    &[("command", &command()), ("key", key)],
+                )
+            } else {
+                return None;
+            };
+            Some(Warned {
+                binding: binding.map(str::to_owned),
+                code: code.to_owned(),
+                said,
+            })
+        })
+        .collect()
+}
+
+/// What the info line says of the warnings the answer of `command`,
+/// `answer`, holds — each by its code and what it says, in `locale`, the
+/// whole held to what the info line takes — where `command` is a setting's
+/// set and the answer holds any; none otherwise (`NOCTUA.md §12.8`).
+#[must_use]
+pub fn warned_said(command: &str, answer: &Value, locale: Locale) -> Option<String> {
+    set_of(command)?;
+    let said: Vec<String> = warnings_of(answer, locale)
+        .into_iter()
+        .map(|warned| format!("[{}] {}", warned.code, warned.said))
+        .collect();
+    let bound = usize::try_from(nc_catalog::KERNEL.shell_text_bytes).unwrap_or(usize::MAX);
+    (!said.is_empty()).then(|| crate::footer::within(&said.join(" "), bound).to_owned())
+}
+
+/// The binding the row `cells` of a table of keys is, as the grammar writes
+/// it: its key held with the Leader — and the chord modifier, where its
+/// switch says so — where the row says whether the chord modifier is held,
+/// and pressed in the leader menu otherwise.
+fn binding_of(cells: &[Field]) -> Option<String> {
+    let key = cells.iter().find_map(|cell| match cell {
+        Field::Capture { value, .. } => Some(value.clone()),
+        _ => None,
+    })?;
+    let held = cells.iter().find_map(|cell| match cell {
+        Field::Toggle { path, on, .. } if path.ends_with(&format!(".{MODIFIER}")) => Some(*on),
+        _ => None,
+    });
+    Some(match held {
+        None => format!("Leader {key}"),
+        Some(false) => format!("Leader+{key}"),
+        Some(true) => format!("Leader+Chord+{key}"),
+    })
+}
+
+/// `fields` with each of `warnings` drawn where it is about: **the Leader's
+/// own under the capture that records the Leader**, a binding's under the
+/// capture of the row that is that binding, and every other after the
+/// fields, together.
+fn warned_on(fields: &mut Vec<Field>, warnings: &[Warned]) {
+    let mut left: Vec<String> = Vec::new();
+    for warning in warnings {
+        let placed = match &warning.binding {
+            None => fields.iter_mut().find_map(|field| match field {
+                Field::Capture { path, warned, .. } if path == "leader" => Some(warned),
+                _ => None,
+            }),
+            Some(binding) => fields.iter_mut().find_map(|field| match field {
+                Field::Rows { rows, .. } => rows.iter_mut().find_map(|(_, cells)| {
+                    (binding_of(cells).as_deref() == Some(binding.as_str()))
+                        .then(|| {
+                            cells.iter_mut().find_map(|cell| match cell {
+                                Field::Capture { warned, .. } => Some(warned),
+                                _ => None,
+                            })
+                        })
+                        .flatten()
+                }),
+                _ => None,
+            }),
+        };
+        match placed {
+            Some(warned) => warned.push(warning.said.clone()),
+            None => left.push(warning.said.clone()),
+        }
+    }
+    if !left.is_empty() {
+        fields.push(Field::Warnings(left));
+    }
+}
+
+/// `fields` with the row that adds a binding to each table of keys among
+/// them — a list of objects whose items, by `schema`, name a command and a
+/// key — offering every command of `commands` a binding may name and a
+/// page's topic can hold, the prompt's text `typed` filtering them, the one
+/// `chosen` marked, and a capture for its key once one is (`NOCTUA.md
+/// §12.15`), named in `locale`.
+///
+/// **A binding carries no argument** (`NOCTUA.md §12.9`), so a command that
+/// requires one is not offered; and the chosen command is the sub-page the
+/// page went into, so it is the state's and Escape goes back from it.
+fn adding_to(
+    fields: &mut [Field],
+    schema: &Value,
+    (commands, typed, chosen): (&Commands, &str, Option<&str>),
+    locale: Locale,
+) {
+    let topic_max = 64;
+    for one in fields.iter_mut() {
+        let Field::Rows { path, add, .. } = one else {
+            continue;
+        };
+        let items = field_of_path(schema, path)
+            .and_then(|property| field(property, "items"))
+            .and_then(|items| field(items, "properties"));
+        let (Some(Value::Object(items)), None) = (items, add.as_ref()) else {
+            continue;
+        };
+        if !items.contains_key("command") || !items.contains_key("key") {
+            continue;
+        }
+        let offered: Vec<Findable> = commands
+            .list()
+            .iter()
+            .filter(|command| {
+                command.name.chars().count() <= topic_max
+                    && command
+                        .parameters
+                        .iter()
+                        .all(|parameter| !parameter.required)
+            })
+            .map(|command| {
+                let (title, line) = texts_of(Some(command), &command.name, locale);
+                (
+                    Entry {
+                        value: command.name.clone(),
+                        label: title,
+                        detail: Some(line),
+                        selected: Some(command.name.as_str()) == chosen,
+                        ..Entry::default()
+                    },
+                    command_fields(command),
+                )
+            })
+            .collect();
+        let found = filtered(&offered, typed);
+        let chosen = chosen
+            .filter(|chosen| offered.iter().any(|(entry, _)| entry.value == *chosen))
+            .map(str::to_owned);
+        let capture = chosen.as_ref().map(|command| {
+            Box::new(Field::Capture {
+                path: format!("{path}.{ADD}"),
+                label: crate::text::said_with(
+                    Text::SettingsAddKey,
+                    locale,
+                    &[("command", &title_of(command, locale))],
+                ),
+                value: String::new(),
+                removable: false,
+                refused: None,
+                warned: Vec::new(),
+            })
+        });
+        *add = Some(Box::new(Adding {
+            found: found.len(),
+            commands: found.into_iter().take(LISTED_MAX).collect(),
+            chosen,
+            with_chord: items.contains_key(MODIFIER),
+            capture,
+        }));
+    }
+}
+
+/// The property `path` of the schema `schema`'s properties.
+fn field_of_path<'a>(schema: &'a Value, path: &str) -> Option<&'a Value> {
+    field(schema, "properties").and_then(|properties| field(properties, path))
+}
+
+/// Whether `fields` record a key: a key capture among them, a row's or the
+/// row's that adds a binding.
+fn records_a_key(fields: &[Field]) -> bool {
+    fields.iter().any(|field| match field {
+        Field::Capture { .. } => true,
+        Field::Rows { rows, add, .. } => {
+            rows.iter().any(|(_, cells)| records_a_key(cells))
+                || add.as_ref().is_some_and(|add| add.capture.is_some())
+        }
+        _ => false,
+    })
+}
+
+/// What a page that records a key says of the labels its keys are drawn
+/// with, as the window read the keyboard's layout, `labels`, in `locale`:
+/// that every key is labelled as a US board labels it, and why — a Wayland
+/// session, or a layout not read — or that some are, the layout giving them
+/// no character the window shows; and nothing where the layout labelled
+/// every key.
+#[must_use]
+pub fn labels_said(labels: &nc_platform::keyboard::Labels, locale: Locale) -> Option<String> {
+    use nc_platform::keyboard::Unread;
+    let text = match labels.why_unread() {
+        Some(Unread::Wayland) => Text::SettingsLabelsWayland,
+        Some(Unread::NoSession | Unread::Failed(_)) => Text::SettingsLabelsUnread,
+        None if labels.unlabelled() > 0 => Text::SettingsLabelsSome,
+        None => return None,
+    };
+    Some(crate::text::said(text, locale))
 }
 
 /// `value` with what is at `path` replaced by `new`; nothing where `path`
@@ -2068,7 +2527,7 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
                 form: Some(Ok(fields)),
                 ..
             },
-        ) => changed(view, fields, answered?, word),
+        ) => changed(view, fields, answered.map(settable).as_ref(), word),
         (
             Word::Pressed {
                 press: Press::Next, ..
@@ -2100,12 +2559,16 @@ pub fn runs(view: &View, answer: Option<&Answer>, word: &Word) -> Option<(String
 /// What `word` sets on the setting `view` shows, whose fields are `fields`
 /// over what its read answered, `answered`: its set, with that answer
 /// changed where the word changes it — the word a choice holds, a toggle
-/// turned over, the chord a capture recorded, or the row a capture emptied
-/// taken away — and nothing where the word names no field of these.
+/// turned over, the chord a capture recorded, the row a capture emptied
+/// taken away, or a row the capture that adds one recorded added — or, for a
+/// command chosen to bind, the page gone into it (`page.into`), which asks
+/// nothing of what the read answered, so a send of the prompt chooses one as
+/// a press does; and nothing where the word names no field of these, or
+/// where it changes the read's answer and none is held.
 fn changed(
     view: &View,
     fields: &[Field],
-    answered: &Value,
+    answered: Option<&Value>,
     word: &Word,
 ) -> Option<(String, Value)> {
     let set = |value: Value| {
@@ -2113,6 +2576,23 @@ fn changed(
             .as_ref()
             .map(|setting| (format!("settings.{setting}.set"), value))
     };
+    if let Word::Picked {
+        part: Part::Adding(path),
+        value,
+        ..
+    } = word
+    {
+        return offers(fields, path, value).then(|| {
+            (
+                "page.into".to_owned(),
+                Value::object([
+                    ("page", identifier(view.page)),
+                    ("topic", Value::text(value)),
+                ]),
+            )
+        });
+    }
+    let answered = answered?;
     match word {
         Word::Picked {
             part: Part::Field(path),
@@ -2133,6 +2613,19 @@ fn changed(
             Some(Field::Toggle { on, .. }) => set(edited(answered, path, Value::Bool(!on))?),
             _ => None,
         },
+        Word::Captured { path, chord, .. }
+            if !chord.is_empty() && added_at(fields, path).is_some() =>
+        {
+            let (list, add) = added_at(fields, path)?;
+            let mut row = vec![
+                ("command", Value::text(add.chosen.as_deref()?)),
+                ("key", Value::text(chord)),
+            ];
+            if add.with_chord {
+                row.push(("chord", Value::Bool(false)));
+            }
+            set(appended(answered, list, Value::object(row))?)
+        }
         Word::Captured { path, chord, .. } => match field_at(fields, path) {
             Some(Field::Capture {
                 removable: true, ..
@@ -2318,9 +2811,14 @@ fn Showing(place: Place, page: u64, locale: Locale, empty: String, shows: Shows)
                     }
                 }
             },
-            Shows::Setting { title, line, form } => rsx! {
+            Shows::Setting { title, line, form, labels } => rsx! {
                 Heading { level: HeadingLevel::_1, size: HeadingSize::H2, "{title}" }
                 Paragraph { tone: ParagraphTone::Muted, "{line}" }
+                if let Some(labels) = labels {
+                    div { "data-noctua-labels": "us",
+                        Paragraph { tone: ParagraphTone::Muted, "{labels}" }
+                    }
+                }
                 match form {
                     Some(Ok(fields)) => rsx! {
                         Form { place, locale, fields }
@@ -2691,6 +3189,7 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
             value,
             removable,
             refused,
+            warned,
         } => {
             // **A refusal draws the capture anew**, by a count of its own:
             // the design system's script draws the chord it recorded until
@@ -2699,10 +3198,12 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
             let (refusal, count) = refused.map_or((None, None), |(said, count)| {
                 (Some(said), Some(count.to_string()))
             });
+            let named = capture_name(place, &path);
+            let warns = (!warned.is_empty()).then(|| named.clone());
             rsx! {
-                div { "data-noctua-refused": count,
+                div { "data-noctua-refused": count, "data-noctua-warned": warns,
                     KeyCapture {
-                        name: capture_name(place, &path),
+                        name: named,
                         label,
                         value,
                         keyboard: match crate::keys::keyboard() {
@@ -2715,13 +3216,24 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
                         clear_label: removable.then(|| crate::text::said(Text::SettingsCaptureRemove, locale)),
                         refusal,
                     }
+                    Warnings { warned }
                 }
             }
         }
+        Field::Warnings(warned) => rsx! {
+            div { "data-noctua-warned": "page",
+                Warnings { warned }
+            }
+        },
         Field::Shown { label, value } => rsx! {
             Paragraph { "{label} " Code { "{value}" } }
         },
-        Field::Rows { label, rows } => rsx! {
+        Field::Rows {
+            path,
+            label,
+            rows,
+            add,
+        } => rsx! {
             Heading { level: HeadingLevel::_2, size: HeadingSize::H3, "{label}" }
             for (_, cells) in rows {
                 div { class: "flex flex-row flex-wrap items-center gap-4",
@@ -2730,7 +3242,65 @@ fn Drawn(place: Place, locale: Locale, field: Field) -> Element {
                     }
                 }
             }
+            if let Some(add) = add {
+                Add { place, locale, path, add: *add }
+            }
         },
+    }
+}
+
+/// What each warning about a key or a page's keys says, each in the design
+/// system's `MessageBar` in its warning tone, under what it is about.
+#[component]
+fn Warnings(warned: Vec<String>) -> Element {
+    rsx! {
+        for said in warned {
+            MessageBar { tone: "warning", icon: IconDrawing::WARNING, "{said}" }
+        }
+    }
+}
+
+/// The row that adds a binding to the table of keys at `path`: its heading,
+/// once a command is chosen the capture that records its key — first, so it
+/// stands beside the rows it adds to, however long the list — and the
+/// commands it offers as a list the prompt filters, how many it found said
+/// where it lists fewer.
+#[component]
+fn Add(place: Place, locale: Locale, path: String, add: Adding) -> Element {
+    let Adding {
+        commands,
+        found,
+        capture,
+        ..
+    } = add;
+    let more = (found > commands.len()).then(|| {
+        crate::text::said_with(
+            Text::PageListed,
+            locale,
+            &[
+                ("shown", &commands.len().to_string()),
+                ("found", &found.to_string()),
+            ],
+        )
+    });
+    let empty = crate::text::said(Text::ListNothingMatches, locale);
+    rsx! {
+        Heading { level: HeadingLevel::_3, size: HeadingSize::H4,
+            {crate::text::said(Text::SettingsAddHeading, locale)}
+        }
+        if let Some(capture) = capture {
+            Drawn { place, locale, field: *capture }
+        }
+        if let Some(more) = more {
+            Paragraph { tone: ParagraphTone::Muted, "{more}" }
+        }
+        Entries {
+            place,
+            empty,
+            part: Part::Adding(path),
+            label: crate::text::said(Text::SettingsAddCommands, locale),
+            entries: commands,
+        }
     }
 }
 
@@ -3310,6 +3880,7 @@ pub(crate) mod tests {
                     Field::Capture { .. } => "a capture",
                     Field::Rows { .. } => "rows",
                     Field::Shown { .. } => "shown",
+                    Field::Warnings(_) => "warnings",
                 };
                 let expected = match (name.as_str(), kind.as_ref()) {
                     ("leader", _) => "a capture",
@@ -5017,5 +5588,457 @@ pub(crate) mod tests {
             topic_of(&page(Kind::Leader, None, &[]), &Commands::from_catalog()),
             None
         );
+    }
+
+    /// What `page` shows in the workspace area, over the catalog's commands,
+    /// its read come to `answer` and the prompt holding `typed`, in `locale`.
+    fn typed_on(page: &Page, answer: Option<&Answer>, typed: &str, locale: Locale) -> View {
+        let commands = Commands::from_catalog();
+        let topic = topic_of(page, &commands).expect("a page of the three kinds");
+        view(
+            (page, &topic),
+            Place::Workspace,
+            &commands,
+            (answer, None),
+            (typed, None),
+            locale,
+        )
+    }
+
+    /// An answer `text` is.
+    fn answered(text: &str) -> Answer {
+        Answer::Answered(nc_canon::parse(text).expect("an answer"))
+    }
+
+    /// The code a chord a system keeps is warned of with, and a binding on
+    /// the Leader's own key.
+    fn codes() -> (String, String) {
+        (
+            nc_catalog::ErrorCode::ChannelKeyTheSystemUses
+                .code()
+                .to_owned(),
+            nc_catalog::ErrorCode::ChannelKeyUnpressable
+                .code()
+                .to_owned(),
+        )
+    }
+
+    /// Every warning the keys of a development channel raise on a page of
+    /// its chords, as the kernel answers them: GNOME's chord on the arrow
+    /// held with the Leader, and the Leader's own key held with it.
+    fn chords_warned() -> String {
+        let (kept, unpressable) = codes();
+        format!(
+            r#"{{"chords":[{{"chord":false,"command":"page.previous","key":"ArrowLeft"}},{{"chord":false,"command":"page.close","key":"Space"}}],"warnings":[{{"binding":"Leader+ArrowLeft","code":"{kept}","command":"page.previous","keyboard":"linux","shortcut":"Alt+Super+ArrowLeft","source":"https://example.invalid/gnome","system":"GNOME"}},{{"binding":"Leader+Space","code":"{unpressable}","command":"page.close"}}]}}"#
+        )
+    }
+
+    /// The Leader's page of the same keys: macOS's chord as the Leader, and
+    /// the arrow's, which no capture of the page is.
+    fn leader_warned() -> String {
+        let (kept, _) = codes();
+        format!(
+            r#"{{"leader":"Alt+Super+Space","warnings":[{{"code":"{kept}","keyboard":"mac","shortcut":"Alt+Super+Space","source":"https://example.invalid/apple","system":"macOS"}},{{"binding":"Leader+ArrowLeft","code":"{kept}","command":"page.previous","keyboard":"linux","shortcut":"Alt+Super+ArrowLeft","source":"https://example.invalid/gnome","system":"GNOME"}}]}}"#
+        )
+    }
+
+    /// Each capture's warnings among `fields`, by its path, and the
+    /// warnings the page has no place for.
+    fn warned_in(fields: &[Field]) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+        let mut placed = Vec::new();
+        let mut left = Vec::new();
+        for field in fields {
+            match field {
+                Field::Capture { path, warned, .. } if !warned.is_empty() => {
+                    placed.push((path.clone(), warned.clone()));
+                }
+                Field::Rows { rows, .. } => {
+                    for (_, cells) in rows {
+                        let (inner, _) = warned_in(cells);
+                        placed.extend(inner);
+                    }
+                }
+                Field::Warnings(said) => left.extend(said.iter().cloned()),
+                _ => {}
+            }
+        }
+        (placed, left)
+    }
+
+    /// A warning the keys in force raise is drawn under what it is
+    /// about (`NOCTUA.md §12.8`): the Leader's own under the Leader's
+    /// capture, naming the system and its chord as that system's keyboard
+    /// labels it; a binding's under the capture of its row, naming the
+    /// command it runs; and one the page has no capture for after its
+    /// fields — in each locale, the window's.
+    #[test]
+    pub(crate) fn a_warning_is_drawn_under_what_it_is_about() {
+        for &locale in Locale::ALL {
+            let leader = typed_on(
+                &page(Kind::Settings, Some("leader"), &[]),
+                Some(&answered(&leader_warned())),
+                "",
+                locale,
+            );
+            let (placed, left) = warned_in(&form(&leader));
+            assert_eq!(placed.len(), 1, "{placed:?}");
+            assert_eq!(placed[0].0, "leader");
+            let own = &placed[0].1[0];
+            assert!(
+                own.contains("macOS") && own.contains("Option+Command+Space"),
+                "{locale:?}: the system and its chord as its keyboard labels it: {own}"
+            );
+            assert_eq!(left.len(), 1, "the arrow's has no capture here: {left:?}");
+            let previous = crate::footer::title_of("page.previous", locale);
+            assert!(
+                left[0].contains("GNOME")
+                    && left[0].contains("Alt+Super+Left")
+                    && left[0].contains(&previous),
+                "{locale:?}: {left:?}"
+            );
+            let chords = typed_on(
+                &page(Kind::Settings, Some("chords"), &[]),
+                Some(&answered(&chords_warned())),
+                "",
+                locale,
+            );
+            let (placed, left) = warned_in(&form(&chords));
+            assert_eq!(left, Vec::<String>::new(), "each binding's has its row");
+            let paths: Vec<&str> = placed.iter().map(|(path, _)| path.as_str()).collect();
+            assert_eq!(paths, ["chords.0.key", "chords.1.key"]);
+            assert!(placed[0].1[0].contains("GNOME"), "{placed:?}");
+            assert!(
+                placed[1].1[0].contains(&crate::footer::title_of("page.close", locale))
+                    && placed[1].1[0].contains("Space"),
+                "{placed:?}"
+            );
+            let written = markup(&chords);
+            assert_eq!(
+                written.matches("data-noctua-warned=").count(),
+                2,
+                "{written}"
+            );
+            assert_eq!(
+                written.matches("data-nd-tone=\"warning\"").count(),
+                2,
+                "{written}"
+            );
+        }
+    }
+
+    /// The warnings a setting's set answered are said on the info line,
+    /// each by its code and what it says, in the window's locale; a read is
+    /// said nowhere, and neither is a set that raised none.
+    #[test]
+    pub(crate) fn the_warnings_a_set_answered_are_said_on_the_info_line() {
+        let answer = nc_canon::parse(&chords_warned()).expect("an answer");
+        for &locale in Locale::ALL {
+            let said =
+                super::warned_said("settings.chords.set", &answer, locale).expect("warnings said");
+            assert!(
+                said.starts_with(&format!("[{}] ", codes().0))
+                    && said.contains(&format!(" [{}] ", codes().1)),
+                "{said}"
+            );
+            assert!(said.contains("GNOME"), "{said}");
+        }
+        assert_eq!(
+            super::warned_said("settings.chords.read", &answer, Locale::En),
+            None
+        );
+        assert_eq!(
+            super::warned_said(
+                "settings.chords.set",
+                &nc_canon::parse(r#"{"chords":[]}"#).expect("an answer"),
+                Locale::En
+            ),
+            None
+        );
+        let unknown = nc_canon::parse(&format!(
+            r#"{{"leader":"Alt+KeyK","warnings":[{{"code":"{}"}}]}}"#,
+            nc_catalog::ErrorCode::PolicyDenied.code()
+        ))
+        .expect("an answer");
+        assert_eq!(
+            super::warned_said("settings.leader.set", &unknown, Locale::En),
+            None,
+            "a warning of a code no text says is passed over"
+        );
+    }
+
+    /// A set takes none of the warnings its read answered: a press on a
+    /// page that draws them sets the one object the set takes whole.
+    #[test]
+    fn a_set_takes_none_of_the_warnings_its_read_answered() {
+        let leader = answered(&leader_warned());
+        let drawn = typed_on(
+            &page(Kind::Settings, Some("leader"), &[]),
+            Some(&leader),
+            "",
+            Locale::En,
+        );
+        assert_eq!(
+            runs(
+                &drawn,
+                Some(&leader),
+                &Word::Captured {
+                    place: Place::Workspace,
+                    path: "leader".to_owned(),
+                    chord: "Control+Alt+KeyK".to_owned(),
+                }
+            ),
+            Some((
+                "settings.leader.set".to_owned(),
+                nc_canon::parse(r#"{"leader":"Control+Alt+KeyK"}"#).expect("arguments")
+            ))
+        );
+    }
+
+    /// The row that adds a binding of the page `drawn`, of the table at
+    /// `path`.
+    fn adding(drawn: &View, path: &str) -> super::Adding {
+        form(drawn)
+            .into_iter()
+            .find_map(|field| match field {
+                Field::Rows {
+                    path: at,
+                    add: Some(add),
+                    ..
+                } if at == path => Some(*add),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no row that adds to `{path}`"))
+    }
+
+    /// A table of keys gets a row that adds a binding (`NOCTUA.md
+    /// §12.15`): every command a binding may name — none that requires an
+    /// argument, since a binding carries none — the prompt's text filtering
+    /// them as every list it filters, by the one fuzzy core; and choosing one
+    /// goes into it (`page.into`), a command not offered going nowhere.
+    #[test]
+    pub(crate) fn a_binding_is_added_by_choosing_a_command_and_recording_its_key() {
+        let keys = answered(r#"{"keys":[{"command":"page.settings","key":"KeyS"}]}"#);
+        let menu = page(Kind::Settings, Some("menu-keys"), &[]);
+        let drawn = typed_on(&menu, Some(&keys), "", Locale::En);
+        let add = adding(&drawn, "keys");
+        let offered: Vec<&str> = add
+            .commands
+            .iter()
+            .map(|entry| entry.value.as_str())
+            .collect();
+        assert!(offered.contains(&"page.help"), "{offered:?}");
+        assert!(
+            !offered.contains(&"page.open") && !offered.contains(&"info.say"),
+            "a command that requires an argument is not offered: {offered:?}"
+        );
+        assert!(offered.len() <= super::LISTED_MAX && add.found >= offered.len());
+        assert_eq!((add.chosen.clone(), add.capture.is_none()), (None, true));
+        let picked = |value: &str| Word::Picked {
+            place: Place::Workspace,
+            part: Part::Adding("keys".to_owned()),
+            value: value.to_owned(),
+        };
+        assert_eq!(
+            runs(&drawn, Some(&keys), &picked("page.help")),
+            Some((
+                "page.into".to_owned(),
+                nc_canon::parse(r#"{"page":4,"topic":"page.help"}"#).expect("arguments")
+            ))
+        );
+        assert_eq!(
+            runs(&drawn, None, &picked("page.help")),
+            runs(&drawn, Some(&keys), &picked("page.help")),
+            "a send of the prompt chooses as a press does, asking nothing of the read"
+        );
+        assert_eq!(runs(&drawn, Some(&keys), &picked("page.open")), None);
+        let filtered = typed_on(&menu, Some(&keys), "help", Locale::En);
+        let found = adding(&filtered, "keys");
+        assert_eq!(
+            found.commands.first().map(|entry| entry.value.as_str()),
+            Some("page.help"),
+            "the prompt's text filters the commands"
+        );
+        assert!(found.found < add.found);
+        let lists = filtered.lists();
+        assert!(
+            lists
+                .iter()
+                .any(|(name, values)| name == "noctua-w-adding-keys" && values[0] == "page.help"),
+            "{lists:?}"
+        );
+        assert_eq!(
+            super::listed("noctua-w-adding-keys"),
+            Some((Place::Workspace, Part::Adding("keys".to_owned())))
+        );
+        let appearance = typed_on(
+            &page(Kind::Settings, Some("appearance"), &[]),
+            Some(&answered(r#"{"mode":"system"}"#)),
+            "",
+            Locale::En,
+        );
+        assert!(
+            form(&appearance)
+                .iter()
+                .all(|field| !matches!(field, Field::Rows { add: Some(_), .. })),
+            "a setting with no table of keys adds nothing"
+        );
+    }
+
+    /// A command chosen to bind gets the capture that records its key,
+    /// named by the command, and the chord it records sets the table whole
+    /// with the binding after its last — a chord's held without the chord
+    /// modifier; a capture emptied adds nothing, and a sub-page that is no
+    /// command offered chooses none.
+    #[test]
+    pub(crate) fn a_command_chosen_gets_a_capture_whose_key_adds_its_binding() {
+        let keys = answered(r#"{"keys":[{"command":"page.settings","key":"KeyS"}]}"#);
+        let chosen = page(Kind::Settings, Some("menu-keys"), &["page.help"]);
+        let drawn = typed_on(&chosen, Some(&keys), "", Locale::PtBR);
+        let add = adding(&drawn, "keys");
+        assert_eq!(add.chosen.as_deref(), Some("page.help"));
+        let Some(capture) = add.capture.as_deref() else {
+            panic!("a capture once a command is chosen");
+        };
+        let Field::Capture {
+            path,
+            label,
+            removable,
+            ..
+        } = capture
+        else {
+            panic!("a capture: {capture:?}");
+        };
+        assert_eq!((path.as_str(), *removable), ("keys.add", false));
+        assert!(
+            label.contains(&crate::footer::title_of("page.help", Locale::PtBR)),
+            "{label}"
+        );
+        let recorded = |path: &str, chord: &str| Word::Captured {
+            place: Place::Workspace,
+            path: path.to_owned(),
+            chord: chord.to_owned(),
+        };
+        assert_eq!(
+            runs(&drawn, Some(&keys), &recorded("keys.add", "KeyJ")),
+            Some((
+                "settings.menu-keys.set".to_owned(),
+                nc_canon::parse(
+                    r#"{"keys":[{"command":"page.settings","key":"KeyS"},{"command":"page.help","key":"KeyJ"}]}"#
+                )
+                .expect("arguments")
+            ))
+        );
+        assert_eq!(runs(&drawn, Some(&keys), &recorded("keys.add", "")), None);
+        let chords = answered(r#"{"chords":[]}"#);
+        let held = typed_on(
+            &page(Kind::Settings, Some("chords"), &["page.next"]),
+            Some(&chords),
+            "",
+            Locale::En,
+        );
+        assert_eq!(
+            runs(&held, Some(&chords), &recorded("chords.add", "KeyN")),
+            Some((
+                "settings.chords.set".to_owned(),
+                nc_canon::parse(
+                    r#"{"chords":[{"chord":false,"command":"page.next","key":"KeyN"}]}"#
+                )
+                .expect("arguments")
+            ))
+        );
+        let unoffered = typed_on(
+            &page(Kind::Settings, Some("menu-keys"), &["page.open"]),
+            Some(&keys),
+            "",
+            Locale::En,
+        );
+        assert_eq!(
+            adding(&unoffered, "keys").chosen,
+            None,
+            "a sub-page that is no command offered chooses none"
+        );
+    }
+
+    /// A binding added — the set the capture that adds one ran, not refused —
+    /// is said by the page's read, which its page then goes back from; a
+    /// refused one, and a row's capture, are not.
+    #[test]
+    fn a_binding_added_is_said_once_its_set_ran() {
+        let mut kept = Kept::default();
+        let _ = kept.next(
+            Some(4),
+            Some(("settings.menu-keys.read".to_owned(), nc_canon::Value::Null)),
+            Instant::now(),
+        );
+        assert_eq!(kept.page(), Some(4));
+        kept.capturing("keys.add", "settings.menu-keys.set");
+        assert!(kept.ran("settings.menu-keys.set", None));
+        kept.capturing("keys.add", "settings.menu-keys.set");
+        assert!(!kept.ran("settings.menu-keys.set", Some("refused")));
+        kept.capturing("keys.0.key", "settings.menu-keys.set");
+        assert!(!kept.ran("settings.menu-keys.set", None));
+        assert!(
+            !kept.ran("settings.menu-keys.set", None),
+            "nothing captured"
+        );
+    }
+
+    /// A page that records a key says where its keys are labelled as a US
+    /// board labels them, and why: a Wayland session, a layout not read,
+    /// or keys the layout gave no label; and nothing where the layout
+    /// labelled every key, or on a page that records none.
+    #[test]
+    pub(crate) fn a_page_that_records_a_key_says_where_its_labels_are_a_us_boards() {
+        use nc_platform::keyboard::{Labels, Unread};
+        use nc_schema::keys::Key;
+
+        let every = Labels::of(Key::ALL.map(|key| (key, Some("x".to_owned()))));
+        let some = Labels::of([(Key::KeyA, Some("a".to_owned()))]);
+        let said_on = |setting: &str, read: &str, labels: &Labels| {
+            let mut drawn = typed_on(
+                &page(Kind::Settings, Some(setting), &[]),
+                Some(&answered(read)),
+                "",
+                Locale::PtBR,
+            );
+            drawn.labelled(labels);
+            match drawn.shows {
+                Shows::Setting { labels, .. } => labels,
+                other => panic!("no setting: {other:?}"),
+            }
+        };
+        let leader = r#"{"leader":"Alt+Super+Space"}"#;
+        for (labels, text) in [
+            (
+                Labels::unread(Unread::Wayland),
+                Some(Text::SettingsLabelsWayland),
+            ),
+            (
+                Labels::unread(Unread::NoSession),
+                Some(Text::SettingsLabelsUnread),
+            ),
+            (
+                Labels::unread(Unread::Failed("no".to_owned())),
+                Some(Text::SettingsLabelsUnread),
+            ),
+            (some, Some(Text::SettingsLabelsSome)),
+            (every.clone(), None),
+        ] {
+            assert_eq!(
+                said_on("leader", leader, &labels),
+                text.map(|text| crate::text::said(text, Locale::PtBR)),
+                "{labels:?}"
+            );
+        }
+        assert_eq!(
+            said_on(
+                "appearance",
+                r#"{"mode":"system"}"#,
+                &Labels::unread(Unread::Wayland)
+            ),
+            None,
+            "a page that records no key"
+        );
+        assert_eq!(said_on("leader", leader, &every), None);
     }
 }

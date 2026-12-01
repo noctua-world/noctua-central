@@ -8,11 +8,16 @@
 //! capture — Escape stopping it listening and recording nothing, a choice
 //! the kernel refuses writing nothing, said on the info line, and the capture
 //! drawing the chord in force again with the refusal under it — and heard
-//! in the window once it changed; the settings list filtered by what real
+//! in the window once it changed, the warnings its keys raise said on the
+//! info line and drawn on its page; the leader menu and a key capture drawn
+//! by the labels of a layout set anew on the display, a key labelled anew
+//! acting by its place; a binding added by a command the prompt's text finds
+//! and a key pressed on the capture that comes for it; a binding's warning
+//! drawn under its row; the settings list filtered by what real
 //! keys type into the prompt, Enter opening the row the prompt walks; and a
 //! page scrolled by the keyboard said to the state, a window started again
-//! scrolling it where it was (`NOCTUA.md §12.1`, §12.7, §12.15, §12.16;
-//! acceptance criteria 2, 10 and 11).
+//! scrolling it where it was (`NOCTUA.md §12.1`, §12.7, §12.8, §12.9,
+//! §12.15, §12.16; acceptance criteria 2, 10 and 11).
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon a child of this suite's own binary told to serve a
@@ -72,6 +77,26 @@ const KEY_A: u8 = 38;
 const KEY_N: u8 = 57;
 /// `G`.
 const KEY_G: u8 = 42;
+/// `S`, whose label the suite sets anew on the display.
+const KEY_S: u8 = 39;
+/// `E`.
+const KEY_E: u8 = 26;
+/// `X`.
+const KEY_X: u8 = 53;
+/// `T`.
+const KEY_T: u8 = 28;
+/// `J`.
+const KEY_J: u8 = 44;
+/// The keysyms a Russian layout types at a US board's `S`, its first column
+/// and its second: `Cyrillic_yeru` and `Cyrillic_YERU`, as xorgproto's
+/// `keysymdef.h` writes them.
+const YERU: [u32; 2] = [0x06d9, 0x06f9];
+/// What the window says of a key labelled `Ы`, `U+042B`: its code point, in
+/// hexadecimal.
+const YERU_SAID: &str = "42b";
+/// `-`, which the suite sets to type nothing, so a layout labels one key
+/// nothing.
+const MINUS: u8 = 20;
 /// Page Down.
 const PAGE_DOWN: u8 = 117;
 /// The arrow down.
@@ -372,6 +397,24 @@ fn scroll_of(read: &Value, kind: &str, topic: &str) -> Option<(u64, u32)> {
     })
 }
 
+/// Every key the witnessed line `line` says the page draws by its label, and
+/// what it says of its keys' labels and its warnings, each as
+/// `<kind>:<name>=<said>` (`nc_desktop::host::Witnessed::labelled`).
+fn labelled(line: &str) -> Vec<&str> {
+    word(line, "labelled")
+        .split(';')
+        .filter(|one| *one != "-")
+        .collect()
+}
+
+/// The field `name` of the object `value` is.
+fn field_of(value: &Value, name: &str) -> Option<Value> {
+    match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    }
+}
+
 /// Whether the witnessed line `line` says the option found by `found` is its
 /// list's answer.
 fn chosen(line: &str, found: &str) -> bool {
@@ -522,7 +565,17 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     let display = Display::for_a_window().expect("a display");
     let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"));
     window.until("its first run, hidden", |line| word(line, "shown") == "0");
-    ask("leader.tap", none()).expect("the Leader tapped");
+    // A daemon that answers before its kernel runs refuses every command
+    // until it does, which a machine under load lets the suite meet: the
+    // Leader is tapped again until the kernel runs.
+    let deadline = Instant::now() + PATIENCE;
+    while let Err(refused) = ask("leader.tap", none()) {
+        assert!(
+            refused.code == nc_catalog::ErrorCode::DaemonNotRunning && Instant::now() < deadline,
+            "the Leader tapped: {refused:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
     window.until("itself shown", |line| {
         word(line, "shown") == "1" && word(line, "keyboard") == "prompt"
     });
@@ -1260,10 +1313,14 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         paged(line, "setting:answered") && control_at(line, held).is_some()
     });
     let capture = control_at(&drawn, held).expect("the key capture");
+    // The Leader read, without the warnings its keys raise beside it.
     let leader_is = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
-        ask("settings.leader.read", none())
-            .expect("the Leader read")
-            .to_canonical()
+        let read = ask("settings.leader.read", none()).expect("the Leader read");
+        Value::object([(
+            "leader",
+            field_of(&read, "leader").expect("the Leader's field"),
+        )])
+        .to_canonical()
     };
     let before = leader_is(&mut ask);
 
@@ -1313,10 +1370,34 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         std::thread::sleep(READ_EVERY);
     }
     assert_ne!(before, leader_is(&mut ask));
+    // **The warnings the set raised are said on the info line** (§12.8):
+    // the catalog's arrows held with the new Leader are chords GNOME keeps,
+    // each warned of by its code and the system's name.
+    let warns = nc_catalog::ErrorCode::ChannelKeyTheSystemUses.code();
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let said = message_of(&ask("shell.read", none()).expect("the state read"));
+        if said.contains(&format!("[{warns}]")) && said.contains("GNOME") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the warnings of the Leader set were never said: {said}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
     let recorded = "capture=w.leader=Control+Alt+KeyK";
-    let drawn = window.until("the Leader's page read again", |line| {
+    // **And drawn on the Leader's page**: the arrows' warnings after its
+    // fields, since the page has no capture of theirs.
+    let drawn = window.until("the Leader's page read again, warned", |line| {
         control_at(line, recorded).is_some()
+            && labelled(line).iter().any(|one| {
+                one.strip_prefix("warned:page=")
+                    .and_then(|count| count.parse::<u32>().ok())
+                    .is_some_and(|count| count > 0)
+            })
     });
+    assert!(whole(&drawn), "{drawn}");
 
     // **A choice the kernel refuses writes nothing**, and is said on the
     // info line: a Leader holding its channel's chord modifier.
@@ -1349,7 +1430,16 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     });
 
     // **The new Leader heard in the window**: tapped there, it puts the
-    // keyboard on the prompt line, and tapped again it opens the leader menu.
+    // keyboard on the prompt line, and tapped again it opens the leader menu
+    // — **drawn by the labels of a layout set anew** (§12.9): the display's
+    // `S` set to type `ы`, as a Russian layout does, and its `-` to type
+    // nothing, before the menu opens, which reads the layout again.
+    display
+        .map_key(KEY_S, &YERU)
+        .expect("the key's columns set anew");
+    display
+        .map_key(MINUS, &[0, 0])
+        .expect("the key's columns emptied");
     display
         .chord(&[CONTROL, ALT], KEY_K)
         .expect("the new Leader pressed");
@@ -1359,8 +1449,162 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     display
         .chord(&[CONTROL, ALT], KEY_K)
         .expect("the new Leader pressed again");
-    window.until("the leader menu by the new Leader", |line| {
-        word(line, "keyboard") == "drawer"
-            && word(line, "shows").split(',').any(|part| part == "drawer")
+    let settings_in_the_menu = format!("menu:page.settings={YERU_SAID}");
+    window.until(
+        "the leader menu by the new Leader, its settings labelled `Ы`",
+        |line| {
+            word(line, "keyboard") == "drawer"
+                && word(line, "shows").split(',').any(|part| part == "drawer")
+                && labelled(line).contains(&settings_in_the_menu.as_str())
+        },
+    );
+    // **A key acts by its place, whatever it is labelled**: the key labelled
+    // `Ы` pressed in the menu opens the settings.
+    display
+        .press(&[KEY_S])
+        .expect("the key labelled Ы pressed in the menu");
+    window.until("the settings, opened by the key labelled `Ы`", |line| {
+        paged(line, "settings:-")
     });
+
+    // **The key capture draws the labels the menu draws** (§12.9): the
+    // page of the leader menu's keys, the row of the settings' key `Ы` —
+    // and the page says that a key is labelled as a US board labels it, the
+    // layout labelling `-` nothing.
+    ask("page.open", opened("settings", "menu-keys")).expect("a setting opened");
+    let keys = window.until("the menu's keys, the settings' key labelled `Ы`", |line| {
+        paged(line, "setting:answered")
+            && labelled(line).iter().any(|one| {
+                one.starts_with("capture:w.keys.") && one.ends_with(&format!(".key={YERU_SAID}"))
+            })
+            && labelled(line).contains(&"labels:page=us")
+    });
+    assert!(whole(&keys), "{keys}");
+
+    // **A binding added** (§12.15): the commands to bind filtered by what
+    // real keys type into the prompt, Enter choosing the first the prompt
+    // walks, and the key pressed on the capture that comes for it added to
+    // the table, which is set whole — the page then going back from the
+    // command it chose.
+    let read = ask("settings.menu-keys.read", none()).expect("the menu's keys read");
+    let commands = nc_desktop::commands::Commands::from_catalog();
+    let menu_keys = nc_desktop::mirror::Page {
+        id: 1,
+        kind: nc_desktop::mirror::Kind::Settings,
+        topic: Some("menu-keys".to_owned()),
+        trail: Vec::new(),
+        scroll: 0,
+    };
+    let topic = nc_desktop::pages::topic_of(&menu_keys, &commands).expect("a setting");
+    let answered = nc_desktop::pages::Answer::Answered(read);
+    let offered: Vec<String> = nc_desktop::pages::view(
+        (&menu_keys, &topic),
+        nc_desktop::mirror::Place::Workspace,
+        &commands,
+        (Some(&answered), None),
+        ("next", None),
+        nc_catalog::Locale::PtBR,
+    )
+    .lists()
+    .into_iter()
+    .find_map(|(name, rows)| (name == "noctua-w-adding-keys").then_some(rows))
+    .expect("the commands to bind");
+    let first = offered.first().cloned().expect("a command found");
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .press(&[KEY_N, KEY_E, KEY_X, KEY_T])
+        .expect("the text typed");
+    window.until("the commands the typed text finds", |line| {
+        rows_in(line, "noctua-w-adding-keys") == offered
+    });
+    display
+        .press(&[Display::ENTER])
+        .expect("Enter pressed on the prompt");
+    let adding = window.until("the capture for the command chosen", |line| {
+        control_at(line, "capture=w.keys.add=").is_some()
+    });
+    ask("prompt.clear", none()).expect("the prompt cleared");
+    // The page scrolled to bring the capture into view, as a person's own
+    // scroll would, so a pointer's press reaches it.
+    let scrolling = word(&adding, "scrolled")
+        .split(',')
+        .find_map(|one| one.split_once('@')?.0.parse::<i64>().ok())
+        .expect("the box the page scrolls in");
+    let (_, down) = control_at(&adding, "capture=w.keys.add=").expect("the capture that adds");
+    ask(
+        "page.scroll",
+        Value::object([
+            ("page", Value::Integer(scrolling)),
+            ("to", Value::Integer((i64::from(down) - 250).max(0))),
+        ]),
+    )
+    .expect("the page scrolled");
+    let adding = window.until("the capture for the command chosen, in view", |line| {
+        control_at(line, "capture=w.keys.add=").is_some_and(|(_, down)| (60..450).contains(&down))
+    });
+    display
+        .click(control_at(&adding, "capture=w.keys.add=").expect("the capture that adds"))
+        .expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[KEY_J])
+        .expect("the key pressed on the capture");
+    let bound = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        let read = ask("settings.menu-keys.read", none()).expect("the menu's keys read");
+        match field_of(&read, "keys") {
+            Some(Value::Array(ref rows)) => rows.iter().any(|row| {
+                field_of(row, "command") == Some(Value::text(&first))
+                    && field_of(row, "key") == Some(Value::text("KeyJ"))
+            }),
+            _ => false,
+        }
+    };
+    let deadline = Instant::now() + PATIENCE;
+    while !bound(&mut ask) {
+        assert!(
+            Instant::now() < deadline,
+            "the binding added was never written; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    let added = window.until("the binding added, the capture that adds gone", |line| {
+        control_at(line, "capture=w.keys.add=").is_none()
+            && word(line, "pageable")
+                .split(';')
+                .any(|one| one.starts_with("capture=w.keys.") && one.contains(".key=KeyJ@"))
+    });
+    assert!(whole(&added), "{added}");
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the menu's keys in the smallest window", |line| {
+        paged(line, "setting:answered") && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+
+    // **A binding's warning drawn under its row** (§12.8): the chords'
+    // page, each arrow held with the Leader a chord GNOME keeps.
+    ask("page.open", opened("settings", "chords")).expect("a setting opened");
+    let chords = window.until("the chords' page, a row warned", |line| {
+        paged(line, "setting:answered")
+            && word(line, "page") == "800x600"
+            && labelled(line)
+                .iter()
+                .any(|one| one.starts_with("warned:w.chords.") && one.ends_with(".key=1"))
+    });
+    assert!(whole(&chords), "{chords}");
 }

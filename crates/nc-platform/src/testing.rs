@@ -391,7 +391,10 @@ const ON_AN_X_SERVER_OF_ITS_OWN: bool = cfg!(target_os = "linux");
 /// **On Linux an `Xvfb` of the test's own**, reached by its abstract socket
 /// alone — no socket in `/tmp`, no network — so no window a test opens reaches
 /// the person's session: the child is handed `DISPLAY` naming it and no
-/// `WAYLAND_DISPLAY`, which GTK would choose over it, and a session bus
+/// `WAYLAND_DISPLAY`, which GTK would choose over it, `XDG_SESSION_TYPE`
+/// saying the session is X's — so a person's Wayland session, which a suite
+/// run inside it would hand on, is not taken for the child's
+/// (`crate::leader::delivery`, `crate::keyboard::read`) — and a session bus
 /// `disabled:`, so a webview's start never waits out D-Bus's timeout on a bus
 /// that does not answer — measured on a runner, 25 s at every start. **On
 /// macOS and Windows the session's own**, which the child keeps. It never
@@ -428,6 +431,7 @@ impl Display {
             environment: vec![
                 ("DISPLAY", Some(format!(":{number}"))),
                 ("WAYLAND_DISPLAY", None),
+                ("XDG_SESSION_TYPE", Some("x11".to_owned())),
                 ("DBUS_SESSION_BUS_ADDRESS", Some("disabled:".to_owned())),
             ],
         })
@@ -652,6 +656,33 @@ impl Display {
         stream.write_all(&send)?;
         stream.write_all(&crate::x11::get_input_focus())?;
         carried_out(&mut stream, 4)
+    }
+
+    /// Sets the columns of the key numbered `keycode` to `keysyms`, **as a
+    /// keyboard layout set anew does**: `ChangeKeyboardMapping`, which the
+    /// server tells every client of, and whose map a client reading the
+    /// layout reads anew (`crate::keyboard`). Answers once the server has made
+    /// of it what it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, where `keysyms` holds more
+    /// columns than a key has, and where the server refuses the request.
+    pub fn map_key(&self, keycode: u8, keysyms: &[u32]) -> io::Result<()> {
+        use std::io::Write as _;
+        let too_many = || io::Error::other("more columns than a key has");
+        let per = u8::try_from(keysyms.len()).map_err(|_| too_many())?;
+        let units = u16::try_from(2 + keysyms.len()).map_err(|_| too_many())?;
+        let (mut stream, _) = self.dialed()?;
+        let mut change = vec![100, 1];
+        change.extend(units.to_le_bytes());
+        change.extend([keycode, per, 0, 0]);
+        for keysym in keysyms {
+            change.extend(keysym.to_le_bytes());
+        }
+        stream.write_all(&change)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 2)
     }
 
     /// A connection to this display, its setup read, and its first screen's

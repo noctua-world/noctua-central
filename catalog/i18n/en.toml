@@ -393,6 +393,15 @@ dir   = "ltr"
 "interface.settings.capture.none" = "None"
 "interface.settings.capture.remove" = "Remove this binding"
 "interface.settings.with-chord" = "{command} with the chord modifier held"
+"interface.settings.warning.leader-kept" = "{system} keeps {shortcut} for itself, so it may take the Leader before Noctua hears it. The Leader is kept."
+"interface.settings.warning.binding-kept" = "{command} is pressed with {shortcut}, which {system} keeps for itself, so it may take those keys before Noctua hears them. The binding is kept."
+"interface.settings.warning.binding-unpressable" = "{command} is bound to the Leader's own key, {key}, pressed with the Leader held, which no hand can do. The binding is kept, but cannot be used."
+"interface.settings.labels.wayland" = "Keys are labelled as on a US keyboard: a Wayland session does not tell this window its keyboard layout."
+"interface.settings.labels.unread" = "Keys are labelled as on a US keyboard: this system's keyboard layout could not be read."
+"interface.settings.labels.some" = "Some keys are labelled as on a US keyboard: the keyboard layout gives them no character this window can show."
+"interface.settings.add.heading" = "Add a binding"
+"interface.settings.add.commands" = "Commands to bind, narrowed by typing"
+"interface.settings.add.key" = "Key for {command}"
 
 # --- The catalog's own mechanism entries ---
 # These two pairs exist to prove the generated typed handles resolve in both

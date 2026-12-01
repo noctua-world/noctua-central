@@ -5072,6 +5072,21 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ),
     ("interface.prompt.send", ["Send", "Enviar"]),
     ("interface.seat.numbered", ["Seat {seat}", "Posto {seat}"]),
+    (
+        "interface.settings.add.commands",
+        [
+            "Commands to bind, narrowed by typing",
+            "Comandos para associar, filtrados ao digitar",
+        ],
+    ),
+    (
+        "interface.settings.add.heading",
+        ["Add a binding", "Adicionar uma associação"],
+    ),
+    (
+        "interface.settings.add.key",
+        ["Key for {command}", "Tecla para {command}"],
+    ),
     ("interface.settings.appearance.dark", ["Dark", "Escuro"]),
     ("interface.settings.appearance.light", ["Light", "Claro"]),
     (
@@ -5099,8 +5114,50 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Hidden until needed", "Oculto até ser necessário"],
     ),
     (
+        "interface.settings.labels.some",
+        [
+            "Some keys are labelled as on a US keyboard: the keyboard layout gives them no character this window can show.",
+            "Algumas teclas estão rotuladas como num teclado americano: o layout do teclado não lhes dá um caractere que esta janela possa mostrar.",
+        ],
+    ),
+    (
+        "interface.settings.labels.unread",
+        [
+            "Keys are labelled as on a US keyboard: this system's keyboard layout could not be read.",
+            "As teclas estão rotuladas como num teclado americano: não foi possível ler o layout do teclado deste sistema.",
+        ],
+    ),
+    (
+        "interface.settings.labels.wayland",
+        [
+            "Keys are labelled as on a US keyboard: a Wayland session does not tell this window its keyboard layout.",
+            "As teclas estão rotuladas como num teclado americano: uma sessão Wayland não informa a esta janela o layout do teclado.",
+        ],
+    ),
+    (
         "interface.settings.language.system",
         ["The system's language", "O idioma do sistema"],
+    ),
+    (
+        "interface.settings.warning.binding-kept",
+        [
+            "{command} is pressed with {shortcut}, which {system} keeps for itself, so it may take those keys before Noctua hears them. The binding is kept.",
+            "{command} é pressionado com {shortcut}, que o {system} reserva para si, então ele pode tomar essas teclas antes que o Noctua as ouça. A associação foi mantida.",
+        ],
+    ),
+    (
+        "interface.settings.warning.binding-unpressable",
+        [
+            "{command} is bound to the Leader's own key, {key}, pressed with the Leader held, which no hand can do. The binding is kept, but cannot be used.",
+            "{command} está associado à própria tecla do Leader, {key}, pressionada com o Leader seguro, o que nenhuma mão consegue fazer. A associação foi mantida, mas não pode ser usada.",
+        ],
+    ),
+    (
+        "interface.settings.warning.leader-kept",
+        [
+            "{system} keeps {shortcut} for itself, so it may take the Leader before Noctua hears it. The Leader is kept.",
+            "O {system} reserva {shortcut} para si, então pode tomar o Leader antes que o Noctua o ouça. O Leader foi mantido.",
+        ],
     ),
     (
         "interface.settings.with-chord",
@@ -6026,6 +6083,9 @@ pub const KEYS: &[&str] = &[
     "interface.prompt.nothing-handles",
     "interface.prompt.send",
     "interface.seat.numbered",
+    "interface.settings.add.commands",
+    "interface.settings.add.heading",
+    "interface.settings.add.key",
     "interface.settings.appearance.dark",
     "interface.settings.appearance.light",
     "interface.settings.appearance.system",
@@ -6034,7 +6094,13 @@ pub const KEYS: &[&str] = &[
     "interface.settings.capture.remove",
     "interface.settings.footer.always",
     "interface.settings.footer.hidden",
+    "interface.settings.labels.some",
+    "interface.settings.labels.unread",
+    "interface.settings.labels.wayland",
     "interface.settings.language.system",
+    "interface.settings.warning.binding-kept",
+    "interface.settings.warning.binding-unpressable",
+    "interface.settings.warning.leader-kept",
     "interface.settings.with-chord",
     "notification.catalog.mechanism.body",
     "notification.catalog.mechanism.title",

@@ -279,7 +279,7 @@ Parameters: none
 
 ## `page.listed`
 
-The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found.
+The registries page, under its heading, and a shortcut setting's list of commands a binding is added for, under its name, while the prompt's text finds more than the list holds at once: how many it lists, and how many it found.
 
 Parameters: `{shown}`, `{found}`
 
@@ -427,6 +427,36 @@ Parameters: `{seat}`
 |---|---|---|---|
 | Text | `interface.seat.numbered` | Seat {seat} | Posto {seat} |
 
+## `settings.add.commands`
+
+The page of the leader menu's keys and the page of the chords, as the name of the list of commands a binding is added for, which the prompt filters.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.commands` | Commands to bind, narrowed by typing | Comandos para associar, filtrados ao digitar |
+
+## `settings.add.heading`
+
+The page of the leader menu's keys and the page of the chords, above the list of commands a binding is added for and the key capture that adds it.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.heading` | Add a binding | Adicionar uma associação |
+
+## `settings.add.key`
+
+The page of the leader menu's keys and the page of the chords, on the key capture that adds a binding for the command chosen, named by that command.
+
+Parameters: `{command}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.key` | Key for {command} | Tecla para {command} |
+
 ## `settings.appearance.dark`
 
 The appearance setting's page, for the dark mode.
@@ -507,6 +537,36 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.settings.footer.hidden` | Hidden until needed | Oculto até ser necessário |
 
+## `settings.labels.some`
+
+A shortcut setting's page, above its fields, where the keyboard layout gives some keys no character the window shows, which are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.some` | Some keys are labelled as on a US keyboard: the keyboard layout gives them no character this window can show. | Algumas teclas estão rotuladas como num teclado americano: o layout do teclado não lhes dá um caractere que esta janela possa mostrar. |
+
+## `settings.labels.unread`
+
+A shortcut setting's page, above its fields, where the system's keyboard layout could not be read and the keys are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.unread` | Keys are labelled as on a US keyboard: this system's keyboard layout could not be read. | As teclas estão rotuladas como num teclado americano: não foi possível ler o layout do teclado deste sistema. |
+
+## `settings.labels.wayland`
+
+A shortcut setting's page, above its fields, in a Wayland session, whose keys are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.wayland` | Keys are labelled as on a US keyboard: a Wayland session does not tell this window its keyboard layout. | As teclas estão rotuladas como num teclado americano: uma sessão Wayland não informa a esta janela o layout do teclado. |
+
 ## `settings.language.system`
 
 The language setting's page, for the choice that follows the system's language.
@@ -516,6 +576,36 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.settings.language.system` | The system's language | O idioma do sistema |
+
+## `settings.warning.binding-kept`
+
+A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where a system keeps the chord that binding is pressed with.
+
+Parameters: `{command}`, `{shortcut}`, `{system}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.binding-kept` | {command} is pressed with {shortcut}, which {system} keeps for itself, so it may take those keys before Noctua hears them. The binding is kept. | {command} é pressionado com {shortcut}, que o {system} reserva para si, então ele pode tomar essas teclas antes que o Noctua as ouça. A associação foi mantida. |
+
+## `settings.warning.binding-unpressable`
+
+A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where that binding is the Leader's own key.
+
+Parameters: `{command}`, `{key}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.binding-unpressable` | {command} is bound to the Leader's own key, {key}, pressed with the Leader held, which no hand can do. The binding is kept, but cannot be used. | {command} está associado à própria tecla do Leader, {key}, pressionada com o Leader seguro, o que nenhuma mão consegue fazer. A associação foi mantida, mas não pode ser usada. |
+
+## `settings.warning.leader-kept`
+
+The Leader's setting page, under its key capture, and the info line once a shortcut setting was set, where the Leader is a chord a system keeps for itself.
+
+Parameters: `{system}`, `{shortcut}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.leader-kept` | {system} keeps {shortcut} for itself, so it may take the Leader before Noctua hears it. The Leader is kept. | O {system} reserva {shortcut} para si, então pode tomar o Leader antes que o Noctua o ouça. O Leader foi mantido. |
 
 ## `settings.with-chord`
 

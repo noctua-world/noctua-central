@@ -6026,11 +6026,12 @@ mod the_unsafe_rule {
     /// 2026-11-02): who the token says this process is, an access list built
     /// and read, a file and a directory created with one. **And so are the
     /// macOS half's**, each a C function it declares itself — Carbon's hotkey
-    /// calls, for the Leader (`NOCTUA.md §12.8`), and the Objective-C
-    /// runtime's messages and the dynamic linker's `dlsym`, for a window drawn
-    /// out of sight whose page is repainted through `WebKit`'s
-    /// `WKPageForceRepaint`, which `dlsym` finds (`NOCTUA.md §12.10`) — each
-    /// decided for Stage 16. Their
+    /// calls, for the Leader (`NOCTUA.md §12.8`); Carbon's and Core
+    /// Foundation's reads of the keyboard layout, for its labels (`NOCTUA.md
+    /// §12.9`); and the Objective-C runtime's messages and the dynamic
+    /// linker's `dlsym`, for a window drawn out of sight whose page is
+    /// repainted through `WebKit`'s `WKPageForceRepaint`, which `dlsym` finds
+    /// (`NOCTUA.md §12.10`) — each decided for Stage 16. Their
     /// crate takes `unsafe_code = "deny"` where the workspace takes `forbid`,
     /// which nothing under it could lift, and allows it on these two modules
     /// alone, each by one attribute on its `mod` line; and each use of the
@@ -6145,9 +6146,13 @@ mod the_unsafe_rule {
     /// text saying what that half writes `unsafe` for names it by.
     ///
     /// A library not here fails [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
-    /// a fourth is a decision, and its word is written here with it.
-    const MACOS_LIBRARIES: [(&str, &str); 3] = [
+    /// a fifth is a decision, and its word is written here with it. Core
+    /// Foundation's is the keyboard layout's read: the bytes of the layout's
+    /// table, and the release of the source they were read from (decided for
+    /// Stage 16, `NOCTUA.md §12.9`).
+    const MACOS_LIBRARIES: [(&str, &str); 4] = [
         ("Carbon", "carbon"),
+        ("CoreFoundation", "core foundation"),
         ("objc", "objective-c"),
         ("System", "dlsym"),
     ];

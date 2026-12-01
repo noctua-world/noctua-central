@@ -274,7 +274,7 @@ shown = "The registries page's heading and its list's name, and the dev list's e
 id = "page.listed"
 text = "interface.page.listed"
 params = ["shown", "found"]
-shown = "The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found."
+shown = "The registries page, under its heading, and a shortcut setting's list of commands a binding is added for, under its name, while the prompt's text finds more than the list holds at once: how many it lists, and how many it found."
 
 [[text]]
 id = "page.back"
@@ -329,3 +329,57 @@ id = "settings.with-chord"
 text = "interface.settings.with-chord"
 params = ["command"]
 shown = "The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command."
+
+[[text]]
+id = "settings.warning.leader-kept"
+text = "interface.settings.warning.leader-kept"
+params = ["system", "shortcut"]
+shown = "The Leader's setting page, under its key capture, and the info line once a shortcut setting was set, where the Leader is a chord a system keeps for itself."
+
+[[text]]
+id = "settings.warning.binding-kept"
+text = "interface.settings.warning.binding-kept"
+params = ["command", "shortcut", "system"]
+shown = "A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where a system keeps the chord that binding is pressed with."
+
+[[text]]
+id = "settings.warning.binding-unpressable"
+text = "interface.settings.warning.binding-unpressable"
+params = ["command", "key"]
+shown = "A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where that binding is the Leader's own key."
+
+[[text]]
+id = "settings.labels.wayland"
+text = "interface.settings.labels.wayland"
+params = []
+shown = "A shortcut setting's page, above its fields, in a Wayland session, whose keys are labelled as a US keyboard labels them."
+
+[[text]]
+id = "settings.labels.unread"
+text = "interface.settings.labels.unread"
+params = []
+shown = "A shortcut setting's page, above its fields, where the system's keyboard layout could not be read and the keys are labelled as a US keyboard labels them."
+
+[[text]]
+id = "settings.labels.some"
+text = "interface.settings.labels.some"
+params = []
+shown = "A shortcut setting's page, above its fields, where the keyboard layout gives some keys no character the window shows, which are labelled as a US keyboard labels them."
+
+[[text]]
+id = "settings.add.heading"
+text = "interface.settings.add.heading"
+params = []
+shown = "The page of the leader menu's keys and the page of the chords, above the list of commands a binding is added for and the key capture that adds it."
+
+[[text]]
+id = "settings.add.commands"
+text = "interface.settings.add.commands"
+params = []
+shown = "The page of the leader menu's keys and the page of the chords, as the name of the list of commands a binding is added for, which the prompt filters."
+
+[[text]]
+id = "settings.add.key"
+text = "interface.settings.add.key"
+params = ["command"]
+shown = "The page of the leader menu's keys and the page of the chords, on the key capture that adds a binding for the command chosen, named by that command."

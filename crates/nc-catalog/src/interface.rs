@@ -96,6 +96,12 @@ pub enum Text {
     PromptSend,
     /// The text `seat.numbered`.
     SeatNumbered,
+    /// The text `settings.add.commands`.
+    SettingsAddCommands,
+    /// The text `settings.add.heading`.
+    SettingsAddHeading,
+    /// The text `settings.add.key`.
+    SettingsAddKey,
     /// The text `settings.appearance.dark`.
     SettingsAppearanceDark,
     /// The text `settings.appearance.light`.
@@ -112,8 +118,20 @@ pub enum Text {
     SettingsFooterAlways,
     /// The text `settings.footer.hidden`.
     SettingsFooterHidden,
+    /// The text `settings.labels.some`.
+    SettingsLabelsSome,
+    /// The text `settings.labels.unread`.
+    SettingsLabelsUnread,
+    /// The text `settings.labels.wayland`.
+    SettingsLabelsWayland,
     /// The text `settings.language.system`.
     SettingsLanguageSystem,
+    /// The text `settings.warning.binding-kept`.
+    SettingsWarningBindingKept,
+    /// The text `settings.warning.binding-unpressable`.
+    SettingsWarningBindingUnpressable,
+    /// The text `settings.warning.leader-kept`.
+    SettingsWarningLeaderKept,
     /// The text `settings.with-chord`.
     SettingsWithChord,
 }
@@ -163,6 +181,9 @@ impl Text {
         Self::PromptNothingHandles,
         Self::PromptSend,
         Self::SeatNumbered,
+        Self::SettingsAddCommands,
+        Self::SettingsAddHeading,
+        Self::SettingsAddKey,
         Self::SettingsAppearanceDark,
         Self::SettingsAppearanceLight,
         Self::SettingsAppearanceSystem,
@@ -171,7 +192,13 @@ impl Text {
         Self::SettingsCaptureRemove,
         Self::SettingsFooterAlways,
         Self::SettingsFooterHidden,
+        Self::SettingsLabelsSome,
+        Self::SettingsLabelsUnread,
+        Self::SettingsLabelsWayland,
         Self::SettingsLanguageSystem,
+        Self::SettingsWarningBindingKept,
+        Self::SettingsWarningBindingUnpressable,
+        Self::SettingsWarningLeaderKept,
         Self::SettingsWithChord,
     ];
 
@@ -221,6 +248,9 @@ impl Text {
             Self::PromptNothingHandles => "prompt.nothing-handles",
             Self::PromptSend => "prompt.send",
             Self::SeatNumbered => "seat.numbered",
+            Self::SettingsAddCommands => "settings.add.commands",
+            Self::SettingsAddHeading => "settings.add.heading",
+            Self::SettingsAddKey => "settings.add.key",
             Self::SettingsAppearanceDark => "settings.appearance.dark",
             Self::SettingsAppearanceLight => "settings.appearance.light",
             Self::SettingsAppearanceSystem => "settings.appearance.system",
@@ -229,7 +259,13 @@ impl Text {
             Self::SettingsCaptureRemove => "settings.capture.remove",
             Self::SettingsFooterAlways => "settings.footer.always",
             Self::SettingsFooterHidden => "settings.footer.hidden",
+            Self::SettingsLabelsSome => "settings.labels.some",
+            Self::SettingsLabelsUnread => "settings.labels.unread",
+            Self::SettingsLabelsWayland => "settings.labels.wayland",
             Self::SettingsLanguageSystem => "settings.language.system",
+            Self::SettingsWarningBindingKept => "settings.warning.binding-kept",
+            Self::SettingsWarningBindingUnpressable => "settings.warning.binding-unpressable",
+            Self::SettingsWarningLeaderKept => "settings.warning.leader-kept",
             Self::SettingsWithChord => "settings.with-chord",
         }
     }
@@ -280,6 +316,9 @@ impl Text {
             Self::PromptNothingHandles => "interface.prompt.nothing-handles",
             Self::PromptSend => "interface.prompt.send",
             Self::SeatNumbered => "interface.seat.numbered",
+            Self::SettingsAddCommands => "interface.settings.add.commands",
+            Self::SettingsAddHeading => "interface.settings.add.heading",
+            Self::SettingsAddKey => "interface.settings.add.key",
             Self::SettingsAppearanceDark => "interface.settings.appearance.dark",
             Self::SettingsAppearanceLight => "interface.settings.appearance.light",
             Self::SettingsAppearanceSystem => "interface.settings.appearance.system",
@@ -288,7 +327,15 @@ impl Text {
             Self::SettingsCaptureRemove => "interface.settings.capture.remove",
             Self::SettingsFooterAlways => "interface.settings.footer.always",
             Self::SettingsFooterHidden => "interface.settings.footer.hidden",
+            Self::SettingsLabelsSome => "interface.settings.labels.some",
+            Self::SettingsLabelsUnread => "interface.settings.labels.unread",
+            Self::SettingsLabelsWayland => "interface.settings.labels.wayland",
             Self::SettingsLanguageSystem => "interface.settings.language.system",
+            Self::SettingsWarningBindingKept => "interface.settings.warning.binding-kept",
+            Self::SettingsWarningBindingUnpressable => {
+                "interface.settings.warning.binding-unpressable"
+            }
+            Self::SettingsWarningLeaderKept => "interface.settings.warning.leader-kept",
             Self::SettingsWithChord => "interface.settings.with-chord",
         }
     }
@@ -339,6 +386,9 @@ impl Text {
             Self::PromptNothingHandles => &[],
             Self::PromptSend => &[],
             Self::SeatNumbered => &["seat"],
+            Self::SettingsAddCommands => &[],
+            Self::SettingsAddHeading => &[],
+            Self::SettingsAddKey => &["command"],
             Self::SettingsAppearanceDark => &[],
             Self::SettingsAppearanceLight => &[],
             Self::SettingsAppearanceSystem => &[],
@@ -347,7 +397,13 @@ impl Text {
             Self::SettingsCaptureRemove => &[],
             Self::SettingsFooterAlways => &[],
             Self::SettingsFooterHidden => &[],
+            Self::SettingsLabelsSome => &[],
+            Self::SettingsLabelsUnread => &[],
+            Self::SettingsLabelsWayland => &[],
             Self::SettingsLanguageSystem => &[],
+            Self::SettingsWarningBindingKept => &["command", "shortcut", "system"],
+            Self::SettingsWarningBindingUnpressable => &["command", "key"],
+            Self::SettingsWarningLeaderKept => &["system", "shortcut"],
             Self::SettingsWithChord => &["command"],
         }
     }
@@ -432,7 +488,7 @@ impl Text {
                 "The help list's heading and its list's name, above every page help shows."
             }
             Self::PageListed => {
-                "The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found."
+                "The registries page, under its heading, and a shortcut setting's list of commands a binding is added for, under its name, while the prompt's text finds more than the list holds at once: how many it lists, and how many it found."
             }
             Self::PageNewest => {
                 "The live log's dev page, on the control that goes to the newest line and follows the log again."
@@ -468,6 +524,15 @@ impl Text {
             }
             Self::PromptSend => "The prompt line's send control, which does what Enter does.",
             Self::SeatNumbered => "Wherever a seat other than the system's own is named.",
+            Self::SettingsAddCommands => {
+                "The page of the leader menu's keys and the page of the chords, as the name of the list of commands a binding is added for, which the prompt filters."
+            }
+            Self::SettingsAddHeading => {
+                "The page of the leader menu's keys and the page of the chords, above the list of commands a binding is added for and the key capture that adds it."
+            }
+            Self::SettingsAddKey => {
+                "The page of the leader menu's keys and the page of the chords, on the key capture that adds a binding for the command chosen, named by that command."
+            }
             Self::SettingsAppearanceDark => "The appearance setting's page, for the dark mode.",
             Self::SettingsAppearanceLight => "The appearance setting's page, for the light mode.",
             Self::SettingsAppearanceSystem => {
@@ -488,8 +553,26 @@ impl Text {
             Self::SettingsFooterHidden => {
                 "The footer setting's page, for the choice that hides the footer until it is asked for."
             }
+            Self::SettingsLabelsSome => {
+                "A shortcut setting's page, above its fields, where the keyboard layout gives some keys no character the window shows, which are labelled as a US keyboard labels them."
+            }
+            Self::SettingsLabelsUnread => {
+                "A shortcut setting's page, above its fields, where the system's keyboard layout could not be read and the keys are labelled as a US keyboard labels them."
+            }
+            Self::SettingsLabelsWayland => {
+                "A shortcut setting's page, above its fields, in a Wayland session, whose keys are labelled as a US keyboard labels them."
+            }
             Self::SettingsLanguageSystem => {
                 "The language setting's page, for the choice that follows the system's language."
+            }
+            Self::SettingsWarningBindingKept => {
+                "A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where a system keeps the chord that binding is pressed with."
+            }
+            Self::SettingsWarningBindingUnpressable => {
+                "A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where that binding is the Leader's own key."
+            }
+            Self::SettingsWarningLeaderKept => {
+                "The Leader's setting page, under its key capture, and the info line once a shortcut setting was set, where the Leader is a chord a system keeps for itself."
             }
             Self::SettingsWithChord => {
                 "The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command."

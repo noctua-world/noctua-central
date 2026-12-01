@@ -65,6 +65,12 @@ pub(crate) const A_TEST_PRESSES_A_HOTKEY: bool = cfg!(target_os = "linux");
 /// key posted to the session needs a permission no runner holds.
 pub(crate) const A_TEST_PRESSES_A_KEY: bool = cfg!(target_os = "linux");
 
+/// Whether a test's thread here may read the keyboard layout's labels
+/// (`crate::system::A_TEST_THREAD_READS_THE_LAYOUT`): on Linux, which asks
+/// an X server; not on macOS, which reads its input sources on the main
+/// thread alone.
+pub(crate) const A_TEST_THREAD_READS_THE_LAYOUT: bool = !cfg!(target_os = "macos");
+
 /// Python 3 by the name a Unix system gives it.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) const PYTHON: &str = "python3";

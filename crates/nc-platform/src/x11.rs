@@ -488,6 +488,811 @@ pub(crate) const fn get_input_focus() -> [u8; 4] {
     [43, 0, 1, 0]
 }
 
+/// `GetKeyboardMapping` of the one key numbered `keycode`: the keysyms its
+/// columns hold, which the keyboard layout's labels are read from
+/// ([`crate::keyboard`]).
+///
+/// **One key to a request**, so each reply holds one key's columns — at most
+/// 255 of four bytes, within [`EXTRA_BYTES_MAX`] — where one request for
+/// every key from the first to the last the vocabulary holds would be past
+/// it on a server of seven columns.
+pub(crate) const fn get_keyboard_mapping(keycode: u8) -> [u8; 8] {
+    [101, 0, 2, 0, keycode, 1, 0, 0]
+}
+
+/// The keysym the first column of one key holds, as a `GetKeyboardMapping`
+/// reply for that key alone carries it: `per` columns, and `rest`, their
+/// keysyms of four bytes each.
+///
+/// **None for a reply that is not one key's** — its length not `per`
+/// keysyms — and for a key with no column, or whose first is `NoSymbol`.
+pub(crate) fn first_keysym(per: u8, rest: &[u8]) -> Option<u32> {
+    if per == 0 || rest.len() != usize::from(per) * 4 {
+        return None;
+    }
+    u32_at(rest, 0).filter(|keysym| *keysym != 0)
+}
+
+/// The character `keysym` is, as xorgproto's `keysymdef.h` maps it; none for
+/// a keysym that is no character, or whose character it maps only
+/// approximately.
+///
+/// **Latin-1 is its own code**, and a keysym of `0x01000100` and above is
+/// the code point that far past `0x01000000`, as the header says every new
+/// keysym is; a legacy keysym between them is a row of [`LEGACY_KEYSYMS`];
+/// and a dead key is labelled with its accent, the spacing character of its
+/// name ([`DEAD_KEYSYMS`]).
+pub(crate) fn keysym_char(keysym: u32) -> Option<char> {
+    match keysym {
+        0x20..=0x7e | 0xa0..=0xff => char::from_u32(keysym),
+        0x0100_0100..=0x0110_ffff => char::from_u32(keysym - 0x0100_0000),
+        0xfe50..=0xfe5c => DEAD_KEYSYMS
+            .get(usize::try_from(keysym - 0xfe50).ok()?)
+            .and_then(|spacing| keysym_char(*spacing)),
+        0x0100..=0x20ff => {
+            let keysym = u16::try_from(keysym).ok()?;
+            LEGACY_KEYSYMS
+                .binary_search_by_key(&keysym, |(legacy, _)| *legacy)
+                .ok()
+                .map(|at| LEGACY_KEYSYMS[at].1)
+        }
+        _ => None,
+    }
+}
+
+/// The accent a dead key is labelled with, for each dead key from
+/// `dead_grave` (`0xfe50`) to `dead_ogonek` (`0xfe5c`) in their order: the
+/// keysym of the same name without `dead_` — `asciicircum` and `asciitilde`
+/// for the circumflex and the tilde — and for `dead_abovering`, whose name
+/// no keysym has, `U+02DA RING ABOVE` as a keysym of Unicode's.
+const DEAD_KEYSYMS: [u32; 13] = [
+    0x0060,      // grave
+    0x00b4,      // acute
+    0x005e,      // asciicircum
+    0x007e,      // asciitilde
+    0x00af,      // macron
+    0x01a2,      // breve
+    0x01ff,      // abovedot
+    0x00a8,      // diaeresis
+    0x0100_02da, // RING ABOVE
+    0x01bd,      // doubleacute
+    0x01b7,      // caron
+    0x00b8,      // cedilla
+    0x01b2,      // ogonek
+];
+
+/// Every legacy keysym from `0x0100` to `0x20ff` that xorgproto's
+/// `keysymdef.h` maps to one character exactly, beside that character, in
+/// the keysym's order: **copied from the header**, each line's keysym and
+/// the `U+` its comment gives, a mapping it encloses in brackets — an
+/// approximate one, or a more precise twin of another keysym's — left out,
+/// and each keysym once, by its first name, written after it. The header
+/// read was xorgproto 2025.1's.
+const LEGACY_KEYSYMS: [(u16, char); 722] = [
+    (0x01a1, '\u{0104}'), // Aogonek
+    (0x01a2, '\u{02d8}'), // breve
+    (0x01a3, '\u{0141}'), // Lstroke
+    (0x01a5, '\u{013d}'), // Lcaron
+    (0x01a6, '\u{015a}'), // Sacute
+    (0x01a9, '\u{0160}'), // Scaron
+    (0x01aa, '\u{015e}'), // Scedilla
+    (0x01ab, '\u{0164}'), // Tcaron
+    (0x01ac, '\u{0179}'), // Zacute
+    (0x01ae, '\u{017d}'), // Zcaron
+    (0x01af, '\u{017b}'), // Zabovedot
+    (0x01b1, '\u{0105}'), // aogonek
+    (0x01b2, '\u{02db}'), // ogonek
+    (0x01b3, '\u{0142}'), // lstroke
+    (0x01b5, '\u{013e}'), // lcaron
+    (0x01b6, '\u{015b}'), // sacute
+    (0x01b7, '\u{02c7}'), // caron
+    (0x01b9, '\u{0161}'), // scaron
+    (0x01ba, '\u{015f}'), // scedilla
+    (0x01bb, '\u{0165}'), // tcaron
+    (0x01bc, '\u{017a}'), // zacute
+    (0x01bd, '\u{02dd}'), // doubleacute
+    (0x01be, '\u{017e}'), // zcaron
+    (0x01bf, '\u{017c}'), // zabovedot
+    (0x01c0, '\u{0154}'), // Racute
+    (0x01c3, '\u{0102}'), // Abreve
+    (0x01c5, '\u{0139}'), // Lacute
+    (0x01c6, '\u{0106}'), // Cacute
+    (0x01c8, '\u{010c}'), // Ccaron
+    (0x01ca, '\u{0118}'), // Eogonek
+    (0x01cc, '\u{011a}'), // Ecaron
+    (0x01cf, '\u{010e}'), // Dcaron
+    (0x01d0, '\u{0110}'), // Dstroke
+    (0x01d1, '\u{0143}'), // Nacute
+    (0x01d2, '\u{0147}'), // Ncaron
+    (0x01d5, '\u{0150}'), // Odoubleacute
+    (0x01d8, '\u{0158}'), // Rcaron
+    (0x01d9, '\u{016e}'), // Uring
+    (0x01db, '\u{0170}'), // Udoubleacute
+    (0x01de, '\u{0162}'), // Tcedilla
+    (0x01e0, '\u{0155}'), // racute
+    (0x01e3, '\u{0103}'), // abreve
+    (0x01e5, '\u{013a}'), // lacute
+    (0x01e6, '\u{0107}'), // cacute
+    (0x01e8, '\u{010d}'), // ccaron
+    (0x01ea, '\u{0119}'), // eogonek
+    (0x01ec, '\u{011b}'), // ecaron
+    (0x01ef, '\u{010f}'), // dcaron
+    (0x01f0, '\u{0111}'), // dstroke
+    (0x01f1, '\u{0144}'), // nacute
+    (0x01f2, '\u{0148}'), // ncaron
+    (0x01f5, '\u{0151}'), // odoubleacute
+    (0x01f8, '\u{0159}'), // rcaron
+    (0x01f9, '\u{016f}'), // uring
+    (0x01fb, '\u{0171}'), // udoubleacute
+    (0x01fe, '\u{0163}'), // tcedilla
+    (0x01ff, '\u{02d9}'), // abovedot
+    (0x02a1, '\u{0126}'), // Hstroke
+    (0x02a6, '\u{0124}'), // Hcircumflex
+    (0x02a9, '\u{0130}'), // Iabovedot
+    (0x02ab, '\u{011e}'), // Gbreve
+    (0x02ac, '\u{0134}'), // Jcircumflex
+    (0x02b1, '\u{0127}'), // hstroke
+    (0x02b6, '\u{0125}'), // hcircumflex
+    (0x02b9, '\u{0131}'), // idotless
+    (0x02bb, '\u{011f}'), // gbreve
+    (0x02bc, '\u{0135}'), // jcircumflex
+    (0x02c5, '\u{010a}'), // Cabovedot
+    (0x02c6, '\u{0108}'), // Ccircumflex
+    (0x02d5, '\u{0120}'), // Gabovedot
+    (0x02d8, '\u{011c}'), // Gcircumflex
+    (0x02dd, '\u{016c}'), // Ubreve
+    (0x02de, '\u{015c}'), // Scircumflex
+    (0x02e5, '\u{010b}'), // cabovedot
+    (0x02e6, '\u{0109}'), // ccircumflex
+    (0x02f5, '\u{0121}'), // gabovedot
+    (0x02f8, '\u{011d}'), // gcircumflex
+    (0x02fd, '\u{016d}'), // ubreve
+    (0x02fe, '\u{015d}'), // scircumflex
+    (0x03a2, '\u{0138}'), // kra
+    (0x03a3, '\u{0156}'), // Rcedilla
+    (0x03a5, '\u{0128}'), // Itilde
+    (0x03a6, '\u{013b}'), // Lcedilla
+    (0x03aa, '\u{0112}'), // Emacron
+    (0x03ab, '\u{0122}'), // Gcedilla
+    (0x03ac, '\u{0166}'), // Tslash
+    (0x03b3, '\u{0157}'), // rcedilla
+    (0x03b5, '\u{0129}'), // itilde
+    (0x03b6, '\u{013c}'), // lcedilla
+    (0x03ba, '\u{0113}'), // emacron
+    (0x03bb, '\u{0123}'), // gcedilla
+    (0x03bc, '\u{0167}'), // tslash
+    (0x03bd, '\u{014a}'), // ENG
+    (0x03bf, '\u{014b}'), // eng
+    (0x03c0, '\u{0100}'), // Amacron
+    (0x03c7, '\u{012e}'), // Iogonek
+    (0x03cc, '\u{0116}'), // Eabovedot
+    (0x03cf, '\u{012a}'), // Imacron
+    (0x03d1, '\u{0145}'), // Ncedilla
+    (0x03d2, '\u{014c}'), // Omacron
+    (0x03d3, '\u{0136}'), // Kcedilla
+    (0x03d9, '\u{0172}'), // Uogonek
+    (0x03dd, '\u{0168}'), // Utilde
+    (0x03de, '\u{016a}'), // Umacron
+    (0x03e0, '\u{0101}'), // amacron
+    (0x03e7, '\u{012f}'), // iogonek
+    (0x03ec, '\u{0117}'), // eabovedot
+    (0x03ef, '\u{012b}'), // imacron
+    (0x03f1, '\u{0146}'), // ncedilla
+    (0x03f2, '\u{014d}'), // omacron
+    (0x03f3, '\u{0137}'), // kcedilla
+    (0x03f9, '\u{0173}'), // uogonek
+    (0x03fd, '\u{0169}'), // utilde
+    (0x03fe, '\u{016b}'), // umacron
+    (0x047e, '\u{203e}'), // overline
+    (0x04a1, '\u{3002}'), // kana_fullstop
+    (0x04a2, '\u{300c}'), // kana_openingbracket
+    (0x04a3, '\u{300d}'), // kana_closingbracket
+    (0x04a4, '\u{3001}'), // kana_comma
+    (0x04a5, '\u{30fb}'), // kana_conjunctive
+    (0x04a6, '\u{30f2}'), // kana_WO
+    (0x04a7, '\u{30a1}'), // kana_a
+    (0x04a8, '\u{30a3}'), // kana_i
+    (0x04a9, '\u{30a5}'), // kana_u
+    (0x04aa, '\u{30a7}'), // kana_e
+    (0x04ab, '\u{30a9}'), // kana_o
+    (0x04ac, '\u{30e3}'), // kana_ya
+    (0x04ad, '\u{30e5}'), // kana_yu
+    (0x04ae, '\u{30e7}'), // kana_yo
+    (0x04af, '\u{30c3}'), // kana_tsu
+    (0x04b0, '\u{30fc}'), // prolongedsound
+    (0x04b1, '\u{30a2}'), // kana_A
+    (0x04b2, '\u{30a4}'), // kana_I
+    (0x04b3, '\u{30a6}'), // kana_U
+    (0x04b4, '\u{30a8}'), // kana_E
+    (0x04b5, '\u{30aa}'), // kana_O
+    (0x04b6, '\u{30ab}'), // kana_KA
+    (0x04b7, '\u{30ad}'), // kana_KI
+    (0x04b8, '\u{30af}'), // kana_KU
+    (0x04b9, '\u{30b1}'), // kana_KE
+    (0x04ba, '\u{30b3}'), // kana_KO
+    (0x04bb, '\u{30b5}'), // kana_SA
+    (0x04bc, '\u{30b7}'), // kana_SHI
+    (0x04bd, '\u{30b9}'), // kana_SU
+    (0x04be, '\u{30bb}'), // kana_SE
+    (0x04bf, '\u{30bd}'), // kana_SO
+    (0x04c0, '\u{30bf}'), // kana_TA
+    (0x04c1, '\u{30c1}'), // kana_CHI
+    (0x04c2, '\u{30c4}'), // kana_TSU
+    (0x04c3, '\u{30c6}'), // kana_TE
+    (0x04c4, '\u{30c8}'), // kana_TO
+    (0x04c5, '\u{30ca}'), // kana_NA
+    (0x04c6, '\u{30cb}'), // kana_NI
+    (0x04c7, '\u{30cc}'), // kana_NU
+    (0x04c8, '\u{30cd}'), // kana_NE
+    (0x04c9, '\u{30ce}'), // kana_NO
+    (0x04ca, '\u{30cf}'), // kana_HA
+    (0x04cb, '\u{30d2}'), // kana_HI
+    (0x04cc, '\u{30d5}'), // kana_FU
+    (0x04cd, '\u{30d8}'), // kana_HE
+    (0x04ce, '\u{30db}'), // kana_HO
+    (0x04cf, '\u{30de}'), // kana_MA
+    (0x04d0, '\u{30df}'), // kana_MI
+    (0x04d1, '\u{30e0}'), // kana_MU
+    (0x04d2, '\u{30e1}'), // kana_ME
+    (0x04d3, '\u{30e2}'), // kana_MO
+    (0x04d4, '\u{30e4}'), // kana_YA
+    (0x04d5, '\u{30e6}'), // kana_YU
+    (0x04d6, '\u{30e8}'), // kana_YO
+    (0x04d7, '\u{30e9}'), // kana_RA
+    (0x04d8, '\u{30ea}'), // kana_RI
+    (0x04d9, '\u{30eb}'), // kana_RU
+    (0x04da, '\u{30ec}'), // kana_RE
+    (0x04db, '\u{30ed}'), // kana_RO
+    (0x04dc, '\u{30ef}'), // kana_WA
+    (0x04dd, '\u{30f3}'), // kana_N
+    (0x04de, '\u{309b}'), // voicedsound
+    (0x04df, '\u{309c}'), // semivoicedsound
+    (0x05ac, '\u{060c}'), // Arabic_comma
+    (0x05bb, '\u{061b}'), // Arabic_semicolon
+    (0x05bf, '\u{061f}'), // Arabic_question_mark
+    (0x05c1, '\u{0621}'), // Arabic_hamza
+    (0x05c2, '\u{0622}'), // Arabic_maddaonalef
+    (0x05c3, '\u{0623}'), // Arabic_hamzaonalef
+    (0x05c4, '\u{0624}'), // Arabic_hamzaonwaw
+    (0x05c5, '\u{0625}'), // Arabic_hamzaunderalef
+    (0x05c6, '\u{0626}'), // Arabic_hamzaonyeh
+    (0x05c7, '\u{0627}'), // Arabic_alef
+    (0x05c8, '\u{0628}'), // Arabic_beh
+    (0x05c9, '\u{0629}'), // Arabic_tehmarbuta
+    (0x05ca, '\u{062a}'), // Arabic_teh
+    (0x05cb, '\u{062b}'), // Arabic_theh
+    (0x05cc, '\u{062c}'), // Arabic_jeem
+    (0x05cd, '\u{062d}'), // Arabic_hah
+    (0x05ce, '\u{062e}'), // Arabic_khah
+    (0x05cf, '\u{062f}'), // Arabic_dal
+    (0x05d0, '\u{0630}'), // Arabic_thal
+    (0x05d1, '\u{0631}'), // Arabic_ra
+    (0x05d2, '\u{0632}'), // Arabic_zain
+    (0x05d3, '\u{0633}'), // Arabic_seen
+    (0x05d4, '\u{0634}'), // Arabic_sheen
+    (0x05d5, '\u{0635}'), // Arabic_sad
+    (0x05d6, '\u{0636}'), // Arabic_dad
+    (0x05d7, '\u{0637}'), // Arabic_tah
+    (0x05d8, '\u{0638}'), // Arabic_zah
+    (0x05d9, '\u{0639}'), // Arabic_ain
+    (0x05da, '\u{063a}'), // Arabic_ghain
+    (0x05e0, '\u{0640}'), // Arabic_tatweel
+    (0x05e1, '\u{0641}'), // Arabic_feh
+    (0x05e2, '\u{0642}'), // Arabic_qaf
+    (0x05e3, '\u{0643}'), // Arabic_kaf
+    (0x05e4, '\u{0644}'), // Arabic_lam
+    (0x05e5, '\u{0645}'), // Arabic_meem
+    (0x05e6, '\u{0646}'), // Arabic_noon
+    (0x05e7, '\u{0647}'), // Arabic_ha
+    (0x05e8, '\u{0648}'), // Arabic_waw
+    (0x05e9, '\u{0649}'), // Arabic_alefmaksura
+    (0x05ea, '\u{064a}'), // Arabic_yeh
+    (0x05eb, '\u{064b}'), // Arabic_fathatan
+    (0x05ec, '\u{064c}'), // Arabic_dammatan
+    (0x05ed, '\u{064d}'), // Arabic_kasratan
+    (0x05ee, '\u{064e}'), // Arabic_fatha
+    (0x05ef, '\u{064f}'), // Arabic_damma
+    (0x05f0, '\u{0650}'), // Arabic_kasra
+    (0x05f1, '\u{0651}'), // Arabic_shadda
+    (0x05f2, '\u{0652}'), // Arabic_sukun
+    (0x06a1, '\u{0452}'), // Serbian_dje
+    (0x06a2, '\u{0453}'), // Macedonia_gje
+    (0x06a3, '\u{0451}'), // Cyrillic_io
+    (0x06a4, '\u{0454}'), // Ukrainian_ie
+    (0x06a5, '\u{0455}'), // Macedonia_dse
+    (0x06a6, '\u{0456}'), // Ukrainian_i
+    (0x06a7, '\u{0457}'), // Ukrainian_yi
+    (0x06a8, '\u{0458}'), // Cyrillic_je
+    (0x06a9, '\u{0459}'), // Cyrillic_lje
+    (0x06aa, '\u{045a}'), // Cyrillic_nje
+    (0x06ab, '\u{045b}'), // Serbian_tshe
+    (0x06ac, '\u{045c}'), // Macedonia_kje
+    (0x06ad, '\u{0491}'), // Ukrainian_ghe_with_upturn
+    (0x06ae, '\u{045e}'), // Byelorussian_shortu
+    (0x06af, '\u{045f}'), // Cyrillic_dzhe
+    (0x06b0, '\u{2116}'), // numerosign
+    (0x06b1, '\u{0402}'), // Serbian_DJE
+    (0x06b2, '\u{0403}'), // Macedonia_GJE
+    (0x06b3, '\u{0401}'), // Cyrillic_IO
+    (0x06b4, '\u{0404}'), // Ukrainian_IE
+    (0x06b5, '\u{0405}'), // Macedonia_DSE
+    (0x06b6, '\u{0406}'), // Ukrainian_I
+    (0x06b7, '\u{0407}'), // Ukrainian_YI
+    (0x06b8, '\u{0408}'), // Cyrillic_JE
+    (0x06b9, '\u{0409}'), // Cyrillic_LJE
+    (0x06ba, '\u{040a}'), // Cyrillic_NJE
+    (0x06bb, '\u{040b}'), // Serbian_TSHE
+    (0x06bc, '\u{040c}'), // Macedonia_KJE
+    (0x06bd, '\u{0490}'), // Ukrainian_GHE_WITH_UPTURN
+    (0x06be, '\u{040e}'), // Byelorussian_SHORTU
+    (0x06bf, '\u{040f}'), // Cyrillic_DZHE
+    (0x06c0, '\u{044e}'), // Cyrillic_yu
+    (0x06c1, '\u{0430}'), // Cyrillic_a
+    (0x06c2, '\u{0431}'), // Cyrillic_be
+    (0x06c3, '\u{0446}'), // Cyrillic_tse
+    (0x06c4, '\u{0434}'), // Cyrillic_de
+    (0x06c5, '\u{0435}'), // Cyrillic_ie
+    (0x06c6, '\u{0444}'), // Cyrillic_ef
+    (0x06c7, '\u{0433}'), // Cyrillic_ghe
+    (0x06c8, '\u{0445}'), // Cyrillic_ha
+    (0x06c9, '\u{0438}'), // Cyrillic_i
+    (0x06ca, '\u{0439}'), // Cyrillic_shorti
+    (0x06cb, '\u{043a}'), // Cyrillic_ka
+    (0x06cc, '\u{043b}'), // Cyrillic_el
+    (0x06cd, '\u{043c}'), // Cyrillic_em
+    (0x06ce, '\u{043d}'), // Cyrillic_en
+    (0x06cf, '\u{043e}'), // Cyrillic_o
+    (0x06d0, '\u{043f}'), // Cyrillic_pe
+    (0x06d1, '\u{044f}'), // Cyrillic_ya
+    (0x06d2, '\u{0440}'), // Cyrillic_er
+    (0x06d3, '\u{0441}'), // Cyrillic_es
+    (0x06d4, '\u{0442}'), // Cyrillic_te
+    (0x06d5, '\u{0443}'), // Cyrillic_u
+    (0x06d6, '\u{0436}'), // Cyrillic_zhe
+    (0x06d7, '\u{0432}'), // Cyrillic_ve
+    (0x06d8, '\u{044c}'), // Cyrillic_softsign
+    (0x06d9, '\u{044b}'), // Cyrillic_yeru
+    (0x06da, '\u{0437}'), // Cyrillic_ze
+    (0x06db, '\u{0448}'), // Cyrillic_sha
+    (0x06dc, '\u{044d}'), // Cyrillic_e
+    (0x06dd, '\u{0449}'), // Cyrillic_shcha
+    (0x06de, '\u{0447}'), // Cyrillic_che
+    (0x06df, '\u{044a}'), // Cyrillic_hardsign
+    (0x06e0, '\u{042e}'), // Cyrillic_YU
+    (0x06e1, '\u{0410}'), // Cyrillic_A
+    (0x06e2, '\u{0411}'), // Cyrillic_BE
+    (0x06e3, '\u{0426}'), // Cyrillic_TSE
+    (0x06e4, '\u{0414}'), // Cyrillic_DE
+    (0x06e5, '\u{0415}'), // Cyrillic_IE
+    (0x06e6, '\u{0424}'), // Cyrillic_EF
+    (0x06e7, '\u{0413}'), // Cyrillic_GHE
+    (0x06e8, '\u{0425}'), // Cyrillic_HA
+    (0x06e9, '\u{0418}'), // Cyrillic_I
+    (0x06ea, '\u{0419}'), // Cyrillic_SHORTI
+    (0x06eb, '\u{041a}'), // Cyrillic_KA
+    (0x06ec, '\u{041b}'), // Cyrillic_EL
+    (0x06ed, '\u{041c}'), // Cyrillic_EM
+    (0x06ee, '\u{041d}'), // Cyrillic_EN
+    (0x06ef, '\u{041e}'), // Cyrillic_O
+    (0x06f0, '\u{041f}'), // Cyrillic_PE
+    (0x06f1, '\u{042f}'), // Cyrillic_YA
+    (0x06f2, '\u{0420}'), // Cyrillic_ER
+    (0x06f3, '\u{0421}'), // Cyrillic_ES
+    (0x06f4, '\u{0422}'), // Cyrillic_TE
+    (0x06f5, '\u{0423}'), // Cyrillic_U
+    (0x06f6, '\u{0416}'), // Cyrillic_ZHE
+    (0x06f7, '\u{0412}'), // Cyrillic_VE
+    (0x06f8, '\u{042c}'), // Cyrillic_SOFTSIGN
+    (0x06f9, '\u{042b}'), // Cyrillic_YERU
+    (0x06fa, '\u{0417}'), // Cyrillic_ZE
+    (0x06fb, '\u{0428}'), // Cyrillic_SHA
+    (0x06fc, '\u{042d}'), // Cyrillic_E
+    (0x06fd, '\u{0429}'), // Cyrillic_SHCHA
+    (0x06fe, '\u{0427}'), // Cyrillic_CHE
+    (0x06ff, '\u{042a}'), // Cyrillic_HARDSIGN
+    (0x07a1, '\u{0386}'), // Greek_ALPHAaccent
+    (0x07a2, '\u{0388}'), // Greek_EPSILONaccent
+    (0x07a3, '\u{0389}'), // Greek_ETAaccent
+    (0x07a4, '\u{038a}'), // Greek_IOTAaccent
+    (0x07a5, '\u{03aa}'), // Greek_IOTAdieresis
+    (0x07a7, '\u{038c}'), // Greek_OMICRONaccent
+    (0x07a8, '\u{038e}'), // Greek_UPSILONaccent
+    (0x07a9, '\u{03ab}'), // Greek_UPSILONdieresis
+    (0x07ab, '\u{038f}'), // Greek_OMEGAaccent
+    (0x07ae, '\u{0385}'), // Greek_accentdieresis
+    (0x07af, '\u{2015}'), // Greek_horizbar
+    (0x07b1, '\u{03ac}'), // Greek_alphaaccent
+    (0x07b2, '\u{03ad}'), // Greek_epsilonaccent
+    (0x07b3, '\u{03ae}'), // Greek_etaaccent
+    (0x07b4, '\u{03af}'), // Greek_iotaaccent
+    (0x07b5, '\u{03ca}'), // Greek_iotadieresis
+    (0x07b6, '\u{0390}'), // Greek_iotaaccentdieresis
+    (0x07b7, '\u{03cc}'), // Greek_omicronaccent
+    (0x07b8, '\u{03cd}'), // Greek_upsilonaccent
+    (0x07b9, '\u{03cb}'), // Greek_upsilondieresis
+    (0x07ba, '\u{03b0}'), // Greek_upsilonaccentdieresis
+    (0x07bb, '\u{03ce}'), // Greek_omegaaccent
+    (0x07c1, '\u{0391}'), // Greek_ALPHA
+    (0x07c2, '\u{0392}'), // Greek_BETA
+    (0x07c3, '\u{0393}'), // Greek_GAMMA
+    (0x07c4, '\u{0394}'), // Greek_DELTA
+    (0x07c5, '\u{0395}'), // Greek_EPSILON
+    (0x07c6, '\u{0396}'), // Greek_ZETA
+    (0x07c7, '\u{0397}'), // Greek_ETA
+    (0x07c8, '\u{0398}'), // Greek_THETA
+    (0x07c9, '\u{0399}'), // Greek_IOTA
+    (0x07ca, '\u{039a}'), // Greek_KAPPA
+    (0x07cb, '\u{039b}'), // Greek_LAMDA
+    (0x07cc, '\u{039c}'), // Greek_MU
+    (0x07cd, '\u{039d}'), // Greek_NU
+    (0x07ce, '\u{039e}'), // Greek_XI
+    (0x07cf, '\u{039f}'), // Greek_OMICRON
+    (0x07d0, '\u{03a0}'), // Greek_PI
+    (0x07d1, '\u{03a1}'), // Greek_RHO
+    (0x07d2, '\u{03a3}'), // Greek_SIGMA
+    (0x07d4, '\u{03a4}'), // Greek_TAU
+    (0x07d5, '\u{03a5}'), // Greek_UPSILON
+    (0x07d6, '\u{03a6}'), // Greek_PHI
+    (0x07d7, '\u{03a7}'), // Greek_CHI
+    (0x07d8, '\u{03a8}'), // Greek_PSI
+    (0x07d9, '\u{03a9}'), // Greek_OMEGA
+    (0x07e1, '\u{03b1}'), // Greek_alpha
+    (0x07e2, '\u{03b2}'), // Greek_beta
+    (0x07e3, '\u{03b3}'), // Greek_gamma
+    (0x07e4, '\u{03b4}'), // Greek_delta
+    (0x07e5, '\u{03b5}'), // Greek_epsilon
+    (0x07e6, '\u{03b6}'), // Greek_zeta
+    (0x07e7, '\u{03b7}'), // Greek_eta
+    (0x07e8, '\u{03b8}'), // Greek_theta
+    (0x07e9, '\u{03b9}'), // Greek_iota
+    (0x07ea, '\u{03ba}'), // Greek_kappa
+    (0x07eb, '\u{03bb}'), // Greek_lamda
+    (0x07ec, '\u{03bc}'), // Greek_mu
+    (0x07ed, '\u{03bd}'), // Greek_nu
+    (0x07ee, '\u{03be}'), // Greek_xi
+    (0x07ef, '\u{03bf}'), // Greek_omicron
+    (0x07f0, '\u{03c0}'), // Greek_pi
+    (0x07f1, '\u{03c1}'), // Greek_rho
+    (0x07f2, '\u{03c3}'), // Greek_sigma
+    (0x07f3, '\u{03c2}'), // Greek_finalsmallsigma
+    (0x07f4, '\u{03c4}'), // Greek_tau
+    (0x07f5, '\u{03c5}'), // Greek_upsilon
+    (0x07f6, '\u{03c6}'), // Greek_phi
+    (0x07f7, '\u{03c7}'), // Greek_chi
+    (0x07f8, '\u{03c8}'), // Greek_psi
+    (0x07f9, '\u{03c9}'), // Greek_omega
+    (0x08a1, '\u{23b7}'), // leftradical
+    (0x08a4, '\u{2320}'), // topintegral
+    (0x08a5, '\u{2321}'), // botintegral
+    (0x08a7, '\u{23a1}'), // topleftsqbracket
+    (0x08a8, '\u{23a3}'), // botleftsqbracket
+    (0x08a9, '\u{23a4}'), // toprightsqbracket
+    (0x08aa, '\u{23a6}'), // botrightsqbracket
+    (0x08ab, '\u{239b}'), // topleftparens
+    (0x08ac, '\u{239d}'), // botleftparens
+    (0x08ad, '\u{239e}'), // toprightparens
+    (0x08ae, '\u{23a0}'), // botrightparens
+    (0x08af, '\u{23a8}'), // leftmiddlecurlybrace
+    (0x08b0, '\u{23ac}'), // rightmiddlecurlybrace
+    (0x08bc, '\u{2264}'), // lessthanequal
+    (0x08bd, '\u{2260}'), // notequal
+    (0x08be, '\u{2265}'), // greaterthanequal
+    (0x08bf, '\u{222b}'), // integral
+    (0x08c0, '\u{2234}'), // therefore
+    (0x08c1, '\u{221d}'), // variation
+    (0x08c2, '\u{221e}'), // infinity
+    (0x08c5, '\u{2207}'), // nabla
+    (0x08c8, '\u{223c}'), // approximate
+    (0x08c9, '\u{2243}'), // similarequal
+    (0x08cd, '\u{21d4}'), // ifonlyif
+    (0x08ce, '\u{21d2}'), // implies
+    (0x08cf, '\u{2261}'), // identical
+    (0x08d6, '\u{221a}'), // radical
+    (0x08da, '\u{2282}'), // includedin
+    (0x08db, '\u{2283}'), // includes
+    (0x08dc, '\u{2229}'), // intersection
+    (0x08dd, '\u{222a}'), // union
+    (0x08de, '\u{2227}'), // logicaland
+    (0x08df, '\u{2228}'), // logicalor
+    (0x08ef, '\u{2202}'), // partialderivative
+    (0x08f6, '\u{0192}'), // function
+    (0x08fb, '\u{2190}'), // leftarrow
+    (0x08fc, '\u{2191}'), // uparrow
+    (0x08fd, '\u{2192}'), // rightarrow
+    (0x08fe, '\u{2193}'), // downarrow
+    (0x09e0, '\u{25c6}'), // soliddiamond
+    (0x09e1, '\u{2592}'), // checkerboard
+    (0x09e2, '\u{2409}'), // ht
+    (0x09e3, '\u{240c}'), // ff
+    (0x09e4, '\u{240d}'), // cr
+    (0x09e5, '\u{240a}'), // lf
+    (0x09e8, '\u{2424}'), // nl
+    (0x09e9, '\u{240b}'), // vt
+    (0x09ea, '\u{2518}'), // lowrightcorner
+    (0x09eb, '\u{2510}'), // uprightcorner
+    (0x09ec, '\u{250c}'), // upleftcorner
+    (0x09ed, '\u{2514}'), // lowleftcorner
+    (0x09ee, '\u{253c}'), // crossinglines
+    (0x09ef, '\u{23ba}'), // horizlinescan1
+    (0x09f0, '\u{23bb}'), // horizlinescan3
+    (0x09f1, '\u{2500}'), // horizlinescan5
+    (0x09f2, '\u{23bc}'), // horizlinescan7
+    (0x09f3, '\u{23bd}'), // horizlinescan9
+    (0x09f4, '\u{251c}'), // leftt
+    (0x09f5, '\u{2524}'), // rightt
+    (0x09f6, '\u{2534}'), // bott
+    (0x09f7, '\u{252c}'), // topt
+    (0x09f8, '\u{2502}'), // vertbar
+    (0x0aa1, '\u{2003}'), // emspace
+    (0x0aa2, '\u{2002}'), // enspace
+    (0x0aa3, '\u{2004}'), // em3space
+    (0x0aa4, '\u{2005}'), // em4space
+    (0x0aa5, '\u{2007}'), // digitspace
+    (0x0aa6, '\u{2008}'), // punctspace
+    (0x0aa7, '\u{2009}'), // thinspace
+    (0x0aa8, '\u{200a}'), // hairspace
+    (0x0aa9, '\u{2014}'), // emdash
+    (0x0aaa, '\u{2013}'), // endash
+    (0x0aae, '\u{2026}'), // ellipsis
+    (0x0aaf, '\u{2025}'), // doubbaselinedot
+    (0x0ab0, '\u{2153}'), // onethird
+    (0x0ab1, '\u{2154}'), // twothirds
+    (0x0ab2, '\u{2155}'), // onefifth
+    (0x0ab3, '\u{2156}'), // twofifths
+    (0x0ab4, '\u{2157}'), // threefifths
+    (0x0ab5, '\u{2158}'), // fourfifths
+    (0x0ab6, '\u{2159}'), // onesixth
+    (0x0ab7, '\u{215a}'), // fivesixths
+    (0x0ab8, '\u{2105}'), // careof
+    (0x0abb, '\u{2012}'), // figdash
+    (0x0ac3, '\u{215b}'), // oneeighth
+    (0x0ac4, '\u{215c}'), // threeeighths
+    (0x0ac5, '\u{215d}'), // fiveeighths
+    (0x0ac6, '\u{215e}'), // seveneighths
+    (0x0ac9, '\u{2122}'), // trademark
+    (0x0ad0, '\u{2018}'), // leftsinglequotemark
+    (0x0ad1, '\u{2019}'), // rightsinglequotemark
+    (0x0ad2, '\u{201c}'), // leftdoublequotemark
+    (0x0ad3, '\u{201d}'), // rightdoublequotemark
+    (0x0ad4, '\u{211e}'), // prescription
+    (0x0ad5, '\u{2030}'), // permille
+    (0x0ad6, '\u{2032}'), // minutes
+    (0x0ad7, '\u{2033}'), // seconds
+    (0x0ad9, '\u{271d}'), // latincross
+    (0x0aec, '\u{2663}'), // club
+    (0x0aed, '\u{2666}'), // diamond
+    (0x0aee, '\u{2665}'), // heart
+    (0x0af0, '\u{2720}'), // maltesecross
+    (0x0af1, '\u{2020}'), // dagger
+    (0x0af2, '\u{2021}'), // doubledagger
+    (0x0af3, '\u{2713}'), // checkmark
+    (0x0af4, '\u{2717}'), // ballotcross
+    (0x0af5, '\u{266f}'), // musicalsharp
+    (0x0af6, '\u{266d}'), // musicalflat
+    (0x0af7, '\u{2642}'), // malesymbol
+    (0x0af8, '\u{2640}'), // femalesymbol
+    (0x0af9, '\u{260e}'), // telephone
+    (0x0afa, '\u{2315}'), // telephonerecorder
+    (0x0afb, '\u{2117}'), // phonographcopyright
+    (0x0afc, '\u{2038}'), // caret
+    (0x0afd, '\u{201a}'), // singlelowquotemark
+    (0x0afe, '\u{201e}'), // doublelowquotemark
+    (0x0bc2, '\u{22a4}'), // downtack
+    (0x0bc4, '\u{230a}'), // downstile
+    (0x0bca, '\u{2218}'), // jot
+    (0x0bcc, '\u{2395}'), // quad
+    (0x0bce, '\u{22a5}'), // uptack
+    (0x0bcf, '\u{25cb}'), // circle
+    (0x0bd3, '\u{2308}'), // upstile
+    (0x0bdc, '\u{22a3}'), // lefttack
+    (0x0bfc, '\u{22a2}'), // righttack
+    (0x0cdf, '\u{2017}'), // hebrew_doublelowline
+    (0x0ce0, '\u{05d0}'), // hebrew_aleph
+    (0x0ce1, '\u{05d1}'), // hebrew_bet
+    (0x0ce2, '\u{05d2}'), // hebrew_gimel
+    (0x0ce3, '\u{05d3}'), // hebrew_dalet
+    (0x0ce4, '\u{05d4}'), // hebrew_he
+    (0x0ce5, '\u{05d5}'), // hebrew_waw
+    (0x0ce6, '\u{05d6}'), // hebrew_zain
+    (0x0ce7, '\u{05d7}'), // hebrew_chet
+    (0x0ce8, '\u{05d8}'), // hebrew_tet
+    (0x0ce9, '\u{05d9}'), // hebrew_yod
+    (0x0cea, '\u{05da}'), // hebrew_finalkaph
+    (0x0ceb, '\u{05db}'), // hebrew_kaph
+    (0x0cec, '\u{05dc}'), // hebrew_lamed
+    (0x0ced, '\u{05dd}'), // hebrew_finalmem
+    (0x0cee, '\u{05de}'), // hebrew_mem
+    (0x0cef, '\u{05df}'), // hebrew_finalnun
+    (0x0cf0, '\u{05e0}'), // hebrew_nun
+    (0x0cf1, '\u{05e1}'), // hebrew_samech
+    (0x0cf2, '\u{05e2}'), // hebrew_ayin
+    (0x0cf3, '\u{05e3}'), // hebrew_finalpe
+    (0x0cf4, '\u{05e4}'), // hebrew_pe
+    (0x0cf5, '\u{05e5}'), // hebrew_finalzade
+    (0x0cf6, '\u{05e6}'), // hebrew_zade
+    (0x0cf7, '\u{05e7}'), // hebrew_qoph
+    (0x0cf8, '\u{05e8}'), // hebrew_resh
+    (0x0cf9, '\u{05e9}'), // hebrew_shin
+    (0x0cfa, '\u{05ea}'), // hebrew_taw
+    (0x0da1, '\u{0e01}'), // Thai_kokai
+    (0x0da2, '\u{0e02}'), // Thai_khokhai
+    (0x0da3, '\u{0e03}'), // Thai_khokhuat
+    (0x0da4, '\u{0e04}'), // Thai_khokhwai
+    (0x0da5, '\u{0e05}'), // Thai_khokhon
+    (0x0da6, '\u{0e06}'), // Thai_khorakhang
+    (0x0da7, '\u{0e07}'), // Thai_ngongu
+    (0x0da8, '\u{0e08}'), // Thai_chochan
+    (0x0da9, '\u{0e09}'), // Thai_choching
+    (0x0daa, '\u{0e0a}'), // Thai_chochang
+    (0x0dab, '\u{0e0b}'), // Thai_soso
+    (0x0dac, '\u{0e0c}'), // Thai_chochoe
+    (0x0dad, '\u{0e0d}'), // Thai_yoying
+    (0x0dae, '\u{0e0e}'), // Thai_dochada
+    (0x0daf, '\u{0e0f}'), // Thai_topatak
+    (0x0db0, '\u{0e10}'), // Thai_thothan
+    (0x0db1, '\u{0e11}'), // Thai_thonangmontho
+    (0x0db2, '\u{0e12}'), // Thai_thophuthao
+    (0x0db3, '\u{0e13}'), // Thai_nonen
+    (0x0db4, '\u{0e14}'), // Thai_dodek
+    (0x0db5, '\u{0e15}'), // Thai_totao
+    (0x0db6, '\u{0e16}'), // Thai_thothung
+    (0x0db7, '\u{0e17}'), // Thai_thothahan
+    (0x0db8, '\u{0e18}'), // Thai_thothong
+    (0x0db9, '\u{0e19}'), // Thai_nonu
+    (0x0dba, '\u{0e1a}'), // Thai_bobaimai
+    (0x0dbb, '\u{0e1b}'), // Thai_popla
+    (0x0dbc, '\u{0e1c}'), // Thai_phophung
+    (0x0dbd, '\u{0e1d}'), // Thai_fofa
+    (0x0dbe, '\u{0e1e}'), // Thai_phophan
+    (0x0dbf, '\u{0e1f}'), // Thai_fofan
+    (0x0dc0, '\u{0e20}'), // Thai_phosamphao
+    (0x0dc1, '\u{0e21}'), // Thai_moma
+    (0x0dc2, '\u{0e22}'), // Thai_yoyak
+    (0x0dc3, '\u{0e23}'), // Thai_rorua
+    (0x0dc4, '\u{0e24}'), // Thai_ru
+    (0x0dc5, '\u{0e25}'), // Thai_loling
+    (0x0dc6, '\u{0e26}'), // Thai_lu
+    (0x0dc7, '\u{0e27}'), // Thai_wowaen
+    (0x0dc8, '\u{0e28}'), // Thai_sosala
+    (0x0dc9, '\u{0e29}'), // Thai_sorusi
+    (0x0dca, '\u{0e2a}'), // Thai_sosua
+    (0x0dcb, '\u{0e2b}'), // Thai_hohip
+    (0x0dcc, '\u{0e2c}'), // Thai_lochula
+    (0x0dcd, '\u{0e2d}'), // Thai_oang
+    (0x0dce, '\u{0e2e}'), // Thai_honokhuk
+    (0x0dcf, '\u{0e2f}'), // Thai_paiyannoi
+    (0x0dd0, '\u{0e30}'), // Thai_saraa
+    (0x0dd1, '\u{0e31}'), // Thai_maihanakat
+    (0x0dd2, '\u{0e32}'), // Thai_saraaa
+    (0x0dd3, '\u{0e33}'), // Thai_saraam
+    (0x0dd4, '\u{0e34}'), // Thai_sarai
+    (0x0dd5, '\u{0e35}'), // Thai_saraii
+    (0x0dd6, '\u{0e36}'), // Thai_saraue
+    (0x0dd7, '\u{0e37}'), // Thai_sarauee
+    (0x0dd8, '\u{0e38}'), // Thai_sarau
+    (0x0dd9, '\u{0e39}'), // Thai_sarauu
+    (0x0dda, '\u{0e3a}'), // Thai_phinthu
+    (0x0ddf, '\u{0e3f}'), // Thai_baht
+    (0x0de0, '\u{0e40}'), // Thai_sarae
+    (0x0de1, '\u{0e41}'), // Thai_saraae
+    (0x0de2, '\u{0e42}'), // Thai_sarao
+    (0x0de3, '\u{0e43}'), // Thai_saraaimaimuan
+    (0x0de4, '\u{0e44}'), // Thai_saraaimaimalai
+    (0x0de5, '\u{0e45}'), // Thai_lakkhangyao
+    (0x0de6, '\u{0e46}'), // Thai_maiyamok
+    (0x0de7, '\u{0e47}'), // Thai_maitaikhu
+    (0x0de8, '\u{0e48}'), // Thai_maiek
+    (0x0de9, '\u{0e49}'), // Thai_maitho
+    (0x0dea, '\u{0e4a}'), // Thai_maitri
+    (0x0deb, '\u{0e4b}'), // Thai_maichattawa
+    (0x0dec, '\u{0e4c}'), // Thai_thanthakhat
+    (0x0ded, '\u{0e4d}'), // Thai_nikhahit
+    (0x0df0, '\u{0e50}'), // Thai_leksun
+    (0x0df1, '\u{0e51}'), // Thai_leknung
+    (0x0df2, '\u{0e52}'), // Thai_leksong
+    (0x0df3, '\u{0e53}'), // Thai_leksam
+    (0x0df4, '\u{0e54}'), // Thai_leksi
+    (0x0df5, '\u{0e55}'), // Thai_lekha
+    (0x0df6, '\u{0e56}'), // Thai_lekhok
+    (0x0df7, '\u{0e57}'), // Thai_lekchet
+    (0x0df8, '\u{0e58}'), // Thai_lekpaet
+    (0x0df9, '\u{0e59}'), // Thai_lekkao
+    (0x0ea1, '\u{3131}'), // Hangul_Kiyeog
+    (0x0ea2, '\u{3132}'), // Hangul_SsangKiyeog
+    (0x0ea3, '\u{3133}'), // Hangul_KiyeogSios
+    (0x0ea4, '\u{3134}'), // Hangul_Nieun
+    (0x0ea5, '\u{3135}'), // Hangul_NieunJieuj
+    (0x0ea6, '\u{3136}'), // Hangul_NieunHieuh
+    (0x0ea7, '\u{3137}'), // Hangul_Dikeud
+    (0x0ea8, '\u{3138}'), // Hangul_SsangDikeud
+    (0x0ea9, '\u{3139}'), // Hangul_Rieul
+    (0x0eaa, '\u{313a}'), // Hangul_RieulKiyeog
+    (0x0eab, '\u{313b}'), // Hangul_RieulMieum
+    (0x0eac, '\u{313c}'), // Hangul_RieulPieub
+    (0x0ead, '\u{313d}'), // Hangul_RieulSios
+    (0x0eae, '\u{313e}'), // Hangul_RieulTieut
+    (0x0eaf, '\u{313f}'), // Hangul_RieulPhieuf
+    (0x0eb0, '\u{3140}'), // Hangul_RieulHieuh
+    (0x0eb1, '\u{3141}'), // Hangul_Mieum
+    (0x0eb2, '\u{3142}'), // Hangul_Pieub
+    (0x0eb3, '\u{3143}'), // Hangul_SsangPieub
+    (0x0eb4, '\u{3144}'), // Hangul_PieubSios
+    (0x0eb5, '\u{3145}'), // Hangul_Sios
+    (0x0eb6, '\u{3146}'), // Hangul_SsangSios
+    (0x0eb7, '\u{3147}'), // Hangul_Ieung
+    (0x0eb8, '\u{3148}'), // Hangul_Jieuj
+    (0x0eb9, '\u{3149}'), // Hangul_SsangJieuj
+    (0x0eba, '\u{314a}'), // Hangul_Cieuc
+    (0x0ebb, '\u{314b}'), // Hangul_Khieuq
+    (0x0ebc, '\u{314c}'), // Hangul_Tieut
+    (0x0ebd, '\u{314d}'), // Hangul_Phieuf
+    (0x0ebe, '\u{314e}'), // Hangul_Hieuh
+    (0x0ebf, '\u{314f}'), // Hangul_A
+    (0x0ec0, '\u{3150}'), // Hangul_AE
+    (0x0ec1, '\u{3151}'), // Hangul_YA
+    (0x0ec2, '\u{3152}'), // Hangul_YAE
+    (0x0ec3, '\u{3153}'), // Hangul_EO
+    (0x0ec4, '\u{3154}'), // Hangul_E
+    (0x0ec5, '\u{3155}'), // Hangul_YEO
+    (0x0ec6, '\u{3156}'), // Hangul_YE
+    (0x0ec7, '\u{3157}'), // Hangul_O
+    (0x0ec8, '\u{3158}'), // Hangul_WA
+    (0x0ec9, '\u{3159}'), // Hangul_WAE
+    (0x0eca, '\u{315a}'), // Hangul_OE
+    (0x0ecb, '\u{315b}'), // Hangul_YO
+    (0x0ecc, '\u{315c}'), // Hangul_U
+    (0x0ecd, '\u{315d}'), // Hangul_WEO
+    (0x0ece, '\u{315e}'), // Hangul_WE
+    (0x0ecf, '\u{315f}'), // Hangul_WI
+    (0x0ed0, '\u{3160}'), // Hangul_YU
+    (0x0ed1, '\u{3161}'), // Hangul_EU
+    (0x0ed2, '\u{3162}'), // Hangul_YI
+    (0x0ed3, '\u{3163}'), // Hangul_I
+    (0x0ed4, '\u{11a8}'), // Hangul_J_Kiyeog
+    (0x0ed5, '\u{11a9}'), // Hangul_J_SsangKiyeog
+    (0x0ed6, '\u{11aa}'), // Hangul_J_KiyeogSios
+    (0x0ed7, '\u{11ab}'), // Hangul_J_Nieun
+    (0x0ed8, '\u{11ac}'), // Hangul_J_NieunJieuj
+    (0x0ed9, '\u{11ad}'), // Hangul_J_NieunHieuh
+    (0x0eda, '\u{11ae}'), // Hangul_J_Dikeud
+    (0x0edb, '\u{11af}'), // Hangul_J_Rieul
+    (0x0edc, '\u{11b0}'), // Hangul_J_RieulKiyeog
+    (0x0edd, '\u{11b1}'), // Hangul_J_RieulMieum
+    (0x0ede, '\u{11b2}'), // Hangul_J_RieulPieub
+    (0x0edf, '\u{11b3}'), // Hangul_J_RieulSios
+    (0x0ee0, '\u{11b4}'), // Hangul_J_RieulTieut
+    (0x0ee1, '\u{11b5}'), // Hangul_J_RieulPhieuf
+    (0x0ee2, '\u{11b6}'), // Hangul_J_RieulHieuh
+    (0x0ee3, '\u{11b7}'), // Hangul_J_Mieum
+    (0x0ee4, '\u{11b8}'), // Hangul_J_Pieub
+    (0x0ee5, '\u{11b9}'), // Hangul_J_PieubSios
+    (0x0ee6, '\u{11ba}'), // Hangul_J_Sios
+    (0x0ee7, '\u{11bb}'), // Hangul_J_SsangSios
+    (0x0ee8, '\u{11bc}'), // Hangul_J_Ieung
+    (0x0ee9, '\u{11bd}'), // Hangul_J_Jieuj
+    (0x0eea, '\u{11be}'), // Hangul_J_Cieuc
+    (0x0eeb, '\u{11bf}'), // Hangul_J_Khieuq
+    (0x0eec, '\u{11c0}'), // Hangul_J_Tieut
+    (0x0eed, '\u{11c1}'), // Hangul_J_Phieuf
+    (0x0eee, '\u{11c2}'), // Hangul_J_Hieuh
+    (0x0eef, '\u{316d}'), // Hangul_RieulYeorinHieuh
+    (0x0ef0, '\u{3171}'), // Hangul_SunkyeongeumMieum
+    (0x0ef1, '\u{3178}'), // Hangul_SunkyeongeumPieub
+    (0x0ef2, '\u{317f}'), // Hangul_PanSios
+    (0x0ef3, '\u{3181}'), // Hangul_KkogjiDalrinIeung
+    (0x0ef4, '\u{3184}'), // Hangul_SunkyeongeumPhieuf
+    (0x0ef5, '\u{3186}'), // Hangul_YeorinHieuh
+    (0x0ef6, '\u{318d}'), // Hangul_AraeA
+    (0x0ef7, '\u{318e}'), // Hangul_AraeAE
+    (0x0ef8, '\u{11eb}'), // Hangul_J_PanSios
+    (0x0ef9, '\u{11f0}'), // Hangul_J_KkogjiDalrinIeung
+    (0x0efa, '\u{11f9}'), // Hangul_J_YeorinHieuh
+    (0x13bc, '\u{0152}'), // OE
+    (0x13bd, '\u{0153}'), // oe
+    (0x13be, '\u{0178}'), // Ydiaeresis
+    (0x20ac, '\u{20ac}'), // EuroSign
+];
+
 /// `GrabKey` of `keycode` held with exactly `modifiers`, on `window`.
 ///
 /// Both devices keep running (`Asynchronous`), and events are reported to the
@@ -1034,12 +1839,13 @@ pub(crate) mod session {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use nc_schema::keys::Modifiers;
+    use nc_schema::keys::{Key, Modifiers};
 
     use super::{
         AUTHORITY_BYTES_MAX, Display, KEY_PRESS, Masks, Packet, Socket, Wire, cookie, dial,
-        get_input_focus, get_modifier_mapping, grab_key, grabs_answered, is_down, packet,
-        query_keymap, read_setup, reply_to, setup_request, ungrab_key, ungrab_keyboard,
+        first_keysym, get_input_focus, get_keyboard_mapping, get_modifier_mapping, grab_key,
+        grabs_answered, is_down, keysym_char, packet, query_keymap, read_setup, reply_to,
+        setup_request, ungrab_key, ungrab_keyboard,
     };
     use crate::leader::{OnLost, OnPress, Refused};
 
@@ -1253,6 +2059,24 @@ pub(crate) mod session {
         pace: Pace,
         told: Told,
     ) -> Result<Grabbed, Refused> {
+        let (stream, cookie) = dialled(variable)?;
+        over(stream, cookie.as_deref(), evdev, modifiers, pace, told)
+    }
+
+    /// A connection to the server the environment `variable` reads names,
+    /// no message crossed yet, and the cookie this user's authorization file
+    /// holds for that display: how every connection of this client's is
+    /// made, a registration's and a read of the layout's alike.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSession`] when `DISPLAY` is not set; and
+    /// [`Refused::Failed`] when it is set to what is not a text or names no
+    /// display on this machine, when no server answers there, and when the
+    /// socket there is another account's.
+    fn dialled(
+        variable: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Result<(Socket, Option<Vec<u8>>), Refused> {
         let named = variable("DISPLAY").ok_or(Refused::NoSession)?;
         // Set, and not a text: a display this cannot read, which is another
         // refusal than a session that names none.
@@ -1262,7 +2086,7 @@ pub(crate) mod session {
         let display = Display::parse(named)?;
         let stream = dial(&display)?;
         let cookie = cookie_in(&display, variable, host().as_deref());
-        over(stream, cookie.as_deref(), evdev, modifiers, pace, told)
+        Ok((stream, cookie))
     }
 
     /// Grabs the chord over `stream`, a connection no message has crossed.
@@ -1485,6 +2309,84 @@ pub(crate) mod session {
     pub(crate) fn pressed(read: &Packet, keycode: u8) -> bool {
         matches!(read, Packet::Event { code, detail } if *code == KEY_PRESS && *detail == keycode)
     }
+
+    /// What each key of the vocabulary that prints a character
+    /// (`crate::keyboard::prints`) types in the first column of the map of
+    /// the server the environment `variable` reads names, as the character
+    /// its keysym is: the keyboard layout's labels, read by one connection
+    /// opened and closed for them ([`crate::keyboard`]).
+    ///
+    /// # Errors
+    ///
+    /// What [`dialled`] and [`mapped`] refuse.
+    pub(crate) fn labels(
+        variable: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Result<Vec<(Key, Option<String>)>, Refused> {
+        let (stream, cookie) = dialled(variable)?;
+        mapped(stream, cookie.as_deref(), WITHIN)
+    }
+
+    /// What [`labels`] answers, read over `stream`, a connection no message
+    /// has crossed, sending `cookie`, each of its reads and writes held to
+    /// `within`.
+    ///
+    /// **Every request is sent, then each answer is read by its own
+    /// number** ([`reply_to`]), so an event the server sends unasked — a map
+    /// changed by another client — is read past; a key the server has no
+    /// keycode for is asked nothing and labelled with nothing. The connection
+    /// is closed once the last answer is read.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Failed`] when the server refuses the connection or a
+    /// request, answers what this does not read, or is gone.
+    pub(crate) fn mapped<W: Wire>(
+        mut stream: W,
+        cookie: Option<&[u8]>,
+        within: Duration,
+    ) -> Result<Vec<(Key, Option<String>)>, Refused> {
+        stream
+            .within(Some(within))
+            .map_err(|error| unsent(&error))?;
+        stream
+            .write_all(&setup_request(cookie))
+            .map_err(|error| unsent(&error))?;
+        let setup = read_setup(&mut stream)?;
+        let mut requests = Vec::new();
+        let mut asked: Vec<(Key, Option<u16>)> = Vec::new();
+        let mut sent: u16 = 0;
+        for key in Key::ALL
+            .into_iter()
+            .filter(|key| crate::keyboard::prints(*key))
+        {
+            let keycode = super::keycode(crate::leader::physical(key).evdev);
+            if (setup.min_keycode..=setup.max_keycode).contains(&keycode) {
+                requests.extend(get_keyboard_mapping(keycode));
+                sent = sent.wrapping_add(1);
+                asked.push((key, Some(sent)));
+            } else {
+                asked.push((key, None));
+            }
+        }
+        stream
+            .write_all(&requests)
+            .map_err(|error| unsent(&error))?;
+        let mut labels = Vec::with_capacity(asked.len());
+        for (key, number) in asked {
+            let typed = match number {
+                Some(number) => {
+                    let answered = reply_to(&mut stream, number, "which keysym a key types")?;
+                    first_keysym(answered.detail, &answered.rest)
+                        .and_then(keysym_char)
+                        .map(String::from)
+                }
+                None => None,
+            };
+            labels.push((key, typed));
+        }
+        stream.close();
+        Ok(labels)
+    }
 }
 
 #[cfg(test)]
@@ -1494,9 +2396,10 @@ mod tests {
     use super::session::{authority, cookie_in, host};
     use super::{
         AUTHORITY_BYTES_MAX, Answered, BAD_ACCESS, Display, EXTRA_BYTES_MAX, GENERIC_EVENT,
-        KEY_PRESS, Masks, Packet, answers_for, cookie, get_input_focus, get_modifier_mapping,
-        grab_key, grabs_answered, is_down, keycode, packet, query_keymap, read_setup, reply_to,
-        setup_request, ungrab_key, ungrab_keyboard,
+        KEY_PRESS, LEGACY_KEYSYMS, Masks, Packet, answers_for, cookie, first_keysym,
+        get_input_focus, get_keyboard_mapping, get_modifier_mapping, grab_key, grabs_answered,
+        is_down, keycode, keysym_char, packet, query_keymap, read_setup, reply_to, setup_request,
+        ungrab_key, ungrab_keyboard,
     };
     use crate::leader::Refused;
 
@@ -2046,6 +2949,7 @@ mod tests {
     #[test]
     fn each_request_is_the_protocols_bytes() {
         assert_eq!(get_modifier_mapping(), [119, 0, 1, 0]);
+        assert_eq!(get_keyboard_mapping(39), [101, 0, 2, 0, 39, 1, 0, 0]);
         assert_eq!(get_input_focus(), [43, 0, 1, 0]);
         assert_eq!(query_keymap(), [44, 0, 1, 0]);
         assert_eq!(ungrab_keyboard(), [32, 0, 2, 0, 0, 0, 0, 0]);
@@ -2056,6 +2960,99 @@ mod tests {
         assert_eq!(
             ungrab_key(0x0102_0304, 0x0548, 65),
             [34, 65, 3, 0, 4, 3, 2, 1, 0x48, 0x05, 0, 0]
+        );
+    }
+
+    /// A key's first keysym is the first of the columns a reply of that one
+    /// key carries; a reply of no column, of another length than its columns,
+    /// or whose first is `NoSymbol`, carries none.
+    #[test]
+    fn a_keys_first_keysym_is_read_from_a_reply_of_its_columns() {
+        let columns = |keysyms: &[u32]| -> Vec<u8> {
+            keysyms
+                .iter()
+                .flat_map(|keysym| keysym.to_le_bytes())
+                .collect()
+        };
+        assert_eq!(first_keysym(2, &columns(&[0x6d9, 0x6f9])), Some(0x6d9));
+        assert_eq!(first_keysym(1, &columns(&[0x73])), Some(0x73));
+        assert_eq!(first_keysym(2, &columns(&[0, 0x53])), None, "NoSymbol");
+        assert_eq!(first_keysym(0, &[]), None, "no column");
+        assert_eq!(
+            first_keysym(2, &columns(&[0x73])),
+            None,
+            "shorter than its columns"
+        );
+        assert_eq!(
+            first_keysym(1, &columns(&[0x73, 0x53])),
+            None,
+            "longer than its columns"
+        );
+    }
+
+    /// A keysym is the character `keysymdef.h` maps it to: Latin-1 as
+    /// itself, a keysym of Unicode's as its code point, a legacy one by its
+    /// row, and a dead key as its accent; and nothing for one that is no
+    /// character.
+    #[test]
+    fn a_keysym_is_the_character_keysymdef_maps_it_to() {
+        for (keysym, character) in [
+            (0x0061, 'a'),
+            (0x003b, ';'),
+            (0x00e9, 'é'),
+            (0x00df, 'ß'),
+            (0x01ec, 'ě'),
+            (0x03b3, 'ŗ'),
+            (0x04b1, 'ア'),
+            (0x05c7, 'ا'),
+            (0x06c1, 'а'),
+            (0x06d9, 'ы'),
+            (0x07e1, 'α'),
+            (0x0ce0, 'א'),
+            (0x0da1, 'ก'),
+            (0x13bd, 'œ'),
+            (0x20ac, '€'),
+            (0x0100_20ac, '€'),
+            (0x0100_0430, 'а'),
+            (0xfe50, '`'),
+            (0xfe51, '´'),
+            (0xfe52, '^'),
+            (0xfe53, '~'),
+            (0xfe57, '¨'),
+            (0xfe58, '\u{2da}'),
+            (0xfe5a, 'ˇ'),
+            (0xfe5c, '˛'),
+        ] {
+            assert_eq!(keysym_char(keysym), Some(character), "{keysym:#x}");
+        }
+        for keysym in [
+            0x0000,
+            0x001f,
+            0x007f,
+            0x009f,
+            0x0100,
+            0x0ff0,
+            0xfe5d,
+            0xff0d,
+            0xff51,
+            0xffbe,
+            0x1008_ff13,
+            0x0100_00ff,
+            0x0111_0000,
+            0xffff_ffff,
+        ] {
+            assert_eq!(keysym_char(keysym), None, "{keysym:#x}");
+        }
+        assert!(
+            LEGACY_KEYSYMS.is_sorted_by_key(|(keysym, _)| *keysym)
+                && LEGACY_KEYSYMS.windows(2).all(|pair| pair[0].0 != pair[1].0),
+            "the table is read by halves: each keysym once, in order"
+        );
+        assert!(
+            LEGACY_KEYSYMS
+                .iter()
+                .all(|(keysym, _)| (0x0100..=0x20ff).contains(keysym)),
+            "the table holds the legacy keysyms between Latin-1 and Unicode's"
         );
     }
 
@@ -2514,14 +3511,14 @@ pub(crate) mod served {
     use nc_schema::keys::{Modifier, Modifiers};
 
     use super::Wire;
-    use super::session::{Grabbed, Pace, Told, over, register_paced};
+    use super::session::{Grabbed, Pace, Told, mapped, over, register_paced};
     use super::tests::{
         ALT, NUM_LOCK, SPACE, SUPER, Scratch, a_key_event, a_modifier_map, a_refusal, a_reply,
         a_setup, an_entry, an_error,
     };
     use super::{
-        BAD_ACCESS, KEY_PRESS, get_input_focus, get_modifier_mapping, grab_key, query_keymap,
-        setup_request, ungrab_key, ungrab_keyboard,
+        BAD_ACCESS, KEY_PRESS, get_input_focus, get_keyboard_mapping, get_modifier_mapping,
+        grab_key, keycode, query_keymap, setup_request, ungrab_key, ungrab_keyboard,
     };
     use crate::leader::Refused;
 
@@ -2794,6 +3791,8 @@ pub(crate) mod served {
             request.extend(rest);
             sequence += 1;
             let opcode = request[0];
+            // The keycode a request about one key names, beside its length.
+            let named = request.get(4).copied().unwrap_or(0);
             heard.lock().expect("unpoisoned").push(request);
             match opcode {
                 119 => {
@@ -2810,6 +3809,14 @@ pub(crate) mod served {
                     send(&an_error(BAD_ACCESS, sequence))?;
                 }
                 43 => send(&a_reply(sequence, 0, &[], &[]))?,
+                101 => {
+                    if answers.unasked == Unasked::Strays {
+                        send(&a_key_event(MAPPING_NOTIFY, 0))?;
+                        send(&a_reply(sequence.wrapping_add(7), 2, &[], &[0; 8]))?;
+                    }
+                    let (per, columns) = a_keys_columns(named);
+                    send(&a_reply(sequence, per, &[], &columns))?;
+                }
                 44 if answers.keys == Keys::Refused => {
                     send(&an_error(BAD_IMPLEMENTATION, sequence))?;
                 }
@@ -2836,6 +3843,113 @@ pub(crate) mod served {
                 _ => {}
             }
         }
+    }
+
+    /// What a server written here holds in the columns of the key numbered
+    /// `keycode`: no column for a US board's minus, `NoSymbol` for its equal,
+    /// a dead acute for its backquote, a Cyrillic letter for its `s` and the
+    /// euro sign of Unicode's for its quote, and `a` for every other key.
+    fn a_keys_columns(keycode: u8) -> (u8, Vec<u8>) {
+        let keysyms: &[u32] = match keycode {
+            20 => &[],
+            21 => &[0, 0],
+            49 => &[0xfe51, 0xfe51],
+            39 => &[0x6d9, 0x6f9],
+            48 => &[0x0100_20ac, 0x0100_20ac],
+            _ => &[0x61, 0x41],
+        };
+        (
+            u8::try_from(keysyms.len()).expect("few"),
+            keysyms
+                .iter()
+                .flat_map(|keysym| keysym.to_le_bytes())
+                .collect(),
+        )
+    }
+
+    /// The keys of the vocabulary that print a character, in its order, and
+    /// the keycode a Linux X server gives each.
+    fn the_printing_keys() -> Vec<(nc_schema::keys::Key, u8)> {
+        nc_schema::keys::Key::ALL
+            .into_iter()
+            .filter(|key| crate::keyboard::prints(*key))
+            .map(|key| (key, keycode(crate::leader::physical(key).evdev)))
+            .collect()
+    }
+
+    /// The layout is read key by key, every request sent before the first
+    /// answer is read, each answer by its own number past what the server
+    /// sends unasked, and the connection closed: each key's first keysym the
+    /// character it is, and nothing for a key with no column, `NoSymbol`, or
+    /// a keycode the server does not have, which is asked nothing.
+    #[test]
+    fn a_layout_is_read_key_by_key_past_what_was_not_asked() {
+        use nc_schema::keys::Key;
+
+        for unasked in [Unasked::Nothing, Unasked::Strays] {
+            let (server, client) = Server::start(Answers { unasked, ..WILLING });
+            let read = mapped(client, Some(b"a cookie"), SOON).expect("read");
+            let heard = server.ended();
+            let printing = the_printing_keys();
+            assert_eq!(
+                heard[1..].to_vec(),
+                printing
+                    .iter()
+                    .map(|(_, code)| get_keyboard_mapping(*code).to_vec())
+                    .collect::<Vec<_>>(),
+                "one request a key, in the vocabulary's order"
+            );
+            let typed = |key: Key| {
+                read.iter()
+                    .find(|(found, _)| *found == key)
+                    .and_then(|(_, typed)| typed.clone())
+            };
+            assert_eq!(read.len(), 47);
+            assert_eq!(typed(Key::KeyS).as_deref(), Some("ы"));
+            assert_eq!(typed(Key::Backquote).as_deref(), Some("´"));
+            assert_eq!(typed(Key::Quote).as_deref(), Some("€"));
+            assert_eq!(typed(Key::KeyA).as_deref(), Some("a"));
+            assert_eq!(typed(Key::Minus), None, "no column");
+            assert_eq!(typed(Key::Equal), None, "NoSymbol");
+        }
+        let (server, client) = Server::start(Answers {
+            highest: 40,
+            ..WILLING
+        });
+        let read = mapped(client, None, SOON).expect("read");
+        let heard = server.ended();
+        let within: Vec<(nc_schema::keys::Key, u8)> = the_printing_keys()
+            .into_iter()
+            .filter(|(_, code)| *code <= 40)
+            .collect();
+        assert_eq!(
+            heard.len() - 1,
+            within.len(),
+            "a key past the highest is asked nothing"
+        );
+        for (key, typed) in &read {
+            let asked = within.iter().any(|(had, _)| had == key);
+            let held = !matches!(
+                key,
+                nc_schema::keys::Key::Minus | nc_schema::keys::Key::Equal
+            );
+            assert_eq!(typed.is_some(), asked && held, "{key:?}: {read:?}");
+        }
+    }
+
+    /// A layout is not read from a server that refuses the connection.
+    #[test]
+    fn a_layout_is_not_read_from_a_server_that_refuses() {
+        let (server, client) = Server::start(Answers {
+            accepts: false,
+            ..WILLING
+        });
+        let refused = mapped(client, None, SOON).expect_err("refused");
+        assert!(
+            matches!(&refused, Refused::Failed(why) if why.contains("refused the connection")),
+            "{refused:?}"
+        );
+        drop(server);
     }
 
     /// Alt, Super and Space grabbed over `client`, each press sent on the
@@ -3935,6 +5049,22 @@ pub(crate) mod served {
             self.stream.write_all(&fake).expect("sent");
         }
 
+        /// Sets the columns of the key numbered `keycode` to `keysyms`, as a
+        /// layout set anew does — `ChangeKeyboardMapping` — and answers once
+        /// the server has made of it what it makes.
+        fn set(&mut self, keycode: u8, keysyms: &[u32]) {
+            let per = u8::try_from(keysyms.len()).expect("few");
+            let units = u16::try_from(2 + keysyms.len()).expect("few");
+            let mut change = vec![100, 1];
+            change.extend(units.to_le_bytes());
+            change.extend([keycode, per, 0, 0]);
+            for keysym in keysyms {
+                change.extend(keysym.to_le_bytes());
+            }
+            self.stream.write_all(&change).expect("sent");
+            self.typed();
+        }
+
         /// Presses `keys` in order, holds them `held`, and lets them go in
         /// the reverse order.
         fn chord(&mut self, keys: &[u8], held: Duration) {
@@ -4143,6 +5273,43 @@ pub(crate) mod served {
         a_real_server_gone_is_a_loss_told_and_a_panic_in_the_telling_goes_no_further();
         a_real_server_grants_a_chord_held_down_and_tells_its_loss();
         a_real_server_is_sent_the_cookie_of_this_users_file();
+    }
+
+    /// Against a real X server, the layout's labels are a US board's — every
+    /// key that prints a character labelled — and a key the map is set anew
+    /// for is read anew at the next read: a Cyrillic letter, a dead acute,
+    /// and `NoSymbol`, which is no label.
+    pub(crate) fn a_real_server_answers_its_layout_and_a_key_set_anew() {
+        use nc_schema::keys::Key;
+
+        let (_server, named) = a_real_server(&[]);
+        let variable = |name: &str| (name == "DISPLAY").then(|| named.clone().into());
+        let labels = crate::keyboard::read(&variable);
+        assert_eq!(labels.why_unread(), None, "{labels:?}");
+        assert_eq!(labels.unlabelled(), 0, "{labels:?}");
+        for (key, label) in [
+            (Key::KeyA, "A"),
+            (Key::KeyS, "S"),
+            (Key::Digit1, "1"),
+            (Key::Minus, "-"),
+            (Key::Semicolon, ";"),
+            (Key::Quote, "'"),
+            (Key::Backquote, "`"),
+            (Key::Backslash, "\\"),
+            (Key::Slash, "/"),
+        ] {
+            assert_eq!(labels.label(key), Some(label), "{key:?}");
+        }
+        let mut keyboard = Keyboard::of(&super::Display::parse(&named).expect("a display"));
+        keyboard.set(keycode(31), &[0x6d9, 0x6f9]);
+        keyboard.set(keycode(40), &[0xfe51, 0xfe51]);
+        keyboard.set(keycode(12), &[0, 0]);
+        let again = crate::keyboard::read(&variable);
+        assert_eq!(again.label(Key::KeyS), Some("Ы"));
+        assert_eq!(again.label(Key::Quote), Some("´"));
+        assert_eq!(again.label(Key::Minus), None, "NoSymbol is no label");
+        assert_eq!(again.label(Key::KeyA), Some("A"));
+        assert_eq!(again.unlabelled(), 1);
     }
 
     /// What a panic raised in a test's function carries: it says, as it is

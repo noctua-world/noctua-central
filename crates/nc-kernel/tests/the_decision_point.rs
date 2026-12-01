@@ -8559,6 +8559,7 @@ impl KeptInMemory {
                 .expect("a Leader"),
                 chord: nc_schema::keys::Modifier::Shift,
                 tables: nc_schema::keys::Tables::default(),
+                warnings: Vec::new(),
             }),
             calls: Mutex::default(),
             refuses: Mutex::default(),
