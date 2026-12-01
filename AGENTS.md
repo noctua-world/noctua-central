@@ -7826,7 +7826,11 @@ gate step, `NOCTUA.md §12.10` and the docs of the table and of `ui::unheld`, an
 left behind or a list put before such a sentence changed what one said, so
 `every_passage_saying_a_real_machine_judges_the_rows_says_no_gate_judges_macos_and_windows`
 and `what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at`, in
-`xtask/src/bench.rs`, read every passage of the tree's prose for the two.
+`xtask/src/bench.rs`, read every passage of the tree's prose for the two: every file the walk
+reaches that is text, whatever its kind — `xtask/mutants.py`'s comments, the manifests, the
+scripts and the migrations as well as the Markdown and the sources — and `NOCTUA.md` where
+the workspace is above, and `every_file_of_the_tree_holding_a_word_is_read_for_its_passages`
+fails a walk that leaves one such file unread.
 
 ### Two tallies are not a pairing
 

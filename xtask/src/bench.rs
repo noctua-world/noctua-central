@@ -1498,33 +1498,50 @@ mod tests {
         assert_eq!(lines[11], "registries\tp95\t4\t1000\t16000\theld");
     }
 
+    /// The repository this crate is in, as the gates walk it.
+    fn repository() -> &'static std::path::Path {
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+    }
+
+    /// A file's text, or nothing where it is not text and holds no prose.
+    fn text_of(file: &std::path::Path) -> Option<String> {
+        let bytes = std::fs::read(file)
+            .unwrap_or_else(|error| panic!("`{}` is readable: {error}", file.display()));
+        String::from_utf8(bytes).ok()
+    }
+
+    /// A line's words: the line trimmed, with a comment's marker taken out.
+    fn words_of(line: &str) -> &str {
+        let line = line.trim();
+        ["//!", "///", "//", "#", "--"]
+            .iter()
+            .find_map(|marker| line.strip_prefix(marker))
+            .unwrap_or(line)
+            .trim()
+    }
+
     /// The repository's prose a passage at a time, with the file it is in.
     ///
-    /// Read from every Markdown file, workflow and Rust source the gates walk,
-    /// and from `NOCTUA.md` wherever the workspace is above this repository:
-    /// each passage is its words in lower case, a comment's marker and a
-    /// quote's backticks taken out and its lines joined, cut where a line
-    /// holds nothing else and, in Markdown, where a list's item or a table's
-    /// row begins.
+    /// Read from every file the gates walk that is text, whatever its kind —
+    /// Markdown, a workflow, a Rust source, a manifest or a catalog, a script,
+    /// a migration, `xtask/mutants.py` — and from `NOCTUA.md` wherever the
+    /// workspace is above this repository: each passage is its words in lower
+    /// case, a comment's marker and a quote's backticks taken out and its
+    /// lines joined, cut where a line holds nothing else and, in Markdown,
+    /// where a list's item or a table's row begins.
     fn passages() -> Vec<(String, String)> {
-        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let root = repository();
         let mut files = Vec::new();
-        crate::gates::walk(root, &mut |path| {
-            if matches!(
-                path.extension().and_then(|extension| extension.to_str()),
-                Some("md" | "rs" | "yml")
-            ) {
-                files.push(path.to_path_buf());
-            }
-        })
-        .expect("the repository is walked");
+        crate::gates::walk(root, &mut |path| files.push(path.to_path_buf()))
+            .expect("the repository is walked");
         files.extend(
             crate::sections::workspace_of(root).map(|workspace| workspace.join("NOCTUA.md")),
         );
         let mut found = Vec::new();
         for file in files {
-            let text = std::fs::read_to_string(&file)
-                .unwrap_or_else(|error| panic!("`{}` is readable: {error}", file.display()));
+            let Some(text) = text_of(&file) else {
+                continue;
+            };
             let markdown = file.extension().is_some_and(|extension| extension == "md");
             let named = file
                 .strip_prefix(root)
@@ -1533,12 +1550,7 @@ mod tests {
                 .to_string();
             let mut passage: Vec<&str> = Vec::new();
             for line in text.lines().chain([""]) {
-                let line = line.trim();
-                let words = ["//!", "///", "//", "#"]
-                    .iter()
-                    .find_map(|marker| line.strip_prefix(marker))
-                    .unwrap_or(line)
-                    .trim();
+                let words = words_of(line);
                 let begins = markdown
                     && ["- ", "* ", "| "]
                         .iter()
@@ -1554,6 +1566,50 @@ mod tests {
             }
         }
         found
+    }
+
+    /// Every file the walk reaches that holds a word is read for its passages.
+    ///
+    /// **The manual says the two guards below read every passage of the
+    /// tree's prose**, and they read Markdown, workflows and Rust sources
+    /// alone, while the comments of `xtask/mutants.py` — which describe the
+    /// same exception — of the manifests and catalogs, of the scripts and of
+    /// the migrations went unread, and a copy of either
+    /// claim left behind there would have passed both. So every file the
+    /// walk reaches that is text is read, whatever its kind, and one of each
+    /// of those kinds is among what was read, so a walk that reaches none of
+    /// them fails rather than passes.
+    #[test]
+    fn every_file_of_the_tree_holding_a_word_is_read_for_its_passages() {
+        let root = repository();
+        let read: std::collections::BTreeSet<String> =
+            passages().into_iter().map(|(file, _)| file).collect();
+        let mut unread = Vec::new();
+        crate::gates::walk(root, &mut |path| {
+            let named = path
+                .strip_prefix(root)
+                .unwrap_or(path)
+                .display()
+                .to_string();
+            if text_of(path).is_some_and(|text| text.lines().any(|line| !words_of(line).is_empty()))
+                && !read.contains(&named)
+            {
+                unread.push(named);
+            }
+        })
+        .expect("the repository is walked");
+        assert!(
+            unread.is_empty(),
+            "the walk reaches files holding words whose passages are not read: {unread:?}"
+        );
+        for kind in [
+            ".md", ".rs", ".yml", ".toml", ".py", ".sh", ".sql", ".cedar",
+        ] {
+            assert!(
+                read.iter().any(|file| file.ends_with(kind)),
+                "no `{kind}` file was read for its passages: {read:?}"
+            );
+        }
     }
 
     /// Every passage that says a real machine judges a hosted runner's rows
