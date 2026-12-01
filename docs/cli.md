@@ -397,7 +397,7 @@ In `en`:
 dev.limits.read — Show limits in use
 Show how full each bounded table and count on this machine is.
 
-Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing.
+Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown with the plugin or the unit holding the most rows, and how many, beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing.
 
 Categories: none
 Tags: limits, bounds, usage, tables, rows, dev, capacity
@@ -416,7 +416,7 @@ In `pt-BR`:
 dev.limits.read — Mostrar limites em uso
 Mostrar o quanto cada tabela e contagem limitada desta máquina está cheia.
 
-Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada.
+Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece com o plugin ou a unidade que guarda mais linhas, e quantas, ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada.
 
 Categories: none
 Tags: limites, uso, tabelas, linhas, dev, capacidade, ocupação

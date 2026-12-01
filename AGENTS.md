@@ -7131,9 +7131,13 @@ is what holds, each a maintainer's to reopen:
   boundary, and no suite builds half a payload of rows to drive `next` through
   `dev.logs.read` or `dev.journal.read` that way.
 - **`dev.limits.read` compares nothing.** It answers a table's rows beside the bound the
-  catalog declares, and for a table whose bound is counted for each plugin or each unit
-  that is the whole table's rows beside a number that does not bound them — `Counted over`
-  in `docs/limits.md` says which. A limit that is a size or a time is not answered at all.
+  catalog declares, and for a table whose bound is counted for each plugin or each unit —
+  `per` in `catalog/limits.toml`, `Counted over` in `docs/limits.md` — the owner holding
+  the most rows beside the whole table's, read by the columns that name an owner
+  (`owner_columns` in `crates/nc-kernel/src/dev.rs`), each named through its table, since
+  SQLite reads a bare quoted name no column holds as a string and would group every row as
+  one owner. It says nothing of a limit a manifest lowers for one plugin, which the kernel
+  holds and the catalog does not. A limit that is a size or a time is not answered at all.
 - **What a plugin uses is what the kernel counts of it** — its commands, surfaces, timers,
   the lines of its own log and its kills — never the memory or the fuel an instance has
   taken, which the engine holds for one call and no read reports.
