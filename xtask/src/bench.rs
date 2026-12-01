@@ -1498,6 +1498,155 @@ mod tests {
         assert_eq!(lines[11], "registries\tp95\t4\t1000\t16000\theld");
     }
 
+    /// The repository's prose a passage at a time, with the file it is in.
+    ///
+    /// Read from every Markdown file, workflow and Rust source the gates walk,
+    /// and from `NOCTUA.md` wherever the workspace is above this repository:
+    /// each passage is its words in lower case, a comment's marker and a
+    /// quote's backticks taken out and its lines joined, cut where a line
+    /// holds nothing else and, in Markdown, where a list's item or a table's
+    /// row begins.
+    fn passages() -> Vec<(String, String)> {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let mut files = Vec::new();
+        crate::gates::walk(root, &mut |path| {
+            if matches!(
+                path.extension().and_then(|extension| extension.to_str()),
+                Some("md" | "rs" | "yml")
+            ) {
+                files.push(path.to_path_buf());
+            }
+        })
+        .expect("the repository is walked");
+        files.extend(
+            crate::sections::workspace_of(root).map(|workspace| workspace.join("NOCTUA.md")),
+        );
+        let mut found = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file)
+                .unwrap_or_else(|error| panic!("`{}` is readable: {error}", file.display()));
+            let markdown = file.extension().is_some_and(|extension| extension == "md");
+            let named = file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+            let mut passage: Vec<&str> = Vec::new();
+            for line in text.lines().chain([""]) {
+                let line = line.trim();
+                let words = ["//!", "///", "//", "#"]
+                    .iter()
+                    .find_map(|marker| line.strip_prefix(marker))
+                    .unwrap_or(line)
+                    .trim();
+                let begins = markdown
+                    && ["- ", "* ", "| "]
+                        .iter()
+                        .any(|item| words.starts_with(item));
+                if (words.is_empty() || begins) && !passage.is_empty() {
+                    let joined = passage.join(" ").replace('`', "").to_lowercase();
+                    found.push((named.clone(), joined));
+                    passage.clear();
+                }
+                if !words.is_empty() {
+                    passage.push(words);
+                }
+            }
+        }
+        found
+    }
+
+    /// Every passage that says a real machine judges a hosted runner's rows
+    /// says in it that the rows of macOS and Windows are judged by no gate.
+    ///
+    /// **This project runs that gate on Linux alone.** The claim is written
+    /// wherever the exception is — the manual, CI's gate step, the table
+    /// above, `ui::unheld` and `NOCTUA.md §12.10` — and it was corrected in
+    /// all of them but `ui::unheld`, which went on saying that a real
+    /// machine's gate judges a hosted runner's row, as though one did on every
+    /// system. So a passage naming a real machine where a runner is hosted
+    /// says the words the corrected ones share, that the rows of macOS and
+    /// Windows are judged by no gate until a Mac or a Windows machine runs it;
+    /// and each text known to say it is read, so a walk that reaches none of
+    /// them fails rather than passes.
+    #[test]
+    fn every_passage_saying_a_real_machine_judges_the_rows_says_no_gate_judges_macos_and_windows() {
+        let (claim, hosted, owed) = ("real machine", "host", "judged by no gate");
+        let mut saying = std::collections::BTreeSet::new();
+        for (file, passage) in passages() {
+            if let Some(at) = passage.find(claim)
+                && passage.contains(hosted)
+            {
+                let from = passage[..at]
+                    .char_indices()
+                    .rev()
+                    .nth(200)
+                    .map_or(0, |(from, _)| from);
+                assert!(
+                    passage.contains(owed),
+                    "`{file}` says a real machine judges a hosted runner's rows, and not that \
+                     the rows of macOS and Windows are judged by no gate until a Mac or a \
+                     Windows machine runs it: …{}",
+                    &passage[from..]
+                );
+                saying.insert(file);
+            }
+        }
+        for written in ["AGENTS.md", "ci.yml", "bench.rs", "ui.rs"] {
+            assert!(
+                saying.iter().any(|file| file.ends_with(written)),
+                "no passage of `{written}` was found saying who judges a hosted runner's rows, \
+                 so the walk did not read it: {saying:?}"
+            );
+        }
+    }
+
+    /// What a hosted runner says not applicable is named where a sentence says
+    /// it, and never pointed at.
+    ///
+    /// **It is the table's rows that missed**, and a word like `these` before
+    /// it names whatever list stands nearest:
+    /// a list of targets judged on the runner and not written, put in front
+    /// of one such sentence, changed what it said with no word of it
+    /// touched. So in every passage of the repository's prose the four words
+    /// before a verb of saying followed by `not applicable` are none of
+    /// `these`, `those`, `they` and `them`; and the texts known to say it are
+    /// each read.
+    #[test]
+    fn what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at() {
+        let pointing = ["these", "those", "they", "them"];
+        let mut saying = std::collections::BTreeSet::new();
+        for (file, passage) in passages() {
+            let words: Vec<&str> = passage
+                .split_whitespace()
+                .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+                .collect();
+            for (at, three) in words.windows(3).enumerate() {
+                let [verb, "not", "applicable"] = three else {
+                    continue;
+                };
+                if !["said", "says", "say"].contains(verb) {
+                    continue;
+                }
+                let before = &words[at.saturating_sub(4)..at];
+                assert!(
+                    !before.iter().any(|word| pointing.contains(word)),
+                    "`{file}` points at what is {verb} not applicable with {before:?} rather \
+                     than naming it: …{}…",
+                    words[at.saturating_sub(24)..(at + 12).min(words.len())].join(" ")
+                );
+                saying.insert(file.clone());
+            }
+        }
+        for written in ["AGENTS.md", "bench.rs"] {
+            assert!(
+                saying.iter().any(|file| file.ends_with(written)),
+                "no passage of `{written}` was found saying what is not applicable, so the \
+                 walk did not read it: {saying:?}"
+            );
+        }
+    }
+
     /// A time is said at the tenth of a millisecond at or above it, so one
     /// past a target is never said as its limit, and one at the limit is
     /// said as it.

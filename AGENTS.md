@@ -6031,15 +6031,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   compositing then on (the benchmark, above), and in one of them a cold start, at 3.33 s,
   whose numbers match a window that asked again a heartbeat after its daemon refused it
   rather than 25 ms — inferred, that run having kept no order of its samples — both fixed
-  by 855276c. So `cargo xtask check --bench`
-  passes there with each of these said not applicable on the hosted runner, its numbers
-  with it, **and a miss of one there is caught nowhere else unless a real machine of that
-  system runs the gate**: this project runs `cargo xtask check --bench` on Linux, which
-  judges Linux's two rows, and no Mac and no Windows machine, so the seven rows written for
-  macOS and Windows are judged by no gate at all — a regression in one of them passes the
-  hosted runner as not applicable, with no ceiling — until a person runs the gate on one.
-  Every number written above but these and the ones named as the hosted runners' was
-  measured on a development machine, under its own `Xvfb`.
+  by 855276c. **So `cargo xtask check --bench` passed on every hosted runner in both runs of
+  3ac3345**, the last they made, with every row then written that missed said not applicable
+  on the hosted runner, its numbers with it — the reopening after a crash on macOS among
+  them, a row then, and the key step there not yet a row, and held; whether the gate passes
+  on macOS with that reopening judged is not known until a hosted run of its fix there.
+  **And a miss of a row there is caught nowhere else unless a real machine of that system
+  runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
+  Linux's two rows, and no Mac and no Windows machine, so the seven rows written for macOS
+  and Windows are judged by no gate at all — a regression in one of them passes the hosted
+  runner as not applicable, with no ceiling — until a person runs the gate on one. Every
+  number written above but the ones named as the hosted runners', in their runs of the gate
+  or a probe of them, was measured on a development machine, under its own `Xvfb`.
 - **A 3D scene drawn in depth on Linux.** Every desktop is started there with
   `WebKitGTK`'s compositing mode off (`nc_platform::webview_environment`), and without it
   the engine draws a 3D scene flat: measured on `WebKitGTK` 2.52, a face set 100 pixels
@@ -7816,7 +7819,14 @@ machine judges the rows of its own system alone: a change to the desktop, the da
 to the interface or the kernel's shell runs `cargo xtask check --bench` locally before its
 push (Commands), where every target fails the gate when missed — on Linux, the one system
 this project runs it on, so the rows of macOS and Windows are judged by no gate until a Mac
-or a Windows machine runs it (What is deliberately not claimed).
+or a Windows machine runs it (What is deliberately not claimed). **Every passage that says a
+real machine judges a hosted runner's rows says that as well, and none points at what is
+said not applicable with a word like `these`**: the claim is written in the manual, CI's
+gate step, `NOCTUA.md §12.10` and the docs of the table and of `ui::unheld`, and a copy
+left behind or a list put before such a sentence changed what one said, so
+`every_passage_saying_a_real_machine_judges_the_rows_says_no_gate_judges_macos_and_windows`
+and `what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at`, in
+`xtask/src/bench.rs`, read every passage of the tree's prose for the two.
 
 ### Two tallies are not a pairing
 

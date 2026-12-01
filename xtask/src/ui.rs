@@ -156,9 +156,12 @@ pub(crate) fn not_applicable(what: &str) {
 /// **Its own kind, as [`not_applicable`]'s is, and neither a failure nor a
 /// skip**: the target was measured and missed, and the runner's own numbers
 /// are said with it, but it is not this runner's to hold — the one exception
-/// to every target judged on every machine, which a real machine's gate
-/// judges. Not one of the parts [`not_applicable_parts`] holds to the system,
-/// since what decides it is the machine the run is on, by name.
+/// to every target judged on every machine. A real machine of that system
+/// judges it when it runs the gate, which this project does on Linux alone,
+/// so a row of macOS's or Windows' is judged by no gate until a Mac or a
+/// Windows machine runs it. Not one of the parts [`not_applicable_parts`]
+/// holds to the system, since what decides it is the machine the run is on,
+/// by name.
 pub(crate) fn unheld(text: &str) {
     let _printing = while_printing();
     let text = format!("not applicable on this hosted runner ({SYSTEM}): {text}");
