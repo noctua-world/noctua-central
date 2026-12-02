@@ -337,6 +337,20 @@ pub const DRAFT: &str = "draft";
 /// control as drawn, and one that takes the line away whole puts it in that
 /// place too.
 ///
+/// **A flow of small tasks says each step once, by the focus** (the design
+/// system's `TaskFlow`, `NOCTUA.md §10.10`): a draw that brings a flow into
+/// the part the keyboard is in, on anything of it but the part's own root —
+/// the control that began it gone with what the flow replaced — or that
+/// changes the task a flow stands on while the keyboard is in it, or was lost
+/// with the task that went, puts the keyboard on the new task's heading,
+/// which a screen reader reads with the progress that describes it, **before
+/// the part's root takes it** — the keyboard put back on its part, or a
+/// `focus` of the workspace area, would otherwise leave it on the area's root,
+/// and the design system's script, which looks once the draw is done, would
+/// find it neither in the flow nor lost and move nothing. A change made while
+/// the keyboard is elsewhere — on the prompt, or on the part's root — moves
+/// nothing.
+///
 /// **A draw leaves nothing pointing at an option that is gone**: once a part
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
 /// naming no element of the page is taken off whatever holds it — the prompt
@@ -540,6 +554,8 @@ pub const SCRIPT: &str = r"(() => {
             : element.closest('#noctua-workspace') ? 'workspace' : null;
   let drawing = false;
   let wanted = null;
+  const FLOWS = '[data-nd-task-flow]';
+  const TASK = 'data-nd-current';
   document.addEventListener('focusin', (event) => {
     const region = event.target instanceof Element ? regionOf(event.target) : null;
     if (region) {
@@ -726,6 +742,9 @@ pub const SCRIPT: &str = r"(() => {
       const held = inside ? regionOf(before) : null;
       const lined = inside && key === 'noctua-over' && !before.closest('dialog');
       const asking = key === 'noctua-over' && region.querySelector('dialog[open]') !== null;
+      const tasks = inside && before !== region
+        ? new Map(Array.from(region.querySelectorAll(FLOWS)).map((flow) => [flow.getAttribute('data-nd-task-flow'), flow.getAttribute(TASK)]))
+        : null;
       drawing = true;
       if (window.noctua.release) window.noctua.release(region);
       bring(region, drawn.get(key), next);
@@ -736,6 +755,19 @@ pub const SCRIPT: &str = r"(() => {
       }
       drawing = false;
       if (key === 'noctua-over') since = performance.now();
+      if (tasks) {
+        for (const flow of region.querySelectorAll(FLOWS)) {
+          const was = tasks.get(flow.getAttribute('data-nd-task-flow'));
+          if (was === flow.getAttribute(TASK)) continue;
+          const active = document.activeElement;
+          const lost = !active || active === document.body || !keeps(active);
+          const heading = flow.querySelector(':scope > .nd-task-flow-body > .nd-task-flow-task > .nd-task-flow-heading');
+          if ((was === undefined || lost || flow.contains(active)) && keeps(heading)) {
+            heading.focus();
+            break;
+          }
+        }
+      }
       const after = document.activeElement;
       if (held && (!after || !keeps(after))) {
         const part = partOf(held);
@@ -950,6 +982,13 @@ pub const SCRIPT: &str = r"(() => {
                 : one.getAttribute('data-nd-action');
           return found + '@' + middleOf(one);
         }),
+        ...Array.from(root.querySelectorAll(PAGES + ' .nd-task-flow-heading')).filter(rendered).map((one) => {
+          const flow = one.closest(FLOWS);
+          return 'task=' + (flow ? flow.getAttribute('data-nd-task-flow') + ':' + flow.getAttribute(TASK) : '-')
+            + (one === document.activeElement ? '*' : '') + '@' + middleOf(one);
+        }),
+        ...[document.activeElement].filter((one) => one instanceof Element && one.closest(PAGES) && one.matches('[data-nd-action^=\x22page:\x22]') && rendered(one))
+          .map((one) => 'focus=' + one.getAttribute('data-nd-action') + '@' + middleOf(one)),
         ...Array.from(root.querySelectorAll('footer .nd-prompt-send')).filter(rendered).map((one) => 'send@' + middleOf(one)),
         ...Array.from(root.querySelectorAll('#noctua-over[data-noctua-alert] .nd-message-bar [data-nd-action]')).filter(rendered)
           .map((one) => 'alert=' + one.closest('#noctua-over').getAttribute('data-noctua-alert') + ':' + one.getAttribute('data-nd-action')
@@ -991,11 +1030,15 @@ pub const SCRIPT: &str = r"(() => {
 /// taken back before a draw, so an element a draw turns from the line into a
 /// question, or back, is handed to the script of what it became; and a flow
 /// of small tasks to `task-flow.js`, which says every change a person makes in
-/// it and moves the keyboard to a task's heading when the task changes.
+/// it, and moves the keyboard to its current task's heading when that task is
+/// pressed in its list — **the heading a draw that changes the task moves the
+/// keyboard to is the window's own draw's** ([`SCRIPT`]), since the window
+/// draws the new task and puts the keyboard back before the script would look.
 ///
 /// A drawer's behaviour is never taken back, so where the focus came into it
-/// from is still known when a draw collapses it — nor a flow's, so whether the
-/// person was in it is still known when a draw changes its task.
+/// from is still known when a draw collapses it — nor a flow's, so what it
+/// learned of the controls that hold a secret is kept when a draw changes its
+/// task.
 pub const ENHANCES: &str = r#"
 import { enhancePrompts } from "./dist/prompt.js";
 enhancePrompts();

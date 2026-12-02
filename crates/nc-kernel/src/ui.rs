@@ -757,10 +757,11 @@ impl Surfaces {
     }
 }
 
-/// Tells `moves` that what the surfaces show moved, once it has: the count
-/// one more — after `i64::MAX`, the largest whole number the wire writes, one
-/// again, never zero, which says nothing moved yet — so a receiver woken by it
-/// reads what moved or what moved later (`crate::Kernel::surface_moves`).
+/// Tells `moves` that what it counts moved, once it has — what the surfaces
+/// show, or the units closed: the count one more — after `i64::MAX`, the
+/// largest whole number the wire writes, one again, never zero, which says
+/// nothing moved yet — so a receiver woken by it reads what moved or what
+/// moved later (`crate::Kernel::surface_moves`, `crate::Kernel::step_moves`).
 pub(crate) fn moved(moves: &tokio::sync::watch::Sender<u64>) {
     moves.send_modify(|count| *count = next_move(*count));
 }

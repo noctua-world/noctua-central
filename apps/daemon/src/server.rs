@@ -49,9 +49,12 @@
 //! `keys`, how many times a shortcut setting wrote the channel's keybinding
 //! configuration since this daemon started (`crate::environment::Keybindings`),
 //! which whoever holds the keys in force reads the file again for, compared
-//! only for being another number; and `surfaces`, how many times what the
+//! only for being another number; `surfaces`, how many times what the
 //! surfaces show has moved (`nc_kernel::Kernel::surface_moves`), a count that
-//! carries nothing a surface shows — each only once there is one. The revision is this process's
+//! carries nothing a surface shows; and `steps`, how many units of work have
+//! closed (`nc_kernel::Kernel::step_moves`), a count that carries nothing a
+//! unit did, which a window showing a person's steps or agents reads them
+//! again on — each only once there is one. The revision is this process's
 //! alone: a daemon that starts again begins at zero, holding no environment
 //! and no Leader's outcome of the last one's, and the interface's state is
 //! the kernel's, which keeps it between starts.
@@ -682,9 +685,10 @@ impl Server {
         let mut moves = shown.moves();
         let mut held = shown.held();
         let mut surfaces = shown.surfaces();
+        let mut steps = shown.steps();
         let wait = Duration::from_millis(wait_ms.min(nc_catalog::DAEMON.ipc_watch_wait_ms));
         let until = tokio::time::Instant::now() + wait;
-        let (mut told, mut told_held, mut told_surfaces) = (true, true, true);
+        let (mut told, mut told_held, mut told_surfaces, mut told_steps) = (true, true, true, true);
         loop {
             moves.borrow_and_update();
             self.took_in(shown.now());
@@ -692,6 +696,8 @@ impl Server {
             self.held(serials);
             let count = *surfaces.borrow_and_update();
             self.surfaced(count);
+            let closed = *steps.borrow_and_update();
+            self.stepped(closed);
             let answer = tokio::select! {
                 biased;
                 another = watching.wait_for(|watched| Some(watched.revision) != seen) => {
@@ -712,6 +718,10 @@ impl Server {
                 }
                 heard = surfaces.changed(), if told_surfaces => {
                     told_surfaces = heard.is_ok();
+                    continue;
+                }
+                heard = steps.changed(), if told_steps => {
+                    told_steps = heard.is_ok();
                     continue;
                 }
                 () = tokio::time::sleep_until(until) => None,
@@ -754,6 +764,22 @@ impl Server {
             let another = watched.surfaces != count;
             if another {
                 watched.surfaces = count;
+                watched.moved();
+            }
+            another
+        });
+    }
+
+    /// Takes in how many units of work have closed, `count`, at a new
+    /// revision — or changes nothing where it is the count taken in last.
+    ///
+    /// **Another count, never a larger one**, as [`Self::surfaced`] takes
+    /// one.
+    fn stepped(&self, count: u64) {
+        self.watched.send_if_modified(|watched| {
+            let another = watched.steps != count;
+            if another {
+                watched.steps = count;
                 watched.moved();
             }
             another
@@ -1292,6 +1318,9 @@ struct Watched {
     /// How many times what the surfaces show had moved when the kernel told
     /// it last: zero, which is written as nothing, until one did.
     surfaces: u64,
+    /// How many units of work had closed when the kernel told it last: zero,
+    /// which is written as nothing, until one did.
+    steps: u64,
 }
 
 impl Watched {
@@ -1319,10 +1348,12 @@ impl Watched {
     /// environment's variables by name; `shell`, the interface's state;
     /// `leader`, what came of asking for it; `confirmations`, the serials of
     /// the calls held; `keys`, how many times a setting wrote the keybinding
-    /// configuration; and `surfaces`, how many times what the surfaces show
-    /// has moved — a count and nothing of what they show, which an interface
+    /// configuration; `surfaces`, how many times what the surfaces show has
+    /// moved — a count and nothing of what they show, which an interface
     /// reads by `surfaces.list` and `surfaces.read`, decided as any command
-    /// is — each only once there is one.
+    /// is; and `steps`, how many units of work have closed — a count and
+    /// nothing of what they did, which an interface reads a person's steps
+    /// and agents again on, by their reads — each only once there is one.
     fn state(&self) -> Value {
         let mut fields = Vec::new();
         if let Some(display) = &self.display {
@@ -1358,6 +1389,9 @@ impl Watched {
         if let Some(count) = surfaces_written(self.surfaces) {
             fields.push(("surfaces", count));
         }
+        if let Some(count) = surfaces_written(self.steps) {
+            fields.push(("steps", count));
+        }
         Value::object(fields)
     }
 
@@ -1371,9 +1405,9 @@ impl Watched {
     }
 }
 
-/// How many times what the surfaces show has moved, `count`, as the object a
-/// watch is answered with writes it: nothing until one did, which is the
-/// count of zero.
+/// How many times what the surfaces show has moved, or how many units of work
+/// have closed, `count`, as the object a watch is answered with writes it:
+/// nothing until one did, which is the count of zero.
 fn surfaces_written(count: u64) -> Option<Value> {
     (count != 0).then(|| Value::Integer(i64::try_from(count).unwrap_or(i64::MAX)))
 }
@@ -1390,6 +1424,8 @@ trait Shown {
     /// How many times what the surfaces show has moved, told each time it
     /// does.
     fn surfaces(&self) -> tokio::sync::watch::Receiver<u64>;
+    /// How many units of work have closed, told each time one does.
+    fn steps(&self) -> tokio::sync::watch::Receiver<u64>;
 }
 
 impl Shown for Kernel<Daemon> {
@@ -1407,6 +1443,10 @@ impl Shown for Kernel<Daemon> {
 
     fn surfaces(&self) -> tokio::sync::watch::Receiver<u64> {
         self.surface_moves()
+    }
+
+    fn steps(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.step_moves()
     }
 }
 
@@ -1902,17 +1942,20 @@ mod tests {
         /// How many times what the surfaces show moved, told as the kernel
         /// tells it.
         surfaces: tokio::sync::watch::Sender<u64>,
+        /// How many units of work closed, told as the kernel tells it.
+        steps: tokio::sync::watch::Sender<u64>,
     }
 
     impl Moving {
         /// A state holding `draft`, at revision zero, with no call held and
-        /// no surface moved.
+        /// no surface moved nor unit closed.
         fn new(draft: &str) -> Self {
             Self {
                 moves: tokio::sync::watch::Sender::new(0),
                 now: std::sync::Mutex::new((0, shell(draft))),
                 held: tokio::sync::watch::Sender::new(Vec::new()),
                 surfaces: tokio::sync::watch::Sender::new(0),
+                steps: tokio::sync::watch::Sender::new(0),
             }
         }
 
@@ -1938,6 +1981,10 @@ mod tests {
 
         fn surfaces(&self) -> tokio::sync::watch::Receiver<u64> {
             self.surfaces.subscribe()
+        }
+
+        fn steps(&self) -> tokio::sync::watch::Receiver<u64> {
+            self.steps.subscribe()
         }
     }
 
@@ -3326,6 +3373,47 @@ mod tests {
         );
     }
 
+    /// A unit of work closed answers every watch that waits, as its count and
+    /// nothing else, and a count told again answers none.
+    ///
+    /// **On a paused clock**: no unit closed yet, the state holds no `steps`;
+    /// a watch waiting on revision 1 is answered at the moment the kernel
+    /// tells a unit closed — a step made from another connection, which a
+    /// window showing the person's steps reads them again on — with revision
+    /// 2 and the count beside the interface's state; the same count told
+    /// again moves nothing; and a count that turned back moves it to 3.
+    #[tokio::test(start_paused = true)]
+    async fn a_unit_closed_answers_every_watch_as_its_count() {
+        let server = a_server(nc_channel::Channel::Staging);
+        let moving = Moving::new("a");
+        let most = nc_catalog::DAEMON.ipc_watch_wait_ms;
+        assert_eq!(
+            changed(server.watch(&moving, None, 0).await),
+            (1, Some(Value::object([("shell", shell("a"))])))
+        );
+        let counted =
+            |count: i64| Value::object([("shell", shell("a")), ("steps", Value::Integer(count))]);
+        let before = tokio::time::Instant::now();
+        let (watched, ()) = tokio::join!(server.watch(&moving, Some(1), most), async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            moving.steps.send_replace(4);
+        });
+        assert_eq!(before.elapsed(), Duration::from_millis(100));
+        assert_eq!(changed(watched), (2, Some(counted(4))));
+        moving.steps.send_replace(4);
+        let before = tokio::time::Instant::now();
+        assert_eq!(
+            changed(server.watch(&moving, Some(2), 300).await),
+            (2, None)
+        );
+        assert_eq!(before.elapsed(), Duration::from_millis(300));
+        moving.steps.send_replace(1);
+        assert_eq!(
+            changed(server.watch(&moving, Some(2), most).await),
+            (3, Some(counted(1)))
+        );
+    }
+
     /// A watch that was waiting when a stop began is refused as stopping, at
     /// that moment.
     #[tokio::test(start_paused = true)]
@@ -3396,13 +3484,27 @@ mod tests {
             seen,
             wait_ms: most,
         };
+        // The units the fixture's kernel closed opening — MCP switched on,
+        // an agent made and granted — are counted beside the state, taken in
+        // as a revision of their own.
+        let steps = *serving.kernel.step_moves().borrow();
+        let with_steps = |mut fields: Vec<(&str, Value)>| {
+            if steps > 0 {
+                fields.push((
+                    "steps",
+                    Value::Integer(i64::try_from(steps).expect("a count")),
+                ));
+            }
+            Value::object(fields)
+        };
+        let base = if steps > 0 { 2 } else { 1 };
         let first = over(&mut watcher, watch(None)).await.expect("answered");
         assert_eq!(
             changed(first),
-            (1, Some(Value::object([("shell", kernels(&serving))])))
+            (base, Some(with_steps(vec![("shell", kernels(&serving))])))
         );
         let (heard, noted) = tokio::join!(
-            over(&mut watcher, watch(Some(1))),
+            over(&mut watcher, watch(Some(base))),
             over(&mut teller, Request::Note(a_note("a")))
         );
         assert_eq!(noted.expect("answered"), Answer::Noted);
@@ -3413,7 +3515,7 @@ mod tests {
         );
         assert_eq!(
             changed(heard.expect("answered")),
-            (2, Some(Value::object([drafted.clone()])))
+            (base + 1, Some(with_steps(vec![drafted.clone()])))
         );
         assert_eq!(
             over(&mut teller, Request::Display(a_display(":7")))
@@ -3423,16 +3525,27 @@ mod tests {
         );
         let display = ("display", Value::object([("DISPLAY", Value::text(":7"))]));
         assert_eq!(
-            changed(over(&mut watcher, watch(Some(2))).await.expect("answered")),
-            (3, Some(Value::object([display.clone(), drafted.clone()])))
+            changed(
+                over(&mut watcher, watch(Some(base + 1)))
+                    .await
+                    .expect("answered")
+            ),
+            (
+                base + 2,
+                Some(with_steps(vec![display.clone(), drafted.clone()]))
+            )
         );
         let last = super::Watched::LAST;
         server
             .watched
             .send_modify(|watched| watched.revision = last);
         assert_eq!(
-            changed(over(&mut watcher, watch(Some(3))).await.expect("answered")),
-            (last, Some(Value::object([display.clone(), drafted])))
+            changed(
+                over(&mut watcher, watch(Some(base + 2)))
+                    .await
+                    .expect("answered")
+            ),
+            (last, Some(with_steps(vec![display.clone(), drafted])))
         );
         let (heard, noted) = tokio::join!(
             over(&mut watcher, watch(Some(last))),
@@ -3443,7 +3556,7 @@ mod tests {
             changed(heard.expect("answered")),
             (
                 0,
-                Some(Value::object([display, ("shell", kernels(&serving))]))
+                Some(with_steps(vec![display, ("shell", kernels(&serving))]))
             )
         );
         drop((watcher, teller));
@@ -4407,9 +4520,18 @@ mod tests {
         )
         .await
         .expect("answered");
-        assert_eq!(changed(first).0, 1);
+        let seen = changed(first).0;
+        assert_eq!(
+            seen,
+            if *serving.kernel.step_moves().borrow() > 0 {
+                2
+            } else {
+                1
+            },
+            "the state, and the units the kernel closed opening, each taken in"
+        );
         let waiting = Request::Watch {
-            seen: Some(1),
+            seen: Some(seen),
             wait_ms: most,
         };
         let gone = tokio::time::timeout(Duration::from_millis(200), watcher.ask(&waiting)).await;

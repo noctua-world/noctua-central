@@ -1990,7 +1990,9 @@ mod tests {
         (
             "12.5",
             "Then the focused page of the wor",
-            Held::By(crate::host::tests::a_page_in_front_declares_its_glyph_and_its_title_to_the_modeline),
+            Held::By(
+                crate::host::tests::the_window_names_its_surface_in_front_and_filters_its_sidebar_by_the_prompt,
+            ),
         ),
         (
             "12.5",
@@ -2112,7 +2114,14 @@ mod tests {
         (
             "12.7",
             "Any other text filters the focus",
-            Held::By(crate::host::tests::the_prompt_filters_every_list_a_page_or_the_sidebar_shows),
+            Held::Partly(
+                crate::host::tests::the_prompt_filters_every_list_a_page_or_the_sidebar_shows,
+                "the focused page alone: the keyboard is on the prompt while it is typed into, so \
+                 every list drawn is filtered — the sidebar's while it is shown, then the \
+                 workspace area's page's and the drawer's — and the prompt walks the first \
+                 holding a row, a departure §12.7's as-built paragraph names for the owner to \
+                 keep or veto",
+            ),
         ),
         (
             "12.7",
@@ -2329,7 +2338,13 @@ mod tests {
         (
             "12.14",
             "Choosing an entry focuses it; th",
-            Held::By(crate::sidebar::tests::the_prompt_filters_the_list_while_the_sidebar_is_shown),
+            Held::Partly(
+                crate::host::tests::the_window_names_its_surface_in_front_and_filters_its_sidebar_by_the_prompt,
+                "while the sidebar has focus: it is filtered while it is shown, the keyboard on \
+                 the prompt as it is typed into, a departure §12.14's as-built paragraph names \
+                 for the owner to keep or veto; choosing an entry is `page.focus`, held by \
+                 `crate::sidebar::tests::choosing_an_entry_focuses_its_page`",
+            ),
         ),
         (
             "12.15",

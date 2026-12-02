@@ -20360,7 +20360,7 @@ mod the_frozen_path_rule {
         ("daemon/profile.rs", 19, 5),
         ("daemon/run.rs", 24, 1),
         ("daemon/schedule.rs", 18, 2),
-        ("daemon/server.rs", 186, 34),
+        ("daemon/server.rs", 189, 36),
         ("daemon/serves_its_kernel.rs", 28, 3),
         ("daemon/testing.rs", 47, 8),
         ("daemon/the_binary_prepares_a_profile.rs", 7, 4),
@@ -20373,22 +20373,22 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 103, 5),
-        ("desktop/host.rs", 281, 15),
+        ("desktop/host.rs", 291, 15),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
-        ("desktop/mirror.rs", 120, 23),
+        ("desktop/mirror.rs", 125, 23),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 27, 1),
-        ("desktop/pages.rs", 224, 4),
+        ("desktop/pages.rs", 230, 4),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 17, 2),
-        ("desktop/surface.rs", 83, 19),
+        ("desktop/surface.rs", 85, 19),
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 68, 8),
-        ("desktop/the_window_answers_what_waits.rs", 43, 3),
-        ("desktop/the_window_draws_its_pages.rs", 67, 3),
+        ("desktop/the_window_answers_what_waits.rs", 46, 3),
+        ("desktop/the_window_draws_its_pages.rs", 68, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -20512,7 +20512,7 @@ mod the_frozen_path_rule {
         ("nc-kernel/host/timers.rs", 1, 7),
         ("nc-kernel/host/ui.rs", 5, 7),
         ("nc-kernel/isolation.rs", 71, 47),
-        ("nc-kernel/lib.rs", 72, 61),
+        ("nc-kernel/lib.rs", 73, 61),
         ("nc-kernel/limits.rs", 18, 19),
         ("nc-kernel/logging.rs", 14, 12),
         ("nc-kernel/manifest.rs", 32, 19),
@@ -20522,16 +20522,16 @@ mod the_frozen_path_rule {
         ("nc-kernel/pump.rs", 10, 2),
         ("nc-kernel/registry.rs", 67, 25),
         ("nc-kernel/session.rs", 35, 7),
-        ("nc-kernel/settings.rs", 62, 2),
-        ("nc-kernel/shell.rs", 255, 41),
+        ("nc-kernel/settings.rs", 63, 2),
+        ("nc-kernel/shell.rs", 256, 40),
         ("nc-kernel/supervisor.rs", 58, 12),
         ("nc-kernel/the_decision_point.rs", 357, 96),
         ("nc-kernel/the_reference_plugin_activates.rs", 15, 0),
         ("nc-kernel/the_rest_of_the_world.rs", 77, 65),
         ("nc-kernel/timers.rs", 18, 5),
         ("nc-kernel/ui.rs", 109, 17),
-        ("nc-kernel/units.rs", 117, 18),
-        ("nc-kernel/units_and_history.rs", 171, 49),
+        ("nc-kernel/units.rs", 118, 18),
+        ("nc-kernel/units_and_history.rs", 172, 49),
         ("nc-kernel/where_a_blob_is.rs", 40, 37),
         ("nc-kernel/world.rs", 4, 1),
         ("nc-local/a_unit_lands_whole_or_not_at_all.rs", 54, 15),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27903;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27966;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9681;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9712;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3330;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3343;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [576, 66, 107, 111, 135];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [586, 67, 111, 115, 135];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37039;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37190;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1296;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1316;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1296 of 37,039 are accepted by the first-line
-    /// rule alone, and 995 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1316 of 37,190 are accepted by the first-line
+    /// rule alone, and 1014 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **576 ascending sorts, 66 descending, 107
-    /// swaps, 111 rotations and 135 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **586 ascending sorts, 67 descending, 111
+    /// swaps, 115 rotations and 135 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26733,7 +26733,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3330 of
+    /// this tree offers, **3343 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a

@@ -56,6 +56,8 @@
 //! [`Kernel::dispatchable`] lists the commands an asker may
 //! dispatch now, a probe of the decision point that journals and spends
 //! nothing; [`Kernel::surfaces`] lists what every plugin shows;
+//! [`Kernel::step_moves`] tells each unit of work closed, which whoever shows
+//! a person's steps or agents reads them again on;
 //! [`Kernel::shell`] answers the interface's own state, which the commands of
 //! the interface change as reads that make no step and the pump keeps outside
 //! every unit (`crate::shell`), [`Kernel::shell_moves`] tells each move of its
@@ -257,6 +259,10 @@ pub(crate) struct Shared<E: Environment> {
     /// How many times what the surfaces show has moved, told each time it
     /// does, so whoever draws them waits for no poll (`crate::ui::moved`).
     pub(crate) surface_moves: tokio::sync::watch::Sender<u64>,
+    /// How many units of work have closed, told each time one does, so
+    /// whoever shows a person's steps or agents waits for no poll
+    /// ([`Kernel::step_moves`]).
+    pub(crate) step_moves: tokio::sync::watch::Sender<u64>,
     /// The interface's own state, and the revision it is at
     /// (`crate::shell`).
     pub(crate) shell: Mutex<shell::Cell>,
@@ -386,6 +392,7 @@ impl<E: Environment> Kernel<E> {
                 timers: Mutex::new(timers::Timers::default()),
                 surfaces: Mutex::new(ui::Surfaces::default()),
                 surface_moves: tokio::sync::watch::Sender::new(0),
+                step_moves: tokio::sync::watch::Sender::new(0),
                 shell: Mutex::new(shell::Cell::default()),
                 shell_moves: tokio::sync::watch::Sender::new(0),
                 shortcuts: Mutex::new(None),
@@ -847,6 +854,27 @@ impl<E: Environment> Kernel<E> {
     #[must_use]
     pub fn surface_moves(&self) -> tokio::sync::watch::Receiver<u64> {
         self.shared.surface_moves.subscribe()
+    }
+
+    /// How many units of work have closed, told each time one does — a step
+    /// kept, an undo or a redo of one, a setting set, an agent made, granted
+    /// or ended, whichever call tree closed it: the person's own, an agent's
+    /// session's, a timer's or an event's, from any connection — and each
+    /// unit a journal that did not take its close had reverted: what an
+    /// interface showing a person's steps or agents waits on before it reads
+    /// them again, so it never names, before an undo, a step that is no
+    /// longer the newest (`crate::units::close`).
+    ///
+    /// **Told after the unit closed, never before**, as
+    /// [`Kernel::shell_moves`] is: a receiver woken by it reads what closed or
+    /// what closed later. It counts and carries nothing of what a unit did,
+    /// so nothing of a step reaches a watcher but through the reads, decided
+    /// as any command is; and a read, which opens no unit, never moves it.
+    /// After `i64::MAX`, the largest whole number the wire writes, it is one
+    /// again, never zero, which says none closed yet.
+    #[must_use]
+    pub fn step_moves(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.shared.step_moves.subscribe()
     }
 
     /// Unloads the plugin in `slot`, answering whether one was loaded there.

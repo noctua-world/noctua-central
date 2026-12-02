@@ -2511,9 +2511,6 @@ pub enum Ask {
     /// `surfaces.read` for the surface of this identifier, which a page the
     /// window draws shows.
     Surface(String),
-    /// `surfaces.image.read` for the blob of this hash, whose picture the
-    /// page asked for.
-    Image(String),
     /// The read a settings or a dev page shows, for the page of that
     /// identifier drawn in that place (`crate::pages::read_of`).
     Read {
@@ -2538,7 +2535,6 @@ impl Ask {
             Self::Close(_) => Some("window.close"),
             Self::Held(_) => Some(HELD_READ),
             Self::Surface(_) => Some(SURFACE_READ),
-            Self::Image(_) => Some(crate::assets::IMAGE_READ),
             Self::Dispatch { command, .. } | Self::Read { command, .. } => Some(command),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
@@ -2562,10 +2558,6 @@ impl Ask {
             Self::Surface(surface) => Some(nc_canon::Value::object([(
                 "surface",
                 nc_canon::Value::text(surface.as_str()),
-            )])),
-            Self::Image(blob) => Some(nc_canon::Value::object([(
-                "blob",
-                nc_canon::Value::text(blob.as_str()),
             )])),
             Self::Dispatch { arguments, .. } | Self::Read { arguments, .. } => {
                 Some(arguments.clone())
@@ -2944,7 +2936,6 @@ async fn asks_in_turn(
                 };
                 let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
             }
-            Ask::Image(blob) => image_asked(&mut asker, proxy, blob).await,
             Ask::Read {
                 place,
                 page,
@@ -3002,18 +2993,68 @@ async fn asks_in_turn(
 /// `surfaces.image.read`, sent to the loop through `proxy`: none where it was
 /// refused, answered in any other shape, or no daemon answered.
 async fn image_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>, blob: String) {
-    let read = Ask::Image(blob.clone());
-    let picture = match (read.command(), read.arguments()) {
-        (Some(command), Some(args)) => asker
-            .dispatch(command, args)
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .as_ref()
-            .and_then(crate::assets::picture_of),
-        _ => None,
-    };
+    let args = nc_canon::Value::object([("blob", nc_canon::Value::text(blob.as_str()))]);
+    let picture = asker
+        .dispatch(crate::assets::IMAGE_READ, args)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .as_ref()
+        .and_then(crate::assets::picture_of);
     let _ = proxy.send_event(Arrived::Imaged(blob, picture));
+}
+
+/// The most pictures the window keeps answered, each at most
+/// `[kernel] ui_image_bytes`, so what it keeps is bounded whatever the
+/// surfaces show: sixteen mebibytes at the largest.
+pub const PICTURES_KEPT: usize = 64;
+
+/// Keeps `picture`, the one the daemon answered for `blob`, in `kept` — the
+/// pictures the window answers the page's next request for at once — where
+/// a surface it draws shows it, `shown`, and fewer than [`PICTURES_KEPT`] are
+/// kept: **a picture is read once while its surface shows it**, whatever
+/// draws the page asks it for again, and one past the bound is read again.
+pub fn pictured(
+    kept: &mut std::collections::BTreeMap<String, crate::assets::Picture>,
+    (blob, picture): (String, crate::assets::Picture),
+    shown: bool,
+) {
+    if shown && (kept.len() < PICTURES_KEPT || kept.contains_key(&blob)) {
+        kept.insert(blob, picture);
+    }
+}
+
+/// Where the loop sends the blobs whose pictures the page asked for: the
+/// picturing thread, which outlives it.
+pub type Pictures = tokio::sync::mpsc::UnboundedSender<String>;
+
+/// Starts the thread that reads the pictures the page asks for from the daemon
+/// of `found`, one at a time, on a connection of its own, until the loop has
+/// ended; each picture reaches the loop through `proxy`.
+///
+/// **Never on the asking thread**: a surface may show as many pictures as
+/// its tree holds nodes, each read taking tens of milliseconds for a large
+/// one, and on the connection the window asks everything else on in order
+/// they stood in front of every key typed, every page read, and the read and
+/// the answer of a call held for the person's confirmation — 600 of them made
+/// a letter typed into the prompt reach the state four seconds late, measured
+/// under `Xvfb` — while a call of the window's own held for that answer held
+/// every picture behind it. Here, at most one picture is read at a time, and
+/// none waits for, or holds back, what the window asks.
+fn picturing(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<Pictures> {
+    let runtime = runtime_that_keeps_alive()?;
+    let (sender, mut blobs) = tokio::sync::mpsc::unbounded_channel::<String>();
+    std::thread::Builder::new()
+        .name("noctua-picturing".to_owned())
+        .spawn(move || {
+            runtime.block_on(async {
+                let mut asker = Asker::new(found);
+                while let Some(blob) = blobs.recv().await {
+                    image_asked(&mut asker, &proxy, blob).await;
+                }
+            });
+        })?;
+    Ok(sender)
 }
 
 /// The registry, asked of the daemon `asker` reaches in each locale, sent to
@@ -3049,6 +3090,16 @@ fn tell(mirror: &mut Mirror, asks: &Asks) {
 #[must_use]
 pub const fn asks(relocated: bool, listener: nc_ipc::leader::Listener) -> bool {
     matches!(listener, nc_ipc::leader::Listener::Desktop) && !relocated
+}
+
+/// Whether a page's read is asked again because units of work closed since
+/// the count the window held, `before`, as the count a watch answered now,
+/// `after`, says: **another count, whichever way it moved** — the kernel's
+/// turns back after the last whole number the wire writes, and a daemon
+/// reached anew counts its own — or one where none was held.
+#[must_use]
+pub fn steps_moved(before: Option<u64>, after: Option<u64>) -> bool {
+    after.is_some() && before != after
 }
 
 /// Whether the keys in force are read again: the daemon's count of the writes
@@ -3505,6 +3556,156 @@ pub fn declared(
     })
 }
 
+/// What one draw of the window shows, built by [`composed`] from what the
+/// window holds alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Composed {
+    /// The drawer, the page it shows in focus among it.
+    pub drawer: crate::drawer::View,
+    /// The page in front of the workspace area and the drawer's page in
+    /// focus, where each is a settings, a help or a dev page.
+    pub paged: [Option<crate::pages::View>; 2],
+    /// The sidebar, its list filtered by the prompt while it is shown.
+    pub sidebar: crate::sidebar::View,
+    /// The row the prompt walks, by its list's name and its value.
+    pub walking: Option<(String, String)>,
+    /// Whether the prompt's text filters a list drawn.
+    pub filtered: bool,
+    /// The surface the workspace area's page in front shows, as last read.
+    pub workspace: Option<crate::surface::View>,
+    /// The page in front of the workspace area.
+    pub front: Option<u64>,
+    /// The footer: the page in front declared in its modeline and the list
+    /// the prompt controls named on its prompt — none before the daemon's
+    /// state is held.
+    pub footer: Option<crate::footer::View>,
+}
+
+/// The footer, the drawer, the sidebar and the workspace area of one draw,
+/// from the state `mirror` holds and what this window said, each surface a
+/// page shows as the window last read it, `surfaces`, and each place's page
+/// over what its read came to, `held`, in `context`.
+///
+/// **Every list the prompt's text filters is filtered, and the row it walks
+/// marked** ([`walked`]): the sidebar's while it is shown, then each list of
+/// the workspace area's page and of the drawer's; and **the page in front of
+/// the workspace area declares itself to the modeline** ([`declared`]): a
+/// settings, a help or a dev page drawn there, or the surface it shows, by the
+/// title its plugin gave it (`NOCTUA.md §12.5`, §12.7, §12.14).
+#[must_use]
+pub fn composed(
+    mirror: &Mirror,
+    (commands, keymap): (&Commands, &Keymap),
+    (held, surfaces): (
+        &[crate::pages::Kept; 2],
+        &std::collections::BTreeMap<String, crate::surface::View>,
+    ),
+    context: Context,
+) -> Composed {
+    let draft = mirror.draft().unwrap_or_default().to_owned();
+    let selected = mirror
+        .hovered(1, crate::mirror::By::Keyboard)
+        .map(str::to_owned);
+    let shell = mirror.shell();
+    let window = shell.and_then(this_window).map(|window| window.id);
+    let drawn = |surface: Option<String>| surface.and_then(|id| surfaces.get(&id));
+    let mut drawer = crate::drawer::view(
+        shell,
+        &draft,
+        selected.as_deref(),
+        (keymap, commands),
+        context.locale,
+    );
+    drawer.surface = drawn(shell.and_then(crate::drawer::surface_shown)).cloned();
+    let workspace = drawn(
+        shell
+            .zip(window)
+            .and_then(|(shell, window)| front_surface(shell, window)),
+    );
+    let locale = context.locale;
+    let typed = typed_by(shell.is_some_and(|shell| shell.asking.is_some()), &draft);
+    let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
+        // The page's flow as this window said it, over the state's
+        // (`crate::mirror::Mirror::flow`), so what a person typed is drawn
+        // before the daemon takes it.
+        let flowed = crate::mirror::Page {
+            flow: mirror.flow(page?.id).cloned(),
+            ..page?.clone()
+        };
+        let page = &flowed;
+        let topic = crate::pages::topic_of(page, commands)?;
+        let kept = &held[slot(place)];
+        let mut view = crate::pages::view(
+            (page, &topic),
+            place,
+            commands,
+            (kept.answer(), kept.refusal()),
+            (typed, selected.as_deref()),
+            locale,
+        );
+        if let Some(labels) = keymap.labels() {
+            view.labelled(labels);
+        }
+        Some(view)
+    };
+    let mut paged = [
+        page_of(
+            crate::mirror::Place::Workspace,
+            shell
+                .zip(window)
+                .and_then(|(shell, window)| front_page(shell, window)),
+        ),
+        page_of(
+            crate::mirror::Place::Drawer,
+            shell.and_then(crate::drawer::page_shown),
+        ),
+    ];
+    let mut sidebar = crate::sidebar::view(shell, window, selected.as_deref(), (typed, locale));
+    let lists: Vec<(String, Vec<String>)> = sidebar
+        .listed()
+        .into_iter()
+        .chain(paged.iter().flatten().flat_map(crate::pages::View::lists))
+        .collect();
+    let filtering = crate::pages::filters(typed);
+    let walking = if filtering {
+        walked(&lists, selected.as_deref())
+    } else {
+        None
+    };
+    if let Some((list, value)) = &walking {
+        if list == List::Sidebar.name() {
+            sidebar.walk(value);
+        } else {
+            for view in paged.iter_mut().flatten() {
+                view.walk(list, value);
+            }
+        }
+    }
+    drawer.page.clone_from(&paged[1]);
+    let front = shell
+        .zip(window)
+        .and_then(|(shell, window)| shell.windows.iter().find(|held| held.id == window))
+        .and_then(|held| held.focused);
+    let footer = shell.map(|shell| {
+        let mut footer = crate::footer::view(Some(shell), context);
+        footer.controls = drawer
+            .controls()
+            .or_else(|| walking.as_ref().map(|(list, _)| list.clone()));
+        footer.page = declared(paged[0].as_ref(), workspace);
+        footer
+    });
+    Composed {
+        drawer,
+        filtered: filtering && !lists.is_empty(),
+        paged,
+        sidebar,
+        walking,
+        workspace: workspace.cloned(),
+        front,
+        footer,
+    }
+}
+
 /// What the window says once the page said the system's own keyboard moved
 /// to the option `value` of a list: that seat's keyboard fact, its selection
 /// on `value`, where `value` is a target `shell.hover` takes; nothing for any
@@ -3803,6 +4004,12 @@ struct Running<'said> {
     /// the blob's hash: one `surfaces.image.read` asked for each hash however
     /// many wait on it, and every one answered by what it came to.
     images: std::collections::BTreeMap<String, Vec<crate::assets::Imaging>>,
+    /// Where the blobs whose pictures the page asked for are sent: the
+    /// picturing thread ([`picturing`]).
+    pictures: Pictures,
+    /// The pictures the daemon answered, by the blob's hash, kept while a
+    /// surface the window draws shows them ([`Running::pictured`]).
+    pictured: std::collections::BTreeMap<String, crate::assets::Picture>,
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
@@ -3892,24 +4099,34 @@ impl Running<'_> {
         }
     }
 
-    /// What reached the loop of a picture: the page's request for one, held
-    /// until the daemon answers for its blob, which is asked once whatever
-    /// else waits on it; and what the daemon came to for a blob, which
-    /// answers every request waiting on it.
+    /// What reached the loop of a picture: the page's request for one —
+    /// answered at once with a picture kept for a surface drawn, and held
+    /// otherwise until the daemon answers for its blob, which is asked once,
+    /// of the picturing thread ([`picturing`]), whatever else waits on it —
+    /// and what the daemon came to for a blob, which answers every request
+    /// waiting on it and is kept while a surface drawn shows it.
     fn pictures(&mut self, arrived: Arrived) {
         match arrived {
             Arrived::Image(imaging) => {
+                if let Some(picture) = self.pictured.get(&imaging.hash) {
+                    imaging.served(Some(picture));
+                    return;
+                }
                 let blob = imaging.hash.clone();
                 let waiting = self.images.entry(blob.clone()).or_default();
                 let first = waiting.is_empty();
                 waiting.push(imaging);
                 if first {
-                    self.ask(Ask::Image(blob));
+                    let _ = self.pictures.send(blob);
                 }
             }
             Arrived::Imaged(blob, picture) => {
                 for imaging in self.images.remove(&blob).unwrap_or_default() {
                     imaging.served(picture.as_ref());
+                }
+                if let Some(picture) = picture {
+                    let shown = self.surfaces.values().any(|view| view.pictures(&blob));
+                    pictured(&mut self.pictured, (blob, picture), shown);
                 }
             }
             _ => {}
@@ -4118,8 +4335,9 @@ impl Running<'_> {
         let at = slot(place);
         // **A flow of small tasks moves by a fact**, said as a note in the
         // order it moved (`crate::pages::flow_fact`); its last task finished
-        // runs its command, and the page goes back from the flow once that
-        // ran unrefused (`crate::pages::Kept::finishing`).
+        // runs its command once, a finish said again before that ended
+        // running nothing, and the page goes back from the flow once that
+        // ran unrefused (`crate::pages::Kept::word_runs`).
         if let Some(fact) = self.paged[at]
             .as_ref()
             .and_then(|view| crate::pages::flow_fact(view, word))
@@ -4127,22 +4345,11 @@ impl Running<'_> {
             self.said(fact);
             return;
         }
-        let ran = self.paged[at]
-            .as_ref()
-            .and_then(|view| crate::pages::runs(view, self.pages[at].answer(), word));
+        let ran = match self.paged[at].as_ref() {
+            Some(view) => self.pages[at].word_runs(view, word),
+            None => None,
+        };
         if let Some((command, arguments)) = ran {
-            if let Word::Captured { path, .. } = word {
-                self.pages[at].capturing(path, &command);
-            }
-            if matches!(
-                word,
-                Word::Flow {
-                    act: crate::pages::Flowed::Finish(_),
-                    ..
-                }
-            ) {
-                self.pages[at].finishing(&command);
-            }
             self.run(&command, arguments, false);
         }
     }
@@ -4211,6 +4418,9 @@ impl Running<'_> {
                 return;
             }
         }
+        let drawn = &self.surfaces;
+        self.pictured
+            .retain(|blob, _| drawn.values().any(|view| view.pictures(blob)));
         self.redraw(opened);
         self.witness(opened);
     }
@@ -4276,112 +4486,35 @@ impl Running<'_> {
     }
 
     /// The footer, the drawer, the sidebar and the workspace area drawn from
-    /// the state and what this window said — each surface a page shows drawn
-    /// as the window last read it, and read again where what the surfaces
-    /// show moved since — every list the prompt's text filters filtered and
-    /// the row it walks marked ([`walked`]), every seat but the system's own
-    /// told to the page, how far each page drawn is scrolled told to it
+    /// the state and what this window said ([`composed`]) — each surface a
+    /// page shows drawn as the window last read it, and read again where what
+    /// the surfaces show moved since — every seat but the system's own told
+    /// to the page, how far each page drawn is scrolled told to it
     /// ([`scrolls_told`]), and seat 1's keyboard put where the state says.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one draw of every part from one state, in the order the parts depend on each \
-                  other: the lists before the row the prompt walks, and both before the footer \
-                  that names it"
-    )]
     fn redraw(&mut self, opened: &mut Opened) {
         self.relabelled(opened);
         self.read_surfaces();
         self.read_pages();
-        let draft = self.mirror.draft().unwrap_or_default().to_owned();
-        let selected = self
-            .mirror
-            .hovered(1, crate::mirror::By::Keyboard)
-            .map(str::to_owned);
-        let window = self.window();
-        let shell = self.mirror.shell();
-        let drawn = |surface: Option<String>| surface.and_then(|id| self.surfaces.get(&id));
-        let mut drawer = crate::drawer::view(
-            shell,
-            &draft,
-            selected.as_deref(),
-            (&self.keymap, &self.commands),
-            self.context.locale,
-        );
-        drawer.surface = drawn(shell.and_then(crate::drawer::surface_shown)).cloned();
-        let workspace = drawn(
-            shell
-                .zip(window)
-                .and_then(|(shell, window)| front_surface(shell, window)),
+        let Composed {
+            drawer,
+            paged,
+            sidebar,
+            walking,
+            filtered,
+            workspace,
+            front,
+            footer,
+        } = composed(
+            &self.mirror,
+            (&self.commands, &self.keymap),
+            (&self.pages, &self.surfaces),
+            self.context,
         );
         let locale = self.context.locale;
-        let typed = typed_by(shell.is_some_and(|shell| shell.asking.is_some()), &draft);
-        let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
-            // The page's flow as this window said it, over the state's
-            // (`crate::mirror::Mirror::flow`), so what a person typed is
-            // drawn before the daemon takes it.
-            let flowed = crate::mirror::Page {
-                flow: self.mirror.flow(page?.id).cloned(),
-                ..page?.clone()
-            };
-            let page = &flowed;
-            let topic = crate::pages::topic_of(page, &self.commands)?;
-            let kept = &self.pages[slot(place)];
-            let mut view = crate::pages::view(
-                (page, &topic),
-                place,
-                &self.commands,
-                (kept.answer(), kept.refusal()),
-                (typed, selected.as_deref()),
-                locale,
-            );
-            if let Some(labels) = self.keymap.labels() {
-                view.labelled(labels);
-            }
-            Some(view)
-        };
-        let mut paged = [
-            page_of(
-                crate::mirror::Place::Workspace,
-                shell
-                    .zip(window)
-                    .and_then(|(shell, window)| front_page(shell, window)),
-            ),
-            page_of(
-                crate::mirror::Place::Drawer,
-                shell.and_then(crate::drawer::page_shown),
-            ),
-        ];
-        // **The lists the prompt's text filters, and the row it walks**: the
-        // sidebar's while it is shown, then each list of the workspace area's
-        // page and of the drawer's, the row marked where the text filters one.
-        let mut sidebar = crate::sidebar::view(shell, window, selected.as_deref(), (typed, locale));
-        let lists: Vec<(String, Vec<String>)> = sidebar
-            .listed()
-            .into_iter()
-            .chain(paged.iter().flatten().flat_map(crate::pages::View::lists))
-            .collect();
-        let filtering = crate::pages::filters(typed);
-        let walking = if filtering {
-            walked(&lists, selected.as_deref())
-        } else {
-            None
-        };
-        if let Some((list, value)) = &walking {
-            if list == List::Sidebar.name() {
-                sidebar.walk(value);
-            } else {
-                for view in paged.iter_mut().flatten() {
-                    view.walk(list, value);
-                }
-            }
-        }
-        self.walked = (walking.clone(), filtering && !lists.is_empty());
-        drawer.page.clone_from(&paged[1]);
-        let front = shell
-            .zip(window)
-            .and_then(|(shell, window)| shell.windows.iter().find(|held| held.id == window))
-            .and_then(|held| held.focused);
-        let workspace_key: WorkspaceDrawn = (workspace.cloned(), paged[0].clone(), locale, front);
+        let shell = self.mirror.shell();
+        let window = self.window();
+        self.walked = (walking, filtered);
+        let workspace_key: WorkspaceDrawn = (workspace, paged[0].clone(), locale, front);
         let workspace_markup = match &self.workspace_drawn {
             Some((key, markup)) if *key == workspace_key => markup.clone(),
             _ => {
@@ -4403,12 +4536,9 @@ impl Running<'_> {
             }
         };
         self.paged = paged;
-        let footer = shell.map(|shell| {
-            let mut footer = crate::footer::view(Some(shell), self.context);
-            footer.controls = drawer.controls().or_else(|| walking.map(|(list, _)| list));
-            footer.page = declared(self.paged[0].as_ref(), workspace);
-            (crate::footer::markup(&footer), shell.draft.as_str())
-        });
+        let footer = shell
+            .zip(footer)
+            .map(|(shell, footer)| (crate::footer::markup(&footer), shell.draft.as_str()));
         let mut scripts = opened.drawing.parts(
             footer,
             drawer_markup,
@@ -4601,16 +4731,24 @@ impl Running<'_> {
     /// One turn of the event loop, and what the loop does next.
     ///
     /// `event` taken, the alert line looked at and the pages read where the
-    /// window follows its daemon; the loop then does as its standing says,
-    /// woken at the latest when a window drawn out of sight is to be put away
-    /// ([`Running::out_of_sight_until`]).
+    /// window follows its daemon, or where what a page's answer holds stopped
+    /// holding (`crate::pages::Kept::due`); the loop then does as its
+    /// standing says, woken at the latest when a window drawn out of sight is
+    /// to be put away ([`Running::out_of_sight_until`]) or a page's read
+    /// comes due.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
         self.look(opened);
-        if self.follows() {
+        let expiring = self.pages.iter().filter_map(crate::pages::Kept::due).min();
+        if self.follows() || expiring.is_some_and(|due| Instant::now() >= due) {
             self.read_pages();
         }
-        let due = self.out_of_sight_until(opened);
+        let expiring = self.pages.iter().filter_map(crate::pages::Kept::due).min();
+        let due = self
+            .out_of_sight_until(opened)
+            .into_iter()
+            .chain(expiring)
+            .min();
         woken_by(
             flow_of(self.standing, self.absence.is_some(), self.follows()),
             due,
@@ -5091,12 +5229,20 @@ impl Running<'_> {
     }
 
     /// Takes the state a watch answered: the keys in force read again where
-    /// a setting wrote them, and everything drawn from it drawn again. **A
-    /// state this build does not read leaves the one held drawn.**
+    /// a setting wrote them, every page's read again where a unit of work
+    /// closed anywhere since — a step or an agent made from the CLI, an
+    /// agent's session or a plugin's timer, which the page of the person's
+    /// steps and the page of their agents show ([`steps_moved`]) — and
+    /// everything drawn from it drawn again. **A state this build does not
+    /// read leaves the one held drawn.**
     fn changed(&mut self, opened: &mut Opened, changed: nc_ipc::client::Changed) {
         let settings = self.mirror.shell().map(|shell| shell.settings);
+        let steps = self.mirror.steps();
         if self.mirror.watched(changed).is_err() {
             return;
+        }
+        if steps_moved(steps, self.mirror.steps()) {
+            self.pages.iter_mut().for_each(crate::pages::Kept::stale);
         }
         let moved = settings != self.mirror.shell().map(|shell| shell.settings);
         if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
@@ -5370,6 +5516,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     let (handed, secrets) = std::sync::mpsc::channel();
     let asks =
         asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
+    let pictures = picturing(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
     if benched {
         drop(handed);
         reading_the_benchmark(event_loop.create_proxy()).map_err(Unopened::Thread)?;
@@ -5412,6 +5559,8 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         surfaces: std::collections::BTreeMap::new(),
         surfaces_read: std::collections::BTreeMap::new(),
         images: std::collections::BTreeMap::new(),
+        pictures,
+        pictured: std::collections::BTreeMap::new(),
         witness,
         bench: benched.then_some(Framing::Nothing),
         system_locale,
@@ -6087,6 +6236,174 @@ pub(crate) mod tests {
         assert!(
             written.contains("Notes") && written.contains("app-window"),
             "the modeline draws the surface's glyph and its title: {written}"
+        );
+    }
+
+    /// What the window draws names the surface in front in its modeline, and
+    /// filters the sidebar by the prompt's text.
+    ///
+    /// **The window's own draw, from a state** ([`super::composed`]): a
+    /// plugin's surface in front of the workspace area, titled by its plugin,
+    /// is declared to the modeline by that title and the surface kind's glyph
+    /// (`NOCTUA.md §12.5`); and while the sidebar is shown, the prompt's text
+    /// filters its list to the page it finds, which the prompt walks, named
+    /// on the prompt as the list it controls (§12.7, §12.14) — the text
+    /// emptied, the sidebar lists every page again and the prompt walks none.
+    #[test]
+    pub(crate) fn the_window_names_its_surface_in_front_and_filters_its_sidebar_by_the_prompt() {
+        let compose = |draft: &str| {
+            let mut state = crate::mirror::tests::a_state_with_windows(vec![Value::object([
+                ("id", Value::Integer(1)),
+                ("shown", Value::Bool(true)),
+                (
+                    "pages",
+                    Value::Array(vec![Value::Integer(3), Value::Integer(4)]),
+                ),
+                ("focused", Value::Integer(3)),
+            ])])
+            .into_object()
+            .expect("an object");
+            state.insert(
+                "pages".to_owned(),
+                Value::Array(vec![
+                    Value::object([
+                        ("id", Value::Integer(3)),
+                        ("kind", Value::text("surface")),
+                        ("topic", Value::text("surface-2")),
+                        ("trail", Value::Array(Vec::new())),
+                        ("scroll", Value::Integer(0)),
+                    ]),
+                    Value::object([
+                        ("id", Value::Integer(4)),
+                        ("kind", Value::text("help")),
+                        ("trail", Value::Array(Vec::new())),
+                        ("scroll", Value::Integer(0)),
+                    ]),
+                ]),
+            );
+            state.insert(
+                "sidebar".to_owned(),
+                Value::object([("shown", Value::Bool(true))]),
+            );
+            state.insert(
+                "prompt".to_owned(),
+                Value::object([("draft", Value::text(draft))]),
+            );
+            state.insert("next".to_owned(), Value::Integer(5));
+            let mut mirror = Mirror::new();
+            mirror
+                .watched(Changed {
+                    revision: 1,
+                    state: Some(crate::mirror::tests::as_watched(Value::Object(state))),
+                })
+                .expect("the state is read");
+            let surface = crate::surface::View::read(
+                "surface-2",
+                "Notes",
+                Some(&nc_canon::parse(r#"{"node":"text","text":"x"}"#).expect("a tree")),
+            )
+            .expect("a surface read");
+            let commands = crate::commands::Commands::from_catalog();
+            let keymap = crate::drawer::tests::keymap();
+            super::composed(
+                &mirror,
+                (&commands, &keymap),
+                (
+                    &Default::default(),
+                    &std::collections::BTreeMap::from([("surface-2".to_owned(), surface)]),
+                ),
+                crate::footer::Context {
+                    locale: nc_catalog::Locale::En,
+                    channel: nc_channel::Channel::Production,
+                },
+            )
+        };
+        let found = compose("help");
+        assert_eq!(
+            found.footer.as_ref().and_then(|footer| footer.page.clone()),
+            Some(crate::footer::Identity {
+                glyph: crate::drawer::glyph_of(crate::mirror::Kind::Surface),
+                title: "Notes".to_owned(),
+            }),
+            "the modeline names the surface in front by its title"
+        );
+        assert_eq!(
+            found.sidebar.listed(),
+            Some((List::Sidebar.name().to_owned(), vec!["4".to_owned()])),
+            "the sidebar lists the page the prompt's text finds"
+        );
+        assert_eq!(
+            found.walking,
+            Some((List::Sidebar.name().to_owned(), "4".to_owned()))
+        );
+        assert_eq!(
+            found.footer.and_then(|footer| footer.controls),
+            Some(List::Sidebar.name().to_owned()),
+            "the prompt names the sidebar's list as the one it controls"
+        );
+        let every = compose("");
+        assert_eq!(
+            every.sidebar.listed().map(|(_, rows)| rows.len()),
+            Some(2),
+            "an empty prompt filters nothing"
+        );
+        assert_eq!(every.walking, None);
+    }
+
+    /// A picture the daemon answered is kept while a surface the window draws
+    /// shows it, and no more of them than [`super::PICTURES_KEPT`]: one no
+    /// surface drawn shows is not kept, one shown is, a picture kept already
+    /// is kept anew once the bound is reached, and another is not.
+    #[test]
+    fn a_picture_is_kept_while_a_surface_shows_it_and_within_its_bound() {
+        let hash = "ab".repeat(32);
+        let gallery = crate::surface::View::read(
+            "surface-2",
+            "Photos",
+            Some(
+                &nc_canon::parse(&format!(
+                    r#"{{"node":"column","children":[{{"node":"list","items":[{{"node":"image","blob":"{hash}","alt":"a"}}]}}]}}"#
+                ))
+                .expect("a tree"),
+            ),
+        )
+        .expect("a surface read");
+        assert!(gallery.pictures(&hash), "a picture a list holds");
+        assert!(!gallery.pictures(&"cd".repeat(32)));
+        let picture = |byte: u8| crate::assets::Picture {
+            kind: crate::assets::PICTURES[0],
+            bytes: vec![byte],
+        };
+        let mut kept = std::collections::BTreeMap::new();
+        super::pictured(&mut kept, (hash.clone(), picture(1)), false);
+        assert!(kept.is_empty(), "no surface drawn shows it");
+        super::pictured(&mut kept, (hash.clone(), picture(1)), true);
+        assert_eq!(kept.get(&hash), Some(&picture(1)));
+        for blob in 0..super::PICTURES_KEPT {
+            super::pictured(&mut kept, (format!("{blob:064x}"), picture(2)), true);
+        }
+        assert_eq!(kept.len(), super::PICTURES_KEPT, "within its bound");
+        super::pictured(&mut kept, (hash.clone(), picture(3)), true);
+        assert_eq!(kept.get(&hash), Some(&picture(3)), "kept anew");
+        assert_eq!(kept.len(), super::PICTURES_KEPT);
+    }
+
+    /// Every page's read is asked again when the daemon's count of the units
+    /// of work closed is another one than the window held — a step made from
+    /// the CLI or an agent's session, which the page of the person's steps
+    /// names before an undo — whichever way it moved, and once a daemon
+    /// counts one where none was held; and not while it is the same, nor
+    /// before one closed.
+    #[test]
+    fn every_page_is_read_again_when_a_unit_closed_anywhere() {
+        assert!(!super::steps_moved(None, None), "none closed yet");
+        assert!(!super::steps_moved(Some(4), Some(4)));
+        assert!(super::steps_moved(Some(4), Some(5)));
+        assert!(super::steps_moved(Some(4), Some(1)), "turned back");
+        assert!(super::steps_moved(None, Some(1)), "a daemon reached anew");
+        assert!(
+            !super::steps_moved(Some(4), None),
+            "a state that counts none yet asks nothing"
         );
     }
 

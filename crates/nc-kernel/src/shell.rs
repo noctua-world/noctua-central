@@ -4966,18 +4966,6 @@ mod tests {
         );
     }
 
-    /// A state of every part, as commands leave it, every field of it holding
-    /// what the first run's does not.
-    ///
-    /// Two windows, the second hidden; a page in a window, scrolled, and two
-    /// in the drawer, one gone a sub-page deeper and the other the leader
-    /// menu, opened by a second tap and flipped by a third; the drawer
-    /// collapsed, sent toward itself and resized; the sidebar shown and the
-    /// footer hidden; a message expanded; the prompt asking for a parameter
-    /// with a draft no ASCII writes; seat 1's keyboard on the drawer the menu
-    /// opened in, which the prompt's asking keeps open though collapsed; and
-    /// seat 1's pointer and seat 3's keyboard each on something, seat 3
-    /// dragging.
     /// A flow of small tasks is kept where it stands, and ends with its
     /// sub-page.
     ///
@@ -5063,6 +5051,21 @@ mod tests {
         );
     }
 
+    /// A state of every part, as commands leave it, every field of it holding
+    /// what the first run's does not.
+    ///
+    /// Two windows, the second hidden; a page in a window, scrolled, and two
+    /// in the drawer, one gone a sub-page deeper, holding a flow of small
+    /// tasks on its second task with its first done and a draft no ASCII
+    /// writes, and the other the leader menu, opened by a second tap and
+    /// flipped by a third; the drawer collapsed, sent toward itself and
+    /// resized; the sidebar shown and the footer hidden; a message expanded;
+    /// the prompt asking for a parameter with a draft no ASCII writes; seat
+    /// 1's keyboard on the drawer the menu opened in, which the prompt's
+    /// asking keeps open though collapsed; seat 1's pointer and seat 3's
+    /// keyboard each on something, seat 3 dragging; and the footer's
+    /// visibility, the language and the appearance each set to a word that is
+    /// not its default.
     fn varied() -> State {
         let mut state = State::default();
         for (verb, args) in [

@@ -4786,6 +4786,52 @@ async fn an_agent_cannot_undo_and_its_undo_reaches_nothing_of_the_persons() {
     }
 }
 
+/// Every unit closed is told, whoever's call tree closed it, and nothing
+/// else is (`nc_kernel::Kernel::step_moves`).
+///
+/// **What a person's steps are read again on**: ana's step, her assistant's
+/// step through its own session, and her undo each move the count by one; a
+/// read — `kernel.history` itself among them — and a command of the
+/// interface's, which open no unit, move nothing, so a window reading her
+/// steps again on the count reads them once per step, and never because it
+/// read them.
+#[tokio::test]
+async fn every_unit_closed_is_told_whoever_closed_it_and_a_read_is_not() {
+    let fixture = with_the_assistant(family_and(&[AN_AGENT_WRITES])).await;
+    let mut moves = fixture.kernel.step_moves();
+    assert_eq!(*moves.borrow_and_update(), 0, "no unit closed yet");
+    fixture
+        .as_ana("reference.note.put", &photo("hers"))
+        .await
+        .expect("ana writes her photo");
+    assert_eq!(*moves.borrow_and_update(), 1, "her step");
+    let assistant = fixture.the_assistant().await;
+    fixture
+        .by(&assistant, "reference.note.put", &photo("the assistant's"))
+        .await
+        .expect("the assistant writes what ana owns");
+    assert_eq!(*moves.borrow_and_update(), 2, "her assistant's step");
+    for (command, args) in [
+        ("kernel.history", "{}"),
+        ("reference.note.get", r#"{"note":"photo"}"#),
+        ("info.say", r#"{"text":"read"}"#),
+    ] {
+        fixture
+            .as_ana(command, args)
+            .await
+            .unwrap_or_else(|refused| panic!("{command}: {refused}"));
+        assert!(
+            !moves.has_changed().expect("the kernel tells"),
+            "{command} closed no unit and moved the count"
+        );
+    }
+    fixture
+        .undo()
+        .await
+        .expect("ana undoes her assistant's step");
+    assert_eq!(*moves.borrow_and_update(), 3, "her undo");
+}
+
 /// An agent's step joins its operator's history, and they undo it.
 ///
 /// **One history for the person and what acts for them**: with a pack that

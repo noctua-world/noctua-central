@@ -3089,7 +3089,7 @@ static PROSE: [(&str, &str); 3929] = [
     ),
     (
         "cli.md",
-        "Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. It changes nothing.",
+        "Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. Beside it, under warnings, it names each key of that second set that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the added key takes the key alone, never these warnings. It changes nothing.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -3114,7 +3114,7 @@ static PROSE: [(&str, &str); 3929] = [
     ),
     (
         "cli.md",
-        "Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Não muda nada.",
+        "Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Ao lado dela, na lista de avisos (warnings), nomeia cada tecla desse segundo conjunto que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar a tecla acrescentada recebe só a tecla, nunca esses avisos. Não muda nada.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -3197,7 +3197,7 @@ static PROSE: [(&str, &str); 3929] = [
     ),
     (
         "cli.md",
-        "Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. It changes nothing.",
+        "Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. Beside them, under warnings, it names each of those keys that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the chords takes the keys alone, never these warnings. It changes nothing.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -3222,7 +3222,7 @@ static PROSE: [(&str, &str); 3929] = [
     ),
     (
         "cli.md",
-        "Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Não muda nada.",
+        "Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Ao lado delas, na lista de avisos (warnings), nomeia cada uma dessas teclas que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar as combinações recebe só as teclas, nunca esses avisos. Não muda nada.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -3515,7 +3515,7 @@ static PROSE: [(&str, &str); 3929] = [
     ("cli.md", "Show the keys that reach Noctua from anywhere."),
     (
         "cli.md",
-        "Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. It changes nothing.",
+        "Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. Beside them, under warnings, it names each shortcut a system keeps for itself that the Leader, or a key pressed with it held, would take, and each key that cannot be pressed while the Leader is held. Changing the Leader takes the Leader alone, never these warnings. It changes nothing.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -3540,7 +3540,7 @@ static PROSE: [(&str, &str); 3929] = [
     ),
     (
         "cli.md",
-        "Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Não muda nada.",
+        "Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Ao lado delas, na lista de avisos (warnings), nomeia cada atalho que um sistema guarda para si e que o Leader, ou uma tecla pressionada com ele, tomaria, e cada tecla que não pode ser pressionada enquanto o Leader está pressionado. Mudar o Leader recebe só o Leader, nunca esses avisos. Não muda nada.",
     ),
     ("cli.md", "Categories: noctua.settings"),
     (
@@ -7035,14 +7035,14 @@ static PROSE: [(&str, &str); 3929] = [
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_chord_read\",\"description\":\"Show the key held with the Leader for more shortcuts.\\n\\nAnswers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_chord_read\",\"description\":\"Show the key held with the Leader for more shortcuts.\\n\\nAnswers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. Beside it, under warnings, it names each key of that second set that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the added key takes the key alone, never these warnings. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "In `pt-BR`:"),
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_chord_read\",\"description\":\"Mostrar a tecla pressionada com o Leader para mais atalhos.\\n\\nResponde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_chord_read\",\"description\":\"Mostrar a tecla pressionada com o Leader para mais atalhos.\\n\\nResponde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Ao lado dela, na lista de avisos (warnings), nomeia cada tecla desse segundo conjunto que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar a tecla acrescentada recebe só a tecla, nunca esses avisos. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "## `settings.chord.set`"),
@@ -7065,14 +7065,14 @@ static PROSE: [(&str, &str); 3929] = [
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_chords_read\",\"description\":\"Show each key pressed with the Leader held and what it runs.\\n\\nAnswers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_chords_read\",\"description\":\"Show each key pressed with the Leader held and what it runs.\\n\\nAnswers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. Beside them, under warnings, it names each of those keys that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the chords takes the keys alone, never these warnings. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "In `pt-BR`:"),
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_chords_read\",\"description\":\"Mostrar cada tecla pressionada com o Leader e o que ela executa.\\n\\nResponde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_chords_read\",\"description\":\"Mostrar cada tecla pressionada com o Leader e o que ela executa.\\n\\nResponde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Ao lado delas, na lista de avisos (warnings), nomeia cada uma dessas teclas que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar as combinações recebe só as teclas, nunca esses avisos. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "## `settings.chords.set`"),
@@ -7155,14 +7155,14 @@ static PROSE: [(&str, &str); 3929] = [
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_leader_read\",\"description\":\"Show the keys that reach Noctua from anywhere.\\n\\nAnswers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_leader_read\",\"description\":\"Show the keys that reach Noctua from anywhere.\\n\\nAnswers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. Beside them, under warnings, it names each shortcut a system keeps for itself that the Leader, or a key pressed with it held, would take, and each key that cannot be pressed while the Leader is held. Changing the Leader takes the Leader alone, never these warnings. It changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "In `pt-BR`:"),
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"settings_leader_read\",\"description\":\"Mostrar as teclas que chamam o Noctua de qualquer lugar.\\n\\nResponde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"settings_leader_read\",\"description\":\"Mostrar as teclas que chamam o Noctua de qualquer lugar.\\n\\nResponde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Ao lado delas, na lista de avisos (warnings), nomeia cada atalho que um sistema guarda para si e que o Leader, ou uma tecla pressionada com ele, tomaria, e cada tecla que não pode ser pressionada enquanto o Leader está pressionado. Mudar o Leader recebe só o Leader, nunca esses avisos. Não muda nada.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "## `settings.leader.set`"),

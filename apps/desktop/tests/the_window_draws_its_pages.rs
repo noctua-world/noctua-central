@@ -14,7 +14,10 @@
 //! acting by its place; a binding added by a command the prompt's text finds
 //! and a key pressed on the capture that comes for it; a binding's warning
 //! drawn under its row; the settings list filtered by what real
-//! keys type into the prompt, Enter opening the row the prompt walks; and a
+//! keys type into the prompt, Enter opening the row the prompt walks; a step
+//! and an agent made outside the window reaching the page of her steps and
+//! the page of her agents; an agent made by keys alone, the keyboard on
+//! each task's heading as the flow moves; and a
 //! page scrolled by the keyboard said to the state, a window started again
 //! scrolling it where it was (`NOCTUA.md §12.1`, §12.7, §12.8, §12.9,
 //! §12.15, §12.16; acceptance criteria 2, 10 and 11).
@@ -283,6 +286,19 @@ fn word<'a>(line: &'a str, name: &str) -> &'a str {
     line.split(' ')
         .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
         .unwrap_or("")
+}
+
+/// How many rows the workspace area's page lists, where the witnessed line
+/// `line` says it draws a page that shows `what` and lists that many, as
+/// `w:<what>:<count>` — the page of her steps and the page of her agents.
+fn counted(line: &str, what: &str) -> Option<usize> {
+    word(line, "paged").split(',').find_map(|one| {
+        one.strip_prefix("w:")?
+            .strip_prefix(what)?
+            .strip_prefix(':')?
+            .parse()
+            .ok()
+    })
 }
 
 /// Whether the witnessed line `line` says the workspace area draws a page
@@ -732,17 +748,31 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     .expect("a step of carla's");
     ask("page.open", opened("dev", "history")).expect("the page of her steps opened");
     window.until("the page of her steps answered", |line| {
-        paged(line, "history:answered") && whole(line)
+        counted(line, "history:answered").is_some() && whole(line)
     });
     ask("window.resize", sized(320, 240)).expect("the window at its least");
     let least = window.until("the page of her steps in the smallest window", |line| {
-        paged(line, "history:answered") && word(line, "page") == "320x240"
+        counted(line, "history:answered").is_some() && word(line, "page") == "320x240"
     });
     assert!(whole(&least), "{least}");
     ask("window.resize", sized(800, 600)).expect("the window resized");
-    window.until("the window back at its size", |line| {
-        word(line, "page") == "800x600"
+    let back = window.until("the window back at its size", |line| {
+        word(line, "page") == "800x600" && counted(line, "history:answered").is_some()
     });
+    // **A step made elsewhere reaches the page of her steps** (§12.16), so
+    // the step it names before an undo is the newest: one made through the
+    // suite's own connection, as `noctua` makes one — the window running
+    // nothing — is listed once its unit is kept.
+    let steps = counted(&back, "history:answered").expect("her steps listed");
+    ask(
+        "settings.mcp.set",
+        Value::object([("on", Value::Bool(false))]),
+    )
+    .expect("a step of carla's, made outside the window");
+    window.until(
+        "the page of her steps listing the step made elsewhere",
+        |line| counted(line, "history:answered") == Some(steps + 1),
+    );
 
     // **The registries page**: every entry of every registry, the one the
     // keyboard is on drawn whole beside the list; filtered from the prompt
@@ -1753,7 +1783,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         ("settings", Some("chords"), "setting:answered"),
         ("dev", Some("limits"), "read:answered"),
         ("dev", Some("journal"), "read:refused"),
-        ("settings", Some("agents"), "agents:answered"),
+        ("settings", Some("agents"), "agents:answered:0"),
     ] {
         let mut opening = vec![
             ("kind", Value::text(kind)),
@@ -2048,6 +2078,12 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         );
         std::thread::sleep(READ_EVERY);
     }
+    // **Drawn hidden before it is shown again**: a line the window printed
+    // before it drew the hide says it shown, and a press read off it would
+    // reach a window being hidden.
+    window.until("the window hidden by the w list's hide", |line| {
+        word(line, "shown") == "0"
+    });
     ask("leader.tap", none()).expect("the Leader tapped");
     window.until("the window shown again", |line| word(line, "shown") == "1");
 
@@ -2060,7 +2096,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // feature by its row's flow and revoked by its row's control.
     ask("page.open", opened("settings", "agents")).expect("the page of her agents opened");
     let agents = window.until("the page of her agents", |line| {
-        paged(line, "agents:answered") && control_at(line, "page:w:make").is_some()
+        counted(line, "agents:answered").is_some() && control_at(line, "page:w:make").is_some()
     });
     assert!(whole(&agents), "{agents}");
     let made_before = agents_in(&ask("agents.list", none()).expect("her agents read")).len();
@@ -2164,12 +2200,12 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         std::thread::sleep(READ_EVERY);
     };
     assert_eq!((made.1.as_str(), made.2), ("an", 5), "{made:?}");
-    let listing = window.until("the page of her agents listing it", |line| {
-        paged(line, "agents:answered")
+    let listed = window.until("the page of her agents listing it", |line| {
+        counted(line, "agents:answered").is_some()
             && control_at(line, &format!("page:w:grant:{}", made.0)).is_some()
     });
     display
-        .click(control_at(&listing, &format!("page:w:grant:{}", made.0)).expect("its grant"))
+        .click(control_at(&listed, &format!("page:w:grant:{}", made.0)).expect("its grant"))
         .expect("the pointer's press on grant");
     window.until("the flow granting it a feature", |line| {
         paged(line, "agents:answered:grant:1")
@@ -2218,12 +2254,12 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         );
         std::thread::sleep(READ_EVERY);
     }
-    let listing = window.until("the page of her agents, the grant listed", |line| {
-        paged(line, "agents:answered")
+    let listed = window.until("the page of her agents, the grant listed", |line| {
+        counted(line, "agents:answered").is_some()
             && control_at(line, &format!("page:w:revoke:{}", made.0)).is_some()
     });
     display
-        .click(control_at(&listing, &format!("page:w:revoke:{}", made.0)).expect("its revoke"))
+        .click(control_at(&listed, &format!("page:w:revoke:{}", made.0)).expect("its revoke"))
         .expect("the pointer's press on revoke");
     let deadline = Instant::now() + PATIENCE;
     while granted(&mut ask) != Some(0) {
@@ -2234,4 +2270,92 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         );
         std::thread::sleep(READ_EVERY);
     }
+    // **An agent made elsewhere reaches the page of her agents**: one made
+    // through the suite's own connection, as `noctua` makes one, the window
+    // running nothing, is listed once its unit is kept.
+    let made_so_far = agents_in(&ask("agents.list", none()).expect("her agents read")).len();
+    window.until(
+        "the page of her agents listing every agent she made",
+        |line| counted(line, "agents:answered") == Some(made_so_far),
+    );
+    ask(
+        "agents.create",
+        Value::object([
+            ("label", Value::text("elsewhere")),
+            ("budget", Value::Integer(3)),
+        ]),
+    )
+    .expect("an agent made outside the window");
+    window.until(
+        "the page of her agents listing the agent made elsewhere",
+        |line| counted(line, "agents:answered") == Some(made_so_far + 1),
+    );
+
+    // **A flow driven by the keyboard alone says each step by the focus**
+    // (§10.10): Tab from the workspace area onto the control that makes an
+    // agent, Enter, and the keyboard is on the first task's heading — a
+    // screen reader reads the task's name there — not on the area; Tab onto
+    // its control, a label typed and Enter, and it is on the second task's;
+    // Tab, a budget and Enter, and the agent is made.
+    keyboard_to(&mut window, &mut ask, "workspace");
+    let probed = |window: &mut Desktop,
+                  ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+                  what: &str,
+                  wanted: &dyn Fn(&str) -> bool| {
+        let deadline = Instant::now() + PATIENCE;
+        let mut said = 0_u32;
+        loop {
+            said += 1;
+            ask(
+                "info.say",
+                Value::object([("text", Value::text(format!("probe {said}")))]),
+            )
+            .expect("a message said");
+            let line = window.until("the window drawn again", |_| true);
+            if wanted(&line) {
+                return line;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the window never showed {what}: {line}"
+            );
+            std::thread::sleep(READ_EVERY);
+        }
+    };
+    let on = |line: &str, found: &str| {
+        word(line, "pageable").split(';').any(|one| {
+            one.rsplit_once('@')
+                .is_some_and(|(named, _)| named == found)
+        })
+    };
+    display.press(&[Display::TAB]).expect("Tab onto make");
+    probed(&mut window, &mut ask, "the keyboard on make", &|line| {
+        on(line, "focus=page:w:make")
+    });
+    display.press(&[Display::ENTER]).expect("Enter on make");
+    probed(
+        &mut window,
+        &mut ask,
+        "the keyboard on the first task's heading",
+        &|line| paged(line, "agents:answered:create:1") && on(line, "task=noctua-w-flow:1*"),
+    );
+    display.press(&[Display::TAB]).expect("Tab onto the label");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[KEY_J, Display::ENTER])
+        .expect("a label typed and the task finished");
+    probed(
+        &mut window,
+        &mut ask,
+        "the keyboard on the second task's heading",
+        &|line| paged(line, "agents:answered:create:2") && on(line, "task=noctua-w-flow:2*"),
+    );
+    display.press(&[Display::TAB]).expect("Tab onto the budget");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[DIGIT_5, Display::ENTER])
+        .expect("a budget typed and the flow finished");
+    window.until("the agent made by the keyboard alone, listed", |line| {
+        counted(line, "agents:answered") == Some(made_so_far + 2)
+    });
 }

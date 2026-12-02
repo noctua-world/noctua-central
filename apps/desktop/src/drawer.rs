@@ -890,7 +890,7 @@ pub(crate) mod tests {
     use crate::mirror::{Asking, Drawer, Kind, Page, Place, Shell};
 
     /// The catalog's keys under the development Leader.
-    fn keymap() -> Keymap {
+    pub(crate) fn keymap() -> Keymap {
         let catalog = nc_channel::keys::catalog_bindings();
         let defaults: Vec<(&str, Vec<Binding>)> = catalog
             .iter()

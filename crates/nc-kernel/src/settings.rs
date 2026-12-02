@@ -1267,6 +1267,68 @@ mod tests {
         }
     }
 
+    /// A shortcut setting's read is the one object its set takes whole, and
+    /// beside it the warnings its set takes none of, which its paragraph says.
+    ///
+    /// **Handed back to its set, a read is taken once its warnings are taken
+    /// out** (`NOCTUA.md §12.15`): the set's schema declares the one field the
+    /// read answers beside them, and nothing else, so a read holding warnings
+    /// handed back whole is refused by the schema, and one holding none is
+    /// taken as it stands. **And each read that answers warnings says so in
+    /// its paragraph, in both locales**, by the word the answer names them
+    /// with, and a read that answers none — the menu's keys' — says nothing
+    /// of them: the departure from the rule that a read is what its set takes
+    /// is said where the command is, so the CLI's and MCP's references say it.
+    #[test]
+    fn a_shortcut_read_is_what_its_set_takes_and_beside_it_the_warnings_it_takes_none_of() {
+        let keys = warned_keys();
+        for which in Which::ALL {
+            let set = nc_catalog::command(which.set()).expect("declared");
+            let compiled = nc_schema::Schema::compile(set.args_schema).expect("a schema");
+            assert_eq!(compiled.properties(), [which.field()], "{which:?}");
+            let read: serde_json::Value =
+                serde_json::from_str(&answered(which, &keys)).expect("JSON");
+            let warns = read.get(super::WARNINGS).is_some();
+            let mut taken = read.clone();
+            if let Some(object) = taken.as_object_mut() {
+                object.remove(super::WARNINGS);
+            }
+            assert!(
+                compiled.validate(&taken).is_ok(),
+                "{which:?}: the read, its warnings taken out, is what the set takes: {taken}"
+            );
+            assert_eq!(
+                compiled.validate(&read).is_ok(),
+                !warns,
+                "{which:?}: a read holding warnings is taken whole only by a set that declares \
+                 them: {read}"
+            );
+            let paragraph = nc_catalog::command(which.read())
+                .expect("declared")
+                .paragraph_key;
+            for locale in nc_catalog::Locale::ALL {
+                let said = nc_catalog::message(paragraph, *locale).expect("its paragraph");
+                assert_eq!(
+                    said.contains(super::WARNINGS),
+                    warns,
+                    "{which:?}, {locale:?}: a read that answers warnings names them in its \
+                     paragraph, and one that answers none does not: {said}"
+                );
+            }
+        }
+        assert!(
+            Which::ALL
+                .iter()
+                .filter(|which| {
+                    serde_json::from_str::<serde_json::Value>(&answered(**which, &keys))
+                        .is_ok_and(|read| read.get(super::WARNINGS).is_some())
+                })
+                .count()
+                >= 3,
+            "the keys raise warnings that concern the Leader, the chord modifier and the chords"
+        );
+    }
+
     /// A warning of a chord a system keeps names it whole — the system as
     /// its source names it, the keyboard whose labels name it and the source
     /// — and a binding's names the command it runs, which the Leader's own

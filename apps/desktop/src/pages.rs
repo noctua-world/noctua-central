@@ -820,8 +820,11 @@ pub fn followed(kept: Option<&Value>, answer: Value) -> Value {
 ///
 /// **A read is asked when its page is first shown, and again only when what
 /// it answers may have moved**: once a command the window ran has ended, once
-/// the keys in force were written or the interface's settings moved
-/// ([`Kept::stale`]), and, for a followed read, every [`FOLLOWS_EVERY`] from
+/// the keys in force were written, the interface's settings moved or a unit
+/// of work closed anywhere — a step made from the CLI, an agent's session or
+/// a plugin's timer, an agent made or ended elsewhere ([`Kept::stale`]) —
+/// once what its answer holds stops holding, a grant's `valid_until` passed
+/// ([`Kept::due`]), and, for a followed read, every [`FOLLOWS_EVERY`] from
 /// where its last answer ended — one in flight at a time, so a page never
 /// asks faster than its daemon answers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -849,6 +852,10 @@ pub struct Kept {
     /// The command the last task of a flow the page went into ran, until it
     /// has ended ([`Kept::finishing`]).
     finishing: Option<String>,
+    /// When what its answer holds stops holding: the earliest moment it
+    /// names a grant live until ([`holds_until`]), as this machine's clock
+    /// read it when the answer came.
+    expires: Option<std::time::Instant>,
 }
 
 /// A chord a key capture recorded that the kernel refused: drawn on the
@@ -879,6 +886,20 @@ impl Kept {
         self.stale = true;
     }
 
+    /// When it is to be read again because what its answer holds stops
+    /// holding — a grant it lists past its `valid_until`, which `agents.list`
+    /// answers only while it is live: the moment it expires, and never
+    /// sooner than [`FOLLOWS_EVERY`] after it was last asked, so a kernel's
+    /// clock a moment behind this machine's is asked again once a second and
+    /// no oftener; nothing while a read is in flight or none expires.
+    #[must_use]
+    pub fn due(&self) -> Option<std::time::Instant> {
+        self.expires.filter(|_| !self.waiting).map(|expires| {
+            self.asked
+                .map_or(expires, |asked| expires.max(asked + FOLLOWS_EVERY))
+        })
+    }
+
     /// The chord a key capture recorded that the kernel refused last, while
     /// no chord recorded since was set.
     #[must_use]
@@ -903,6 +924,36 @@ impl Kept {
     /// ([`Kept::ran`]).
     pub fn finishing(&mut self, command: &str) {
         self.finishing = Some(command.to_owned());
+    }
+
+    /// What `word`, said on `view` — the page whose read this holds — runs:
+    /// the command [`runs`] finds over the answer held, a key capture's set
+    /// noted as that capture's ([`Kept::capturing`]) and a flow's last task's
+    /// command as the flow's ([`Kept::finishing`]). **A flow's last task
+    /// finished again while the command its finish ran has not ended runs
+    /// nothing**: two Enters, or Enter and a press of Continue, said before
+    /// the first ran and the page went back from the flow, make one agent and
+    /// one grant, not two — and a finish the kernel refused, which ends that
+    /// command, may be said again once put right.
+    pub fn word_runs(&mut self, view: &View, word: &Word) -> Option<(String, Value)> {
+        let finish = matches!(
+            word,
+            Word::Flow {
+                act: Flowed::Finish(_),
+                ..
+            }
+        );
+        if finish && self.finishing.is_some() {
+            return None;
+        }
+        let (command, arguments) = runs(view, self.answer(), word)?;
+        if let Word::Captured { path, .. } = word {
+            self.capturing(path, &command);
+        }
+        if finish {
+            self.finishing(&command);
+        }
+        Some((command, arguments))
     }
 
     /// A command the window ran, `command`, has ended — refused, as the info
@@ -968,7 +1019,8 @@ impl Kept {
                 && self
                     .asked
                     .is_some_and(|asked| now.duration_since(asked) >= FOLLOWS_EVERY);
-            if self.waiting || !(self.stale || self.asked.is_none() || followed_due) {
+            let expired = self.due().is_some_and(|due| now >= due);
+            if self.waiting || !(self.stale || self.asked.is_none() || followed_due || expired) {
                 return None;
             }
         }
@@ -1010,8 +1062,96 @@ impl Kept {
             }
             (answer, _) => answer,
         });
+        self.expires = match &self.answer {
+            Some(Answer::Answered(value)) => holds_until(value).map(|until| {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .and_then(|since| u64::try_from(since.as_millis()).ok())
+                    .unwrap_or(0);
+                std::time::Instant::now() + Duration::from_millis(until.saturating_sub(now))
+            }),
+            _ => None,
+        };
         true
     }
+}
+
+/// The earliest moment `answer` names a grant live until — every
+/// `valid_until` it holds, at any depth, read as `nc_authz::datetime` writes
+/// one ([`moment_ms`]) — in milliseconds since the Unix epoch; none where it
+/// names none.
+#[must_use]
+pub fn holds_until(answer: &Value) -> Option<u64> {
+    match answer {
+        Value::Object(fields) => fields
+            .iter()
+            .filter_map(|(name, value)| match (name.as_str(), value) {
+                ("valid_until", Value::Text(moment)) => moment_ms(moment),
+                (_, value) => holds_until(value),
+            })
+            .min(),
+        Value::Array(values) => values.iter().filter_map(holds_until).min(),
+        _ => None,
+    }
+}
+
+/// A moment as `nc_authz::datetime` writes one — RFC 3339 in UTC,
+/// `YYYY-MM-DDTHH:MM:SS`, a `.` and its milliseconds where it writes them,
+/// and `Z` — in milliseconds since the Unix epoch; none for any other text,
+/// or a moment before the epoch, which no grant holds.
+///
+/// The calendar is Howard Hinnant's days-from-civil, the inverse of the one
+/// `nc_authz::datetime` writes by.
+#[must_use]
+pub fn moment_ms(moment: &str) -> Option<u64> {
+    let digits = |text: &str| -> Option<u64> {
+        (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| text.parse().ok())
+            .flatten()
+    };
+    let rest = moment.strip_suffix('Z')?;
+    let (date, time) = rest.split_once('T')?;
+    let (time, millis) = match time.split_once('.') {
+        Some((time, millis)) if millis.len() == 3 => (time, digits(millis)?),
+        Some(_) => return None,
+        None => (time, 0),
+    };
+    let [year, month, day] = date.split('-').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let [hours, minutes, seconds] = time.split(':').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    if year.len() < 4
+        || [month, day, hours, minutes, seconds]
+            .iter()
+            .any(|two| two.len() != 2)
+    {
+        return None;
+    }
+    let (year, month, day) = (digits(year)?, digits(month)?, digits(day)?);
+    let (hours, minutes, seconds) = (digits(hours)?, digits(minutes)?, digits(seconds)?);
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hours > 23
+        || minutes > 59
+        || seconds > 59
+    {
+        return None;
+    }
+    let shifted = if month <= 2 {
+        year.checked_sub(1)?
+    } else {
+        year
+    };
+    let era = shifted / 400;
+    let of_era = shifted - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    let days = (era * 146_097 + day_of_era).checked_sub(719_468)?;
+    let within = ((hours * 60 + minutes) * 60 + seconds) * 1_000 + millis;
+    days.checked_mul(86_400_000)?.checked_add(within)
 }
 
 /// What a read the window asked came to.
@@ -3726,7 +3866,10 @@ fn InFlow(place: Place, locale: Locale, flowing: Flowing) -> Element {
 }
 
 /// What a page says it shows, on its section, for a test's witness to read:
-/// its kind, and how its read stands or the page it draws.
+/// its kind, and how its read stands or the page it draws — **the page of the
+/// person's steps how many it lists, and the page of their agents how many it
+/// lists or the flow it stands in**, so a step or an agent made elsewhere is
+/// seen reaching the page.
 fn shown_as(shows: &Shows) -> String {
     let read = |answered: bool, refused: bool| {
         if refused {
@@ -3759,10 +3902,10 @@ fn shown_as(shows: &Shows) -> String {
                 matches!(answer, Some(Err(_)))
             )
         ),
-        Shows::History { steps, .. } => format!(
-            "history:{}",
-            read(matches!(steps, Some(Ok(_))), matches!(steps, Some(Err(_))))
-        ),
+        Shows::History { steps, .. } => match steps {
+            Some(Ok(stepped)) => format!("history:answered:{}", stepped.steps.len()),
+            _ => format!("history:{}", read(false, matches!(steps, Some(Err(_))))),
+        },
         Shows::Agents {
             listed, flowing, ..
         } => {
@@ -3780,7 +3923,10 @@ fn shown_as(shows: &Shows) -> String {
                     },
                     flowing.task()
                 ),
-                None => format!("agents:{read}"),
+                None => match listed {
+                    Some(Ok(agents)) => format!("agents:{read}:{}", agents.len()),
+                    _ => format!("agents:{read}"),
+                },
             }
         }
         Shows::Unknown(_) => "unknown:-".to_owned(),
@@ -5793,7 +5939,7 @@ pub(crate) mod tests {
                 assert!(written.contains(&text), "{text}: {written}");
             }
             assert!(
-                written.contains("data-noctua-page=\"history:answered\""),
+                written.contains("data-noctua-page=\"history:answered:2\""),
                 "{written}"
             );
             assert_eq!(
@@ -6851,7 +6997,7 @@ pub(crate) mod tests {
             let drawn = shown(&list, Some(&answer), locale);
             let written = markup(&drawn);
             assert!(
-                written.contains("data-noctua-page=\"agents:answered\""),
+                written.contains("data-noctua-page=\"agents:answered:2\""),
                 "{written}"
             );
             for said in [
@@ -6923,6 +7069,140 @@ pub(crate) mod tests {
             None,
             "nothing is begun over a refused list"
         );
+    }
+
+    /// A page is read again once a grant it lists has expired.
+    ///
+    /// **`agents.list` answers a grant only while it is live**, so the page
+    /// of the person's agents is read again once the earliest `valid_until`
+    /// it names has passed — read as `nc_authz::datetime` writes a moment,
+    /// to the millisecond or to the second, and nothing else — though never
+    /// sooner than [`FOLLOWS_EVERY`] after it was last asked; an answer whose
+    /// grants outlive any run asks nothing, nor does one naming none; and no
+    /// read is due while one is in flight.
+    #[test]
+    fn a_page_is_read_again_once_a_grant_it_lists_has_expired() {
+        assert_eq!(super::moment_ms("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(
+            super::moment_ms("2026-08-26T00:00:00.000Z"),
+            Some(1_787_702_400_000)
+        );
+        assert_eq!(
+            super::moment_ms("2026-08-26T00:00:00Z"),
+            Some(1_787_702_400_000)
+        );
+        assert_eq!(
+            super::moment_ms("2024-02-29T23:59:59.999Z"),
+            Some(1_709_251_199_999),
+            "a leap day"
+        );
+        for other in [
+            "",
+            "2026-08-26",
+            "2026-08-26T00:00:00",
+            "2026-08-26T00:00:00.00Z",
+            "2026-13-01T00:00:00Z",
+            "2026-08-26T24:00:00Z",
+            "26-08-26T00:00:00Z",
+            "2026-08-26 00:00:00Z",
+            "+026-08-26T00:00:00Z",
+        ] {
+            assert_eq!(super::moment_ms(other), None, "{other:?}");
+        }
+        let listed = |until: &str| answered(&TWO_AGENTS.replace("2026-01-02T00:00:00Z", until));
+        let Answer::Answered(two) = answered(TWO_AGENTS) else {
+            panic!("an answer");
+        };
+        assert_eq!(super::holds_until(&two), Some(1_767_312_000_000));
+        assert_eq!(
+            super::holds_until(&nc_canon::parse(r#"{"agents":[]}"#).expect("an answer")),
+            None
+        );
+        let wanted = || {
+            Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new()),
+            ))
+        };
+        let now = Instant::now();
+        let mut kept = Kept::default();
+        assert!(kept.next(Some(4), wanted(), now).is_some());
+        assert_eq!(kept.due(), None, "nothing is due while a read is in flight");
+        assert!(kept.answered(4, "agents.list", Some(listed("2026-01-02T00:00:00.000Z"))));
+        assert!(kept.due().is_some(), "a grant gone past");
+        assert_eq!(
+            kept.next(Some(4), wanted(), now),
+            None,
+            "never sooner than a second after it was asked"
+        );
+        assert!(
+            kept.next(
+                Some(4),
+                wanted(),
+                now + FOLLOWS_EVERY + Duration::from_millis(10)
+            )
+            .is_some(),
+            "asked again once its grant expired"
+        );
+        assert!(kept.answered(4, "agents.list", Some(listed("2999-01-01T00:00:00.000Z"))));
+        assert!(
+            kept.next(Some(4), wanted(), now + FOLLOWS_EVERY * 100)
+                .is_none(),
+            "a grant live past any run asks nothing"
+        );
+    }
+
+    /// A flow's last task finished twice, back to back, runs its command
+    /// once.
+    ///
+    /// **Said again before the first ran**, as two Enters or Enter and a
+    /// press of Continue a few milliseconds apart are, the second finish runs
+    /// nothing, and the agent is made once; once the first has ended
+    /// refused, the flow left on its task to be put right, a finish runs the
+    /// command again; and once it ended unrefused, the page going back from
+    /// the flow, the next flow's finish runs as the first did.
+    #[test]
+    fn a_flows_last_task_finished_twice_runs_its_command_once() {
+        let mut making = page(Kind::Settings, Some(AGENTS), &["create"]);
+        making.flow = Some(crate::mirror::Flow {
+            task: 2,
+            done: vec![1],
+            draft: vec![("label".to_owned(), "dup".to_owned())],
+        });
+        let answer = answered(TWO_AGENTS);
+        let drawn = shown(&making, Some(&answer), Locale::En);
+        let mut kept = Kept::default();
+        let now = Instant::now();
+        let wanted = || {
+            Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new()),
+            ))
+        };
+        assert!(kept.next(Some(4), wanted(), now).is_some());
+        assert!(kept.answered(4, "agents.list", Some(answer.clone())));
+        let finished = Word::Flow {
+            place: Place::Workspace,
+            act: Flowed::Finish(vec![("budget".to_owned(), "5".to_owned())]),
+        };
+        let made = Some((
+            "agents.create".to_owned(),
+            Value::object([("label", Value::text("dup")), ("budget", Value::Integer(5))]),
+        ));
+        assert_eq!(kept.word_runs(&drawn, &finished), made);
+        assert_eq!(
+            kept.word_runs(&drawn, &finished),
+            None,
+            "a finish said again while the first's command runs makes a second agent"
+        );
+        assert!(!kept.ran("agents.create", Some("the budget is refused")));
+        assert_eq!(
+            kept.word_runs(&drawn, &finished),
+            made,
+            "a refused finish, put right, runs again"
+        );
+        assert!(kept.ran("agents.create", None), "the page goes back");
+        assert_eq!(kept.word_runs(&drawn, &finished), made);
     }
 
     /// A flow of the agents page moves by a fact and its last task runs its

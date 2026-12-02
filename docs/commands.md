@@ -1100,7 +1100,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the added key | Ver a tecla acrescentada |
 | Line description | Show the key held with the Leader for more shortcuts. | Mostrar a tecla pressionada com o Leader para mais atalhos. |
-| Paragraph | Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. It changes nothing. | Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Não muda nada. |
+| Paragraph | Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. Beside it, under warnings, it names each key of that second set that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the added key takes the key alone, never these warnings. It changes nothing. | Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Ao lado dela, na lista de avisos (warnings), nomeia cada tecla desse segundo conjunto que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar a tecla acrescentada recebe só a tecla, nunca esses avisos. Não muda nada. |
 | Tags | chord, added key, modifier, shift, shortcut, keyboard, settings | tecla acrescentada, modificador, shift, atalho, teclado, configurações |
 
 ```json
@@ -1144,7 +1144,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the chords | Ver as combinações |
 | Line description | Show each key pressed with the Leader held and what it runs. | Mostrar cada tecla pressionada com o Leader e o que ela executa. |
-| Paragraph | Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. It changes nothing. | Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Não muda nada. |
+| Paragraph | Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. Beside them, under warnings, it names each of those keys that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the chords takes the keys alone, never these warnings. It changes nothing. | Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Ao lado delas, na lista de avisos (warnings), nomeia cada uma dessas teclas que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar as combinações recebe só as teclas, nunca esses avisos. Não muda nada. |
 | Tags | chords, held, shortcuts, keys, keyboard, settings | combinações, pressionado, atalhos, teclas, teclado, configurações |
 
 ```json
@@ -1276,7 +1276,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the Leader | Ver o Leader |
 | Line description | Show the keys that reach Noctua from anywhere. | Mostrar as teclas que chamam o Noctua de qualquer lugar. |
-| Paragraph | Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. It changes nothing. | Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Não muda nada. |
+| Paragraph | Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. Beside them, under warnings, it names each shortcut a system keeps for itself that the Leader, or a key pressed with it held, would take, and each key that cannot be pressed while the Leader is held. Changing the Leader takes the Leader alone, never these warnings. It changes nothing. | Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Ao lado delas, na lista de avisos (warnings), nomeia cada atalho que um sistema guarda para si e que o Leader, ou uma tecla pressionada com ele, tomaria, e cada tecla que não pode ser pressionada enquanto o Leader está pressionado. Mudar o Leader recebe só o Leader, nunca esses avisos. Não muda nada. |
 | Tags | leader, shortcut, keys, keyboard, settings, hotkey | leader, atalho, teclas, teclado, configurações, tecla de atalho |
 
 ```json

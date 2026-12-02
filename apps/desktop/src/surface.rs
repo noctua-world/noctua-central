@@ -421,6 +421,29 @@ impl View {
             tree,
         })
     }
+
+    /// Whether its tree shows the picture of the blob `hash`: an `image`
+    /// node naming it, at any depth.
+    #[must_use]
+    pub fn pictures(&self, hash: &str) -> bool {
+        /// Whether `node`, or a node it holds, is an `image` of `hash`.
+        fn holds(node: &Node, hash: &str) -> bool {
+            match node {
+                Node::Image { blob, .. } => blob == hash,
+                Node::Column { children, .. } | Node::Row { children, .. } => {
+                    children.iter().any(|child| holds(child, hash))
+                }
+                Node::List { items, .. } => items.iter().any(|item| holds(item, hash)),
+                Node::Text { .. }
+                | Node::Heading { .. }
+                | Node::Button { .. }
+                | Node::Toggle { .. }
+                | Node::Input { .. }
+                | Node::Divider => false,
+            }
+        }
+        self.tree.as_ref().is_some_and(|tree| holds(tree, hash))
+    }
 }
 
 /// The pointer to the node `at` of the list `key` of the node `parent`.

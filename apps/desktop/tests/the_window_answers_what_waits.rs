@@ -164,6 +164,21 @@ fn with_the_long_note(layout: &nc_channel::Layout) {
 /// [`PATIENCE`].
 const QUIET: Duration = Duration::from_secs(2);
 
+/// How many pictures the gallery shows: each read by the window, one after
+/// another, a refusal each, which the daemon answers in a few milliseconds —
+/// seconds of them in all, as `ui_tree_nodes` lets a tree hold.
+const PICTURES: usize = 600;
+
+/// How soon a letter typed, or a call held, gets through while a gallery's
+/// pictures are read: five times the 95th percentile §12.10 sets a step, so a
+/// machine under load does not miss it, and a fraction of what the pictures
+/// held either back for, read where the window asks everything else.
+const LET_THROUGH: Duration = Duration::from_millis(1_000);
+
+/// `P`, as an X server numbers it: the Linux kernel's code for the key,
+/// plus 8.
+const KEY_P: u8 = 33;
+
 /// What a desktop the daemon started prints, read from the file the daemon
 /// gave it as its standard error, from where the last reading ended — and
 /// from its start again once the daemon made the file anew for another
@@ -1388,6 +1403,84 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.until("its window shown again", |line| {
         says(line, "shown=1") && shows(line, "workspace")
     });
+
+    // **A surface of many pictures holds back nothing the window asks**
+    // (§12.10): a gallery of [`PICTURES`] pictures, each read by the window
+    // as its page asks for it — none on this machine, so each is answered
+    // with a refusal — and while they are read, a letter typed into the
+    // prompt reaches the state, and a call the CLI holds for the person is
+    // asked, each within [`LET_THROUGH`]. Read in the order the window asks
+    // everything else, they stood in front of both for seconds.
+    run("prompt.set", draft(""));
+    run(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    );
+    printed.until("its keyboard on the prompt", |line| {
+        says(line, "keyboard=prompt")
+    });
+    display
+        .point((150, 100))
+        .expect("the pointer in the window");
+    let galleried = |run: &mut dyn FnMut(&str, Value) -> Value, from: usize| {
+        let pictures: Vec<String> = (from..from + PICTURES)
+            .map(|blob| format!(r#"{{"node":"image","blob":"{blob:064x}","alt":"p"}}"#))
+            .collect();
+        run(
+            "reference.ui.show",
+            Value::object([
+                ("note", Value::text("photo")),
+                ("surface", Value::text(surface.as_str())),
+                (
+                    "tree",
+                    Value::text(format!(
+                        r#"{{"node":"column","children":[{}]}}"#,
+                        pictures.join(",")
+                    )),
+                ),
+            ]),
+        );
+    };
+    let drafted = |run: &mut dyn FnMut(&str, Value) -> Value| {
+        field(&run("shell.read", none()), "shell")
+            .and_then(|shell| field(shell, "prompt"))
+            .and_then(|prompt| field(prompt, "draft"))
+            .cloned()
+    };
+    galleried(&mut run, 0);
+    // The form's button gone: the gallery holds no control, and a picture
+    // not yet answered, or refused, takes no room.
+    printed.until("the gallery drawn", |line| {
+        says(line, "shown=1") && pressable(line).is_empty()
+    });
+    let typed = Instant::now();
+    display.press(&[KEY_P]).expect("a letter typed");
+    while drafted(&mut run) != Some(Value::text("p")) {
+        assert!(
+            typed.elapsed() < LET_THROUGH,
+            "a letter typed while a gallery's pictures were read reached the state no sooner              than {LET_THROUGH:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    run("prompt.set", draft(""));
+    galleried(&mut run, PICTURES);
+    let calling = Instant::now();
+    let gallery_call = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
+    let asked_meanwhile = printed.until(
+        "the question for a call held while a gallery's pictures were read",
+        |line| shows(line, "question"),
+    );
+    assert!(
+        calling.elapsed() < LET_THROUGH,
+        "a call held while a gallery's pictures were read was asked no sooner than          {LET_THROUGH:?}: {asked_meanwhile}"
+    );
+    std::thread::sleep(stands());
+    display.press(&[Display::ESCAPE]).expect("Escape declines");
+    assert!(
+        gallery_call.join().expect("the CLI ended").exit != Exit::Success,
+        "a call declined ran"
+    );
+    printed.until("the question taken away", answered);
 
     // **The daemon killed**: the window says so on its alert line, and stays.
     let stops_it = Restored {

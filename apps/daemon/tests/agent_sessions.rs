@@ -765,18 +765,22 @@ async fn a_session_asks_for_its_tools_and_dispatches_and_for_nothing_else_and_st
     )
     .await;
     let Answer::Changed {
-        revision: 1,
+        revision,
         state: Some(state),
     } = watched
     else {
         panic!("the person's watch was answered {watched:?}");
     };
     let held = state.into_object().expect("one object");
+    // The state, and the count of the units the person's setup closed — MCP
+    // switched on, the agent made and granted — each taken in as a revision
+    // of its own; nothing a session said.
     assert_eq!(
         held.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["shell"],
+        ["shell", "steps"],
         "a session's display was held"
     );
+    assert_eq!(revision, 2, "{held:?}");
     let draft = held
         .get("shell")
         .cloned()

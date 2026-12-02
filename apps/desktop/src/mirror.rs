@@ -856,9 +856,10 @@ impl Shell {
 /// held, or refused with a code and a sentence; `keys`, how many times a
 /// shortcut setting wrote the keybinding configuration, a whole number above
 /// zero read by [`watched_keys`]; `confirmations`, the serials of the calls
-/// the kernel holds for the person's confirmation, read by [`held_in`]; and
+/// the kernel holds for the person's confirmation, read by [`held_in`];
 /// `surfaces`, how many times what the surfaces show has moved, read by
-/// [`surfaces_in`] — and no other field.
+/// [`surfaces_in`]; and `steps`, how many units of work have closed, read by
+/// [`steps_in`] — and no other field.
 ///
 /// # Errors
 ///
@@ -870,7 +871,10 @@ pub fn watched_shell(value: &Value) -> Result<Option<Shell>, Unread> {
         serials(held)?;
     }
     if let Some(count) = top.optional("surfaces") {
-        moves_counted(count)?;
+        moves_counted(count, SURFACES_MOVED)?;
+    }
+    if let Some(count) = top.optional("steps") {
+        moves_counted(count, UNITS_CLOSED)?;
     }
     if let Some(display) = top.optional("display") {
         let Value::Object(variables) = display else {
@@ -977,17 +981,44 @@ pub fn held_in(value: &Value) -> Result<Vec<u64>, Unread> {
     }
 }
 
-/// The count `count` is: a whole number above zero — a daemon writes none
-/// until something a surface shows has moved.
-fn moves_counted(count: &Value) -> Result<u64, Unread> {
+/// What a watch counts the moves of what the surfaces show as, in what it
+/// refuses.
+const SURFACES_MOVED: &str = "how many times the surfaces moved";
+
+/// What a watch counts the units of work closed as, in what it refuses.
+const UNITS_CLOSED: &str = "how many units closed";
+
+/// The count `count` is, of `what` — [`SURFACES_MOVED`] or [`UNITS_CLOSED`]:
+/// a whole number above zero, since a daemon writes none until something a
+/// surface shows has moved, or a unit has closed.
+fn moves_counted(count: &Value, what: &str) -> Result<u64, Unread> {
     match count {
-        Value::Integer(count) if *count > 0 => u64::try_from(*count)
-            .map_err(|_| Unread("how many times the surfaces moved is not a count".to_owned())),
-        _ => Err(Unread(
-            "how many times the surfaces moved, as a watch answered it, is not a whole number \
-             above zero"
-                .to_owned(),
-        )),
+        Value::Integer(count) if *count > 0 => {
+            u64::try_from(*count).map_err(|_| Unread(format!("{what} is not a count")))
+        }
+        _ => Err(Unread(format!(
+            "{what}, as a watch answered it, is not a whole number above zero"
+        ))),
+    }
+}
+
+/// How many units of work have closed, as the object a watch is answered with
+/// counts it under `steps`; none where it holds no such field, which a daemon
+/// writes only once one closed. **Compared only for being another count**, as
+/// [`surfaces_in`]'s is: a window showing a person's steps or agents reads
+/// them again when it moves, since a step made anywhere — the CLI, an agent's
+/// session, a plugin's timer — may have moved what they show.
+///
+/// # Errors
+///
+/// [`Unread`] for a count of another shape.
+pub fn steps_in(value: &Value) -> Result<Option<u64>, Unread> {
+    match value {
+        Value::Object(fields) => fields
+            .get("steps")
+            .map(|count| moves_counted(count, UNITS_CLOSED))
+            .transpose(),
+        _ => Ok(None),
     }
 }
 
@@ -1002,7 +1033,10 @@ fn moves_counted(count: &Value) -> Result<u64, Unread> {
 /// [`Unread`] for a count of another shape.
 pub fn surfaces_in(value: &Value) -> Result<Option<u64>, Unread> {
     match value {
-        Value::Object(fields) => fields.get("surfaces").map(moves_counted).transpose(),
+        Value::Object(fields) => fields
+            .get("surfaces")
+            .map(|count| moves_counted(count, SURFACES_MOVED))
+            .transpose(),
         _ => Ok(None),
     }
 }
@@ -1229,6 +1263,8 @@ pub struct Mirror {
     /// How many times what the surfaces show had moved at that revision,
     /// once one had.
     surfaces: Option<u64>,
+    /// How many units of work had closed at that revision, once one had.
+    steps: Option<u64>,
     /// The facts said, each by what it is about, with where it is.
     said: BTreeMap<About, (Fact, Stage)>,
     /// How many times the daemon said the keybinding configuration was
@@ -1283,6 +1319,15 @@ impl Mirror {
         self.surfaces
     }
 
+    /// How many units of work had closed, as the last watch answered it;
+    /// none before one closed, or since a daemon was reached anew. A window
+    /// reads the pages it shows again whenever this is another count
+    /// ([`steps_in`]).
+    #[must_use]
+    pub const fn steps(&self) -> Option<u64> {
+        self.steps
+    }
+
     /// Takes what a watch answered.
     ///
     /// An answer holding a state replaces the one held — once it is read, as
@@ -1302,6 +1347,7 @@ impl Mirror {
         let shell = watched_shell(&state)?;
         self.held = held_in(&state)?;
         self.surfaces = surfaces_in(&state)?;
+        self.steps = steps_in(&state)?;
         self.keys = watched_keys(&state);
         self.revision = Some(changed.revision);
         if let Some(shell) = shell {
@@ -1382,6 +1428,7 @@ impl Mirror {
         self.revision = None;
         self.held.clear();
         self.surfaces = None;
+        self.steps = None;
         self.said.clear();
         self.flying = false;
     }
@@ -2086,8 +2133,9 @@ pub(crate) mod tests {
     /// The object a watch is answered with holds the interface's state as
     /// its `shell`, beside the graphical environment a connection announced,
     /// what came of asking for the Leader, the count of the keybinding
-    /// configuration's writes, the calls held and the count of what the
-    /// surfaces show moved, each read strictly and optional; an object holding
+    /// configuration's writes, the calls held, the count of what the
+    /// surfaces show moved and the count of the units closed, each read
+    /// strictly and optional; an object holding
     /// no state keeps the one held, and one holding anything else is refused
     /// whole — as the daemon writes it (`Watched::state` in
     /// `apps/daemon/src/server.rs`).
@@ -2119,6 +2167,7 @@ pub(crate) mod tests {
                     Value::Array(vec![Value::Integer(3), Value::Integer(5)]),
                 ),
                 ("surfaces", Value::Integer(4)),
+                ("steps", Value::Integer(6)),
             ]);
             assert_eq!(
                 super::watched_shell(&answered),
@@ -2128,9 +2177,10 @@ pub(crate) mod tests {
                 (
                     super::watched_keys(&answered),
                     super::held_in(&answered),
-                    super::surfaces_in(&answered)
+                    super::surfaces_in(&answered),
+                    super::steps_in(&answered)
                 ),
-                (2, Ok(vec![3, 5]), Ok(Some(4)))
+                (2, Ok(vec![3, 5]), Ok(Some(4)), Ok(Some(6)))
             );
         }
         assert_eq!(
@@ -2476,6 +2526,52 @@ pub(crate) mod tests {
         );
         mirror.reconnected();
         assert_eq!(mirror.surfaces(), None, "another daemon counts its own");
+    }
+
+    /// How many units of work have closed is read beside the state, a whole
+    /// number above zero and nothing else, and forgotten with a daemon.
+    #[test]
+    fn the_units_closed_are_counted_beside_the_state() {
+        let counted = |count: Value| Value::object([("shell", first_run()), ("steps", count)]);
+        assert_eq!(super::steps_in(&counted(Value::Integer(3))), Ok(Some(3)));
+        assert_eq!(
+            super::steps_in(&Value::object([("shell", first_run())])),
+            Ok(None)
+        );
+        assert_eq!(
+            super::watched_shell(&counted(Value::Integer(3))),
+            Ok(Some(read(&first_run())))
+        );
+        for refused in [
+            Value::Integer(0),
+            Value::Integer(-1),
+            Value::text("3"),
+            Value::Null,
+        ] {
+            let answered = counted(refused);
+            assert!(super::steps_in(&answered).is_err(), "{answered:?}");
+            assert!(super::watched_shell(&answered).is_err(), "{answered:?}");
+        }
+        let mut mirror = Mirror::new();
+        assert_eq!(mirror.steps(), None);
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(counted(Value::Integer(4))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(4));
+        mirror.watched(changed(1, None)).expect("unchanged");
+        assert_eq!(mirror.steps(), Some(4), "a wait that moved nothing");
+        mirror
+            .watched(Changed {
+                revision: 2,
+                state: Some(counted(Value::Integer(1))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(1), "another count, not a larger one");
+        mirror.reconnected();
+        assert_eq!(mirror.steps(), None, "another daemon counts its own");
     }
 
     /// One note tells one fact of each name, and none is told while a note
