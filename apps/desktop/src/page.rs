@@ -106,6 +106,15 @@ pub const LOADED: &str = "loaded";
 /// hidden and ready, at this word or at a bound — never before it, which is
 /// when a show was measured waiting half a second on the hosted macOS
 /// runner (`NOCTUA.md §12.10`).
+///
+/// **Each face is waited for by its own load, the page laid out first** so
+/// the faces its text uses are in the document's set and asked for. Waited
+/// for by the set's `ready`, the word came 40 to 83 ms after the window was
+/// drawn out of sight in 13 of the 40 reopenings after a crash of the two
+/// CI runs of 81590e0 on the hosted macOS runner, against 615 ms to 1.48 s
+/// in the other 27, and 11 of those 13 shows waited for the first drawing,
+/// at 310 ms to 1.13 s: the set said it was ready before its faces had
+/// settled, which of them still loading then not measured.
 pub const DREW: &str = "drew";
 
 /// The word the document's script says the page's scale with: how many
@@ -652,7 +661,12 @@ pub const SCRIPT: &str = r"(() => {
       }
     },
     shown() { since = performance.now(); },
-    unseen() { document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew')))); },
+    unseen() {
+      document.documentElement.getBoundingClientRect();
+      const faces = [];
+      document.fonts.forEach((face) => { faces.push(face.load()); });
+      Promise.allSettled(faces).then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew'))));
+    },
     root(lang, mode) {
       document.documentElement.setAttribute('lang', lang);
       document.documentElement.setAttribute('data-theme', mode);
@@ -1271,17 +1285,28 @@ pub(crate) mod tests {
         );
     }
 
-    /// Asked while its window is drawn out of sight, the script says it drew
-    /// a frame there once every face it asked for settled — failed, as each
-    /// does while none is served — two animation frames on, the first of them
-    /// drawn by then, and says it in the word the window reads.
+    /// Asked while its window is drawn out of sight, the script says it drew a
+    /// frame there once every face of the document's set settled.
+    ///
+    /// Each face is waited for by its own load, never by the set's `ready`,
+    /// once the page is laid out, so the faces its text uses are in the set
+    /// and asked for; each fails, as it does while none is served, and the
+    /// script says so two animation frames on, the first of them drawn by
+    /// then, in the word the window reads.
     #[test]
     fn the_script_says_it_drew_out_of_sight_once_every_face_settled() {
         let asked = format!(
-            "unseen() {{ document.fonts.ready.then(() => requestAnimationFrame(() => \
-             requestAnimationFrame(() => say('{DREW}')))); }},"
+            "unseen() {{\n      document.documentElement.getBoundingClientRect();\n      \
+             const faces = [];\n      \
+             document.fonts.forEach((face) => {{ faces.push(face.load()); }});\n      \
+             Promise.allSettled(faces).then(() => requestAnimationFrame(() => \
+             requestAnimationFrame(() => say('{DREW}'))));\n    }},"
         );
         assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
+        assert!(
+            !SCRIPT.contains("fonts.ready"),
+            "the set's `ready` is waited for"
+        );
         assert_eq!(DREW, "drew");
     }
 

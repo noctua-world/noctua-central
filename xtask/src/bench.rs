@@ -280,13 +280,15 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, eight a system, of 2d0a333, 2f4973f,
-/// 9bf24ef and 3ac3345 — with no root in the code found**; a target with a
-/// root found is fixed and judged, never written, as the reopening after a
-/// crash on macOS is; a target that held in every run is never written; a
-/// hosted run that misses a target not written reopens the table; and no
-/// target's number is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 9] = [
+/// gate — every one so far read, ten a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345 and 81590e0 — with no root in the code found**; a
+/// target with a root found is fixed and judged, never written, as the
+/// reopening after a crash on macOS is, missed again in the runs of 81590e0
+/// with a second root found; a target that held in every run is never
+/// written; a hosted run that misses a target not written reopens the
+/// table, as the registries step on Windows did there; and no target's
+/// number is another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
@@ -340,6 +342,12 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 9] = [
         scenario: "filter",
         statistic: Statistic::P95,
         measured: "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "registries",
+        statistic: Statistic::P95,
+        measured: "16.1 ms in the push run of 81590e0 and 11.9 (held) in its pull request's, and 11.7 to 14.8 (held) in the eight CI runs before them; the slow steps of that run spread through it, 8.3 to 22.6 ms against 10.6 at the median, on a machine whose shows took 54.0 ms at the median against 34.1 in the other run of that commit",
     },
 ];
 

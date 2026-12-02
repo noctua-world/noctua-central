@@ -11602,7 +11602,7 @@ fn the_sentences_after(text: &str, needle: &str, field: &str) -> Vec<String> {
 /// `// **The forty-one` line followed by four beginning `is`, `one`, `put` and
 /// `the`. Prose above the rows is not reordered.
 #[cfg(test)]
-const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 839] = [
+const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 840] = [
     // The workflows' bounds: their remedies, the release job's steps as
     // `THE_RELEASE_STEPS` writes them, the environment and the line that hands
     // the token on, a step's words when it is missing, and the clean line.
@@ -12468,6 +12468,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 839] = [
     "11.0 (held), 17.0, 17.0 and 14.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
     "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
+    "16.1 ms in the push run of 81590e0 and 11.9 (held) in its pull request's, and 11.7 to 14.8 (held) in the eight CI runs before them; the slow steps of that run spread through it, 8.3 to 22.6 ms against 10.6 at the median, on a machine whose shows took 54.0 ms at the median against 34.1 in the other run of that commit",
     // The second lint's label, said `ok` or failed by `workspace` as each
     // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
     "lints of what links no webview",
@@ -26533,7 +26534,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27150;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27152;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26552,7 +26553,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9181;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9180;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26569,7 +26570,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3150;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3149;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26603,7 +26604,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35784;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35786;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26657,7 +26658,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1181 of 35,784 are accepted by the first-line
+    /// rules the gates apply: **1181 of 35,786 are accepted by the first-line
     /// rule alone, and 886 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26690,7 +26691,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3150 of
+    /// this tree offers, **3149 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -29318,7 +29319,7 @@ mod the_frozen_path_rule {
     /// compiles — and not a queue of gaps. What it is not is the verdict census
     /// beside it, which knows *where* a verdict is said; a sentence belongs
     /// there when a reader of the code could not tell the two apart.
-    const THE_REST_IT_SAYS: usize = 839;
+    const THE_REST_IT_SAYS: usize = 840;
 
     /// The `{` that opens the block a byte offset sits in.
     ///
@@ -39304,7 +39305,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4048] = [
+    static OPERATORS: [(&str, &str, &str); 4049] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54137,6 +54138,11 @@ Options:
             "desktop_page",
             "SCRIPT",
             "a window drawn out of sight is said drawn once its faces settled",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a window drawn out of sight is laid out before its faces are asked",
         ),
         (
             "desktop_page",
