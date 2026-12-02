@@ -47,6 +47,16 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.agents.column.label` | Label | Rótulo |
 
+## `agents.expired`
+
+The page of the person's agents, in the table's column of what each agent is granted, for a grant whose time is up and that was not ended, named by its feature.
+
+Parameters: `{feature}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.expired` | {feature} (expired) | {feature} (prazo vencido) |
+
 ## `agents.field.budget`
 
 The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number.

@@ -6433,10 +6433,16 @@ rather than anything decided for the project, and each is a maintainer's to reop
   (`steps_moved` in `apps/desktop/src/host.rs`) — so a store setting set from elsewhere —
   MCP's, by the CLI — shows on its open page at once, **and so do the page of the person's
   steps and the page of their agents**, which a step or an agent made from the CLI, an
-  agent's session or a plugin's timer moves; the agents page is read again too once the
-  earliest grant it lists has expired (`Kept::due`, the grant's `valid_until` read back by
-  `moment_ms`), since `agents.list` answers live grants alone and no unit closes as one
-  expires — both held in a real window by `the_window_draws_its_pages.rs`. The live log is this machine's own ring, read again from where its last answer
+  agent's session or a plugin's timer moves — both held in a real window by
+  `the_window_draws_its_pages.rs`. **A grant the agents page lists passing its
+  `valid_until` reads nothing**: `agents.list` answers every grant not ended, its time up
+  or not, and no unit closes as one expires, so a read asked then answers what is held,
+  and one asked for a moment already past was asked again each time it answered, once a
+  second for as long as the page was in front. The window draws the page again at that
+  moment instead, the grant then said as expired (`Kept::lapsed`, `agents_of`, the
+  `valid_until` read back by `moment_ms`), and only a moment still ahead comes due
+  (`holds_until`) — held by `a_grant_that_lapses_draws_its_page_again_and_reads_nothing` and
+  `a_grant_at_or_past_its_time_is_drawn_as_expired`. The live log is this machine's own ring, read again from where its last answer
   ended every `FOLLOWS_EVERY` while its page shows, and from there too once a command the
   window ran makes it stale — never from its start again while it holds lines, which drew
   each line once more — each read journaled; the central log

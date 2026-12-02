@@ -4986,6 +4986,10 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ("interface.agents.column.granted", ["Granted", "Concedido"]),
     ("interface.agents.column.label", ["Label", "Rótulo"]),
     (
+        "interface.agents.expired",
+        ["{feature} (expired)", "{feature} (prazo vencido)"],
+    ),
+    (
         "interface.agents.field.budget",
         ["Budget, a whole number", "Orçamento, um número inteiro"],
     ),
@@ -6202,6 +6206,7 @@ pub const KEYS: &[&str] = &[
     "interface.agents.column.budget",
     "interface.agents.column.granted",
     "interface.agents.column.label",
+    "interface.agents.expired",
     "interface.agents.field.budget",
     "interface.agents.field.feature",
     "interface.agents.field.label",

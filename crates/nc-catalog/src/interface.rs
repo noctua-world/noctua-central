@@ -20,6 +20,8 @@ pub enum Text {
     AgentsColumnGranted,
     /// The text `agents.column.label`.
     AgentsColumnLabel,
+    /// The text `agents.expired`.
+    AgentsExpired,
     /// The text `agents.field.budget`.
     AgentsFieldBudget,
     /// The text `agents.field.feature`.
@@ -221,6 +223,7 @@ impl Text {
         Self::AgentsColumnBudget,
         Self::AgentsColumnGranted,
         Self::AgentsColumnLabel,
+        Self::AgentsExpired,
         Self::AgentsFieldBudget,
         Self::AgentsFieldFeature,
         Self::AgentsFieldLabel,
@@ -327,6 +330,7 @@ impl Text {
             Self::AgentsColumnBudget => "agents.column.budget",
             Self::AgentsColumnGranted => "agents.column.granted",
             Self::AgentsColumnLabel => "agents.column.label",
+            Self::AgentsExpired => "agents.expired",
             Self::AgentsFieldBudget => "agents.field.budget",
             Self::AgentsFieldFeature => "agents.field.feature",
             Self::AgentsFieldLabel => "agents.field.label",
@@ -434,6 +438,7 @@ impl Text {
             Self::AgentsColumnBudget => "interface.agents.column.budget",
             Self::AgentsColumnGranted => "interface.agents.column.granted",
             Self::AgentsColumnLabel => "interface.agents.column.label",
+            Self::AgentsExpired => "interface.agents.expired",
             Self::AgentsFieldBudget => "interface.agents.field.budget",
             Self::AgentsFieldFeature => "interface.agents.field.feature",
             Self::AgentsFieldLabel => "interface.agents.field.label",
@@ -543,6 +548,7 @@ impl Text {
             Self::AgentsColumnBudget => &[],
             Self::AgentsColumnGranted => &[],
             Self::AgentsColumnLabel => &[],
+            Self::AgentsExpired => &["feature"],
             Self::AgentsFieldBudget => &[],
             Self::AgentsFieldFeature => &[],
             Self::AgentsFieldLabel => &[],
@@ -657,6 +663,9 @@ impl Text {
             }
             Self::AgentsColumnLabel => {
                 "The page of the person's agents, as the head of the table's column of each agent's label."
+            }
+            Self::AgentsExpired => {
+                "The page of the person's agents, in the table's column of what each agent is granted, for a grant whose time is up and that was not ended, named by its feature."
             }
             Self::AgentsFieldBudget => {
                 "The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number."

@@ -52,7 +52,9 @@
 //!
 //! **The page of the person's agents** (`NOCTUA.md §12.15`, Stage 15's
 //! hand-off): `agents.list` as a table, every agent a row naming its label,
-//! its identifier, its budget and what it is granted, with a control that
+//! its identifier, its budget and what it is granted — a grant past its
+//! `valid_until` said as expired, drawn so the moment it passes it, with
+//! nothing read again ([`Kept::lapsed`]) — with a control that
 //! revokes it — `agents.revoke` with no feature, ending every grant it holds —
 //! and one that begins the flow granting it a feature, and a control that
 //! begins the flow making an agent. **Each flow is the design system's
@@ -823,10 +825,12 @@ pub fn followed(kept: Option<&Value>, answer: Value) -> Value {
 /// the keys in force were written, the interface's settings moved or a unit
 /// of work closed anywhere — a step made from the CLI, an agent's session or
 /// a plugin's timer, an agent made or ended elsewhere ([`Kept::stale`]) —
-/// once what its answer holds stops holding, a grant's `valid_until` passed
-/// ([`Kept::due`]), and, for a followed read, every [`FOLLOWS_EVERY`] from
-/// where its last answer ended — one in flight at a time, so a page never
-/// asks faster than its daemon answers.
+/// and, for a followed read, every [`FOLLOWS_EVERY`] from where its last
+/// answer ended — one in flight at a time, so a page never asks faster than
+/// its daemon answers. **A grant it lists passing its `valid_until` asks
+/// nothing**: `agents.list` answers a grant until it is ended, its time up or
+/// not, so what moves then is what its page draws, drawn again at that moment
+/// ([`Kept::lapsed`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Kept {
     /// The page whose read this is.
@@ -852,10 +856,11 @@ pub struct Kept {
     /// The command the last task of a flow the page went into ran, until it
     /// has ended ([`Kept::finishing`]).
     finishing: Option<String>,
-    /// When what its answer holds stops holding: the earliest moment it
-    /// names a grant live until ([`holds_until`]), as this machine's clock
-    /// read it when the answer came.
-    expires: Option<std::time::Instant>,
+    /// When what its page draws next changes with the clock alone: the
+    /// earliest moment a grant its answer lists, still live when it was last
+    /// drawn, passes its `valid_until` ([`holds_until`]), on this machine's
+    /// monotonic clock ([`Kept::lapses`]).
+    lapses: Option<std::time::Instant>,
 }
 
 /// A chord a key capture recorded that the kernel refused: drawn on the
@@ -886,18 +891,43 @@ impl Kept {
         self.stale = true;
     }
 
-    /// When it is to be read again because what its answer holds stops
-    /// holding — a grant it lists past its `valid_until`, which `agents.list`
-    /// answers only while it is live: the moment it expires, and never
-    /// sooner than [`FOLLOWS_EVERY`] after it was last asked, so a kernel's
-    /// clock a moment behind this machine's is asked again once a second and
-    /// no oftener; nothing while a read is in flight or none expires.
+    /// When its page is to be drawn again with no read: the moment the
+    /// earliest grant its answer lists, still live when the page was last
+    /// drawn, passes its `valid_until`, from which its page draws that grant
+    /// as expired ([`agents_of`]); none where its answer lists no grant still
+    /// live.
     #[must_use]
-    pub fn due(&self) -> Option<std::time::Instant> {
-        self.expires.filter(|_| !self.waiting).map(|expires| {
-            self.asked
-                .map_or(expires, |asked| expires.max(asked + FOLLOWS_EVERY))
-        })
+    pub const fn lapses(&self) -> Option<std::time::Instant> {
+        self.lapses
+    }
+
+    /// Whether its page is to be drawn again at `now`, which the wall clock
+    /// reads as `now_ms`, because a grant its answer lists has passed its
+    /// `valid_until` since the page was last drawn ([`Kept::lapses`]) — the
+    /// next such moment then held, among the grants still live at `now_ms`
+    /// alone. **Nothing is read again for it**: `agents.list` answers a grant
+    /// until it is ended, its time up or not, so a read asked as a grant
+    /// lapses answers what is held, and one asked while a grant held is past
+    /// its time would be asked again each time it answered, for as long as
+    /// its page is in front, each a dispatch the journal records.
+    pub fn lapsed(&mut self, now_ms: u64, now: std::time::Instant) -> bool {
+        if self.lapses.is_none_or(|lapses| now < lapses) {
+            return false;
+        }
+        self.lapses = self.lapse_after(now_ms, now);
+        true
+    }
+
+    /// When the earliest grant its answer lists still live at `now_ms` — the
+    /// moment `now` on this machine's monotonic clock — passes its
+    /// `valid_until`; none where it lists none, or one this machine's clock
+    /// cannot reach.
+    fn lapse_after(&self, now_ms: u64, now: std::time::Instant) -> Option<std::time::Instant> {
+        match &self.answer {
+            Some(Answer::Answered(value)) => holds_until(value, now_ms)
+                .and_then(|until| now.checked_add(Duration::from_millis(until - now_ms))),
+            _ => None,
+        }
     }
 
     /// The chord a key capture recorded that the kernel refused last, while
@@ -1019,8 +1049,7 @@ impl Kept {
                 && self
                     .asked
                     .is_some_and(|asked| now.duration_since(asked) >= FOLLOWS_EVERY);
-            let expired = self.due().is_some_and(|due| now >= due);
-            if self.waiting || !(self.stale || self.asked.is_none() || followed_due || expired) {
+            if self.waiting || !(self.stale || self.asked.is_none() || followed_due) {
                 return None;
             }
         }
@@ -1062,36 +1091,32 @@ impl Kept {
             }
             (answer, _) => answer,
         });
-        self.expires = match &self.answer {
-            Some(Answer::Answered(value)) => holds_until(value).map(|until| {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .and_then(|since| u64::try_from(since.as_millis()).ok())
-                    .unwrap_or(0);
-                std::time::Instant::now() + Duration::from_millis(until.saturating_sub(now))
-            }),
-            _ => None,
-        };
+        self.lapses = self.lapse_after(crate::host::now_ms(), std::time::Instant::now());
         true
     }
 }
 
-/// The earliest moment `answer` names a grant live until — every
-/// `valid_until` it holds, at any depth, read as `nc_authz::datetime` writes
-/// one ([`moment_ms`]) — in milliseconds since the Unix epoch; none where it
-/// names none.
+/// The earliest moment after `now_ms` that `answer` names a grant live until
+/// — every `valid_until` it holds, at any depth, read as `nc_authz::datetime`
+/// writes one ([`moment_ms`]) — in milliseconds since the Unix epoch; none
+/// where it names none still ahead, **a moment already past counting for
+/// nothing**, so a grant held past its time never comes due again.
 #[must_use]
-pub fn holds_until(answer: &Value) -> Option<u64> {
+pub fn holds_until(answer: &Value, now_ms: u64) -> Option<u64> {
     match answer {
         Value::Object(fields) => fields
             .iter()
             .filter_map(|(name, value)| match (name.as_str(), value) {
-                ("valid_until", Value::Text(moment)) => moment_ms(moment),
-                (_, value) => holds_until(value),
+                ("valid_until", Value::Text(moment)) => {
+                    moment_ms(moment).filter(|until| *until > now_ms)
+                }
+                (_, value) => holds_until(value, now_ms),
             })
             .min(),
-        Value::Array(values) => values.iter().filter_map(holds_until).min(),
+        Value::Array(values) => values
+            .iter()
+            .filter_map(|value| holds_until(value, now_ms))
+            .min(),
         _ => None,
     }
 }
@@ -1999,14 +2024,18 @@ fn agents_row(chosen: Option<&str>, commands: &Commands, locale: Locale) -> Opti
 
 /// The page of the person's agents: what `agents.list` came to, `listed`,
 /// and the flow it went into, `within`, standing where `flow` says, over the
-/// commands `commands` the registry holds, in `locale`.
+/// commands `commands` the registry holds, in `locale` — **a grant past its
+/// `valid_until` as the wall clock reads now drawn as expired**
+/// ([`agents_of`]), which is why the window draws the page again the moment
+/// one passes it ([`Kept::lapsed`]).
 fn agents_shown(
     (within, flow): (Option<&str>, Option<&crate::mirror::Flow>),
     listed: Option<Result<Value, String>>,
     commands: &Commands,
     locale: Locale,
 ) -> Shows {
-    let listed = listed.map(|read| read.map(|value| agents_of(&value)));
+    let now_ms = crate::host::now_ms();
+    let listed = listed.map(|read| read.map(|value| agents_of(&value, now_ms)));
     let known = match &listed {
         Some(Ok(agents)) => agents.as_slice(),
         _ => &[],
@@ -2031,15 +2060,28 @@ pub struct Agent {
     pub label: String,
     /// Its budget, as written.
     pub budget: String,
-    /// Every feature it holds a grant on, in the order listed.
-    pub granted: Vec<String>,
+    /// Every grant it holds, in the order listed.
+    pub granted: Vec<Granted>,
 }
 
-/// Every agent `agents.list`'s answer, `value`, lists, in its order; an
-/// agent whose identifier is no word is left out, since nothing could name it
-/// back.
+/// A grant an agent holds, as the page of the person's agents lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Granted {
+    /// The feature it is on.
+    pub feature: String,
+    /// Whether its `valid_until` had passed when the page was drawn: **drawn
+    /// as expired**, since `agents.list` answers a grant until it is ended,
+    /// its time up or not, and a grant past its time lets the agent do
+    /// nothing.
+    pub expired: bool,
+}
+
+/// Every agent `agents.list`'s answer, `value`, lists, in its order, each
+/// grant it holds expired where its `valid_until` ([`moment_ms`]) is at or
+/// before `now_ms`, in milliseconds since the Unix epoch; an agent whose
+/// identifier is no word is left out, since nothing could name it back.
 #[must_use]
-pub fn agents_of(value: &Value) -> Vec<Agent> {
+pub fn agents_of(value: &Value, now_ms: u64) -> Vec<Agent> {
     let Some(Value::Array(agents)) = field(value, "agents") else {
         return Vec::new();
     };
@@ -2053,7 +2095,14 @@ pub fn agents_of(value: &Value) -> Vec<Agent> {
                 granted: match field(agent, "grants") {
                     Some(Value::Array(grants)) => grants
                         .iter()
-                        .map(|grant| text_of(field(grant, "feature")))
+                        .map(|grant| Granted {
+                            feature: text_of(field(grant, "feature")),
+                            expired: matches!(
+                                field(grant, "valid_until"),
+                                Some(Value::Text(until)) if moment_ms(until)
+                                    .is_some_and(|until| until <= now_ms)
+                            ),
+                        })
                         .collect(),
                     _ => Vec::new(),
                 },
@@ -3727,12 +3776,29 @@ fn Showing(place: Place, page: u64, locale: Locale, empty: String, shows: Shows)
     }
 }
 
+/// What an agent is granted, `granted`, as its row says it in `locale`: each
+/// feature in the order listed, one whose grant is past its time said as
+/// expired.
+fn granted_said(granted: &[Granted], locale: Locale) -> String {
+    granted
+        .iter()
+        .map(|one| {
+            if one.expired {
+                crate::text::said_with(Text::AgentsExpired, locale, &[("feature", &one.feature)])
+            } else {
+                one.feature.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The person's agents, as `agents.list` answered them: the control that
 /// begins the flow making one, then a table of every agent — its label, its
-/// identifier, its budget and the features it is granted — each row ending
-/// in the control that begins the flow granting it a feature and the one
-/// that revokes it, each named by the agent's label; the refusal where the
-/// read was refused.
+/// identifier, its budget and the features it is granted, one past its time
+/// said as expired ([`granted_said`]) — each row ending in the control that
+/// begins the flow granting it a feature and the one that revokes it, each
+/// named by the agent's label; the refusal where the read was refused.
 #[component]
 fn Agents(place: Place, locale: Locale, listed: Option<Result<Vec<Agent>, String>>) -> Element {
     let make = title_of("agents.create", locale);
@@ -3779,7 +3845,7 @@ fn Agents(place: Place, locale: Locale, listed: Option<Result<Vec<Agent>, String
                                 TableCell { "{agent.label}" }
                                 TableCell { Code { "{agent.agent}" } }
                                 TableCell { "{agent.budget}" }
-                                TableCell { {agent.granted.join(", ")} }
+                                TableCell { {granted_said(&agent.granted, locale)} }
                                 TableCell {
                                     div { class: "flex flex-row flex-wrap gap-2",
                                         Button {
@@ -6959,8 +7025,34 @@ pub(crate) mod tests {
     }
 
     /// What `agents.list` answers for two agents, the first granted the
-    /// interface.
-    const TWO_AGENTS: &str = r#"{"agents":[{"agent":"agaaaaaaaaaa","budget":10,"grants":[{"feature":"interface","grant":"g1","reason":"r","valid_from":"2026-01-01T00:00:00Z","valid_until":"2026-01-02T00:00:00Z"}],"label":"Helper <one>"},{"agent":"agbbbbbbbbbb","budget":3,"grants":[],"label":"Second"}]}"#;
+    /// interface until [`LIVE`].
+    const TWO_AGENTS: &str = r#"{"agents":[{"agent":"agaaaaaaaaaa","budget":10,"grants":[{"feature":"interface","grant":"g1","reason":"r","valid_from":"2026-01-01T00:00:00Z","valid_until":"2999-01-02T00:00:00Z"}],"label":"Helper <one>"},{"agent":"agbbbbbbbbbb","budget":3,"grants":[],"label":"Second"}]}"#;
+
+    /// The moment [`TWO_AGENTS`]'s grant is live until, past any run.
+    const LIVE: &str = "2999-01-02T00:00:00Z";
+
+    /// A moment already past, as `nc_authz::datetime` writes one to the
+    /// second.
+    const PAST: &str = "2026-01-02T00:00:00Z";
+
+    /// The moment the first grant of [`two_live`] is live until, in
+    /// milliseconds since the Unix epoch.
+    const FIRST: u64 = 32_472_144_000_000;
+
+    /// The moment the second grant of [`two_live`] is live until.
+    const LAST: u64 = 32_503_593_600_000;
+
+    /// What `agents.list` answers for [`TWO_AGENTS`] with each granted a
+    /// feature live past any run: the first the interface until [`FIRST`],
+    /// the second naming until [`LAST`].
+    fn two_live() -> String {
+        TWO_AGENTS
+            .replace(
+                r#""grants":[]"#,
+                r#""grants":[{"feature":"naming","grant":"g2","reason":"r","valid_from":"2026-01-01T00:00:00Z","valid_until":"2999-12-31T00:00:00.000Z"}]"#,
+            )
+            .replace(LIVE, "2999-01-01T00:00:00.000Z")
+    }
 
     /// The page of the person's agents lists every agent `agents.list`
     /// answered, a table naming each agent's label, its identifier, its
@@ -7071,17 +7163,106 @@ pub(crate) mod tests {
         );
     }
 
-    /// A page is read again once a grant it lists has expired.
+    /// A grant that lapses draws its page again and reads nothing.
     ///
-    /// **`agents.list` answers a grant only while it is live**, so the page
-    /// of the person's agents is read again once the earliest `valid_until`
-    /// it names has passed — read as `nc_authz::datetime` writes a moment,
-    /// to the millisecond or to the second, and nothing else — though never
-    /// sooner than [`FOLLOWS_EVERY`] after it was last asked; an answer whose
-    /// grants outlive any run asks nothing, nor does one naming none; and no
-    /// read is due while one is in flight.
+    /// **`agents.list` answers a grant until it is ended, its time up or
+    /// not**, so the page of the person's agents is never read again for a
+    /// grant passing its `valid_until`: an answer holding a grant already
+    /// past asks nothing more, however long its page stays in front, where
+    /// asking again at a moment already past asked once a second for as
+    /// long; and a grant still live comes due once, at its `valid_until`, as
+    /// a draw ([`Kept::lapsed`]), the next one live then held, none after the
+    /// last, and nothing asked for any.
     #[test]
-    fn a_page_is_read_again_once_a_grant_it_lists_has_expired() {
+    fn a_grant_that_lapses_draws_its_page_again_and_reads_nothing() {
+        let Answer::Answered(past) = answered(&TWO_AGENTS.replace(LIVE, PAST)) else {
+            panic!("an answer");
+        };
+        assert_eq!(super::holds_until(&past, 0), Some(1_767_312_000_000));
+        assert_eq!(
+            super::holds_until(&past, 1_767_311_999_999),
+            Some(1_767_312_000_000)
+        );
+        assert_eq!(
+            super::holds_until(&past, 1_767_312_000_000),
+            None,
+            "a moment at or before now counts for nothing"
+        );
+        assert_eq!(
+            super::holds_until(&nc_canon::parse(r#"{"agents":[]}"#).expect("an answer"), 0),
+            None
+        );
+        let wanted = || {
+            Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new()),
+            ))
+        };
+        let now = Instant::now();
+        let step = FOLLOWS_EVERY + Duration::from_millis(5);
+        // A minute of turns a second apart, each read asked answered at once
+        // with what the daemon answered before, as `agents.list` does.
+        let asked_in_a_minute = |kept: &mut Kept| {
+            let held = kept.answer().cloned();
+            (1..=60_u32)
+                .filter(|turn| {
+                    let asked = kept.next(Some(4), wanted(), now + step * *turn).is_some();
+                    if asked {
+                        kept.answered(4, "agents.list", held.clone());
+                    }
+                    asked
+                })
+                .count()
+        };
+        // A grant already past: asked once, and nothing more for a minute of
+        // turns a second apart, nor any draw due.
+        let mut kept = Kept::default();
+        assert!(kept.next(Some(4), wanted(), now).is_some());
+        assert!(kept.answered(4, "agents.list", Some(Answer::Answered(past))));
+        assert_eq!(kept.lapses(), None, "a grant already past lapses no more");
+        let asked = asked_in_a_minute(&mut kept);
+        assert_eq!(
+            asked, 0,
+            "agents.list asked {asked} times in a minute of an answer that cannot change"
+        );
+        assert!(!kept.lapsed(crate::host::now_ms(), now + step * 60));
+        // Two grants still live: each lapses once, as a draw.
+        let mut kept = Kept::default();
+        assert!(kept.next(Some(4), wanted(), now).is_some());
+        assert!(kept.answered(4, "agents.list", Some(answered(&two_live()))));
+        let first = kept.lapses().expect("a grant still live lapses");
+        assert!(
+            !kept.lapsed(crate::host::now_ms(), Instant::now()),
+            "not yet"
+        );
+        assert!(
+            kept.lapsed(FIRST, first),
+            "the first grant lapsed, drawn again"
+        );
+        let second = kept.lapses().expect("the second grant still live");
+        assert_eq!(
+            second.duration_since(first),
+            Duration::from_millis(LAST - FIRST),
+            "the next moment held is the second grant's"
+        );
+        assert!(!kept.lapsed(FIRST, first), "drawn once for the first");
+        assert!(kept.lapsed(LAST, second), "the second grant lapsed");
+        assert_eq!(kept.lapses(), None, "none after the last");
+        assert!(!kept.lapsed(LAST, second + FOLLOWS_EVERY * 3_600));
+        assert_eq!(
+            asked_in_a_minute(&mut kept),
+            0,
+            "a grant lapsing asks nothing"
+        );
+    }
+
+    /// A moment is read as a grant's is written.
+    ///
+    /// **As `nc_authz::datetime` writes one**, RFC 3339 in UTC to the
+    /// millisecond or to the second, and nothing else: a leap day counted,
+    /// and a moment of any other shape read as none.
+    #[test]
+    fn a_moment_is_read_as_a_grants_is_written() {
         assert_eq!(super::moment_ms("1970-01-01T00:00:00.000Z"), Some(0));
         assert_eq!(
             super::moment_ms("2026-08-26T00:00:00.000Z"),
@@ -7109,47 +7290,56 @@ pub(crate) mod tests {
         ] {
             assert_eq!(super::moment_ms(other), None, "{other:?}");
         }
-        let listed = |until: &str| answered(&TWO_AGENTS.replace("2026-01-02T00:00:00Z", until));
-        let Answer::Answered(two) = answered(TWO_AGENTS) else {
+        assert_eq!(super::moment_ms("2999-01-01T00:00:00.000Z"), Some(FIRST));
+        assert_eq!(super::moment_ms("2999-12-31T00:00:00.000Z"), Some(LAST));
+    }
+
+    /// A grant at or past its time is drawn as expired.
+    ///
+    /// **The page of the person's agents draws what `agents.list` answers
+    /// against the wall clock**: a grant whose `valid_until` is at or before
+    /// now said as expired, in both locales, and one still live by its
+    /// feature alone.
+    #[test]
+    fn a_grant_at_or_past_its_time_is_drawn_as_expired() {
+        let Answer::Answered(value) = answered(&two_live()) else {
             panic!("an answer");
         };
-        assert_eq!(super::holds_until(&two), Some(1_767_312_000_000));
-        assert_eq!(
-            super::holds_until(&nc_canon::parse(r#"{"agents":[]}"#).expect("an answer")),
-            None
-        );
-        let wanted = || {
-            Some((
-                "agents.list".to_owned(),
-                Value::object(Vec::<(&str, Value)>::new()),
-            ))
+        let features = |now_ms: u64| {
+            super::agents_of(&value, now_ms)
+                .into_iter()
+                .flat_map(|agent| agent.granted)
+                .map(|granted| (granted.feature, granted.expired))
+                .collect::<Vec<_>>()
         };
-        let now = Instant::now();
-        let mut kept = Kept::default();
-        assert!(kept.next(Some(4), wanted(), now).is_some());
-        assert_eq!(kept.due(), None, "nothing is due while a read is in flight");
-        assert!(kept.answered(4, "agents.list", Some(listed("2026-01-02T00:00:00.000Z"))));
-        assert!(kept.due().is_some(), "a grant gone past");
+        let grant = |feature: &str, expired: bool| (feature.to_owned(), expired);
         assert_eq!(
-            kept.next(Some(4), wanted(), now),
-            None,
-            "never sooner than a second after it was asked"
+            features(FIRST - 1),
+            [grant("interface", false), grant("naming", false)]
         );
-        assert!(
-            kept.next(
-                Some(4),
-                wanted(),
-                now + FOLLOWS_EVERY + Duration::from_millis(10)
-            )
-            .is_some(),
-            "asked again once its grant expired"
+        assert_eq!(
+            features(FIRST),
+            [grant("interface", true), grant("naming", false)]
         );
-        assert!(kept.answered(4, "agents.list", Some(listed("2999-01-01T00:00:00.000Z"))));
-        assert!(
-            kept.next(Some(4), wanted(), now + FOLLOWS_EVERY * 100)
-                .is_none(),
-            "a grant live past any run asks nothing"
+        assert_eq!(
+            features(LAST),
+            [grant("interface", true), grant("naming", true)]
         );
+        let list = page(Kind::Settings, Some(AGENTS), &[]);
+        for (locale, expired) in [
+            (Locale::En, ">interface (expired)<"),
+            (Locale::PtBR, ">interface (prazo vencido)<"),
+        ] {
+            let written = markup(&shown(
+                &list,
+                Some(&answered(&TWO_AGENTS.replace(LIVE, PAST))),
+                locale,
+            ));
+            assert!(written.contains(expired), "{expired}: {written}");
+            let written = markup(&shown(&list, Some(&answered(TWO_AGENTS)), locale));
+            assert!(written.contains(">interface<"), "{written}");
+            assert!(!written.contains(expired), "{written}");
+        }
     }
 
     /// A flow's last task finished twice, back to back, runs its command

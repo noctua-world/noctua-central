@@ -505,6 +505,12 @@ params = []
 shown = "The page of the person's agents, as the head of the table's column of the features each agent is granted."
 
 [[text]]
+id = "agents.expired"
+text = "interface.agents.expired"
+params = ["feature"]
+shown = "The page of the person's agents, in the table's column of what each agent is granted, for a grant whose time is up and that was not ended, named by its feature."
+
+[[text]]
 id = "agents.grant-for"
 text = "interface.agents.grant-for"
 params = ["label"]

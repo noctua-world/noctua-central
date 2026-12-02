@@ -2643,8 +2643,9 @@ pub fn action_asks(action: Action, locale: nc_catalog::Locale) -> Ask {
 pub const LOOKS_EVERY: Duration = Duration::from_millis(250);
 
 /// The time now, in milliseconds since the Unix epoch, as the alert line's
-/// deadline is written; zero for a clock before it.
-fn now_ms() -> u64 {
+/// deadline and a grant's `valid_until` are written; zero for a clock before
+/// it.
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -4730,24 +4731,38 @@ impl Running<'_> {
 
     /// One turn of the event loop, and what the loop does next.
     ///
-    /// `event` taken, the alert line looked at and the pages read where the
-    /// window follows its daemon, or where what a page's answer holds stopped
-    /// holding (`crate::pages::Kept::due`); the loop then does as its
-    /// standing says, woken at the latest when a window drawn out of sight is
-    /// to be put away ([`Running::out_of_sight_until`]) or a page's read
-    /// comes due.
+    /// `event` taken, the alert line looked at, the pages read where the
+    /// window follows its daemon, and the window drawn again, reading
+    /// nothing, where a grant a page lists has passed its `valid_until`
+    /// (`crate::pages::Kept::lapsed`); the loop then does as its standing
+    /// says, woken at the latest when a window drawn out of sight is to be
+    /// put away ([`Running::out_of_sight_until`]) or a grant a page lists
+    /// lapses.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
         self.look(opened);
-        let expiring = self.pages.iter().filter_map(crate::pages::Kept::due).min();
-        if self.follows() || expiring.is_some_and(|due| Instant::now() >= due) {
+        if self.follows() {
             self.read_pages();
         }
-        let expiring = self.pages.iter().filter_map(crate::pages::Kept::due).min();
+        let (wall, now) = (now_ms(), Instant::now());
+        // Every page asked, none skipped once one lapsed.
+        let mut drawn_anew = false;
+        for kept in &mut self.pages {
+            drawn_anew |= kept.lapsed(wall, now);
+        }
+        if drawn_anew {
+            self.redraw(opened);
+            self.witness(opened);
+        }
+        let next_lapse = self
+            .pages
+            .iter()
+            .filter_map(crate::pages::Kept::lapses)
+            .min();
         let due = self
             .out_of_sight_until(opened)
             .into_iter()
-            .chain(expiring)
+            .chain(next_lapse)
             .min();
         woken_by(
             flow_of(self.standing, self.absence.is_some(), self.follows()),
