@@ -7882,8 +7882,13 @@ counting the runs read and naming the targets of each runner after the table mov
 claim the hosted runs measured false lived on in the texts beside the one corrected — so
 `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds every passage counting
 the runs read a system to twice the commits of `HOSTED_RUNS_READ`, every list of them to
-all of them and no count of runs to a span since a moment, every row naming by its commit
-each run it quotes, a count of them twice the commits named;
+all of them and no count of runs to a span since a moment, and every row's `run` and `runs`
+to be followed by `of` and the commits of the runs and its counts from two written in words
+and its `those` and `these` by what they count — runs and their commits, a count of them
+twice the commits named or, of push runs or pull requests' runs alone, once; a part of a
+whole, `of them` or `of` and a count; or a thing a row counts beside runs,
+`COUNTED_BESIDE_RUNS` — so that `in the eight before them` fails as `in the eight CI runs
+before them` does;
 `every_account_of_a_hosted_runner_names_every_target_written_for_it`
 holds each account of what a hosted runner cannot hold, here and in `NOCTUA.md §12.10`, to
 every row the table writes for that system; and `no_passage_says_a_claim_measured_false`

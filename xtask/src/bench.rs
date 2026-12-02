@@ -309,13 +309,13 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
         system: nc_platform::clipboard::System::MacOs,
         scenario: "cold",
         statistic: Statistic::Every,
-        measured: "1897.1 (held), 2473.4, 3018.3 and 3968.9 ms in the four CI runs of 9bf24ef and 3ac3345: each window's document loaded 1.3 to 2.2 s after its webview was made, WebKit's own processes starting on the virtual machine, which put a show past 2 s by itself in three of them; and the first frame came 470 to 950 ms after the show in eleven cold starts of the twenty, against three of twenty, at 700 to 783, in a probe whose window asked for no face at once and ran the benchmark alone, which of the two making the difference not measured",
+        measured: "1897.1 (held), 2473.4, 3018.3 and 3968.9 ms in the four CI runs of 9bf24ef and 3ac3345: each window's document loaded 1.3 to 2.2 s after its webview was made, WebKit's own processes starting on the virtual machine, which put a show past 2 s by itself in three of them; and the first frame came 470 to 950 ms after the show in eleven of the twenty cold starts, against three of twenty cold starts, at 700 to 783, in a probe whose window asked for no face at once and ran the benchmark alone, whether asking for no face or running alone made the difference not measured",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
         scenario: "key",
         statistic: Statistic::P95,
-        measured: "18.0 and 15.0 ms in the CI runs of 2d0a333, 18.0 and 16.0 in those of 2f4973f, 10.0 and 16.0 in those of 9bf24ef, and 16.0 and 15.0 in those of 3ac3345, so at its limit in three and past it in two, WebKit there timing a step to whole milliseconds; a key there is mostly the frame that draws it, 6 to 8 ms at the median and 13 to 15 at the 95th percentile, as a probe of that runner split them",
+        measured: "18.0 and 15.0 ms in the CI runs of 2d0a333, 18.0 and 16.0 in those of 2f4973f, 10.0 and 16.0 in those of 9bf24ef, and 16.0 and 15.0 in those of 3ac3345, so at its limit in three of them and past it in two of them, WebKit there timing a step to whole milliseconds; a key there is mostly the frame that draws it, 6 to 8 ms at the median and 13 to 15 at the 95th percentile, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
@@ -339,7 +339,7 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
         system: nc_platform::clipboard::System::Windows,
         scenario: "cold",
         statistic: Statistic::Every,
-        measured: "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
+        measured: "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five cold starts each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four cold starts after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
     },
     Unheld {
         system: nc_platform::clipboard::System::Windows,
@@ -1839,53 +1839,157 @@ mod tests {
         }
     }
 
-    /// Holds `row` to name by its commit each run it quotes, and to quote one.
+    /// What a row counts beside the runs it quotes.
+    ///
+    /// Each is in the words that name it: the cold starts of a run, the
+    /// probes run beside the gate and the machines a runner hands out.
+    const COUNTED_BESIDE_RUNS: [&str; 3] = ["cold starts", "probes", "machines"];
+
+    /// What `measured`, a row's account of the runs it was written from,
+    /// says of a CI run without naming it by its commit, if anything.
     ///
     /// Each `run` or `runs` it says is followed by `of` and the commits of
-    /// the runs, and a count of them — `the four CI runs of …` — is twice
-    /// the commits named, a push run and a pull request's each.
-    fn names_each_run_it_quotes(row: &Unheld) {
-        let measured = row.measured.to_lowercase();
+    /// the runs. Each count it writes in words, from two as [`number`] reads
+    /// one, and each `those` or `these`, is followed by what it counts, past
+    /// `ci`, `hosted`, `push`, `pull`, `request's` and `requests'`: by `run`
+    /// or `runs`, or straight by `of`, and the commits of the runs, a count of
+    /// them twice the commits named, a push run and a pull request's each, or
+    /// once where it counts only push runs or only pull requests'; by `of
+    /// them`, or `of` and a count with or without `the`, a part of a whole; or
+    /// by one of [`COUNTED_BESIDE_RUNS`]. So `in the eight before them` and
+    /// `in those before them` are refused as `in the eight CI runs before
+    /// them` is, and it names one run by its commit.
+    fn what_quotes_a_run_unnamed(measured: &str) -> Option<String> {
+        /// The words that may stand between a count and the runs it counts.
+        const QUALIFYING: [&str; 6] = ["ci", "hosted", "push", "pull", "request's", "requests'"];
+        let measured = measured.to_lowercase();
         let words = words(&measured);
-        let mut quoted = 0;
+        let around = |at: usize| words[at.saturating_sub(6)..(at + 10).min(words.len())].join(" ");
+        let named = |of: usize| {
+            if words.get(of) != Some(&"of") {
+                return 0;
+            }
+            words[of + 1..]
+                .iter()
+                .take_while(|word| **word == "and" || HOSTED_RUNS_READ.contains(*word))
+                .filter(|word| **word != "and")
+                .count()
+        };
+        let mut quoted = false;
         for (at, word) in words.iter().enumerate() {
-            if !matches!(*word, "run" | "runs") {
+            if matches!(*word, "run" | "runs") {
+                if named(at + 1) == 0 {
+                    return Some(format!(
+                        "quotes runs without naming each by its commit: …{}…",
+                        around(at)
+                    ));
+                }
+                quoted = true;
                 continue;
             }
-            quoted += 1;
-            let around = words[at.saturating_sub(6)..(at + 10).min(words.len())].join(" ");
-            let named = if words.get(at + 1) == Some(&"of") {
-                words[at + 2..]
-                    .iter()
-                    .take_while(|word| **word == "and" || HOSTED_RUNS_READ.contains(*word))
-                    .filter(|word| **word != "and")
-                    .count()
-            } else {
-                0
-            };
-            assert!(
-                named > 0,
-                "{row:?} quotes runs without naming each by its commit: …{around}…"
-            );
-            let counted = words[..at]
+            let count = number(word);
+            if count.is_none() && !matches!(*word, "those" | "these") {
+                continue;
+            }
+            let qualified = words[at + 1..]
                 .iter()
-                .rev()
-                .find(|word| !matches!(**word, "ci" | "hosted"))
-                .and_then(|word| number(word));
-            if let Some(counted) = counted {
-                assert_eq!(
-                    counted,
-                    2 * named,
-                    "{row:?} counts {counted} runs where the commits it names are of {} runs, a \
-                     push run and a pull request's each: …{around}…",
-                    2 * named
-                );
+                .take_while(|word| QUALIFYING.contains(*word))
+                .count();
+            let next = at + 1 + qualified;
+            let runs = matches!(words.get(next), Some(&("run" | "runs")));
+            let commits = named(next + usize::from(runs));
+            if commits > 0 {
+                quoted = true;
+                let each = if words[at + 1..next]
+                    .iter()
+                    .any(|word| matches!(*word, "push" | "pull"))
+                {
+                    1
+                } else {
+                    2
+                };
+                if let Some(count) = count.filter(|count| *count != each * commits) {
+                    return Some(format!(
+                        "counts {count} runs where the commits it names are of {}, a push run \
+                         and a pull request's each where it counts both: …{}…",
+                        each * commits,
+                        around(at)
+                    ));
+                }
+                continue;
+            }
+            if runs {
+                // The `run` or `runs` after it says what is missing.
+                continue;
+            }
+            let part = words.get(next) == Some(&"of")
+                && words[next + 1..]
+                    .iter()
+                    .find(|word| **word != "the")
+                    .is_some_and(|word| *word == "them" || number(word).is_some());
+            let beside = COUNTED_BESIDE_RUNS.iter().any(|thing| {
+                let thing: Vec<&str> = thing.split_whitespace().collect();
+                words[next..].starts_with(&thing)
+            });
+            if !(part || beside) {
+                return Some(format!(
+                    "says `{word}` with no runs and commits after it, a part of a whole or a \
+                     thing a row counts beside runs, so what it quotes goes unnamed: …{}…",
+                    around(at)
+                ));
             }
         }
-        assert!(
-            quoted > 0,
-            "{row:?} names none of the runs it was written from by its commit"
+        (!quoted).then(|| "names none of the runs it was written from by its commit".to_owned())
+    }
+
+    /// A row's account is refused each run it quotes without its commit,
+    /// whatever word quotes it.
+    ///
+    /// **A count with nothing it counts after it quoted runs unseen**: `in
+    /// the eight before them`, planted in the Windows registries row, passed
+    /// a guard that found a quoted run by `run` or `runs` alone. So each
+    /// plant below, written beside runs named as a row names them, is
+    /// refused, and the ways the table's rows quote runs, parts of them and
+    /// what else they count each pass.
+    #[test]
+    fn a_run_quoted_without_its_commit_is_refused_whatever_word_quotes_it() {
+        let named = "15.0 ms in the four CI runs of 9bf24ef and 3ac3345, and 11.7 to 14.8";
+        for plant in [
+            "in the eight before them",
+            "in those before them",
+            "in these before them",
+            "in eight of the others",
+            "in the eight CI runs before them",
+            "in the eight runs before them",
+            "in the six CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345",
+            "in the four push runs of 81590e0 and ab76cb9",
+            "at its limit in three and past it in two",
+            "for the four after it",
+        ] {
+            assert!(
+                what_quotes_a_run_unnamed(&format!("{named} {plant}")).is_some(),
+                "{plant}"
+            );
+        }
+        assert!(what_quotes_a_run_unnamed("1.3 to 2.2 s in two probes").is_some());
+        assert_eq!(
+            what_quotes_a_run_unnamed("18.0 and 16.0 ms in those of 2f4973f"),
+            None
         );
+        for passed in [
+            "in the two push runs of 81590e0 and ab76cb9, 11.9 and 12.2 in the pull requests' runs \
+             of 81590e0 and ab76cb9, and 12.0 in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef \
+             and 3ac3345 before them",
+            "in those of 2f4973f, at its limit in three of them and past it in two of them",
+            "for the first of five cold starts, in eleven of the twenty cold starts, against three \
+             of twenty cold starts in two probes on the slower of the two machines",
+        ] {
+            assert_eq!(
+                what_quotes_a_run_unnamed(&format!("{named} {passed}")),
+                None,
+                "{passed}"
+            );
+        }
     }
 
     /// The hosted runs the table was read across are counted alike wherever
@@ -1905,9 +2009,15 @@ mod tests {
     /// where the workspace is above, `NOCTUA.md §12.10`.
     ///
     /// **And a row of the table quoted the eight CI runs before them**, by
-    /// count alone, while the guard asked only that a row name one run read.
-    /// So every row names by its commit each run it quotes, a count of them
-    /// twice the commits named ([`names_each_run_it_quotes`]).
+    /// count alone, while the guard asked only that a row name one run read;
+    /// held then at each `run` or `runs`, a row could still quote them as
+    /// `the eight before them`. So in every row each `run` or `runs` is
+    /// followed by `of` and the commits of the runs, and each count from two
+    /// written in words and each `those` or `these` by what it counts: runs
+    /// and their commits, a count of them twice the commits named, or once
+    /// where it counts only push runs or only pull requests'; a part of a
+    /// whole, `of them` or `of` and a count; or a thing a row counts beside
+    /// runs ([`what_quotes_a_run_unnamed`]).
     #[test]
     fn the_hosted_runs_read_are_counted_and_named_alike_everywhere() {
         let runs = 2 * HOSTED_RUNS_READ.len();
@@ -1962,7 +2072,12 @@ mod tests {
             }
         }
         for row in &UNHELD_ON_A_HOSTED_RUNNER {
-            names_each_run_it_quotes(row);
+            let unnamed = what_quotes_a_run_unnamed(row.measured);
+            assert!(
+                unnamed.is_none(),
+                "{row:?} {}",
+                unnamed.as_deref().unwrap_or_default()
+            );
         }
         for written in ["AGENTS.md", "bench.rs"] {
             assert!(
