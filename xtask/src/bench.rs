@@ -294,18 +294,18 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, sixteen a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6 — with no root
-/// in the code found**, saying the numbers of the runs it was written from;
-/// a target with a root found is fixed and judged, never written, as the
-/// reopening after a crash on macOS is judged, its first root fixed in
-/// c15f948 and its second, found in the runs of 81590e0 to f19e4e6 — the
-/// window put away at its page's word alone — answered since in the code; a
-/// target that held in every run is never written; a hosted run
+/// gate — every one so far read, eighteen a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44 — with
+/// no root in the code found**, saying the numbers of the runs it was
+/// written from; a target with a root found is fixed and judged, never
+/// written, as the reopening after a crash on macOS is judged, its first
+/// root fixed in c15f948 and its second, found in the runs of 81590e0 to
+/// f19e4e6 — the window put away at its page's word alone — fixed in
+/// e363a44; a target that held in every run is never written; a hosted run
 /// that misses a target not written reopens the table, as the registries
-/// step on Windows did in the push run of 81590e0; and no target's number
-/// is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
+/// step on Windows did in the push run of 81590e0 and its show in the push
+/// run of e363a44; and no target's number is another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 11] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
@@ -365,6 +365,12 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
         scenario: "registries",
         statistic: Statistic::P95,
         measured: "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in the pull requests' runs of 81590e0 and ab76cb9, and 11.7 to 14.8 (held) in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345 before them; in the push run of 81590e0 the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in the pull request's run of 81590e0, and in the push run of ab76cb9 they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "show",
+        statistic: Statistic::P95,
+        measured: "201.1 ms in the push run of e363a44, its median 77.2 and its shows 54.8 to 405.6 ms, the slow ones spread through it, its reopenings at 196.0 (held) at the 95th percentile and the first of its cold starts' webviews made 3.3 s after its window started, against 49.2 (held) in the pull request's run of e363a44 and 37.6 to 111.4 (held) in the sixteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6; a show there is the Leader's command through the daemon to the window's first frame, which e363a44 changed nothing of on Windows",
     },
 ];
 
@@ -1764,8 +1770,9 @@ mod tests {
 
     /// The hosted runs of the gate the table was read across, by their
     /// commits: a push run and a pull request's run of each, on each system.
-    const HOSTED_RUNS_READ: [&str; 8] = [
+    const HOSTED_RUNS_READ: [&str; 9] = [
         "2d0a333", "2f4973f", "9bf24ef", "3ac3345", "81590e0", "ab76cb9", "016c42f", "f19e4e6",
+        "e363a44",
     ];
 
     /// A passage's words, as the guards on the prose match them.
@@ -2207,8 +2214,9 @@ mod tests {
     }
 
     /// The words a passage names each scenario's target by.
-    const NAMED_BY: [(&str, &str); 6] = [
+    const NAMED_BY: [(&str, &str); 7] = [
         ("cold", "cold start"),
+        ("show", "show"),
         ("key", "key"),
         ("filter", "filter step"),
         ("registries", "registries step"),

@@ -537,7 +537,13 @@ with nothing new to paint flush nothing — so the word came before that flush w
 the show's paint waited for it. A forced repaint paints every layer again, so its flush waits
 for that one, and `WebKit` runs its completion once the drawing after it was presented; on
 the runner's M2 Pro machine, where a GPU process does that work and no show waited, it came
-15 to 588 ms after the window was drawn out of sight. The benchmark's suite holds every
+15 to 588 ms after the window was drawn out of sight. **Put away once that drawing was
+presented, the window held that reopening on the hosted macOS runner** in both runs of
+e363a44, at 65.1 and 67.6 ms at the 95th percentile and 50.2 and 48.6 at the median: in the
+19 of their 40 reopenings whose page said its word 43 to 81 ms after the window was drawn
+out of sight, `WebKit` said it repainted the page 0.51 to 1.42 s after that word, in the 21
+whose word came 0.68 to 1.51 s after it, 7 to 31 ms after it, and every show took 37 to 81
+ms. The benchmark's suite holds every
 window the daemon starts there to have been put away as it was, and each reopening after a
 crash's to have been drawn out of sight, its page to have said it drew a frame there,
 `WebKit` to have said it repainted the page and the window to have been put away, in that
@@ -6017,8 +6023,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the window measured is the release profile's alone. **The hosted runners do not hold
   every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
   named exception). The rows were chosen from every run of the gate on them so far —
-  sixteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-  3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6 — first from the two of 9bf24ef alone, which left out the key step on macOS,
+  eighteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44 — first from the two of 9bf24ef alone, which left out the key step on macOS,
   sitting at its limit; each row is a target that runner missed in one of them, with no
   root this tree's code was found to hold, saying the numbers of the runs it was written
   from, each named by its commit, and a hosted run that misses a target not
@@ -6045,9 +6051,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the median held in seven, at 46.3, 76.0, 46.5, 45.7, 51.0, 33.1 and 44.0 ms, and missed
   in one, at 276.9, and the 95th percentile missed in all eight, at 371.6, 1017.8, 682.0,
   623.1, 441.1, 1170.5, 319.0 and 554.6 — its second root in the code, the window put away at
-  its page's word alone, said before the window drew (the benchmark, above), answered since by
-  putting it away only once `WebKit` says its repaint of the page was presented, which those
-  eight runs did not run. **Windows**: cold starts at 3.06,
+  its page's word alone, said before the window drew (the benchmark, above), fixed in
+  e363a44 by putting it away only once `WebKit` says its repaint of the page was presented,
+  and the two runs of e363a44 held it, its median at 50.2 and 48.6 ms and its 95th
+  percentile at 65.1 and 67.6. **Windows**: cold starts at 3.06,
   3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
   the window started — `WebView2` starting for the install's new folder after the gate's
   other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
@@ -6060,7 +6067,12 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the eight runs before — in the first push run its slow steps spread through it, 8.3 to
   22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its
   pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their
-  median against 9.4 for the 60 after them. The eight runs of 81590e0, ab76cb9, 016c42f and
+  median against 9.4 for the 60 after them; and, written from the push run of e363a44, a
+  show at 201.1 ms at the 95th percentile, held at 49.2 in its pull request's run and at
+  37.6 to 111.4 in the sixteen runs before it — every show of that push run slow, 54.8 to
+  405.6 ms and 77.2 at the median, its slow ones spread through it, its reopenings at 196.0
+  at the 95th percentile and its first cold start's webview made 3.3 s after the window
+  started, on a path e363a44 changed nothing of on Windows. The eight runs of 81590e0, ab76cb9, 016c42f and
   f19e4e6, after most rows were written, measured past the numbers those rows say on macOS —
   its slowest cold start of five at 2.41 to 5.35 s, most of the five past 2 s in each run,
   each window's document loading 1.3 to 2.5 s after its webview was made and the first frame
@@ -6068,11 +6080,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   of a registries step at 21 to 39, their slow steps spread through each run; of a key at 17
   and 19 ms in two, and of a focus change at 17, 17 and 18 in three — and on Windows first
   cold starts at 3.04 to 5.95 s, the slowest's webview made 5.27 s after its window started,
-  against 0.54 to 1.06 s for the four after each, each in the shape its row says.
+  against 0.54 to 1.06 s for the four after each, each in the shape its row says. The two
+  runs of e363a44 measured past them too on macOS, in the same shape: its slowest cold start
+  of five at 5.01 and 4.27 s, the frame of a filter step at 36 and 24 ms, of a registries
+  step at 40 and 32, of a key at 17 in one and of a focus change at 17 and 18.
   **Every other target held on every runner in every one of those runs but three, each with
   its root in the code, and so judged there and not written**: the reopening after a crash
-  on macOS (above), its first root fixed in c15f948 and its second answered since, past its
-  target at the median in seven of the sixteen runs and at the 95th percentile in fifteen;
+  on macOS (above), its first root fixed in c15f948 and its second in e363a44, past its
+  target at the median in seven of the eighteen runs and at the 95th percentile in fifteen;
   and on Linux, in both runs of 2d0a333, the reopening after a crash, at 453 and 401 ms at
   the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s compositing then on (the
   benchmark, above), and in one of them a cold start, at 3.33 s, whose numbers match a
@@ -6088,10 +6103,15 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the registries step's 95th percentile alone, a target then not written. In both runs of
   ab76cb9, of 016c42f and of f19e4e6 it passed on Linux and Windows, with every row that
   missed said not applicable, and failed on macOS at that reopening alone — each a tree
-  that put the window away at its page's word alone.
+  that put the window away at its page's word alone. In both runs of e363a44, the first to
+  put it away once `WebKit` said its repaint was presented, that reopening held on macOS; the
+  gate passed on Linux in both, with every row that missed said not applicable, and on
+  Windows in the pull request's run, and failed on macOS in both and on Windows in the push
+  run at its dependency audit, which refused pin-project-lite 0.2.17, yanked that day — on
+  Windows in the push run also at the show's 95th percentile, a target then not written.
   **And a miss of a row there is caught nowhere else unless a real machine of that system
   runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
-  Linux's two rows, and no Mac and no Windows machine, so the eight rows written for macOS
+  Linux's two rows, and no Mac and no Windows machine, so the nine rows written for macOS
   and Windows are judged by no gate at all — a regression in one of them passes the hosted
   runner as not applicable, with no ceiling — until a person runs the gate on one. Every
   number written above but the ones named as the hosted runners', in their runs of the gate
@@ -7862,18 +7882,21 @@ measured and said, its samples and its phases with it, and a miss of it is said 
 applicable on this hosted runner` beside what that runner measured of it
 (`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
 hosted run of the gate, with no root in the code found**, read across every such run so far
-— sixteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6 — each saying the numbers of the runs it was
+— eighteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44 — each saying the numbers of the runs it was
 written from, each named by its commit, and where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
 macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
 a crash on macOS whose root was in the code; read across every run, the first is written
 and the second's root fixed, in c15f948. The eight runs of 81590e0, ab76cb9, 016c42f and
 f19e4e6 after them missed two targets not written: that reopening on macOS in all eight, a
-second root in the code — the window put away at its page's word alone — answered since in
-the code; and the registries step on Windows in the push run
+second root in the code — the window put away at its page's word alone — fixed in e363a44,
+whose two runs held it; and the registries step on Windows in the push run
 of 81590e0, at 16.1 ms against 11.7 to 14.8 in the eight runs before, with no root in the
 code found, so written from that run — and the push run of ab76cb9 then measured it at 22.1
-ms, said not applicable, a row by then. **A target that
+ms, said not applicable, a row by then. The two runs of e363a44 missed one more not written:
+the show on Windows in the push run, at 201.1 ms at the 95th percentile against 37.6 to
+111.4 in the sixteen runs before it, every show of that run slow, with no root in the code
+found — e363a44 changed nothing of its path on Windows — so written from that run. **A target that
 held in every run is never written, a target with a
 root in the code is fixed and never written, a hosted run that misses a target not written
 reopens the table, no number is another and no sample is dropped or taken again.** A real
