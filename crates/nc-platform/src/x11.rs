@@ -5140,6 +5140,13 @@ pub(crate) mod served {
     /// **`Xvfb`, reached by its abstract socket**, which Linux has, so a
     /// server killed leaves no file.
     ///
+    /// **And never reset** (`-noreset`): a server that resets once its last
+    /// client leaves drops a client that dials while it does, which a test
+    /// whose first client is gone before its next dials met — measured on a
+    /// loaded machine, the layout's suite read the end of the setup in 2 of 30
+    /// runs and 11 of 60, and in none of 60 with the reset off — and gives
+    /// back the keyboard map a test set.
+    ///
     /// **It never stands aside**: every X server a Linux session runs is the
     /// one program this drives, so a machine without `Xvfb` fails here and is
     /// told how to run it, where a skip would count as a pass nobody saw not
@@ -5159,6 +5166,7 @@ pub(crate) mod served {
         let mut server = Xvfb(
             std::process::Command::new(xvfb)
                 .args(["-displayfd", "1", "-nolisten", "tcp", "-nolisten", "unix"])
+                .arg("-noreset")
                 .args(more)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::piped())
