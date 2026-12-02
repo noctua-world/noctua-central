@@ -219,8 +219,8 @@ pub fn at(moment: Moment, at: u64) -> String {
 }
 
 /// The line a run with `--bench` says where its window, drawn out of sight,
-/// was put away other than as it was, or was the key or the main window
-/// meanwhile — which the benchmark's suite holds no window to say.
+/// was put away other than as it was, or was the key or the main window as
+/// it was put away — which the benchmark's suite holds no window to say.
 pub const UNRESTORED: &str = "bench unrestored";
 
 /// Whether a window kept hidden was ready when the Leader's command was sent
@@ -230,13 +230,16 @@ pub const UNRESTORED: &str = "bench unrestored";
 /// `nc_platform::webview::DRAWS_OUT_OF_SIGHT`), drawn so, its page's frame
 /// drawn there and the window put away, in that order, **and put away no later
 /// than the Leader was sent** — a window is said hidden and ready only once
-/// its first drawing is done (`crate::host::asks_its_witness`), so the
-/// Leader meets no drawing still to be made; on any other system, none of the
-/// three. The benchmark's suite holds every reopening after a crash to it.
+/// put away (`crate::host::asks_its_witness`), so the Leader meets no window
+/// still drawn out of sight; on any other system, none of the three. The
+/// benchmark's suite holds every reopening after a crash to it. What it does
+/// not hold is that the window drew before it was put away: its page's word
+/// is often said first, a root not yet fixed (`crate::page::DREW`), and a
+/// show then waits for the window's first drawing, which the benchmark times.
 ///
 /// **A page that never said it drew fails it**: its window was put away at
-/// `crate::host::OUT_OF_SIGHT_FOR` with nothing saying its first drawing was
-/// done, which a show may then wait for — and every window whose page is
+/// `crate::host::OUT_OF_SIGHT_FOR` with no word that it drew, which a show
+/// may then wait for — and every window whose page is
 /// never asked to say it (`window.noctua.unseen`) is put away so. **And so
 /// does a window said ready as its document loaded**, before it was put away,
 /// wherever the Leader came before its page drew: it met the Leader still
@@ -277,8 +280,8 @@ pub fn ready_when_tapped(
     }
     if seen > tapped {
         return Err(format!(
-            "it was put away {} µs after the Leader was sent to it, so it was said ready before \
-             its first drawing was done",
+            "it was put away {} µs after the Leader was sent to it, so the Leader met it still \
+             drawn out of sight",
             seen - tapped
         ));
     }

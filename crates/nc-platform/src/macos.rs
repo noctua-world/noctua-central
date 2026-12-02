@@ -578,8 +578,10 @@ pub(crate) fn out_of_sight(window: *mut c_void, was: Was) {
 /// The `NSWindow` at `window`, drawn out of sight by [`out_of_sight`], put
 /// away: ordered out, and its collection behaviour, its clicks and its alpha
 /// set back to what it `was`, in that order, so it is never seen on its way
-/// out; whether it was neither the key window nor the main one while out of
-/// sight.
+/// out; whether it was neither the key window nor the main one as it was put
+/// away, read just before it is ordered out and at no moment before, so a
+/// window that was the key window for a while out of sight, and no longer
+/// is, reads as neither.
 ///
 /// Its caller gives it back whether it can become the key window, and asks
 /// [`reads_as`] whether it is then as it was.

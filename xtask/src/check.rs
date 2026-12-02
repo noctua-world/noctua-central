@@ -5755,8 +5755,12 @@ fn the_tools_that_judge_the_whole_tree() -> Vec<(&'static str, Vec<&'static str>
         // items building `nc-platform` alone for `aarch64-apple-darwin`, which
         // the workspace's lint and every suite passed; and an item planted so
         // on Linux fails this step there as `never used`. Libraries and
-        // binaries alone, as they ship: their tests' dev-dependencies would
-        // bring the feature back.
+        // binaries alone, as they ship: their tests are linted by the step
+        // above, and a dev-dependency turning the feature on — none does,
+        // measured with `cargo tree -e features,normal,dev,build -i
+        // nc-platform --target all` — would turn it on for the libraries too
+        // were their tests linted here, and this step would read nothing it
+        // is for.
         (
             "lints of what links no webview",
             vec![
@@ -12459,8 +12463,8 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 840] = [
     "not applicable on this hosted runner ({SYSTEM}): {text}",
     // What each hosted runner measured of a target it cannot hold, said
     // beside the target it names (`bench::UNHELD_ON_A_HOSTED_RUNNER`).
-    "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
-    "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+    "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs of 9bf24ef and 3ac3345, the first to ask for every face at once, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+    "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs of 9bf24ef and 3ac3345, the first to ask for every face at once, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
     "1897.1 (held), 2473.4, 3018.3 and 3968.9 ms in the four CI runs of 9bf24ef and 3ac3345: each window's document loaded 1.3 to 2.2 s after its webview was made, WebKit's own processes starting on the virtual machine, which put a show past 2 s by itself in three of them; and the first frame came 470 to 950 ms after the show in eleven cold starts of the twenty, against three of twenty, at 700 to 783, in a probe whose window asked for no face at once and ran the benchmark alone, which of the two making the difference not measured",
     "18.0 and 15.0 ms in the CI runs of 2d0a333, 18.0 and 16.0 in those of 2f4973f, 10.0 and 16.0 in those of 9bf24ef, and 16.0 and 15.0 in those of 3ac3345, so at its limit in three and past it in two, WebKit there timing a step to whole milliseconds; a key there is mostly the frame that draws it, 6 to 8 ms at the median and 13 to 15 at the 95th percentile, as a probe of that runner split them",
     "15.0 (held), 18.0, 25.0 and 16.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the frame that draws it, 9 to 12 ms at the median and 17 to 24 at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
@@ -20543,7 +20547,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 80, 3),
+        ("xtask/bench.rs", 92, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -26534,7 +26538,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27151;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27168;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26553,7 +26557,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9181;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9195;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26570,7 +26574,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3150;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3154;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26587,7 +26591,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [505, 59, 93, 97, 132];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 59, 93, 97, 132];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26604,7 +26608,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35784;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35811;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26622,7 +26626,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1181;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1180;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26658,8 +26662,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1181 of 35,784 are accepted by the first-line
-    /// rule alone, and 886 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1180 of 35,811 are accepted by the first-line
+    /// rule alone, and 885 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26680,7 +26684,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **505 ascending sorts, 59 descending, 93
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 59 descending, 93
     /// swaps, 97 rotations and 132 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26691,7 +26695,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3150 of
+    /// this tree offers, **3154 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a

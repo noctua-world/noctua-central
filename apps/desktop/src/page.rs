@@ -94,18 +94,19 @@ pub const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self
 /// links have loaded, through the webview's message channel.
 pub const LOADED: &str = "loaded";
 
-/// The word the document's script says once its window, drawn out of sight
-/// before its first show (`crate::host::draws_unseen`), has drawn a frame
-/// with every typeface the page asked for settled before it — asked by
-/// `window.noctua.unseen`, through the webview's message channel.
+/// The word the document's script says, asked by `window.noctua.unseen`
+/// through the webview's message channel, once its window is drawn out of
+/// sight before its first show (`crate::host::draws_unseen`): meant for the
+/// window's first frame drawn there.
 ///
-/// **Said once the page could be shown as it was drawn**: the faces fail
-/// and the page is laid out again at each failure ([`SCRIPT`]), and two
-/// animation frames after they settled the first has been drawn, so a show
-/// after it waits for no first drawing. The window is put away, and said
-/// hidden and ready, at this word or at a bound — never before it, which is
-/// when a show was measured waiting half a second on the hosted macOS
-/// runner (`NOCTUA.md §12.10`).
+/// **Said once every typeface the page asked for settled, then two
+/// animation frames**: the faces fail and the page is laid out again at
+/// each failure ([`SCRIPT`]), so the word waits for the last of them. The
+/// window is put away, and said hidden and ready, at this word or at a
+/// bound — never before it, which is when a show was measured waiting half
+/// a second on the hosted macOS runner (`NOCTUA.md §12.10`). **What the
+/// word does not hold is that the window drew** (below), so a show after it
+/// can still wait for the window's first drawing.
 ///
 /// **On the hosted macOS runner it is often said before the window drew**,
 /// a root in the code not yet fixed: in the six CI runs of 81590e0, ab76cb9

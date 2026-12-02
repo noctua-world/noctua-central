@@ -63,7 +63,9 @@
 //!   drawn out of sight before its first show** and put away as it was
 //!   (`nc_platform::webview::Unseen`) once its page said it drew a frame
 //!   there, and said hidden only then (`nc_desktop::host::asks_its_witness`),
-//!   so the Leader is sent there to a window whose first drawing is done:
+//!   so the Leader is sent there to a window no longer drawn out of sight —
+//!   whose first drawing can still be to come, the page's word often said
+//!   before the window drew, a root not yet fixed (`nc_desktop::page::DREW`):
 //!   the suite holds every one of them there to have been drawn so, its page
 //!   to have said it drew and the window to have been put away, in that
 //!   order and before the Leader was sent, and none on any other system to
@@ -1255,7 +1257,7 @@ fn the_window_is_shown_and_answers_within_its_targets() {
             .iter()
             .any(|line| line.ends_with(nc_desktop::bench::UNRESTORED)),
         "a window drawn out of sight was put away other than as it was, or was the key or the \
-         main window meanwhile:\n{}",
+         main window as it was put away:\n{}",
         printed.heard.join("\n")
     );
 

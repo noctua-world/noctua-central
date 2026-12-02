@@ -255,7 +255,8 @@ pub(crate) const TARGETS: [Target; 11] = [
 /// A target a runner GitHub hosts cannot hold on one system, with no root
 /// in the code found, as that runner measured it (`NOCTUA.md §12.10`): the
 /// system, the target's scenario and statistic, and what the hosted CI runs
-/// measured of it there and which phase the time went to.
+/// it was written from measured of it there, named by their commits, and
+/// which phase the time went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Unheld {
     /// The system the hosted runner runs.
@@ -264,7 +265,8 @@ pub(crate) struct Unheld {
     pub(crate) scenario: &'static str,
     /// The target's statistic.
     pub(crate) statistic: Statistic,
-    /// What the runs measured, and where the time went.
+    /// What the runs it was written from measured, each named by its
+    /// commit, and where the time went.
     pub(crate) measured: &'static str,
 }
 
@@ -280,27 +282,28 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, fourteen a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0, ab76cb9 and 016c42f — with no root in the
-/// code found**; a target with a root found is fixed and judged, never
-/// written, as the reopening after a crash on macOS is, whose second root,
-/// found in the runs of 81590e0 to 016c42f, is not yet fixed; a target that
-/// held in every run is never written; a hosted run that misses a target
-/// not written reopens the table, as the registries step on Windows did in
-/// the push runs of 81590e0 and ab76cb9; and no target's number is another
-/// here.
+/// gate — every one so far read, sixteen a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6 — with no root
+/// in the code found**, saying the numbers of the runs it was written from;
+/// a target with a root found is fixed and judged, never written, as the
+/// reopening after a crash on macOS is judged, its first root fixed in
+/// c15f948 and its second, found in the runs of 81590e0 to f19e4e6, not yet
+/// fixed; a target that held in every run is never written; a hosted run
+/// that misses a target not written reopens the table, as the registries
+/// step on Windows did in the push run of 81590e0; and no target's number
+/// is another here.
 pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
         statistic: Statistic::P95,
-        measured: "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
+        measured: "20.0, 18.0, 15.0 (held) and 20.0 ms in the four CI runs of 9bf24ef and 3ac3345, the first to ask for every face at once, the steps even from the first; a step there is the window's own round trip, 5 to 6 ms at the median, and the frame that draws it by software, 4, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "registries",
         statistic: Statistic::P95,
-        measured: "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs since every face is asked for at once, of 9bf24ef and 3ac3345, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
+        measured: "23.0, 25.0, 20.0 and 23.0 ms in the four CI runs of 9bf24ef and 3ac3345, the first to ask for every face at once, no step slowed by a face; a step there is the window's own round trip, 6 to 7 ms at the median, and the frame that draws it by software, 7 to 8, as a probe of that runner split them",
     },
     Unheld {
         system: nc_platform::clipboard::System::MacOs,
@@ -1743,6 +1746,385 @@ mod tests {
                 "the workspace is above, and no passage of `{manual}` was found saying what is \
                  not applicable, as §12.10 does, so it was not read: {saying:?}"
             );
+        }
+    }
+
+    /// The hosted runs of the gate the table was read across, by their
+    /// commits: a push run and a pull request's run of each, on each system.
+    const HOSTED_RUNS_READ: [&str; 8] = [
+        "2d0a333", "2f4973f", "9bf24ef", "3ac3345", "81590e0", "ab76cb9", "016c42f", "f19e4e6",
+    ];
+
+    /// A passage's words, as the guards on the prose match them.
+    ///
+    /// Split at white space, each trimmed of what is neither a letter, a
+    /// digit nor an apostrophe.
+    fn words(passage: &str) -> Vec<&str> {
+        passage
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+            .collect()
+    }
+
+    /// The number `word` writes, as this tree's prose writes one.
+    ///
+    /// Two to ninety-nine — `sixteen`, `twenty-two` — or none: `one` is as
+    /// often a pronoun as a count.
+    fn number(word: &str) -> Option<usize> {
+        /// The numbers below twenty, each at its own place.
+        const ONES: [&str; 20] = [
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+            "thirteen",
+            "fourteen",
+            "fifteen",
+            "sixteen",
+            "seventeen",
+            "eighteen",
+            "nineteen",
+        ];
+        /// The tens from twenty, each at the place of its tens.
+        const TENS: [&str; 10] = [
+            "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        ];
+        if let Some(at) = ONES.iter().position(|one| *one == word) {
+            return (at >= 2).then_some(at);
+        }
+        let (tens, ones) = word
+            .split_once('-')
+            .map_or((word, None), |(tens, ones)| (tens, Some(ones)));
+        let tens = TENS
+            .iter()
+            .position(|ten| !ten.is_empty() && *ten == tens)?;
+        match ones {
+            None => Some(tens * 10),
+            Some(ones) => ONES[1..10]
+                .iter()
+                .position(|one| *one == ones)
+                .map(|at| tens * 10 + at + 1),
+        }
+    }
+
+    /// The numbers the prose writes are read as it writes them.
+    #[test]
+    fn a_count_is_read_as_the_prose_writes_it() {
+        for (word, read) in [
+            ("two", Some(2)),
+            ("eight", Some(8)),
+            ("fourteen", Some(14)),
+            ("sixteen", Some(16)),
+            ("nineteen", Some(19)),
+            ("twenty", Some(20)),
+            ("twenty-two", Some(22)),
+            ("ninety-nine", Some(99)),
+            ("one", None),
+            ("zero", None),
+            ("twenty-ten", None),
+            ("-two", None),
+            ("system", None),
+            ("16", None),
+        ] {
+            assert_eq!(number(word), read, "{word}");
+        }
+    }
+
+    /// The hosted runs the table was read across are counted alike wherever
+    /// a passage counts them, and named alike wherever one lists them.
+    ///
+    /// **`NOCTUA.md §12.10` went on counting eight runs to a system** once
+    /// the table and the manual counted fourteen, and two of the table's rows
+    /// went on counting four runs from the moment every face was asked for at
+    /// once when ten had followed it: a count of runs, written once, ages
+    /// with every run after it. So every passage that counts the runs read a
+    /// system — a
+    /// number of them followed by `a system` — counts twice the commits of
+    /// [`HOSTED_RUNS_READ`], each a push run and a pull request's; a list of
+    /// runs between that count and the next dash names every one of them;
+    /// no passage counts runs since a moment rather than naming them, and
+    /// every row names by its commit each run it quotes; and each text known
+    /// to count them is read — the manual, the table and, where the
+    /// workspace is above, `NOCTUA.md §12.10`.
+    #[test]
+    fn the_hosted_runs_read_are_counted_and_named_alike_everywhere() {
+        let runs = 2 * HOSTED_RUNS_READ.len();
+        let mut counting = std::collections::BTreeSet::new();
+        for (file, passage) in passages() {
+            let tokens: Vec<&str> = passage.split_whitespace().collect();
+            let words = words(&passage);
+            let around =
+                |at: usize| words[at.saturating_sub(12)..(at + 24).min(words.len())].join(" ");
+            for (at, word) in words.iter().enumerate() {
+                let Some(count) = number(word) else {
+                    continue;
+                };
+                let after = |by: usize| words.get(at + by).copied();
+                if (after(1), after(2)) == (Some("a"), Some("system")) {
+                    assert_eq!(
+                        count,
+                        runs,
+                        "`{file}` counts {count} hosted runs read a system, where {runs} were: \
+                         …{}…",
+                        around(at)
+                    );
+                    let listed: Vec<&str> = words[at + 3..]
+                        .iter()
+                        .zip(&tokens[at + 3..])
+                        .take_while(|(_, token)| **token != "—")
+                        .map(|(word, _)| *word)
+                        .filter(|word| HOSTED_RUNS_READ.contains(word))
+                        .collect();
+                    assert!(
+                        listed.is_empty()
+                            || HOSTED_RUNS_READ.iter().all(|run| listed.contains(run)),
+                        "`{file}` lists the hosted runs read as {listed:?}, where they are \
+                         {HOSTED_RUNS_READ:?}: …{}…",
+                        around(at)
+                    );
+                    counting.insert(file.clone());
+                }
+                let by = if matches!(after(1), Some("ci" | "hosted")) {
+                    2
+                } else {
+                    1
+                };
+                let since_a_moment =
+                    matches!(after(by), Some("runs" | "run")) && after(by + 1) == Some("since");
+                assert!(
+                    !since_a_moment,
+                    "`{file}` counts runs since a moment, which ages with every run after it, \
+                     rather than naming them by their commits: …{}…",
+                    around(at)
+                );
+            }
+        }
+        for row in UNHELD_ON_A_HOSTED_RUNNER {
+            assert!(
+                HOSTED_RUNS_READ
+                    .iter()
+                    .any(|run| row.measured.contains(run)),
+                "{row:?} names none of the runs it quotes by its commit"
+            );
+        }
+        for written in ["AGENTS.md", "bench.rs"] {
+            assert!(
+                counting.iter().any(|file| file.ends_with(written)),
+                "no passage of `{written}` was found counting the hosted runs read, so the \
+                 walk did not read it: {counting:?}"
+            );
+        }
+        if let Some(manual) = the_workspace_manual() {
+            assert!(
+                counting.contains(&manual),
+                "the workspace is above, and no passage of `{manual}` was found counting the \
+                 hosted runs read, as §12.10 does, so it was not read: {counting:?}"
+            );
+        }
+    }
+
+    /// Claims measured false, each in the words it was written in, and what
+    /// measured it false; the one passage of the tree that holds them.
+    const REFUTED: [(&str, &str); 17] = [
+        (
+            "first drawing is done",
+            "a window is said ready once its page says it drew, which the hosted macOS runner \
+             measured said before the window drew in 50 of 120 reopenings after a crash \
+             (`nc_desktop::page::DREW`)",
+        ),
+        ("its first drawing done", "the same word, the same runs"),
+        (
+            "has drawn a frame with every typeface",
+            "the same word, the same runs",
+        ),
+        ("first drawing was done", "the same word, the same runs"),
+        ("waits for no first drawing", "the same word, the same runs"),
+        (
+            "no drawing still to be made",
+            "the same word, the same runs",
+        ),
+        ("webview has already drawn", "the same word, the same runs"),
+        ("webview has drawn already", "the same word, the same runs"),
+        (
+            "first show is then in time",
+            "the benchmark missed that reopening's 95th percentile on the hosted macOS runner \
+             in every run of 81590e0 to f19e4e6",
+        ),
+        ("said ready only once drawn", "the same word, the same runs"),
+        (
+            "each with its root in the code fixed since",
+            "the second root of that reopening on macOS is not yet fixed",
+        ),
+        (
+            "fix no hosted run has measured yet",
+            "eight hosted runs measured it, of 81590e0, ab76cb9, 016c42f and f19e4e6",
+        ),
+        (
+            "registries step on windows in the push runs of the first two",
+            "the push run of ab76cb9 said it not applicable, a row since that of 81590e0 \
+             (job 143204030009), and only that of 81590e0 missed it unwritten (job 143136253263)",
+        ),
+        (
+            "did in the push runs of 81590e0 and ab76cb9",
+            "the same two jobs",
+        ),
+        (
+            "main window meanwhile",
+            "`nc_platform::macos::in_sight_again` reads whether the window is the key or the \
+             main one as it is put away, and at no moment before",
+        ),
+        ("main one while out of sight", "the same reading"),
+        (
+            "dev-dependencies would bring the feature back",
+            "no dev-dependency of `nc-daemon` or `nc-cli` turns on `nc-platform`'s `webview` \
+             (`cargo tree -e features,normal,dev,build -i nc-platform --target all`)",
+        ),
+    ];
+
+    /// No passage says a claim measured false.
+    ///
+    /// **A claim corrected in one text lived on in the others**: that a
+    /// window said ready has drawn, written in the window's docs, its
+    /// suite, the manual and `NOCTUA.md §12.10` after the hosted runs
+    /// measured otherwise, and corrected in one doc block beside a paragraph
+    /// still saying it. So no passage of the tree's prose — and of
+    /// `NOCTUA.md` where the workspace is above — says one of [`REFUTED`] in
+    /// the words it was written in, its emphasis taken out; the table is the
+    /// one passage that holds them, and is read.
+    #[test]
+    fn no_passage_says_a_claim_measured_false() {
+        // Built here, so that this line is not the table's own words.
+        let table = format!("const {}: [", "refuted");
+        let mut tables = 0;
+        for (file, passage) in passages() {
+            if file.ends_with("bench.rs") && passage.contains(&table) {
+                tables += 1;
+                continue;
+            }
+            let passage = passage.replace('*', "");
+            for (claim, why) in REFUTED {
+                assert!(
+                    !passage.contains(claim),
+                    "`{file}` says that {claim}, which was measured false: {why}"
+                );
+            }
+        }
+        assert_eq!(
+            tables, 1,
+            "the table of claims measured false is not read as one passage of its own"
+        );
+    }
+
+    /// The words a passage names each scenario's target by.
+    const NAMED_BY: [(&str, &str); 6] = [
+        ("cold", "cold start"),
+        ("key", "key"),
+        ("filter", "filter step"),
+        ("registries", "registries step"),
+        ("focus", "focus change"),
+        ("crash", "reopening after a crash"),
+    ];
+
+    /// Whether `account` says `named`, word for word, each word once or
+    /// more: `cold starts` says a cold start, and `keyboard` no key.
+    fn says(account: &str, named: &str) -> bool {
+        let named: Vec<&str> = named.split(' ').collect();
+        words(account).windows(named.len()).any(|said| {
+            said.iter()
+                .zip(&named)
+                .all(|(said, word)| said == word || said.strip_suffix('s') == Some(word))
+        })
+    }
+
+    /// Every account of what a hosted runner cannot hold names every target
+    /// written for it.
+    ///
+    /// **`NOCTUA.md §12.10` named a cold start and a filter step for the
+    /// hosted Windows runner** after the table wrote its registries step
+    /// too. So every sentence that says what a hosted runner of a system
+    /// names — from `hosted <system> runner` to the next such words or the
+    /// sentence's end, holding `names` — and every one of the manual's
+    /// account beside the table, from the system's name in bold, names each
+    /// row written for that system by the words its scenario is said with;
+    /// and the manual, and `NOCTUA.md` where the workspace is above, hold
+    /// such an account of each system the table writes a row for.
+    #[test]
+    fn every_account_of_a_hosted_runner_names_every_target_written_for_it() {
+        let systems = [
+            (nc_platform::clipboard::System::Linux, "linux"),
+            (nc_platform::clipboard::System::MacOs, "macos"),
+            (nc_platform::clipboard::System::Windows, "windows"),
+        ];
+        let mut accounts = std::collections::BTreeSet::new();
+        for (file, passage) in passages() {
+            let besides = passage.contains("bench::unheld_on_a_hosted_runner");
+            let mut starts: Vec<(usize, usize, bool)> = Vec::new();
+            for (index, (_, word)) in systems.iter().enumerate() {
+                for (at, _) in passage.match_indices(&format!("hosted {word} runner")) {
+                    starts.push((at, index, false));
+                }
+                if besides {
+                    for (at, _) in passage.match_indices(&format!("**{word}**")) {
+                        starts.push((at, index, true));
+                    }
+                }
+            }
+            starts.sort_unstable();
+            for (nth, &(at, index, bold)) in starts.iter().enumerate() {
+                let next = starts
+                    .get(nth + 1)
+                    .map_or(passage.len(), |(next, ..)| *next);
+                let sentence = passage[at..]
+                    .find(". ")
+                    .map_or(passage.len(), |end| at + end);
+                let account = &passage[at..next.min(sentence)];
+                if !bold && !words(account).contains(&"names") {
+                    continue;
+                }
+                let (system, word) = systems[index];
+                for row in UNHELD_ON_A_HOSTED_RUNNER
+                    .iter()
+                    .filter(|row| row.system == system)
+                {
+                    let Some((_, named)) = NAMED_BY
+                        .iter()
+                        .find(|(scenario, _)| *scenario == row.scenario)
+                    else {
+                        panic!("no words name the scenario `{}`", row.scenario);
+                    };
+                    assert!(
+                        says(account, named),
+                        "`{file}` says what the hosted {word} runner cannot hold and leaves out \
+                         its {named}, which the table writes for it: {account}"
+                    );
+                }
+                accounts.insert((file.clone(), word));
+            }
+        }
+        let mut texts = vec!["AGENTS.md".to_owned()];
+        texts.extend(the_workspace_manual());
+        for text in texts {
+            for (system, word) in systems {
+                if UNHELD_ON_A_HOSTED_RUNNER
+                    .iter()
+                    .any(|row| row.system == system)
+                {
+                    assert!(
+                        accounts.contains(&(text.clone(), word)),
+                        "no account in `{text}` says what the hosted {word} runner cannot hold, \
+                         so it was not read: {accounts:?}"
+                    );
+                }
+            }
         }
     }
 

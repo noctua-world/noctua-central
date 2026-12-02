@@ -1377,9 +1377,12 @@ pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);
 /// Whether a window's page is asked what it shows, for a test's install:
 /// once its document has `loaded`, and never while its window is drawn out
 /// of sight (`unseen`) — **a window is said hidden and ready only once it
-/// was drawn**, so a press the witness lets through meets a window whose
-/// first drawing is done; a witness asked meanwhile is asked as it is put
-/// away.
+/// was put away**, its page having said it drew there or its bound having
+/// passed, so a press the witness lets through meets no window still drawn
+/// out of sight; a witness asked meanwhile is asked as it is put away. The
+/// page's word is often said before the window drew, a root not yet fixed
+/// (`crate::page::DREW`), so such a press can still wait for the window's
+/// first drawing.
 #[must_use]
 pub const fn asks_its_witness(loaded: bool, unseen: bool) -> bool {
     loaded && !unseen
@@ -1389,9 +1392,9 @@ pub const fn asks_its_witness(loaded: bool, unseen: bool) -> bool {
 /// (`NOCTUA.md §12.10`, `nc_platform::webview::Unseen`): one whose webview
 /// draws while its window is covered (`unoccluded`, macOS's alone), whose
 /// document has loaded, which the state wants hidden, and which was never
-/// shown nor drawn out of sight before — once, so its first show is of a
-/// window its webview has already drawn. A window the state wants shown is
-/// shown instead, and one shown once has been drawn.
+/// shown nor drawn out of sight before — once, so its first drawing can be
+/// made before its first show rather than at it. A window the state wants
+/// shown is shown instead, and one shown once has been drawn.
 #[must_use]
 pub const fn draws_unseen(showing: Showing, unoccluded: bool) -> bool {
     unoccluded && showing.loaded && !showing.wanted && !showing.drawn
@@ -3990,7 +3993,8 @@ impl Running<'_> {
     /// The page said it drew a frame while its window was drawn out of sight
     /// ([`Said::Drew`]): the window put away, as it was, and a test's install
     /// told what it shows — **the window said hidden and ready only now**,
-    /// its first drawing done. A word that comes once the window was put
+    /// though the word is often said before the window drew
+    /// ([`crate::page::DREW`]). A word that comes once the window was put
     /// away — at [`OUT_OF_SIGHT_FOR`], or by a show — changes nothing.
     fn drew(&mut self, opened: &mut Opened) {
         if opened.unseen.is_none() {
@@ -4951,7 +4955,7 @@ pub(crate) mod tests {
 
     /// A window's page is asked what it shows once its document loaded and
     /// never while its window is drawn out of sight, so a window is said
-    /// hidden and ready only once its first drawing is done; and a window
+    /// hidden and ready only once it was put away; and a window
     /// whose page never says it drew is put away at a bound past the latest
     /// first frame the hosted macOS runner drew out of sight, 752 ms.
     #[test]

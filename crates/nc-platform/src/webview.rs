@@ -170,8 +170,8 @@ pub fn unoccluded(webview: &wry::WebView) -> bool {
 pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 
 /// A window kept hidden, drawn once out of sight before its first show, on
-/// macOS — so its first show is a window its webview has drawn already —
-/// until [`Unseen::ended`] puts it away as it was.
+/// macOS — so its first drawing can be made before its first show rather
+/// than at it — until [`Unseen::ended`] puts it away as it was.
 ///
 /// **Why** (`NOCTUA.md §12.10`): a `WKWebView` window that was never shown
 /// makes its first drawing at its first show, which on the hosted macOS
@@ -186,9 +186,11 @@ pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 /// reopenings the four CI runs that measured it showed while it was, and each
 /// show waited for that frame; where the 600 ms it was then drawn for had
 /// passed first, all 7 were drawn in time. **So the desktop puts it away once
-/// its page has drawn a frame** — every face it asked for settled first — or
-/// at a bound, and calls the window ready only then: when it is drawn is the
-/// desktop's to decide (`nc_desktop::host::draws_unseen`).
+/// its page says it drew a frame** — every face it asked for settled first,
+/// then two animation frames — or at a bound, and calls the window ready
+/// only then; that word is often said before the window drew, a root not yet
+/// fixed (`nc_desktop::page::DREW`). When it is drawn is the desktop's to
+/// decide (`nc_desktop::host::draws_unseen`).
 ///
 /// **Drawn so that no person sees it, or reaches it**: unable to become the
 /// key window — and so the main one — its alpha nought, every click let
@@ -231,7 +233,7 @@ impl Unseen {
     /// `window`, drawn out of sight by [`Unseen::drawn`], put away as it
     /// was — able to become the key window again where it was: whether it
     /// reads back exactly as it was, and was neither the key window nor the
-    /// main one while out of sight.
+    /// main one as it was put away.
     #[must_use]
     pub fn ended(self, window: &tao::window::Window) -> bool {
         #[cfg(target_os = "macos")]

@@ -11704,7 +11704,7 @@ WEAKENINGS = [
     ("desktop_host", "woken_by", "a loop waiting until later wakes at the sooner",
      "        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.min(due)),",
      "        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.max(due)),"),
-    # **And said ready only once drawn**: a window drawn out of sight is put
+    # **And said ready only once put away**: a window drawn out of sight is put
     # away at its page's word that it drew, or at a bound past the latest
     # first frame measured there, and its witness waits for it.
     ("desktop_host", "asks_its_witness", "a window drawn out of sight is said ready only once put away",
