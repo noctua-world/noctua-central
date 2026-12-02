@@ -12472,7 +12472,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 840] = [
     "11.0 (held), 17.0, 17.0 and 14.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
     "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
-    "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in their pull requests' runs, and 11.7 to 14.8 (held) in the eight CI runs before them; in the first push run the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
+    "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in the pull requests' runs of 81590e0 and ab76cb9, and 11.7 to 14.8 (held) in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345 before them; in the push run of 81590e0 the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in the pull request's run of 81590e0, and in the push run of ab76cb9 they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     // The second lint's label, said `ok` or failed by `workspace` as each
     // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
     "lints of what links no webview",
@@ -20547,7 +20547,7 @@ mod the_frozen_path_rule {
         ("reference/adapter.rs", 18, 28),
         ("reference/behaviour.rs", 136, 60),
         ("reference/lib.rs", 0, 2),
-        ("xtask/bench.rs", 92, 3),
+        ("xtask/bench.rs", 93, 3),
         ("xtask/build.rs", 31, 6),
         ("xtask/check.rs", 705, 58),
         ("xtask/corpus.rs", 44, 25),
@@ -26538,7 +26538,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27168;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27172;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26557,7 +26557,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9195;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9194;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26574,7 +26574,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3154;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3153;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26608,7 +26608,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35811;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35818;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26662,7 +26662,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1180 of 35,811 are accepted by the first-line
+    /// rules the gates apply: **1180 of 35,818 are accepted by the first-line
     /// rule alone, and 885 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26695,7 +26695,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3154 of
+    /// this tree offers, **3153 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a

@@ -7883,7 +7883,8 @@ claim the hosted runs measured false lived on in the texts beside the one correc
 `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds every passage counting
 the runs read a system to twice the commits of `HOSTED_RUNS_READ`, every list of them to
 all of them and no count of runs to a span since a moment, every row naming by its commit
-each run it quotes; `every_account_of_a_hosted_runner_names_every_target_written_for_it`
+each run it quotes, a count of them twice the commits named;
+`every_account_of_a_hosted_runner_names_every_target_written_for_it`
 holds each account of what a hosted runner cannot hold, here and in `NOCTUA.md §12.10`, to
 every row the table writes for that system; and `no_passage_says_a_claim_measured_false`
 holds every passage of the same prose clear of each claim in its `REFUTED`, in the words it

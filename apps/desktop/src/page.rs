@@ -1281,10 +1281,12 @@ pub(crate) mod tests {
         );
     }
 
-    /// Asked while its window is drawn out of sight, the script says it drew
-    /// a frame there once every face it asked for settled — failed, as each
-    /// does while none is served — two animation frames on, the first of them
-    /// drawn by then, and says it in the word the window reads.
+    /// Asked while its window is drawn out of sight, the script says `drew`
+    /// once every face it asked for settled and two animation frames passed.
+    ///
+    /// Each face settles failed, as each does while none is served; the
+    /// second frame is asked for in the first; and the word, the one the
+    /// window reads, holds no frame drawn by then (`DREW`).
     #[test]
     fn the_script_says_it_drew_out_of_sight_once_every_face_settled() {
         let asked = format!(

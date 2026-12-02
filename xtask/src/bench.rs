@@ -351,7 +351,7 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
         system: nc_platform::clipboard::System::Windows,
         scenario: "registries",
         statistic: Statistic::P95,
-        measured: "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in their pull requests' runs, and 11.7 to 14.8 (held) in the eight CI runs before them; in the first push run the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
+        measured: "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in the pull requests' runs of 81590e0 and ab76cb9, and 11.7 to 14.8 (held) in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345 before them; in the push run of 81590e0 the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in the pull request's run of 81590e0, and in the push run of ab76cb9 they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     },
 ];
 
@@ -1839,6 +1839,55 @@ mod tests {
         }
     }
 
+    /// Holds `row` to name by its commit each run it quotes, and to quote one.
+    ///
+    /// Each `run` or `runs` it says is followed by `of` and the commits of
+    /// the runs, and a count of them — `the four CI runs of …` — is twice
+    /// the commits named, a push run and a pull request's each.
+    fn names_each_run_it_quotes(row: &Unheld) {
+        let measured = row.measured.to_lowercase();
+        let words = words(&measured);
+        let mut quoted = 0;
+        for (at, word) in words.iter().enumerate() {
+            if !matches!(*word, "run" | "runs") {
+                continue;
+            }
+            quoted += 1;
+            let around = words[at.saturating_sub(6)..(at + 10).min(words.len())].join(" ");
+            let named = if words.get(at + 1) == Some(&"of") {
+                words[at + 2..]
+                    .iter()
+                    .take_while(|word| **word == "and" || HOSTED_RUNS_READ.contains(*word))
+                    .filter(|word| **word != "and")
+                    .count()
+            } else {
+                0
+            };
+            assert!(
+                named > 0,
+                "{row:?} quotes runs without naming each by its commit: …{around}…"
+            );
+            let counted = words[..at]
+                .iter()
+                .rev()
+                .find(|word| !matches!(**word, "ci" | "hosted"))
+                .and_then(|word| number(word));
+            if let Some(counted) = counted {
+                assert_eq!(
+                    counted,
+                    2 * named,
+                    "{row:?} counts {counted} runs where the commits it names are of {} runs, a \
+                     push run and a pull request's each: …{around}…",
+                    2 * named
+                );
+            }
+        }
+        assert!(
+            quoted > 0,
+            "{row:?} names none of the runs it was written from by its commit"
+        );
+    }
+
     /// The hosted runs the table was read across are counted alike wherever
     /// a passage counts them, and named alike wherever one lists them.
     ///
@@ -1851,10 +1900,14 @@ mod tests {
     /// number of them followed by `a system` — counts twice the commits of
     /// [`HOSTED_RUNS_READ`], each a push run and a pull request's; a list of
     /// runs between that count and the next dash names every one of them;
-    /// no passage counts runs since a moment rather than naming them, and
-    /// every row names by its commit each run it quotes; and each text known
-    /// to count them is read — the manual, the table and, where the
-    /// workspace is above, `NOCTUA.md §12.10`.
+    /// no passage counts runs since a moment rather than naming them; and
+    /// each text known to count them is read — the manual, the table and,
+    /// where the workspace is above, `NOCTUA.md §12.10`.
+    ///
+    /// **And a row of the table quoted the eight CI runs before them**, by
+    /// count alone, while the guard asked only that a row name one run read.
+    /// So every row names by its commit each run it quotes, a count of them
+    /// twice the commits named ([`names_each_run_it_quotes`]).
     #[test]
     fn the_hosted_runs_read_are_counted_and_named_alike_everywhere() {
         let runs = 2 * HOSTED_RUNS_READ.len();
@@ -1908,13 +1961,8 @@ mod tests {
                 );
             }
         }
-        for row in UNHELD_ON_A_HOSTED_RUNNER {
-            assert!(
-                HOSTED_RUNS_READ
-                    .iter()
-                    .any(|run| row.measured.contains(run)),
-                "{row:?} names none of the runs it quotes by its commit"
-            );
+        for row in &UNHELD_ON_A_HOSTED_RUNNER {
+            names_each_run_it_quotes(row);
         }
         for written in ["AGENTS.md", "bench.rs"] {
             assert!(
@@ -1934,7 +1982,7 @@ mod tests {
 
     /// Claims measured false, each in the words it was written in, and what
     /// measured it false; the one passage of the tree that holds them.
-    const REFUTED: [(&str, &str); 17] = [
+    const REFUTED: [(&str, &str); 19] = [
         (
             "first drawing is done",
             "a window is said ready once its page says it drew, which the hosted macOS runner \
@@ -1954,6 +2002,11 @@ mod tests {
         ),
         ("webview has already drawn", "the same word, the same runs"),
         ("webview has drawn already", "the same word, the same runs"),
+        (
+            "the first of them drawn by then",
+            "the same word, the same runs",
+        ),
+        ("the first has been drawn", "the same word, the same runs"),
         (
             "first show is then in time",
             "the benchmark missed that reopening's 95th percentile on the hosted macOS runner \
