@@ -6517,7 +6517,8 @@ async fn a_read_starts_where_it_was_asked_and_comes_back_in_order() {
     assert_eq!(
         store.head().await.expect("reads").map(|(at, _)| at),
         Some(3),
-        "`head` named a row that is not the last one: it says `the last sequence and          its hash`, and it ordered by a column the caller writes"
+        "`head` named a row that is not the last one: it says `the last sequence and \
+         its hash`, and it ordered by a column the caller writes"
     );
     assert_eq!(
         store

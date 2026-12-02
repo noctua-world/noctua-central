@@ -1458,7 +1458,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     while drafted(&mut run) != Some(Value::text("p")) {
         assert!(
             typed.elapsed() < LET_THROUGH,
-            "a letter typed while a gallery's pictures were read reached the state no sooner              than {LET_THROUGH:?}"
+            "a letter typed while a gallery's pictures were read reached the state no sooner \
+             than {LET_THROUGH:?}"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -1472,7 +1473,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     );
     assert!(
         calling.elapsed() < LET_THROUGH,
-        "a call held while a gallery's pictures were read was asked no sooner than          {LET_THROUGH:?}: {asked_meanwhile}"
+        "a call held while a gallery's pictures were read was asked no sooner than \
+         {LET_THROUGH:?}: {asked_meanwhile}"
     );
     std::thread::sleep(stands());
     display.press(&[Display::ESCAPE]).expect("Escape declines");

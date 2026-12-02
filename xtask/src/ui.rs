@@ -665,10 +665,17 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
                 }
                 let before = from.checked_sub(1).map(|index| bytes[index]);
                 let after = bytes.get(at).copied();
+                // **Before a letter or a format argument.** A sentence broken
+                // ahead of a `{name}` it formats leaves the run before a
+                // brace, and a rule that read a letter alone passed it:
+                // measured, `the_window_answers_what_waits.rs` carried one
+                // in each shape, and the one before `{LET_THROUGH:?}` was
+                // the one passed. Over the whole tree the brace adds that
+                // line and nothing else.
                 if at - from >= 6
                     && before
                         .is_some_and(|byte| byte.is_ascii_alphanumeric() || b",.;:".contains(&byte))
-                    && after.is_some_and(|byte| byte.is_ascii_alphabetic())
+                    && after.is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'{')
                 {
                     holds_a_run = true;
                     break;
@@ -843,6 +850,14 @@ mod tests {
                        continuation\";\n",
         );
         text.push_str("}\n");
+        // **And a run before a format argument**, where a sentence broken
+        // ahead of the `{name}` it formats lost its `\`: the run then stands
+        // before a brace, and a rule that read a letter alone passed it.
+        text.push_str("fn asked() {\n");
+        text.push_str(
+            "    let _ = format!(\"asked no sooner than          {LIMIT:?}: {asked}\");\n",
+        );
+        text.push_str("}\n");
         std::fs::write(scratch.join("planted.rs"), &text).expect("writable");
 
         let (found, files, judged, _, _) = super::runs_of_spaces_in(&scratch);
@@ -883,6 +898,14 @@ mod tests {
              every real one of these has been, and the run on line {indented} was passed \
              over: {found:?}"
         );
+        // The fifth: `}` and `fn asked() {` are the two lines below the
+        // fourth, and the run before a format argument is one below those.
+        let formatted = format!("planted.rs:{}", depth + 7);
+        assert!(
+            found.contains(&formatted),
+            "a sentence broken ahead of the `{{name}}` it formats leaves its run before a \
+             brace, and {formatted} was passed over: {found:?}"
+        );
         let _ = std::fs::remove_dir_all(&scratch);
     }
 
@@ -917,7 +940,11 @@ mod tests {
     ///
     /// Walks `xtask/src`, every crate's `src` and every plugin's `src`, and
     /// counts the files it read — a walk that reached nothing would otherwise
-    /// report a clean tree.
+    /// report a clean tree. **And every member's `tests`, `xtask`'s too**: a
+    /// suite's failure message is what a developer reads when it fails, and
+    /// three sat there with the slip unseen —
+    /// `the_window_answers_what_waits.rs`'s two gallery messages and
+    /// `in_postgres.rs`'s message about `head`.
     ///
     /// **It looks for a run on one source line, and that is the whole shape.** A
     /// `\` genuinely dropped from a Rust continuation leaves a *newline* plus
@@ -934,7 +961,7 @@ mod tests {
         /// Written down because the two counts it compares are two walks of one
         /// directory list, so a filter on that list moves both and neither
         /// notices.
-        const THE_SOURCE_FILES: usize = 222;
+        const THE_SOURCE_FILES: usize = 284;
         /// The lines this gate actually reads: the tree, less both exemptions.
         ///
         /// **A pin, not a ratchet.** It stands at the ground exactly, so it
@@ -953,10 +980,10 @@ mod tests {
         /// failure spells out: source added is ordinary work and the number goes
         /// up with it, but source *deleted* and a class *exempted* look
         /// identical from here, and only one of them is something to accept.
-        const THE_GROUND_THIS_READS: usize = 141_071;
+        const THE_GROUND_THIS_READS: usize = 230_473;
 
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
-        let mut directories = vec![root.join("xtask/src")];
+        let mut directories = vec![root.join("xtask/src"), root.join("xtask/tests")];
         // **Every plugin's `src` as well as every crate's.** A plugin's
         // diagnostics are written the way a crate's are, and a walk of
         // `crates/` alone misses them: measured, a lost `\` joining two lines of
@@ -971,7 +998,7 @@ mod tests {
             };
             let mut members: Vec<std::path::PathBuf> = entries
                 .flatten()
-                .map(|entry| entry.path().join("src"))
+                .flat_map(|entry| [entry.path().join("src"), entry.path().join("tests")])
                 .filter(|path| path.is_dir())
                 .collect();
             members.sort();
