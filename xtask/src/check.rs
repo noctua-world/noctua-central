@@ -12468,7 +12468,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 840] = [
     "11.0 (held), 17.0, 17.0 and 14.0 (held) ms in the four CI runs of 9bf24ef and 3ac3345; a focus change there is the frame that draws it, 15 to 17 ms at the 95th percentile on the slower of the two machines the runner hands out, as a probe split them",
     "3061.6, 3904.7, 3867.0 and 3807.3 ms in the four CI runs of 9bf24ef and 3ac3345, the first of five each time: its webview took 2.4 to 3.4 s to be made, `WebView2` starting for the install's new folder after the gate's suites, against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first one in two probes that ran the benchmark alone",
     "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
-    "16.1 ms in the push run of 81590e0 and 11.9 (held) in its pull request's, and 11.7 to 14.8 (held) in the eight CI runs before them; the slow steps of that run spread through it, 8.3 to 22.6 ms against 10.6 at the median, on a machine whose shows took 54.0 ms at the median against 34.1 in the other run of that commit",
+    "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in their pull requests' runs, and 11.7 to 14.8 (held) in the eight CI runs before them; in the first push run the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     // The second lint's label, said `ok` or failed by `workspace` as each
     // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
     "lints of what links no webview",
@@ -54142,7 +54142,7 @@ Options:
         (
             "desktop_page",
             "SCRIPT",
-            "a window drawn out of sight is laid out before its faces are asked",
+            "a window drawn out of sight is said drawn once its page is visible",
         ),
         (
             "desktop_page",

@@ -280,14 +280,14 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, ten a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345 and 81590e0 — with no root in the code found**; a
-/// target with a root found is fixed and judged, never written, as the
-/// reopening after a crash on macOS is, missed again in the runs of 81590e0
-/// with a second root found; a target that held in every run is never
-/// written; a hosted run that misses a target not written reopens the
-/// table, as the registries step on Windows did there; and no target's
-/// number is another here.
+/// gate — every one so far read, twelve a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0 and ab76cb9 — with no root in the code
+/// found**; a target with a root found is fixed and judged, never written,
+/// as the reopening after a crash on macOS is, missed again in the runs of
+/// 81590e0 and ab76cb9 with a second root found; a target that held in
+/// every run is never written; a hosted run that misses a target not
+/// written reopens the table, as the registries step on Windows did in
+/// those runs; and no target's number is another here.
 pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
@@ -347,7 +347,7 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
         system: nc_platform::clipboard::System::Windows,
         scenario: "registries",
         statistic: Statistic::P95,
-        measured: "16.1 ms in the push run of 81590e0 and 11.9 (held) in its pull request's, and 11.7 to 14.8 (held) in the eight CI runs before them; the slow steps of that run spread through it, 8.3 to 22.6 ms against 10.6 at the median, on a machine whose shows took 54.0 ms at the median against 34.1 in the other run of that commit",
+        measured: "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in their pull requests' runs, and 11.7 to 14.8 (held) in the eight CI runs before them; in the first push run the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     },
 ];
 
