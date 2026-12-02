@@ -495,9 +495,8 @@ it, so a `WebKit` without it keeps the window as it was), and the window, once i
 loaded while the state wants it hidden, made unable to become the key window (`tao`'s own
 `set_focusable`), ordered in behind every other window with its alpha at nought, every click
 let through and out of Mission Control, `Exposé` and the window cycle, its page asked to say
-when it has drawn a frame there (`window.noctua.unseen`: the page visible, as
-`document.visibilityState` says, every face it asked for settled, then two animation frames,
-`nc_desktop::page::DREW`), then put away at that word, at
+when it has drawn a frame there (`window.noctua.unseen`: every face it asked for settled,
+then two animation frames, `nc_desktop::page::DREW`), then put away at that word, at
 `OUT_OF_SIGHT_FOR` — two seconds — at the latest, or as a show comes — ordered out, its
 collection behaviour, its clicks, its alpha and whether it can become the key window given
 back as they were, which it reads back with whether it was the key or the main window
@@ -516,15 +515,17 @@ its forty shown while drawn out of sight still and taking 18 to 95 ms. **Put awa
 drawn out of sight met its first frame 514 to 752 ms after that began, each show waiting
 for it, at 144 to 414 ms, and every one of the 7 shown once it had been put away took 35
 to 43 — which of the faces asked at once and the suites run before made the difference is
-not measured. **And said drawn without its page visible, the page said it before it had**:
-in the four CI runs of 81590e0 and ab76cb9, the first to judge that reopening, 28 of the 80
-said it 36 to 83 ms after the window was drawn out of sight, against 0.61 to 1.48 s for the
-other 52, and 23 of those 28 shows waited for the first drawing, at 254 ms to 1.13 s, which
-put the 95th percentile past its target, at 371.6, 1017.8, 682.0 and 623.1 ms, while the
-median held, at 46.3, 76.0, 46.5 and 45.7; each face waited for by its own load, the page
-laid out first, as ab76cb9 did, changed neither. So the word waits for the page to be
-visible as well — that it was still hidden to `WebKit` then is inferred, not measured. The
-benchmark's suite holds every window the daemon starts there to have been
+not measured. **And the page's word is often said before the window drew, a root in the
+code not yet fixed**: in the six CI runs of 81590e0, ab76cb9 and 016c42f, the first to judge
+that reopening, 50 of the 120 said it 36 to 96 ms after the window was drawn out of sight,
+against 0.59 to 1.48 s for the other 70, and 42 of those 50 shows waited for the first
+drawing, at 161 ms to 1.34 s, which put the 95th percentile past its target in all six, at
+371.6, 1017.8, 682.0, 623.1, 441.1 and 1170.5 ms, and the median in one, at 276.9; each
+face waited for by its own load, in ab76cb9, and the page waited for until visible, in
+016c42f, changed neither, and were undone. What tells a window drawn out of sight from one
+not drawn yet is still to be found, so **`cargo xtask check --bench` fails on the hosted
+macOS runner at that reopening**, a target whose root is in the code and so is never
+written as the runner's. The benchmark's suite holds every window the daemon starts there to have been
 put away as it was, and each reopening after a crash's to have been drawn out of sight, its
 page to have said it drew a frame there and the window to have been put away, in that order
 and before the Leader was sent to it — and no window elsewhere to have said any of the
@@ -6001,8 +6002,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the window measured is the release profile's alone. **The hosted runners do not hold
   every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
   named exception). The rows were chosen from every run of the gate on them so far —
-  twelve a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-  3ac3345, 81590e0 and ab76cb9 — first from the two of 9bf24ef alone, which left out the key step on macOS,
+  fourteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+  3ac3345, 81590e0, ab76cb9 and 016c42f — first from the two of 9bf24ef alone, which left out the key step on macOS,
   sitting at its limit; each row is a target that runner missed in one of them, with no
   root this tree's code was found to hold, and a hosted run that misses a target not
   written reopens the table. **Linux** (drawn by software): the frame of a filter step at
@@ -6024,11 +6025,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   mostly the frame that draws it. **A reopening after a crash is no longer written**: its
   root was in the code — the window drawn out of sight was put away at a fixed 600 ms and
   said ready before its page had drawn (the benchmark, above) — and is fixed, so it is
-  judged there. The four runs of 81590e0 and ab76cb9 judged that fix: the median held, at
-  46.3, 76.0, 46.5 and 45.7 ms, and the 95th percentile missed, at 371.6, 1017.8, 682.0
-  and 623.1, a second root in the code — the page said it drew while, inferred, `WebKit`
-  still counted it hidden (the benchmark, above) — fixed since by waiting for the page to
-  be visible; no hosted run has measured that fix yet. **Windows**: cold starts at 3.06,
+  judged there. The six runs of 81590e0, ab76cb9 and 016c42f judged that fix: the median
+  held in five, at 46.3, 76.0, 46.5, 45.7 and 51.0 ms, and missed in one, at 276.9, and the
+  95th percentile missed in all six, at 371.6, 1017.8, 682.0, 623.1, 441.1 and 1170.5 — a
+  second root in the code, the page's word said before the window drew (the benchmark,
+  above), not yet fixed. **Windows**: cold starts at 3.06,
   3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
   the window started — `WebView2` starting for the install's new folder after the gate's
   other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
@@ -6058,9 +6059,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   that missed said not applicable, and on Windows in the pull request's run; it failed on
   macOS in both at that reopening's 95th percentile alone, and on Windows in the push run at
   the registries step's 95th percentile alone, a target then not written. In both runs of
-  ab76cb9 it passed on Linux and Windows, with every row that missed said not applicable,
-  and failed on macOS at that reopening's 95th percentile alone. Whether the gate passes on
-  macOS with that reopening's second fix is not known until a hosted run of it there.
+  ab76cb9 and of 016c42f it passed on Linux and Windows, with every row that missed said not
+  applicable, and failed on macOS at that reopening alone. So the gate does not pass on the
+  hosted macOS runner until that reopening's second root is fixed.
   **And a miss of a row there is caught nowhere else unless a real machine of that system
   runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
   Linux's two rows, and no Mac and no Windows machine, so the eight rows written for macOS
@@ -7832,16 +7833,16 @@ measured and said, its samples and its phases with it, and a miss of it is said 
 applicable on this hosted runner` beside what that runner measured of it
 (`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
 hosted run of the gate, with no root in the code found**, read across every such run so far
-— twelve a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-3ac3345, 81590e0 and ab76cb9 — each saying the numbers of the runs it was written from and
-where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
+— fourteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+3ac3345, 81590e0, ab76cb9 and 016c42f — each saying the numbers of the runs it was written
+from and where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
 macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
 a crash on macOS whose root was in the code; read across every run, the first is written
-and the second fixed. The four runs of 81590e0 and ab76cb9 after them missed two targets not
-written: that reopening's 95th percentile on macOS in all four, whose root was in the code
-again, and fixed; and the registries step on Windows in their push runs, at 16.1 and 22.1 ms
-against 11.7 to 14.8 in the eight runs before, with no root in the code found, and written
-with those runs' numbers. **A target that
+and the second fixed. The six runs of 81590e0, ab76cb9 and 016c42f after them missed two
+targets not written: that reopening on macOS in all six, whose root is in the code again and
+is not yet fixed; and the registries step on Windows in the push runs of the first two, at
+16.1 and 22.1 ms against 11.7 to 14.8 in the eight runs before, with no root in the code
+found, and written with those runs' numbers. **A target that
 held in every run is never written, a target with a
 root in the code is fixed and never written, a hosted run that misses a target not written
 reopens the table, no number is another and no sample is dropped or taken again.** A real

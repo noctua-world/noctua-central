@@ -107,14 +107,14 @@ pub const LOADED: &str = "loaded";
 /// when a show was measured waiting half a second on the hosted macOS
 /// runner (`NOCTUA.md §12.10`).
 ///
-/// **Said only once the page is visible**, as `document.visibilityState`
-/// says, and its faces settled. Said without it, in the four CI runs of
-/// 81590e0 and ab76cb9 on the hosted macOS runner, the word came 36 to 83
-/// ms after the window was drawn out of sight in 28 of the 80 reopenings
-/// after a crash, against 0.61 to 1.48 s in the other 52, and 23 of those
-/// 28 shows waited for the first drawing, at 254 ms to 1.13 s; each face
-/// waited for by its own load, in ab76cb9, changed neither. That the page
-/// was still hidden to `WebKit` then is inferred, not measured.
+/// **On the hosted macOS runner it is often said before the window drew**,
+/// a root in the code not yet fixed: in the six CI runs of 81590e0, ab76cb9
+/// and 016c42f, 50 of the 120 reopenings after a crash said it 36 to 96 ms
+/// after the window was drawn out of sight, against 0.59 to 1.48 s for the
+/// other 70, and 42 of those 50 shows waited for the first drawing, at 161
+/// ms to 1.34 s. Each face waited for by its own load, and the page waited
+/// for until visible, changed neither, and were undone; what tells a window
+/// drawn there from one not drawn yet is still to be found.
 pub const DREW: &str = "drew";
 
 /// The word the document's script says the page's scale with: how many
@@ -661,18 +661,7 @@ pub const SCRIPT: &str = r"(() => {
       }
     },
     shown() { since = performance.now(); },
-    unseen() {
-      const visible = new Promise((seen) => {
-        const look = () => {
-          if (document.visibilityState !== 'visible') return;
-          document.removeEventListener('visibilitychange', look);
-          seen();
-        };
-        document.addEventListener('visibilitychange', look);
-        look();
-      });
-      Promise.all([visible, document.fonts.ready]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew'))));
-    },
+    unseen() { document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew')))); },
     root(lang, mode) {
       document.documentElement.setAttribute('lang', lang);
       document.documentElement.setAttribute('data-theme', mode);
@@ -1291,26 +1280,15 @@ pub(crate) mod tests {
         );
     }
 
-    /// Asked while its window is drawn out of sight, the script says it drew a
-    /// frame there once its page is visible and every face settled.
-    ///
-    /// Visible as `document.visibilityState` says, at once or at the change
-    /// that makes it so, and settled as the document's set says, each face
-    /// failing as it does while none is served; the script says so two
-    /// animation frames on, the first of them drawn by then, in the word the
-    /// window reads.
+    /// Asked while its window is drawn out of sight, the script says it drew
+    /// a frame there once every face it asked for settled — failed, as each
+    /// does while none is served — two animation frames on, the first of them
+    /// drawn by then, and says it in the word the window reads.
     #[test]
-    fn the_script_says_it_drew_out_of_sight_once_visible_with_every_face_settled() {
+    fn the_script_says_it_drew_out_of_sight_once_every_face_settled() {
         let asked = format!(
-            "unseen() {{\n      const visible = new Promise((seen) => {{\n        \
-             const look = () => {{\n          \
-             if (document.visibilityState !== 'visible') return;\n          \
-             document.removeEventListener('visibilitychange', look);\n          \
-             seen();\n        }};\n        \
-             document.addEventListener('visibilitychange', look);\n        \
-             look();\n      }});\n      \
-             Promise.all([visible, document.fonts.ready]).then(() => requestAnimationFrame(() => \
-             requestAnimationFrame(() => say('{DREW}'))));\n    }},"
+            "unseen() {{ document.fonts.ready.then(() => requestAnimationFrame(() => \
+             requestAnimationFrame(() => say('{DREW}')))); }},"
         );
         assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
         assert_eq!(DREW, "drew");

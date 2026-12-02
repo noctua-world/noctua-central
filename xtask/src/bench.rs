@@ -280,14 +280,15 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, twelve a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0 and ab76cb9 — with no root in the code
-/// found**; a target with a root found is fixed and judged, never written,
-/// as the reopening after a crash on macOS is, missed again in the runs of
-/// 81590e0 and ab76cb9 with a second root found; a target that held in
-/// every run is never written; a hosted run that misses a target not
-/// written reopens the table, as the registries step on Windows did in
-/// those runs; and no target's number is another here.
+/// gate — every one so far read, fourteen a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9 and 016c42f — with no root in the
+/// code found**; a target with a root found is fixed and judged, never
+/// written, as the reopening after a crash on macOS is, whose second root,
+/// found in the runs of 81590e0 to 016c42f, is not yet fixed; a target that
+/// held in every run is never written; a hosted run that misses a target
+/// not written reopens the table, as the registries step on Windows did in
+/// the push runs of 81590e0 and ab76cb9; and no target's number is another
+/// here.
 pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 10] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
