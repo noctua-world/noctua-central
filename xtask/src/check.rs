@@ -3948,7 +3948,7 @@ fn the_excused_lines_are_counted(
 #[cfg(test)]
 const EXCUSED: [(&str, usize); 6] = [
     ("allow-reference:", 79),
-    ("allow-logging:", 94),
+    ("allow-logging:", 95),
     ("allow-nondeterminism:", 24),
     ("allow-count:", 12),
     ("nc:bounded:", 31),
@@ -3973,7 +3973,7 @@ const EXCUSED: [(&str, usize); 6] = [
 /// summed out of it rather than kept beside it — so a hatch added is one row
 /// here and two numbers the test then tells you to move.
 #[cfg(test)]
-const EXCUSED_WHERE: [(&str, &str, usize); 84] = [
+const EXCUSED_WHERE: [(&str, &str, usize); 85] = [
     (".gitignore", "allow-reference:", 5),
     ("AGENTS.md", "allow-reference:", 10),
     ("apps/daemon/src/testing.rs", "allow-logging:", 1),
@@ -4060,6 +4060,7 @@ const EXCUSED_WHERE: [(&str, &str, usize); 84] = [
         "allow-logging:",
         1,
     ),
+    ("crates/nc-platform/src/macos.rs", "allow-logging:", 1),
     ("crates/nc-policy/src/lib.rs", "nc:bounded:", 1),
     ("crates/nc-policy/src/lib.rs", "nc:narrows:", 4),
     (
@@ -4144,7 +4145,7 @@ const EXCUSED_WHERE: [(&str, &str, usize); 84] = [
 /// a string literal. That is why this is a written-down list rather than a rule
 /// — it says where the hatches are, and never that any of them is earned.
 #[cfg(test)]
-const EXCUSED_IN: [(&str, usize); 57] = [
+const EXCUSED_IN: [(&str, usize); 58] = [
     (".gitignore", 5),
     ("AGENTS.md", 10),
     ("apps/daemon/src/testing.rs", 1),
@@ -4176,6 +4177,7 @@ const EXCUSED_IN: [(&str, usize); 57] = [
     ("crates/nc-local/tests/the_local_journal.rs", 1),
     ("crates/nc-log/src/value.rs", 2),
     ("crates/nc-log/tests/every_event_reaches_the_store.rs", 1),
+    ("crates/nc-platform/src/macos.rs", 1),
     ("crates/nc-policy/src/lib.rs", 5),
     ("crates/nc-policy/tests/the_denial_gate_fires.rs", 1),
     ("crates/nc-prune/src/postgres.rs", 1),
@@ -20330,13 +20332,13 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 15, 12),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 38, 3),
         ("desktop/assets.rs", 21, 3),
-        ("desktop/bench.rs", 32, 3),
+        ("desktop/bench.rs", 35, 3),
         ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 35, 6),
         ("desktop/drawer.rs", 66, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 101, 4),
-        ("desktop/host.rs", 253, 15),
+        ("desktop/host.rs", 256, 15),
         ("desktop/keys.rs", 29, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -20518,12 +20520,12 @@ mod the_frozen_path_rule {
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/leader.rs", 52, 8),
         ("nc-platform/lib.rs", 125, 26),
-        ("nc-platform/macos.rs", 28, 22),
+        ("nc-platform/macos.rs", 33, 24),
         ("nc-platform/process.rs", 53, 15),
         ("nc-platform/service.rs", 185, 21),
         ("nc-platform/testing.rs", 52, 7),
         ("nc-platform/unix.rs", 107, 4),
-        ("nc-platform/webview.rs", 11, 5),
+        ("nc-platform/webview.rs", 12, 5),
         ("nc-platform/windows.rs", 155, 15),
         ("nc-platform/x11.rs", 225, 39),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
@@ -26538,7 +26540,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27177;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27206;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26557,7 +26559,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9194;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9207;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26574,7 +26576,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3153;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3160;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26591,7 +26593,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 59, 93, 97, 132];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 58, 93, 97, 131];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26608,7 +26610,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35828;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35878;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26626,7 +26628,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1180;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1178;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26662,8 +26664,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1180 of 35,828 are accepted by the first-line
-    /// rule alone, and 885 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1178 of 35,878 are accepted by the first-line
+    /// rule alone, and 883 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26684,8 +26686,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 59 descending, 93
-    /// swaps, 97 rotations and 132 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 58 descending, 93
+    /// swaps, 97 rotations and 131 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26695,7 +26697,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3153 of
+    /// this tree offers, **3160 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39309,7 +39311,7 @@ Options:
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4048] = [
+    static OPERATORS: [(&str, &str, &str); 4054] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54344,6 +54346,11 @@ Options:
         ),
         (
             "desktop_host",
+            "away_at_its_word",
+            "a window drawn out of sight waits for the repaint it asked for",
+        ),
+        (
+            "desktop_host",
             "OUT_OF_SIGHT_FOR",
             "a page that never says it drew is waited for past the latest first frame",
         ),
@@ -57128,6 +57135,11 @@ Options:
         ),
         (
             "desktop_bench",
+            "Moment",
+            "a repaint of a window drawn out of sight is said by its own word",
+        ),
+        (
+            "desktop_bench",
             "at",
             "a moment is said by its word, then its time",
         ),
@@ -57151,6 +57163,26 @@ Options:
             "desktop_bench",
             "ready_when_tapped",
             "no window is drawn out of sight where its system draws none so",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a window put away at its page's word alone is refused",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a repaint is said only once the page's word asked it",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a window is put away only once WebKit said it repainted the page",
+        ),
+        (
+            "desktop_bench",
+            "ready_when_tapped",
+            "a repaint said where no window is drawn out of sight is refused",
         ),
         (
             "desktop_main",

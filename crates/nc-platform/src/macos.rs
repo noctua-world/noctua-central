@@ -3,8 +3,9 @@
 //! client ([`crate::leader`], `NOCTUA.md §12.8`); **and the messages a
 //! window kept hidden is drawn by before its first show** ([`crate::webview`],
 //! `NOCTUA.md §12.10`): `WebKit`'s window occlusion detection turned off on a
-//! `WKWebView`, and an `NSWindow` drawn once out of sight and put away again
-//! as it was.
+//! `WKWebView`, an `NSWindow` drawn once out of sight and put away again as it
+//! was, and `WebKit` asked to repaint the view's page whole and say when that
+//! drawing was presented (`WKPageForceRepaint`).
 //!
 //! **`RegisterEventHotKey` with a handler on the application's event
 //! target.** The system sends a `kEventHotKeyPressed` event to the
@@ -21,18 +22,25 @@
 //! declare them bring the rest of Carbon and Core Foundation with them.
 //!
 //! **And why the Objective-C runtime is asked by hand**: the messages are
-//! thirteen, each to an object `tao` or `wry` already made and holds, and the
+//! fourteen, each to an object `tao` or `wry` already made and holds, and the
 //! crates that declare `AppKit` and `WebKit` bring the rest of both with
 //! them. Each message is sent through `objc_msgSend` as a function of the
 //! exact signature of the method it reaches ([`Message`]), so no argument
-//! and no answer is read as a type the method does not take or give.
+//! and no answer is read as a type the method does not take or give. **The
+//! one function of `WebKit`'s own that is called, `WKPageForceRepaint`, is
+//! found by `dlsym` while the program runs** and called as the signature
+//! `WebKit`'s `WKPage.h` gives it, with a plain C function as its completion,
+//! so no block is written: a `WebKit` without it, or a view without the page
+//! it is called on, is asked nothing.
 //!
 //! **Every `unsafe` block says, beside it, why each pointer it hands the
 //! system is valid for the call, and what is freed where.** What a handler is
 //! handed back is one allocation, a [`Pressed`], which the [`HotKey`] holds
 //! and lets go only when it is dropped, after the handler that reads it is
-//! removed. No message allocates: a selector the runtime registers is never
-//! freed, and every object a message names is one its caller holds.
+//! removed; and what a repaint's completion is handed back is one box, made
+//! as the repaint is asked and freed by the completion as it runs, once.
+//! No message allocates: a selector the runtime registers is never freed,
+//! and every object a message names is one its caller holds.
 
 #![cfg(target_os = "macos")]
 
@@ -309,6 +317,21 @@ unsafe extern "C" {
     fn objc_msgSend();
 }
 
+// SAFETY: the dynamic linker's own declaration (`dlfcn.h`), in `libSystem`,
+// which every program on macOS links: a handle — here [`EVERY_IMAGE`] — and
+// the C string of a symbol's name, which it reads and keeps nothing of,
+// answering the symbol's address, or null where no image loaded holds it.
+#[cfg(feature = "webview")]
+#[link(name = "System", kind = "dylib")]
+unsafe extern "C" {
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+/// The handle `dlsym` searches every image loaded with, in the order they
+/// were loaded: `RTLD_DEFAULT`, which `dlfcn.h` writes as `(void *)-2`.
+#[cfg(feature = "webview")]
+const EVERY_IMAGE: *mut c_void = core::ptr::without_provenance_mut(usize::MAX - 1);
+
 /// The selector `name` names, as the runtime registers it once for the
 /// process.
 #[cfg(feature = "webview")]
@@ -324,7 +347,7 @@ fn selector(name: &CStr) -> *mut c_void {
 ///
 /// `BOOL` is one byte on every Mac — a `signed char` on Intel, a `bool` on
 /// Apple silicon — and is read and written as one, `0` or `1`; `CGFloat` is a
-/// `double` and `NSUInteger` an unsigned word.
+/// `double`, `NSUInteger` an unsigned word and a pointer a word.
 #[cfg(feature = "webview")]
 #[derive(Clone, Copy)]
 enum Message {
@@ -334,6 +357,8 @@ enum Message {
     AnswersFloat,
     /// A method taking nothing and answering an `NSUInteger`.
     AnswersWord,
+    /// A method taking nothing and answering a pointer.
+    AnswersPointer,
     /// `respondsToSelector:`: a selector, answering a `BOOL`.
     RespondsTo(*mut c_void),
     /// A method taking a `BOOL` and answering nothing.
@@ -346,8 +371,8 @@ enum Message {
     TakesNil,
 }
 
-/// What a method answered: its `BOOL` as `0` or `1`, its `CGFloat`, or its
-/// `NSUInteger`; nothing for a method that answers nothing.
+/// What a method answered: its `BOOL` as `0` or `1`, its `CGFloat`, its
+/// `NSUInteger`, or its pointer; nothing for a method that answers nothing.
 #[cfg(feature = "webview")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Answer {
@@ -359,6 +384,8 @@ enum Answer {
     Float(f64),
     /// An `NSUInteger`.
     Word(usize),
+    /// A pointer, which the receiver keeps.
+    Pointer(*mut c_void),
 }
 
 /// `message` sent to `receiver` by the selector named `name`.
@@ -378,6 +405,7 @@ unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {
     type Bool = extern "C" fn(*mut c_void, *mut c_void) -> i8;
     type Float = extern "C" fn(*mut c_void, *mut c_void) -> f64;
     type Word = extern "C" fn(*mut c_void, *mut c_void) -> usize;
+    type Pointer = extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
     type Responds = extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i8;
     type SetBool = extern "C" fn(*mut c_void, *mut c_void, i8);
     type SetFloat = extern "C" fn(*mut c_void, *mut c_void, f64);
@@ -401,6 +429,9 @@ unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {
             Message::AnswersWord => Answer::Word(core::mem::transmute::<Plain, Word>(plain)(
                 receiver, sending,
             )),
+            Message::AnswersPointer => Answer::Pointer(core::mem::transmute::<Plain, Pointer>(
+                plain,
+            )(receiver, sending)),
             Message::RespondsTo(asked) => Answer::Bool(
                 core::mem::transmute::<Plain, Responds>(plain)(receiver, sending, asked) != 0,
             ),
@@ -459,6 +490,98 @@ pub(crate) fn occlusion_detection_off(view: *mut c_void) -> bool {
             Message::TakesBool(false),
         )
     };
+    true
+}
+
+/// What a repaint's completion runs, once, on the main thread.
+#[cfg(feature = "webview")]
+pub(crate) type Then = Box<dyn FnOnce()>;
+
+/// `WKPageForceRepaintFunction`, the completion `WKPageForceRepaint` calls.
+///
+/// Called once the page it was handed was painted whole and that drawing
+/// presented, with an error, `WebKit`'s own and never read here, and the
+/// context it was handed.
+#[cfg(feature = "webview")]
+type Repainted = extern "C" fn(error: *mut c_void, context: *mut c_void);
+
+/// `WKPageForceRepaint`, as `WKPage.h` declares it: a page, the context its
+/// completion is handed back, and that completion.
+///
+/// # Safety
+///
+/// Called on the main thread with a page `WebKit` keeps live for the call
+/// and a context the completion alone takes back, once.
+#[cfg(feature = "webview")]
+type ForceRepaint = unsafe extern "C" fn(page: *mut c_void, context: *mut c_void, then: Repainted);
+
+/// The completion [`repaint`] hands `WKPageForceRepaint`: the [`Then`] the
+/// context holds, taken back and run, and freed as it ends.
+#[cfg(feature = "webview")]
+extern "C" fn repainted(_error: *mut c_void, context: *mut c_void) {
+    // SAFETY: `context` is the box `repaint` made of a `Then` and let go of
+    // for this completion alone, which `WebKit` calls once, on the main
+    // thread; taken back here, it is freed as this returns.
+    let then = unsafe { Box::from_raw(context.cast::<Then>()) };
+    then();
+}
+
+/// `WebKit` asked to paint the page of the `WKWebView` at `view` whole and
+/// present that drawing, `then` run once it has — once, on the main thread —
+/// through `WebKit`'s own `WKPageForceRepaint`, called on the page the view
+/// answers `_pageRefForTransitionToWKWebView` with, **only where the view
+/// answers that it responds to it and `dlsym` finds the function**; whether
+/// it was asked.
+///
+/// Where it was not, `then` is let go and never runs. A completion `WebKit`
+/// never makes keeps the one box it was handed, and its `then` never runs.
+///
+/// `view` is a `WKWebView` `wry` made and the caller holds for the call, on
+/// the main thread.
+#[cfg(feature = "webview")]
+pub(crate) fn repaint(view: *mut c_void, then: Then) -> bool {
+    if view.is_null() {
+        return false;
+    }
+    let page_of = selector(c"_pageRefForTransitionToWKWebView");
+    // SAFETY: `view` is a live `WKWebView` (above); every `NSObject` answers
+    // `respondsToSelector:` with a selector, answering a `BOOL`.
+    let responds = unsafe { send(view, c"respondsToSelector:", Message::RespondsTo(page_of)) };
+    if responds != Answer::Bool(true) {
+        return false;
+    }
+    // SAFETY: the view answered that it responds to it, a method taking
+    // nothing and answering a `WKPageRef`, a pointer to the page the view
+    // keeps for as long as it lives.
+    let answered = unsafe {
+        send(
+            view,
+            c"_pageRefForTransitionToWKWebView",
+            Message::AnswersPointer,
+        )
+    };
+    let Answer::Pointer(page) = answered else {
+        return false;
+    };
+    if page.is_null() {
+        return false;
+    }
+    // SAFETY: `EVERY_IMAGE` is the handle `dlsym` searches every image loaded
+    // with, and the name is a C string ending in its NUL.
+    let found = unsafe { dlsym(EVERY_IMAGE, c"WKPageForceRepaint".as_ptr()) };
+    if found.is_null() {
+        return false;
+    }
+    // SAFETY: `found` is the address of `WKPageForceRepaint`, a function of
+    // exactly the signature `ForceRepaint` writes, as `WKPage.h` declares it;
+    // the transmute is between a pointer and a function pointer, each one
+    // word.
+    let force = unsafe { core::mem::transmute::<*mut c_void, ForceRepaint>(found) };
+    let context = Box::into_raw(Box::new(then)).cast::<c_void>(); // allow-logging: Box::into_raw hands WebKit the completion's box as its context, a closure and no string, which `repainted` takes back once
+    // SAFETY: `page` is the view's own, live for the call; `context` is the
+    // box above, which `repainted` alone takes back, once; and `repainted` is
+    // a function of the signature the completion takes.
+    unsafe { force(page, context, repainted) };
     true
 }
 

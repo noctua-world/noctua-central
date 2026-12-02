@@ -11710,6 +11710,12 @@ WEAKENINGS = [
     ("desktop_host", "asks_its_witness", "a window drawn out of sight is said ready only once put away",
      "    loaded && !unseen",
      "    loaded"),
+    # **And put away at that word only where `WebKit` was asked nothing**: a
+    # repaint asked then is waited for, since the word alone was measured said
+    # before the window drew.
+    ("desktop_host", "away_at_its_word", "a window drawn out of sight waits for the repaint it asked for",
+     "    !asked",
+     "    true"),
     ("desktop_host", "OUT_OF_SIGHT_FOR", "a page that never says it drew is waited for past the latest first frame",
      "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);",
      "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_millis(600);"),
@@ -13618,6 +13624,9 @@ WEAKENINGS = [
     ("desktop_bench", "Moment", "each moment of the window's is said by its own word",
      "            Self::Unseen => \"unseen\",",
      "            Self::Unseen => \"seen\","),
+    ("desktop_bench", "Moment", "a repaint of a window drawn out of sight is said by its own word",
+     "            Self::Repainted => \"repainted\",",
+     "            Self::Repainted => \"drew\","),
     ("desktop_bench", "at", "a moment is said by its word, then its time",
      "    format!(\"bench at {} {at}\", moment.word())",
      "    format!(\"bench at {at} {}\", moment.word())"),
@@ -13640,6 +13649,21 @@ WEAKENINGS = [
     ("desktop_bench", "ready_when_tapped", "no window is drawn out of sight where its system draws none so",
      "drawing.into_iter().find(|moment| said(*moment).is_some())",
      "drawing.into_iter().find(|moment| said(*moment).is_some() && *moment == Moment::Drew)"),
+    # **And not at its page's word alone**: `WebKit`, asked at that word to
+    # repaint the page, said it presented that drawing before the window was
+    # put away, and said it nowhere a window is not drawn out of sight.
+    ("desktop_bench", "ready_when_tapped", "a window put away at its page's word alone is refused",
+     "    let Some(repainted) = said(Moment::Repainted) else {",
+     "    let Some(repainted) = said(Moment::Repainted).or(Some(seen)) else {"),
+    ("desktop_bench", "ready_when_tapped", "a repaint is said only once the page's word asked it",
+     "    if repainted < drew {",
+     "    if repainted < unseen {"),
+    ("desktop_bench", "ready_when_tapped", "a window is put away only once WebKit said it repainted the page",
+     "    if repainted > seen {",
+     "    if repainted > tapped {"),
+    ("desktop_bench", "ready_when_tapped", "a repaint said where no window is drawn out of sight is refused",
+     "        Moment::Repainted,\n        Moment::Seen,\n    ];",
+     "        Moment::Seen,\n    ];"),
     ("desktop_main", "asked", "`--bench` is the benchmark's invocation",
      "        [bench] if bench == \"--bench\" => Some(Asked::Bench),",
      "        [bench] if bench == \"--bench\" => Some(Asked::Run),"),

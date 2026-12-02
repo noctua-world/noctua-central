@@ -496,14 +496,20 @@ loaded while the state wants it hidden, made unable to become the key window (`t
 `set_focusable`), ordered in behind every other window with its alpha at nought, every click
 let through and out of Mission Control, `Exposé` and the window cycle, its page asked to say
 when it has drawn a frame there (`window.noctua.unseen`: every face it asked for settled,
-then two animation frames, `nc_desktop::page::DREW`), then put away at that word, at
+then two animation frames, `nc_desktop::page::DREW`), **`WebKit` asked at that word to paint
+the page whole again and say when that drawing was presented**
+(`nc_platform::webview::repaint`: `WebKit`'s own `WKPageForceRepaint`, found by `dlsym` and
+called on the page the view answers `_pageRefForTransitionToWKWebView` with, asked only once
+the view answers that it responds to it, so a `WebKit` without either puts the window away
+at the page's word, as before), then put away once it says so (`host::away_at_its_word`), at
 `OUT_OF_SIGHT_FOR` — two seconds — at the latest, or as a show comes — ordered out, its
 collection behaviour, its clicks, its alpha and whether it can become the key window given
 back as they were, which it reads back with whether it is the key or the main window as
 it is put away, and a run with `--bench` says where it is not (`bench unrestored`); and **it is
 said hidden and ready only once put away** (`host::asks_its_witness`): its witness waits
-for it. The messages are `crates/nc-platform/src/macos.rs`'s, through the Objective-C
-runtime. Measured by a probe on the hosted macOS runner, in one job, with every window
+for it. The messages and the call are `crates/nc-platform/src/macos.rs`'s, through the
+Objective-C runtime and the dynamic linker, the repaint's completion a plain C function, so
+no block is written. Measured by a probe on the hosted macOS runner, in one job, with every window
 drawn out of sight and with none in turn — **a window that asked for no face at once**,
 where the one that ships asks for every one, running the benchmark alone: a reopening after a crash, its window
 never shown before and its first drawing made at its first show, took 415 and 534 ms at the
@@ -515,31 +521,38 @@ its forty shown while drawn out of sight still and taking 18 to 95 ms. **Put awa
 drawn out of sight met its first frame 514 to 752 ms after that began, each show waiting
 for it, at 144 to 414 ms, and every one of the 7 shown once it had been put away took 35
 to 43 — which of the faces asked at once and the suites run before made the difference is
-not measured. **And the page's word is often said before the window drew, a root in the
-code not yet fixed**: in the six CI runs of 81590e0, ab76cb9 and 016c42f, the first to judge
-that reopening, 50 of the 120 said it 36 to 96 ms after the window was drawn out of sight,
-against 0.59 to 1.48 s for the other 70, and 42 of those 50 shows waited for the first
-drawing, at 161 ms to 1.34 s, which put the 95th percentile past its target in all six, at
-371.6, 1017.8, 682.0, 623.1, 441.1 and 1170.5 ms, and the median in one, at 276.9; each
-face waited for by its own load, in ab76cb9, and the page waited for until visible, in
-016c42f, changed neither, and were undone. What tells a window drawn out of sight from one
-not drawn yet is still to be found, so **`cargo xtask check --bench` fails on the hosted
-macOS runner at that reopening**, a target whose root is in the code and so is never
-written as the runner's. The benchmark's suite holds every window the daemon starts there to have been
-put away as it was, and each reopening after a crash's to have been drawn out of sight, its
-page to have said it drew a frame there and the window to have been put away, in that order
-and before the Leader was sent to it — and no window elsewhere to have said any of the
-three (`nc_desktop::bench::ready_when_tapped`, `DRAWS_OUT_OF_SIGHT`): a window said ready
+not measured. **And put away at the page's word alone, it was said ready before it drew**:
+in the six CI runs of 81590e0, ab76cb9 and 016c42f, the first to judge that reopening, 50 of
+the 120 said that word 36 to 96 ms after the window was drawn out of sight, against 0.59 to
+1.48 s for the other 70, and 42 of those 50 shows waited for the first drawing, at 161 ms to
+1.34 s, which put the 95th percentile past its target in all six, at 371.6, 1017.8, 682.0,
+623.1, 441.1 and 1170.5 ms, and the median in one, at 276.9, and in the two runs of f19e4e6,
+at 319.0 and 554.6; each face waited for by its own load, in ab76cb9, and the page waited
+for until visible, in 016c42f, changed neither, and were undone. **A probe of the hosted
+runner found why**, in spindumps of the page's web process: on the runner's M1 machine,
+which has no GPU process, that process paints its layers itself and blocks its main thread
+once on its first accelerated flush, for 0.3 to 1.3 s, ending 0.86 to 1.73 s after the
+page's first contentful paint however soon the window was ordered in, and two animation frames
+with nothing new to paint flush nothing — so the word came before that flush was done, and
+the show's paint waited for it. A forced repaint paints every layer again, so its flush waits
+for that one, and `WebKit` runs its completion once the drawing after it was presented; on
+the runner's M2 Pro machine, where a GPU process does that work and no show waited, it came
+15 to 588 ms after the window was drawn out of sight. The benchmark's suite holds every
+window the daemon starts there to have been put away as it was, and each reopening after a
+crash's to have been drawn out of sight, its page to have said it drew a frame there,
+`WebKit` to have said it repainted the page and the window to have been put away, in that
+order and before the Leader was sent to it — and no window elsewhere to have said any of the
+four (`nc_desktop::bench::ready_when_tapped`, `DRAWS_OUT_OF_SIGHT`): a window said ready
 as its document loaded meets a Leader sent before its page drew still drawn out of sight, as
-38 of the 73 above did, and is put away by that show, after it; and one whose page is never
-asked to say it drew is put away at its bound with no word. **Only a run on
-macOS can catch either**: on Linux no window is drawn out of sight, so either, planted in
-`host.rs`, changes nothing a run there does, and no lint, test or operator of
-`xtask/mutants.py` run there tells it apart — the operators hold the judgement's own clauses
-instead
-(`a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader`) — and the
-hosted macOS runner's job holds the wiring, in plain `check`, which takes one reopening after
-a crash, and with `--bench`, which takes twenty. What it costs: `WebKit` counts a page
+38 of the 73 above did, and is put away by that show, after it; one whose page is never
+asked to say it drew is put away at its bound with no word; and one put away at its page's
+word alone says no repaint before it was put away. **Only a run on macOS can catch any of
+them**: on Linux no window is drawn out of sight, so each, planted in `host.rs`, changes
+nothing a run there does, and no lint, test or operator of `xtask/mutants.py` run there
+tells it apart — the operators hold the judgement's own clauses instead
+(`a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader`), and
+`away_at_its_word`'s — and the hosted macOS runner's job holds the wiring, in plain `check`,
+which takes one reopening after a crash, and with `--bench`, which takes twenty. What it costs: `WebKit` counts a page
 visible whenever its window is ordered in and its view not hidden — its own `isViewVisible`
 asks occlusion only while the detection is on, and never the window's Space — so a shown
 window's page runs as one in view, its timers, its animation frames and the prompt's caret
@@ -591,8 +604,8 @@ suite writes beside its samples: for a cold start, from the daemon's start, its 
 its store opened — its status no longer `starting`, asked while its kernel does not run yet
 — and its kernel running; for both, the window's own moments as it says them with `--bench`
 on the system's clock (`nc_desktop::bench::Moment`: its start, its webview made, its
-document loaded, its window drawn out of sight, its page's frame drawn there and its window
-put away again, its show), the Leader's command sent and the first frame drawn — for a reopening after a crash, from the end of the
+document loaded, its window drawn out of sight, its page's frame drawn there, `WebKit`'s
+repaint of that page presented and its window put away again, its show), the Leader's command sent and the first frame drawn — for a reopening after a crash, from the end of the
 window killed before it. The suite holds, in every run, that each window said each of its
 moments, in their order on its own clock.
 **Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
@@ -5988,7 +6001,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   crash — the time a webview takes to be made — and a press of the Leader before then
   meets the window being made, measured by hand at 360 ms to 366 ms from the window
   started to its first frame shown; on macOS a press while the window made is still drawn
-  out of sight, its page not yet having said it drew there, puts it away and shows it at
+  out of sight, its page not yet having said it drew there or `WebKit` not yet having said
+  it repainted the page, puts it away and shows it at
   once, and its first frame waits for that drawing — 144 to 414 ms in the 38 of 73
   reopenings shown so in the four hosted runs of 9bf24ef and 3ac3345, the window then said
   ready before it — which the benchmark, sending the Leader once the window is said ready,
@@ -6030,8 +6044,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   is judged there. The eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 judged that fix:
   the median held in seven, at 46.3, 76.0, 46.5, 45.7, 51.0, 33.1 and 44.0 ms, and missed
   in one, at 276.9, and the 95th percentile missed in all eight, at 371.6, 1017.8, 682.0,
-  623.1, 441.1, 1170.5, 319.0 and 554.6 — its second root in the code, the page's word said
-  before the window drew (the benchmark, above), not yet fixed. **Windows**: cold starts at 3.06,
+  623.1, 441.1, 1170.5, 319.0 and 554.6 — its second root in the code, the window put away at
+  its page's word alone, said before the window drew (the benchmark, above), answered since by
+  putting it away only once `WebKit` says its repaint of the page was presented, which those
+  eight runs did not run. **Windows**: cold starts at 3.06,
   3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
   the window started — `WebView2` starting for the install's new folder after the gate's
   other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
@@ -6055,7 +6071,7 @@ rather than anything decided for the project, and each is a maintainer's to reop
   against 0.54 to 1.06 s for the four after each, each in the shape its row says.
   **Every other target held on every runner in every one of those runs but three, each with
   its root in the code, and so judged there and not written**: the reopening after a crash
-  on macOS (above), its first root fixed in c15f948 and its second not yet fixed, past its
+  on macOS (above), its first root fixed in c15f948 and its second answered since, past its
   target at the median in seven of the sixteen runs and at the 95th percentile in fifteen;
   and on Linux, in both runs of 2d0a333, the reopening after a crash, at 453 and 401 ms at
   the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s compositing then on (the
@@ -6071,8 +6087,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   macOS in both at that reopening's 95th percentile alone, and on Windows in the push run at
   the registries step's 95th percentile alone, a target then not written. In both runs of
   ab76cb9, of 016c42f and of f19e4e6 it passed on Linux and Windows, with every row that
-  missed said not applicable, and failed on macOS at that reopening alone. So the gate does
-  not pass on the hosted macOS runner until that reopening's second root is fixed.
+  missed said not applicable, and failed on macOS at that reopening alone — each a tree
+  that put the window away at its page's word alone.
   **And a miss of a row there is caught nowhere else unless a real machine of that system
   runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
   Linux's two rows, and no Mac and no Windows machine, so the eight rows written for macOS
@@ -6095,13 +6111,13 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hidden is drawn once out of sight before its first show (the benchmark, above): ordered
   in behind every other window, its alpha at nought, every click let through, out of
   Mission Control, `Exposé` and the window cycle, unable to become the key or the main window,
-  and put away as it was once its page said it drew a frame there, within `OUT_OF_SIGHT_FOR`.
+  and put away as it was once its page said it drew a frame there and `WebKit` said it
+  repainted the page, within `OUT_OF_SIGHT_FOR`.
   And every window's webview has `WebKit`'s occlusion detection off, so a shown window's page
   runs at its full rate wherever the window is. The hosted runner, which has no person at
-  it, holds that it is drawn and put away and reads back as it was; whether its first show
-  is in time is the benchmark's, which misses it there at the reopening after a crash while
-  the page's word comes before the window drew, a root not yet fixed (the benchmark,
-  above); **what only a real Mac can confirm is a manual check**:
+  it, holds that it is drawn, repainted and put away and reads back as it was; whether its
+  first show is in time is the benchmark's (above); **what only a real Mac can confirm is a
+  manual check**:
   that the keyboard stays with the application that had it while the window is drawn, that
   no Space switches and nothing is drawn in Mission Control or the window cycle meanwhile,
   that a window kept ready on a second display, or after the person moved to another Space,
@@ -7853,7 +7869,8 @@ macOS's key step sitting at its limit — a coin flip of a gate — and named a 
 a crash on macOS whose root was in the code; read across every run, the first is written
 and the second's root fixed, in c15f948. The eight runs of 81590e0, ab76cb9, 016c42f and
 f19e4e6 after them missed two targets not written: that reopening on macOS in all eight, a
-second root in the code, not yet fixed; and the registries step on Windows in the push run
+second root in the code — the window put away at its page's word alone — answered since in
+the code; and the registries step on Windows in the push run
 of 81590e0, at 16.1 ms against 11.7 to 14.8 in the eight runs before, with no root in the
 code found, so written from that run — and the push run of ab76cb9 then measured it at 22.1
 ms, said not applicable, a row by then. **A target that
@@ -8184,8 +8201,9 @@ than ignored (decided 2026-09-28) — and the Leader's delivery in `crates/nc-pl
 in safe Rust, and the declarations of Carbon's six hotkey functions, where a crate would
 bring a C library's bindings or the rest of Carbon with it — and beside them the
 Objective-C runtime's two, which a window kept hidden is drawn out of sight through on
-macOS (decided for Stage 16, `NOCTUA.md §12.10`), where a crate would bring the rest of
-`AppKit` and `WebKit`.
+macOS, and the dynamic linker's `dlsym`, which finds `WebKit`'s `WKPageForceRepaint` that
+window's page is repainted through (decided for Stage 16, `NOCTUA.md §12.10`), where a crate
+would bring the rest of `AppKit` and `WebKit`, and a block, which that call takes none of.
 
 **Adding to this list is a conversation, not a commit** (`NOCTUA.md §2.3`). If an in-house
 solution is viable, stop and ask.

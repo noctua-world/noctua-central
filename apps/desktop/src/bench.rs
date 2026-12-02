@@ -157,12 +157,14 @@ pub fn began() -> String {
     }
 }
 
-/// A moment of the window's own a run with `--bench` says when it comes, so
-/// the benchmark can say where a cold start's and a reopening after a
+/// A moment of the window's own a run with `--bench` says when it comes.
+///
+/// It lets the benchmark say where a cold start's and a reopening after a
 /// crash's time went (`NOCTUA.md §12.10`): the window's start, its webview
 /// made, its document loaded, its window drawn out of sight, its page's frame
-/// drawn there and its window put away again — on macOS alone
-/// (`nc_platform::webview::Unseen`) — and its window shown by the state.
+/// drawn there, `WebKit`'s repaint of that page presented and its window put
+/// away again — on macOS alone (`nc_platform::webview::Unseen`) — and its
+/// window shown by the state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
     /// The interface began to run, before its window was opened.
@@ -176,6 +178,9 @@ pub enum Moment {
     /// Its page said it drew a frame while its window was drawn out of
     /// sight, every face it asked for settled (`crate::page::DREW`).
     Drew,
+    /// `WebKit`, asked at that word to repaint the page whole, said it did
+    /// and presented that drawing (`nc_platform::webview::repaint`).
+    Repainted,
     /// Its window drawn out of sight was put away as it was.
     Seen,
     /// Its window was shown by the state.
@@ -185,12 +190,13 @@ pub enum Moment {
 impl Moment {
     /// Every moment, in the order a window that is drawn out of sight and
     /// then shown comes to them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Start,
         Self::Made,
         Self::Loaded,
         Self::Unseen,
         Self::Drew,
+        Self::Repainted,
         Self::Seen,
         Self::Shown,
     ];
@@ -204,6 +210,7 @@ impl Moment {
             Self::Loaded => "loaded",
             Self::Unseen => "unseen",
             Self::Drew => "drew",
+            Self::Repainted => "repainted",
             Self::Seen => "seen",
             Self::Shown => "shown",
         }
@@ -228,18 +235,20 @@ pub const UNRESTORED: &str = "bench unrestored";
 /// said, `said`, tell on the same clock (`NOCTUA.md §12.10`): where its system
 /// draws such a window out of sight before its first show (`draws`,
 /// `nc_platform::webview::DRAWS_OUT_OF_SIGHT`), drawn so, its page's frame
-/// drawn there and the window put away, in that order, **and put away no later
-/// than the Leader was sent** — a window is said hidden and ready only once
-/// put away (`crate::host::asks_its_witness`), so the Leader meets no window
-/// still drawn out of sight; on any other system, none of the three. The
-/// benchmark's suite holds every reopening after a crash to it. What it does
-/// not hold is that the window drew before it was put away: its page's word
-/// is often said first, a root not yet fixed (`crate::page::DREW`), and a
-/// show then waits for the window's first drawing, which the benchmark times.
+/// drawn there, `WebKit`'s repaint of that page presented — asked at the
+/// page's word — and the window put away, in that order, **and put away no
+/// later than the Leader was sent** — a window is said hidden and ready only
+/// once put away (`crate::host::asks_its_witness`), so the Leader meets no
+/// window still drawn out of sight; on any other system, none of the four —
+/// what the benchmark's suite holds every reopening after a crash to.
 ///
-/// **A page that never said it drew fails it**: its window was put away at
-/// `crate::host::OUT_OF_SIGHT_FOR` with no word that it drew, which a show
-/// may then wait for — and every window whose page is
+/// **A window put away at its page's word alone fails it** — its repaint
+/// never asked, as where `WebKit` does not answer the call, or not waited
+/// for (`crate::host::away_at_its_word`): that word was measured said before
+/// the window drew, and a show then waited for the window's first drawing
+/// (`crate::page::DREW`). **So does a page that never said it drew**: its
+/// window was put away at `crate::host::OUT_OF_SIGHT_FOR` with no word that it
+/// drew, which a show may then wait for — and every window whose page is
 /// never asked to say it (`window.noctua.unseen`) is put away so. **And so
 /// does a window said ready as its document loaded**, before it was put away,
 /// wherever the Leader came before its page drew: it met the Leader still
@@ -253,7 +262,12 @@ pub fn ready_when_tapped(
     tapped: u64,
     draws: bool,
 ) -> Result<(), String> {
-    let drawing = [Moment::Unseen, Moment::Drew, Moment::Seen];
+    let drawing = [
+        Moment::Unseen,
+        Moment::Drew,
+        Moment::Repainted,
+        Moment::Seen,
+    ];
     if !draws {
         return match drawing.into_iter().find(|moment| said(*moment).is_some()) {
             Some(moment) => Err(format!(
@@ -276,6 +290,25 @@ pub fn ready_when_tapped(
         return Err(format!(
             "it was drawn out of sight at {unseen}, its page drew there at {drew} and it was \
              put away at {seen}, out of that order"
+        ));
+    }
+    let Some(repainted) = said(Moment::Repainted) else {
+        return Err(
+            "WebKit never said it repainted the page drawn out of sight, so it was put away at \
+             its page's word alone"
+                .to_owned(),
+        );
+    };
+    if repainted < drew {
+        return Err(format!(
+            "WebKit said it repainted the page at {repainted}, before its page drew there at \
+             {drew}, where the repaint is asked at that word"
+        ));
+    }
+    if repainted > seen {
+        return Err(format!(
+            "it was put away at {seen}, before WebKit said it repainted the page at \
+             {repainted}"
         ));
     }
     if seen > tapped {
@@ -701,6 +734,7 @@ mod tests {
                 "bench at loaded 1234",
                 "bench at unseen 1234",
                 "bench at drew 1234",
+                "bench at repainted 1234",
                 "bench at seen 1234",
                 "bench at shown 1234",
             ]
@@ -710,109 +744,109 @@ mod tests {
         assert!(now() > 1_796_083_200_000_000, "{}", now());
     }
 
+    /// What a window said, `pairs`: each moment, at the time it said it.
+    fn told(pairs: &[(Moment, u64)]) -> impl Fn(Moment) -> Option<u64> {
+        let pairs = pairs.to_vec();
+        move |moment| {
+            pairs
+                .iter()
+                .find(|(said, _)| *said == moment)
+                .map(|(_, at)| *at)
+        }
+    }
+
+    /// A window that said `pairs`, the Leader sent to it at `tapped`, judged
+    /// not ready, for a fault that says `why`.
+    #[track_caller]
+    fn refused(pairs: &[(Moment, u64)], tapped: u64, draws: bool, why: &str) {
+        let judged = ready_when_tapped(told(pairs), tapped, draws);
+        assert!(
+            judged.as_ref().is_err_and(|fault| fault.contains(why)),
+            "{pairs:?}, the Leader at {tapped}: refused for {why:?}, and it was judged {judged:?}"
+        );
+    }
+
     /// A window kept hidden is ready for the Leader, where its system draws
-    /// it out of sight, only once it was drawn so, its page drew a frame there
-    /// and it was put away, in that order, no later than the Leader was sent;
-    /// and on any other system it says none of the three. A window said ready
-    /// as its document loaded — put away only by the show the Leader asked —
-    /// and one whose page never said it drew, put away at its bound, are each
-    /// refused.
+    /// it out of sight, only once it was drawn so, its page drew a frame
+    /// there, `WebKit` said it repainted that page and the window was put
+    /// away, in that order, no later than the Leader was sent. A window said
+    /// ready as its document loaded — put away only by the show the Leader
+    /// asked — one whose page never said it drew, put away at its bound, and
+    /// one put away at its page's word alone are each refused, each for what
+    /// it is.
     #[test]
     fn a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader() {
-        let told = |pairs: &[(Moment, u64)]| {
-            let pairs = pairs.to_vec();
-            move |moment: Moment| {
-                pairs
-                    .iter()
-                    .find(|(said, _)| *said == moment)
-                    .map(|(_, at)| *at)
-            }
-        };
+        use Moment::{Drew, Repainted, Seen, Unseen};
         let drawn = [
-            (Moment::Unseen, 100),
-            (Moment::Drew, 700),
-            (Moment::Seen, 701),
+            (Unseen, 100),
+            (Drew, 700),
+            (Repainted, 1_400),
+            (Seen, 1_401),
         ];
-        assert_eq!(ready_when_tapped(told(&drawn), 900, true), Ok(()));
+        assert_eq!(ready_when_tapped(told(&drawn), 1_600, true), Ok(()));
         assert_eq!(
-            ready_when_tapped(told(&drawn), 701, true),
+            ready_when_tapped(told(&drawn), 1_401, true),
             Ok(()),
             "put away as the Leader is sent"
         );
-        let refused = [
-            (
-                ready_when_tapped(told(&drawn), 200, true),
-                "said ready as its document loaded, put away by the show",
-            ),
-            (
-                ready_when_tapped(
-                    told(&[(Moment::Unseen, 100), (Moment::Seen, 2_100)]),
-                    2_300,
-                    true,
-                ),
-                "its page never said it drew, put away at its bound",
-            ),
-            (
-                ready_when_tapped(
-                    told(&[
-                        (Moment::Unseen, 100),
-                        (Moment::Drew, 702),
-                        (Moment::Seen, 701),
-                    ]),
-                    900,
-                    true,
-                ),
-                "drew once put away",
-            ),
-            (
-                ready_when_tapped(
-                    told(&[
-                        (Moment::Unseen, 702),
-                        (Moment::Drew, 701),
-                        (Moment::Seen, 703),
-                    ]),
-                    900,
-                    true,
-                ),
-                "drew before it was drawn out of sight",
-            ),
-            (
-                ready_when_tapped(told(&[(Moment::Drew, 700)]), 900, true),
-                "never drawn out of sight",
-            ),
-            (
-                ready_when_tapped(
-                    told(&[(Moment::Unseen, 100), (Moment::Drew, 700)]),
-                    900,
-                    true,
-                ),
-                "never put away",
-            ),
-            (
-                ready_when_tapped(told(&drawn), 900, false),
-                "drawn so where no window is",
-            ),
-            (
-                ready_when_tapped(told(&[(Moment::Drew, 700)]), 900, false),
-                "a frame said drawn out of sight where no window is",
-            ),
-            (
-                ready_when_tapped(told(&[(Moment::Seen, 700)]), 900, false),
-                "put away where no window is drawn out of sight",
-            ),
-        ];
-        for (judged, case) in refused {
-            assert!(judged.is_err(), "{case}: {judged:?}");
-        }
+        let at_once = [(Unseen, 100), (Drew, 700), (Repainted, 700), (Seen, 700)];
         assert_eq!(
-            ready_when_tapped(
-                told(&[(Moment::Loaded, 50), (Moment::Shown, 950)]),
-                900,
-                false
-            ),
+            ready_when_tapped(told(&at_once), 900, true),
+            Ok(()),
+            "drew, repainted and put away at one moment"
+        );
+        // Said ready as its document loaded, and put away by the show.
+        refused(&drawn, 200, true, "after the Leader");
+        // Its page never said it drew, and it was put away at its bound.
+        let wordless = [(Unseen, 100), (Repainted, 2_100), (Seen, 2_100)];
+        refused(&wordless, 2_300, true, "never said it drew");
+        // Put away at its page's word alone.
+        let at_its_word = [(Unseen, 100), (Drew, 700), (Seen, 701)];
+        refused(&at_its_word, 900, true, "its page's word alone");
+        // Put away before `WebKit` said it repainted the page.
+        let early = [(Unseen, 100), (Drew, 700), (Repainted, 1_400), (Seen, 701)];
+        refused(&early, 1_600, true, "before WebKit said it repainted");
+        // Repainted before its page's word, which is what asks for it.
+        let unasked = [(Unseen, 100), (Repainted, 600), (Drew, 700), (Seen, 701)];
+        refused(
+            &unasked,
+            900,
+            true,
+            "where the repaint is asked at that word",
+        );
+        // Drew once put away, and before it was drawn out of sight.
+        let late = [(Unseen, 100), (Drew, 702), (Repainted, 702), (Seen, 701)];
+        refused(&late, 900, true, "out of that order");
+        let before = [(Unseen, 702), (Drew, 701), (Repainted, 703), (Seen, 703)];
+        refused(&before, 900, true, "out of that order");
+        // Never drawn out of sight, and never put away.
+        let never = "not drawn out of sight and put away";
+        refused(&[(Drew, 700), (Repainted, 701)], 900, true, never);
+        let kept = [(Unseen, 100), (Drew, 700), (Repainted, 701)];
+        refused(&kept, 900, true, never);
+    }
+
+    /// On a system that draws no window out of sight, a window kept hidden
+    /// is ready for the Leader saying none of the four moments of one, and
+    /// refused for each it says, by its word.
+    #[test]
+    fn a_window_where_none_is_drawn_out_of_sight_says_none_of_it() {
+        use Moment::{Drew, Loaded, Repainted, Seen, Shown, Unseen};
+        assert_eq!(
+            ready_when_tapped(told(&[(Loaded, 50), (Shown, 950)]), 900, false),
             Ok(()),
             "no window drawn out of sight, where none is"
         );
+        let drawn = [
+            (Unseen, 100),
+            (Drew, 700),
+            (Repainted, 1_400),
+            (Seen, 1_401),
+        ];
+        refused(&drawn, 1_600, false, "`unseen`");
+        refused(&[(Drew, 700)], 900, false, "`drew`");
+        refused(&[(Repainted, 700)], 900, false, "`repainted`");
+        refused(&[(Seen, 700)], 900, false, "`seen`");
     }
 
     /// The script names the kind by its word and the count.

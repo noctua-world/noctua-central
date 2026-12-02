@@ -62,13 +62,15 @@
 //!   read off the file its standard error is as it grows. **On macOS each was
 //!   drawn out of sight before its first show** and put away as it was
 //!   (`nc_platform::webview::Unseen`) once its page said it drew a frame
-//!   there, and said hidden only then (`nc_desktop::host::asks_its_witness`),
-//!   so the Leader is sent there to a window no longer drawn out of sight —
-//!   whose first drawing can still be to come, the page's word often said
-//!   before the window drew, a root not yet fixed (`nc_desktop::page::DREW`):
-//!   the suite holds every one of them there to have been drawn so, its page
-//!   to have said it drew and the window to have been put away, in that
-//!   order and before the Leader was sent, and none on any other system to
+//!   there and `WebKit`, asked then to repaint that page, said it presented
+//!   that drawing (`nc_platform::webview::repaint`), and said hidden only then
+//!   (`nc_desktop::host::asks_its_witness`), so the Leader is sent there to a
+//!   window no longer drawn out of sight: the suite holds every one of them
+//!   there to have been drawn so, its page to have said it drew, `WebKit` to
+//!   have said it repainted the page and the window to have been put away,
+//!   in that order and before the Leader was sent — so a window put away at
+//!   its page's word alone, which was measured said before the window drew
+//!   (`nc_desktop::page::DREW`), fails it — and none on any other system to
 //!   have said any of it (`nc_desktop::bench::ready_when_tapped`).
 //!
 //! **And where each cold start's and each reopening after a crash's time
@@ -138,9 +140,20 @@ const PHASES: &str = "phases.tsv";
 /// `starting` — and its kernel running, for a cold start; then the window's
 /// own moments (`nc_desktop::bench::Moment`) and the Leader's command sent,
 /// in between; and last its first frame drawn once shown.
-const PHASED: [&str; 12] = [
-    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "drew", "seen", "tapped",
-    "shown", "framed",
+const PHASED: [&str; 13] = [
+    "answered",
+    "store",
+    "kernel",
+    "start",
+    "made",
+    "loaded",
+    "unseen",
+    "drew",
+    "repainted",
+    "seen",
+    "tapped",
+    "shown",
+    "framed",
 ];
 
 /// The one test, by the name the harness filters it with.
@@ -854,12 +867,12 @@ fn moments(lines: &[String]) -> std::collections::BTreeMap<String, u64> {
 /// The window's moments of one sample, `marks`, held to be said — the
 /// window's start, its webview made, its document loaded and its show, each
 /// no earlier than the one before on the window's own clock, and its window
-/// drawn out of sight, its page's frame drawn there and its window put away,
-/// where it said them, in that order before the show — for the sample
-/// `which`; and each as a phase, in microseconds from `zero`, the sample's
-/// zero on the same clock. Which system says those three, and that a
-/// reopening after a crash's were said before the Leader was sent, is
-/// `nc_desktop::bench::ready_when_tapped`'s.
+/// drawn out of sight, its page's frame drawn there, `WebKit`'s repaint of
+/// that page presented and its window put away, where it said them, in that
+/// order before the show — for the sample `which`; and each as a phase, in
+/// microseconds from `zero`, the sample's zero on the same clock. Which
+/// system says those four, and that a reopening after a crash's were said
+/// before the Leader was sent, is `nc_desktop::bench::ready_when_tapped`'s.
 // allow-logging: `window_phases` hands back the names of phases written as literals in this file
 fn window_phases(
     which: &str,
@@ -867,11 +880,20 @@ fn window_phases(
     zero: u64,
 ) -> Vec<(&'static str, u64)> {
     let mut said = Vec::new();
-    for phase in ["start", "made", "loaded", "unseen", "drew", "seen", "shown"] {
+    for phase in [
+        "start",
+        "made",
+        "loaded",
+        "unseen",
+        "drew",
+        "repainted",
+        "seen",
+        "shown",
+    ] {
         let at = marks.get(phase).copied();
         let Some(at) = at else {
             assert!(
-                phase == "unseen" || phase == "drew" || phase == "seen",
+                ["unseen", "drew", "repainted", "seen"].contains(&phase),
                 "{which}: the window never said its moment `{phase}`, only {marks:?}"
             );
             continue;
@@ -1229,9 +1251,10 @@ fn the_window_is_shown_and_answers_within_its_targets() {
         let which = format!("reopening after crash {}", crash + 1);
         let heard = moments(&printed.heard);
         // **On macOS the window kept hidden was drawn out of sight before
-        // its first show**, its page drew a frame there and it was put away
-        // as it was, all before the Leader was sent to it — said hidden and
-        // ready only then; on no other system any of it. The Leader's
+        // its first show**, its page drew a frame there, `WebKit` repainted
+        // that page and it was put away as it was, all before the Leader was
+        // sent to it — said hidden and ready only then; on no other system
+        // any of it. The Leader's
         // command was sent `since(killed, tapped)` after `zero`, on the
         // window's clock.
         if let Err(fault) = nc_desktop::bench::ready_when_tapped(

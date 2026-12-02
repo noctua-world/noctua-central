@@ -127,12 +127,24 @@ const PHASES_HEADER: &str = "scenario\tsample\tphase\tmicroseconds";
 /// them: for a cold start, the daemon answering, its store opened — its
 /// status past `starting` — and its kernel running; then the window's own
 /// moments — its start, its webview made, its document loaded, its window
-/// drawn out of sight, its page's frame drawn there and its window put away
-/// again (macOS alone) — and the Leader's command sent among them; its window
-/// shown; and its first frame drawn.
-const PHASED: [&str; 12] = [
-    "answered", "store", "kernel", "start", "made", "loaded", "unseen", "drew", "seen", "tapped",
-    "shown", "framed",
+/// drawn out of sight, its page's frame drawn there, `WebKit`'s repaint of
+/// that page presented and its window put away again (macOS alone) — and the
+/// Leader's command sent among them; its window shown; and its first frame
+/// drawn.
+const PHASED: [&str; 13] = [
+    "answered",
+    "store",
+    "kernel",
+    "start",
+    "made",
+    "loaded",
+    "unseen",
+    "drew",
+    "repainted",
+    "seen",
+    "tapped",
+    "shown",
+    "framed",
 ];
 
 /// The scenarios whose phases the suite writes, each with what its samples'
@@ -287,8 +299,9 @@ pub(crate) struct Unheld {
 /// in the code found**, saying the numbers of the runs it was written from;
 /// a target with a root found is fixed and judged, never written, as the
 /// reopening after a crash on macOS is judged, its first root fixed in
-/// c15f948 and its second, found in the runs of 81590e0 to f19e4e6, not yet
-/// fixed; a target that held in every run is never written; a hosted run
+/// c15f948 and its second, found in the runs of 81590e0 to f19e4e6 — the
+/// window put away at its page's word alone — answered since in the code; a
+/// target that held in every run is never written; a hosted run
 /// that misses a target not written reopens the table, as the registries
 /// step on Windows did in the push run of 81590e0; and no target's number
 /// is another here.
@@ -2130,7 +2143,8 @@ mod tests {
         ("said ready only once drawn", "the same word, the same runs"),
         (
             "each with its root in the code fixed since",
-            "the second root of that reopening on macOS is not yet fixed",
+            "the second root of that reopening on macOS was not fixed in any run of 81590e0 to \
+             f19e4e6",
         ),
         (
             "fix no hosted run has measured yet",
@@ -2361,10 +2375,11 @@ mod tests {
             "crash\t1\tloaded\t1480000",
             "crash\t1\tunseen\t1480900",
             "crash\t1\tdrew\t1601200",
-            "crash\t1\tseen\t1601300",
-            "crash\t1\ttapped\t1650000",
-            "crash\t1\tshown\t1651000",
-            "crash\t1\tframed\t1690000",
+            "crash\t1\trepainted\t2350400",
+            "crash\t1\tseen\t2350500",
+            "crash\t1\ttapped\t2450000",
+            "crash\t1\tshown\t2451000",
+            "crash\t1\tframed\t2490000",
             "cold\t2\tanswered\t90000",
             "cold\t2\tframed\t400000",
         ]);
@@ -2374,7 +2389,7 @@ mod tests {
             read.iter()
                 .map(|(scenario, number, phases)| (scenario.as_str(), *number, phases.len()))
                 .collect::<Vec<_>>(),
-            [("cold", 1, 9), ("crash", 1, 9), ("cold", 2, 2)]
+            [("cold", 1, 9), ("crash", 1, 10), ("cold", 2, 2)]
         );
         assert_eq!(
             phases_said(&read),
@@ -2383,8 +2398,8 @@ mod tests {
                  1815.0, start 140.5, made 520.3, loaded 780.2, tapped 1815.6, shown 2470.0, \
                  framed 2651.0",
                 "crash 1, in ms from the end of the window killed before it: start 25.1, made \
-                 1210.0, loaded 1480.0, unseen 1480.9, drew 1601.2, seen 1601.3, tapped 1650.0, \
-                 shown 1651.0, framed 1690.0",
+                 1210.0, loaded 1480.0, unseen 1480.9, drew 1601.2, repainted 2350.4, seen \
+                 2350.5, tapped 2450.0, shown 2451.0, framed 2490.0",
                 "cold 2, in ms from the daemon's start: answered 90.0, framed 400.0",
             ]
         );

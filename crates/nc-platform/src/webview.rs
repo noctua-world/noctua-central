@@ -16,10 +16,10 @@
 //! no store with a folder is built at all, since `WebKitGTK` given one still
 //! makes its cache and its HSTS store under the user's own directories, by the
 //! executable's name. **On macOS a window kept hidden can be drawn before its
-//! first show** (`unoccluded`, `Unseen`): `WebKit`'s window occlusion
-//! detection turned off on its webview, and the window drawn once out of
-//! sight, through messages `macos.rs` sends, where nothing is done on any
-//! other system. Every other decision about the window and its webview —
+//! first show** (`unoccluded`, `Unseen`, `repaint`): `WebKit`'s window
+//! occlusion detection turned off on its webview, the window drawn once out
+//! of sight, and its page repainted whole there, through what `macos.rs`
+//! sends and calls, where nothing is done on any other system. Every other decision about the window and its webview —
 //! when a window is drawn out of sight among them — is the desktop's, made
 //! the same on every system.
 //!
@@ -163,6 +163,49 @@ pub fn unoccluded(webview: &wry::WebView) -> bool {
     }
 }
 
+/// On macOS, `WebKit` asked to paint `webview`'s page whole and present that
+/// drawing, `then` run once it has — once, on the event loop's thread —
+/// whether it was asked: never on any other system, where `then` is let go
+/// and never runs, as it is where `WebKit` does not answer the call.
+///
+/// **Why** (`NOCTUA.md §12.10`): a window drawn out of sight ([`Unseen`]) is
+/// put away once its page says it drew a frame there, a word the hosted
+/// macOS runner measured said 36 to 96 ms after the window was drawn so in 50
+/// of 120 reopenings after a crash, and 42 of those 50 shows then waited 161
+/// ms to 1.34 s for their first drawing. A probe of that runner found where
+/// the time went: with no GPU process of its own, the page's web process
+/// paints its layers itself, and its first accelerated flush blocks its main
+/// thread once, for 0.3 to 1.3 s, anchored to the page's first paint, not to
+/// the window — so the page's two animation frames, with nothing new to
+/// paint, say their word before that flush is done, and the next paint, the
+/// show's, pays for it. **A forced repaint paints every layer again**, so its
+/// flush waits for the one still running, and `WebKit` runs its completion
+/// once the drawing after it was presented: the desktop puts the window away
+/// only then (`nc_desktop::host`). Measured by that probe on the runner's
+/// other machine, where the stall does not happen, it came 15 to 588 ms
+/// after the window was drawn out of sight.
+///
+/// **`WKPageForceRepaint` is `WebKit`'s own and not of its published
+/// interface**, and the page it is called on is reached by
+/// `_pageRefForTransitionToWKWebView`, which the view is asked only once it
+/// answers that it responds to it: a `WebKit` without either is asked
+/// nothing, and the window is put away at its page's word as it was before
+/// this existed.
+#[must_use]
+pub fn repaint(webview: &wry::WebView, then: Box<dyn FnOnce()>) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use wry::WebViewExtMacOS as _;
+        let view = webview.webview();
+        crate::macos::repaint(std::ptr::from_ref(&*view).cast_mut().cast(), then)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (webview, then);
+        false
+    }
+}
+
 /// Whether this system draws a window kept hidden out of sight before its
 /// first show ([`Unseen`]): macOS alone, where `WebKit` answers its occlusion
 /// switch ([`unoccluded`]) — which the benchmark's suite holds of every
@@ -187,10 +230,12 @@ pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 /// show waited for that frame; where the 600 ms it was then drawn for had
 /// passed first, all 7 were drawn in time. **So the desktop puts it away once
 /// its page says it drew a frame** — every face it asked for settled first,
-/// then two animation frames — or at a bound, and calls the window ready
-/// only then; that word is often said before the window drew, a root not yet
-/// fixed (`nc_desktop::page::DREW`). When it is drawn is the desktop's to
-/// decide (`nc_desktop::host::draws_unseen`).
+/// then two animation frames — **and `WebKit`, asked then to repaint the
+/// page whole, says it presented that drawing** ([`repaint`]), since the
+/// page's word alone was measured said before the window drew
+/// (`nc_desktop::page::DREW`); or at a bound, and calls the window ready
+/// only then. When it is drawn is the desktop's to decide
+/// (`nc_desktop::host::draws_unseen`).
 ///
 /// **Drawn so that no person sees it, or reaches it**: unable to become the
 /// key window — and so the main one — its alpha nought, every click let

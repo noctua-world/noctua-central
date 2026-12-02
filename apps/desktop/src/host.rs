@@ -887,6 +887,10 @@ pub enum Arrived {
     Told(bool),
     /// The system's registration heard the Leader go down.
     Pressed,
+    /// `WebKit` painted the page of the window drawn out of sight whole and
+    /// presented that drawing, as it was asked once the page said it drew
+    /// there (`nc_platform::webview::repaint`).
+    Repainted,
     /// Asking the system for the Leader was refused, or the registration
     /// held stopped delivering, as the info line says it.
     Unheard(String),
@@ -1053,6 +1057,10 @@ pub struct Opened {
     unoccluded: bool,
     /// The window drawn out of sight, and since when, until it is put away.
     unseen: Option<(nc_platform::webview::Unseen, Instant)>,
+    /// Whether `WebKit` was asked to repaint the page of the window drawn
+    /// out of sight once its page said it drew there, and has not said yet
+    /// that it did (`nc_platform::webview::repaint`).
+    repainting: bool,
 }
 
 impl Opened {
@@ -1172,6 +1180,7 @@ impl core::fmt::Debug for Opened {
             .field("drawing", &self.drawing)
             .field("unoccluded", &self.unoccluded)
             .field("unseen", &self.unseen)
+            .field("repainting", &self.repainting)
             .finish()
     }
 }
@@ -1313,6 +1322,7 @@ pub fn open(
         drawing,
         unoccluded,
         unseen: None,
+        repainting: false,
     })
 }
 
@@ -1359,11 +1369,12 @@ impl Showing {
 }
 
 /// The longest a window is drawn out of sight before it is put away, where
-/// its page never says it drew a frame there ([`Said::Drew`]) and no show
-/// comes first: a bound, counted from the moment it was drawn out of sight,
-/// for a page that cannot say it.
+/// its page never says it drew a frame there ([`Said::Drew`]), or `WebKit`
+/// never says it repainted the page then ([`Arrived::Repainted`]), and no
+/// show comes first: a bound, counted from the moment it was drawn out of
+/// sight, for a page or a `WebKit` that cannot say it.
 ///
-/// **Put away by its page's word, and by this only past it** (`NOCTUA.md
+/// **Put away by those two words, and by this only past them** (`NOCTUA.md
 /// §12.10`). Put away at a fixed 600 ms — what the probes on the hosted macOS
 /// runner drew it for — the window that ships, whose page asks for every face
 /// at once, was said ready before it had drawn: across the four CI runs that
@@ -1374,18 +1385,36 @@ impl Showing {
 /// those first frames.
 pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);
 
-/// Whether a window's page is asked what it shows, for a test's install:
-/// once its document has `loaded`, and never while its window is drawn out
+/// Whether a window's page is asked what it shows, for a test's install.
+///
+/// Once its document has `loaded`, and never while its window is drawn out
 /// of sight (`unseen`) — **a window is said hidden and ready only once it
-/// was put away**, its page having said it drew there or its bound having
-/// passed, so a press the witness lets through meets no window still drawn
-/// out of sight; a witness asked meanwhile is asked as it is put away. The
-/// page's word is often said before the window drew, a root not yet fixed
-/// (`crate::page::DREW`), so such a press can still wait for the window's
-/// first drawing.
+/// was put away**, its page having said it drew there and `WebKit` having
+/// said it repainted the page then ([`away_at_its_word`]), or its bound
+/// having passed, so a press the witness lets through meets no window still
+/// drawn out of sight; a witness asked meanwhile is asked as it is put away.
 #[must_use]
 pub const fn asks_its_witness(loaded: bool, unseen: bool) -> bool {
     loaded && !unseen
+}
+
+/// Whether a window drawn out of sight is put away at its page's word that
+/// it drew a frame there ([`Said::Drew`]): only where `WebKit` was not
+/// `asked` then to repaint the page and say when that drawing was presented
+/// (`nc_platform::webview::repaint`) — a `WebKit` without the call, on a
+/// Mac — and otherwise once it said so ([`Arrived::Repainted`]).
+///
+/// **The page's word alone does not tell a window drawn from one not drawn
+/// yet** (`NOCTUA.md §12.10`): on the hosted macOS runner it was said 36 to
+/// 96 ms after the window was drawn out of sight in 50 of 120 reopenings
+/// after a crash, before the page's first accelerated flush was done, and 42
+/// of those 50 shows waited 161 ms to 1.34 s for their first drawing. The
+/// repaint paints every layer again, so its flush waits for that one, and
+/// `WebKit` says it repainted only once the drawing after it was
+/// presented.
+#[must_use]
+pub const fn away_at_its_word(asked: bool) -> bool {
+    !asked
 }
 
 /// Whether a window kept hidden is to be drawn out of sight now
@@ -3974,9 +4003,10 @@ impl Running<'_> {
     /// ([`draws_unseen`]) — on macOS alone, whose webview it is drawn by
     /// (`nc_platform::webview::Unseen`) — and its page asked to say when it
     /// has drawn a frame there (`window.noctua.unseen`); put away once it
-    /// said so ([`Running::drew`]), at [`OUT_OF_SIGHT_FOR`] at the latest, or
-    /// as a show comes ([`Running::shows`]). A page never asked never says
-    /// it, which the benchmark's suite refuses on macOS
+    /// said so and `WebKit` then said it repainted the page
+    /// ([`Running::drew`], [`Running::repainted`]), at [`OUT_OF_SIGHT_FOR`]
+    /// at the latest, or as a show comes ([`Running::shows`]). A page never
+    /// asked never says it, which the benchmark's suite refuses on macOS
     /// ([`crate::bench::ready_when_tapped`]).
     fn out_of_sight(&mut self, opened: &mut Opened) {
         if !draws_unseen(self.showing, opened.unoccluded) {
@@ -3991,23 +4021,56 @@ impl Running<'_> {
     }
 
     /// The page said it drew a frame while its window was drawn out of sight
-    /// ([`Said::Drew`]): the window put away, as it was, and a test's install
-    /// told what it shows — **the window said hidden and ready only now**,
-    /// though the word is often said before the window drew
-    /// ([`crate::page::DREW`]). A word that comes once the window was put
-    /// away — at [`OUT_OF_SIGHT_FOR`], or by a show — changes nothing.
+    /// ([`Said::Drew`]): `WebKit` asked to repaint the page whole and say
+    /// when that drawing was presented (`nc_platform::webview::repaint`), and
+    /// the window put away once it said so ([`Running::repainted`]) — or now,
+    /// as it was, where `WebKit` was not asked ([`away_at_its_word`]) — and a
+    /// test's install told what it shows: **the window said hidden and ready
+    /// only then**. A word that comes once the window was put away — at
+    /// [`OUT_OF_SIGHT_FOR`], or by a show — or a second while the repaint is
+    /// owed changes nothing.
     fn drew(&mut self, opened: &mut Opened) {
-        if opened.unseen.is_none() {
+        if opened.unseen.is_none() || opened.repainting {
             return;
         }
         self.came(crate::bench::Moment::Drew);
+        let proxy = self.proxy.clone();
+        let asked = nc_platform::webview::repaint(
+            &opened.webview,
+            Box::new(move || {
+                // A loop that has ended has no use for the repaint.
+                let _ = proxy.send_event(Arrived::Repainted);
+            }),
+        );
+        if away_at_its_word(asked) {
+            self.in_sight(opened);
+            self.witness(opened);
+        } else {
+            opened.repainting = true;
+        }
+    }
+
+    /// `WebKit` said it repainted the page of the window drawn out of sight
+    /// and presented that drawing, as it was asked at the page's word
+    /// ([`Arrived::Repainted`]): the window put away, as it was, and a test's
+    /// install told what it shows — **the window said hidden and ready only
+    /// now**. Said once the window was put away — at [`OUT_OF_SIGHT_FOR`], or
+    /// by a show — it changes nothing.
+    fn repainted(&mut self, opened: &mut Opened) {
+        if opened.unseen.is_none() || !opened.repainting {
+            return;
+        }
+        self.came(crate::bench::Moment::Repainted);
         self.in_sight(opened);
         self.witness(opened);
     }
 
-    /// The window drawn out of sight put away, as it was; a run with
-    /// `--bench` says where it was not.
+    /// The window drawn out of sight put away, as it was.
+    ///
+    /// No repaint of it is owed any longer, and a run with `--bench` says
+    /// where it was not put away as it was.
     fn in_sight(&mut self, opened: &mut Opened) {
+        opened.repainting = false;
         if let Some((unseen, _)) = opened.unseen.take() {
             let exact = unseen.ended(&opened.window);
             self.came(crate::bench::Moment::Seen);
@@ -4018,9 +4081,10 @@ impl Running<'_> {
     }
 
     /// The window drawn out of sight put away once it has been for
-    /// [`OUT_OF_SIGHT_FOR`] — its page not having said it drew a frame — and
-    /// a test's install told what it shows; when the loop is to wake for it,
-    /// while it is.
+    /// [`OUT_OF_SIGHT_FOR`] — its page not having said it drew a frame, or
+    /// `WebKit` not having said it repainted the page then — and a test's
+    /// install told what it shows; when the loop is to wake for it, while it
+    /// is.
     fn out_of_sight_until(&mut self, opened: &mut Opened) -> Option<Instant> {
         let since = opened.unseen.as_ref().map(|(_, since)| *since)?;
         if since.elapsed() >= OUT_OF_SIGHT_FOR {
@@ -4545,6 +4609,7 @@ impl Running<'_> {
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
                 self.changed(opened, changed);
             }
+            Event::UserEvent(Arrived::Repainted) => self.repainted(opened),
             Event::UserEvent(Arrived::Pressed) => {
                 let focused = self.focused && self.showing.shows();
                 let act = self.leader.pressed(focused);
@@ -4808,8 +4873,8 @@ pub(crate) mod tests {
 
     use super::{
         Ask, OUT_OF_SIGHT_FOR, Said, Showing, Windowed, Witnessed, asked_anew, asks_its_witness,
-        at_least, draws_unseen, fitted, hover_said, least, said, shown, this_window, within,
-        witnessed_line, woken_by,
+        at_least, away_at_its_word, draws_unseen, fitted, hover_said, least, said, shown,
+        this_window, within, witnessed_line, woken_by,
     };
     use crate::drawer::List;
     use crate::footer::Action;
@@ -4971,6 +5036,18 @@ pub(crate) mod tests {
             OUT_OF_SIGHT_FOR >= 2 * core::time::Duration::from_millis(752),
             "{OUT_OF_SIGHT_FOR:?}"
         );
+    }
+
+    /// A window drawn out of sight is put away at its page's word that it
+    /// drew only where `WebKit` was asked nothing then; where it was asked to
+    /// repaint the page, the window waits for it to say it did.
+    #[test]
+    fn a_window_drawn_out_of_sight_waits_for_the_repaint_it_asked_for() {
+        assert!(
+            !away_at_its_word(true),
+            "put away at its page's word alone, its repaint asked for"
+        );
+        assert!(away_at_its_word(false), "a `WebKit` asked nothing");
     }
 
     /// The loop is woken by what is due at the latest: a wait for an event

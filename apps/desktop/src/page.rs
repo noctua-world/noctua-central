@@ -102,20 +102,25 @@ pub const LOADED: &str = "loaded";
 /// **Said once every typeface the page asked for settled, then two
 /// animation frames**: the faces fail and the page is laid out again at
 /// each failure ([`SCRIPT`]), so the word waits for the last of them. The
-/// window is put away, and said hidden and ready, at this word or at a
-/// bound — never before it, which is when a show was measured waiting half
-/// a second on the hosted macOS runner (`NOCTUA.md §12.10`). **What the
-/// word does not hold is that the window drew** (below), so a show after it
-/// can still wait for the window's first drawing.
+/// window is never put away before it, which is when a show was measured
+/// waiting half a second on the hosted macOS runner (`NOCTUA.md §12.10`).
 ///
-/// **On the hosted macOS runner it is often said before the window drew**,
-/// a root in the code not yet fixed: in the six CI runs of 81590e0, ab76cb9
-/// and 016c42f, 50 of the 120 reopenings after a crash said it 36 to 96 ms
-/// after the window was drawn out of sight, against 0.59 to 1.48 s for the
-/// other 70, and 42 of those 50 shows waited for the first drawing, at 161
-/// ms to 1.34 s. Each face waited for by its own load, and the page waited
-/// for until visible, changed neither, and were undone; what tells a window
-/// drawn there from one not drawn yet is still to be found.
+/// **What the word does not hold is that the window drew**: in the six CI
+/// runs of 81590e0, ab76cb9 and 016c42f, put away at it, 50 of the 120
+/// reopenings after a crash said it 36 to 96 ms after the window was drawn
+/// out of sight, against 0.59 to 1.48 s for the other 70, and 42 of those 50
+/// shows waited for the first drawing, at 161 ms to 1.34 s. Each face waited
+/// for by its own load, and the page waited for until visible, changed
+/// neither, and were undone. A probe of that runner found why: with no GPU
+/// process of its own, the page's web process paints its layers itself, and
+/// its first accelerated flush blocks it once, for 0.3 to 1.3 s, from the
+/// page's first paint — and two animation frames with nothing new to paint
+/// flush nothing, so the word came before that flush was done and the
+/// show's paint waited for it. **So the window is not put away at this word
+/// alone**: `WebKit` is asked then to repaint the page whole, which waits for
+/// that flush, and the window is put away, and said hidden and ready, once
+/// `WebKit` says that drawing was presented (`crate::host::away_at_its_word`),
+/// or at a bound.
 pub const DREW: &str = "drew";
 
 /// The word the document's script says the page's scale with: how many
