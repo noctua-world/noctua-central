@@ -1520,8 +1520,10 @@ mod tests {
     }
 
     /// The workspace's `NOCTUA.md` as [`passages`] names it, where the
-    /// workspace is above this repository, and nothing where it is not — a
-    /// checkout of this repository alone, as CI's.
+    /// workspace is above this repository.
+    ///
+    /// Nothing where it is not, as in a checkout of this repository
+    /// alone, which is CI's.
     fn the_workspace_manual() -> Option<String> {
         crate::sections::workspace_of(repository())
             .map(|workspace| named(&workspace.join("NOCTUA.md")))
