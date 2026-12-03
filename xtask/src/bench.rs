@@ -294,19 +294,21 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate read for this table — eighteen a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44, and
-/// none of a later commit — with no root in the code found**, saying the
-/// numbers of the runs it was
+/// gate read for this table — twenty-one a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and
+/// 802c6b9, a push run and a pull request's of each and a second pull
+/// request's of 802c6b9, and none of a later commit — with no root in the
+/// code found**, saying the numbers of the runs it was
 /// written from; a target with a root found is fixed and judged, never
 /// written, as the reopening after a crash on macOS is judged, its first
 /// root fixed in c15f948 and its second, found in the runs of 81590e0 to
 /// f19e4e6 — the window put away at its page's word alone — fixed in
 /// e363a44; a target that held in every run is never written; a hosted run
 /// that misses a target not written reopens the table, as the registries
-/// step on Windows did in the push run of 81590e0 and its show in the push
-/// run of e363a44; and no target's number is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 11] = [
+/// step on Windows did in the push run of 81590e0, its show in the push run
+/// of e363a44 and its reopening after a crash in the second pull request's
+/// run of 802c6b9; and no target's number is another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 12] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
@@ -372,6 +374,12 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 11] = [
         scenario: "show",
         statistic: Statistic::P95,
         measured: "201.1 ms in the push run of e363a44, its median 77.2 and its shows 54.8 to 405.6 ms, the slow ones spread through it, its reopenings at 196.0 (held) at the 95th percentile and the first of its cold starts' webviews made 3.3 s after its window started, against 49.2 (held) in the pull request's run of e363a44 and 37.6 to 111.4 (held) in the sixteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6; a show there is the Leader's command through the daemon to the window's first frame, which e363a44 changed nothing of on Windows",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "crash",
+        statistic: Statistic::P95,
+        measured: "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, each window loaded 107 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
     },
 ];
 
@@ -1530,6 +1538,122 @@ mod tests {
         assert_eq!(lines[11], "registries\tp95\t4\t1000\t16000\theld");
     }
 
+    /// Each hosted run read for the table that missed a target no row wrote
+    /// then, as its log said it.
+    ///
+    /// The run and its job, its runner's system, the scenario it missed,
+    /// and that scenario's samples in the order taken, in milliseconds,
+    /// twenty to a line.
+    const MISSED_UNWRITTEN: [(&str, nc_platform::clipboard::System, &str, &[&str]); 3] = [
+        (
+            "the push run of 81590e0, job 143136253263",
+            nc_platform::clipboard::System::Windows,
+            "registries",
+            &[
+                "20.3 17.4 22.6 10.9 9.5 9.8 11.3 10.0 11.5 12.0 10.2 11.0 9.2 11.8 17.6 10.2 9.9 13.0 12.6 10.9",
+                "10.8 12.3 13.7 16.7 9.2 9.1 8.9 10.3 10.5 9.9 10.6 10.5 10.6 9.9 13.1 15.6 10.6 9.6 10.9 11.3",
+                "10.3 11.0 9.8 9.1 15.7 9.8 8.8 8.8 14.9 11.1 11.7 12.5 13.9 10.5 10.1 11.9 9.2 19.8 10.1 9.5",
+                "10.3 16.5 9.8 8.9 11.9 10.5 16.3 10.6 9.9 10.8 10.4 11.1 10.6 12.4 14.7 9.9 9.7 12.0 14.4 10.4",
+                "10.4 9.3 13.1 12.0 9.9 9.9 9.5 12.3 9.5 10.8 8.6 9.5 10.7 10.2 9.8 9.9 11.5 10.8 10.3 12.4",
+                "10.6 13.4 9.9 8.9 11.3 16.1 10.2 8.8 10.4 14.8 16.9 9.8 10.9 11.2 12.9 11.1 8.9 11.2 12.2 10.1",
+                "10.3 9.8 9.6 11.4 10.5 9.4 8.7 11.0 10.0 10.0 13.6 11.6 10.3 10.4 10.7 11.1 12.3 10.4 9.4 10.0",
+                "11.5 10.0 10.5 8.5 11.6 15.7 12.3 10.8 11.3 14.0 11.4 10.2 13.6 8.4 10.6 11.3 8.6 10.8 14.6 9.9",
+                "9.3 9.4 14.8 9.7 10.1 8.3 11.1 13.3 10.4 9.5 10.4 11.8 10.3 10.1 10.0 11.6 12.9 11.1 11.3 11.2",
+                "10.2 10.9 10.7 13.2 12.3 10.4 9.5 10.7 11.6 10.7 10.3 8.9 12.4 20.2 12.4 11.1 10.0 11.3 10.4 10.3",
+            ],
+        ),
+        (
+            "the push run of e363a44, job 143742772547",
+            nc_platform::clipboard::System::Windows,
+            "show",
+            &[
+                "405.6 166.5 82.0 77.7 157.0 114.7 104.9 86.1 109.0 109.5 132.7 113.3 121.2 137.6 152.6 109.8 97.8 201.1 182.2 235.5",
+                "111.5 122.9 73.7 71.8 94.8 66.2 66.8 70.9 78.9 89.4 170.0 67.0 60.8 63.8 136.0 86.3 89.0 75.8 58.3 107.7",
+                "72.1 62.1 76.9 66.6 58.9 94.7 65.7 82.2 81.0 64.0 89.3 86.5 83.7 62.2 55.0 54.8 304.4 70.2 70.7 63.3",
+                "84.5 82.7 60.0 83.1 77.0 83.5 57.5 65.7 75.7 59.5 57.0 69.1 165.2 67.4 64.4 74.5 78.7 204.3 64.4 76.2",
+                "63.4 64.7 63.7 95.4 74.2 65.1 62.5 61.8 127.6 225.8 78.2 76.5 112.6 57.2 68.8 72.0 95.4 77.2 62.2 56.8",
+            ],
+        ),
+        (
+            "the second pull request's run of 802c6b9, job 143992699214",
+            nc_platform::clipboard::System::Windows,
+            "crash",
+            &[
+                "32.7 33.7 38.0 96.7 35.3 39.5 49.7 239.5 36.1 39.8 286.5 40.3 35.6 41.9 36.9 34.0 34.1 69.0 43.7 36.5",
+            ],
+        ),
+    ];
+
+    /// Each target a hosted run read for the table missed while no row wrote
+    /// it is said not applicable on that runner now, and still fails the gate
+    /// on any other machine of its system.
+    ///
+    /// **A hosted run that misses a target not written reopens the table**,
+    /// and the second pull request's run of 802c6b9 failed the gate on the
+    /// hosted Windows runner at the reopening after a crash's 95th
+    /// percentile, a target no row wrote, while the table counted no run of
+    /// 802c6b9. So each such run's samples of the scenario it missed
+    /// ([`MISSED_UNWRITTEN`]), every other scenario held, are judged as its
+    /// runner judges them: each target of that scenario they miss is one a
+    /// row writes for that system, and passes there.
+    #[test]
+    fn every_target_a_hosted_run_missed_unwritten_is_said_not_applicable_on_its_runner_now() {
+        let kept = crate::check::LeavesNothingBehind::new("bench-missed-unwritten");
+        for (run, system, scenario, lines) in MISSED_UNWRITTEN {
+            let samples: Vec<Option<u64>> = lines
+                .iter()
+                .flat_map(|line| line.split_whitespace())
+                .map(|said| {
+                    let (whole, tenth) = said.split_once('.').expect("a time to the tenth");
+                    let whole: u64 = whole.parse().expect("whole milliseconds");
+                    let tenth: u64 = tenth.parse().expect("a tenth");
+                    Some(whole * 1_000 + tenth * 100)
+                })
+                .collect();
+            let taken: Vec<Taken> = TAKEN
+                .iter()
+                .map(|(named, count)| {
+                    let samples = if *named == scenario {
+                        samples.clone()
+                    } else {
+                        vec![Some(1_000); *count]
+                    };
+                    ((*named).to_owned(), samples)
+                })
+                .collect();
+            let judged = judged(&taken, &TAKEN).expect("judged");
+            assert!(
+                judged
+                    .iter()
+                    .any(|one| one.target.scenario == scenario && !one.held()),
+                "{run}: its samples of `{scenario}` miss nothing"
+            );
+            let mut failures = Vec::new();
+            say_the_verdicts(
+                &kept.root,
+                &judged,
+                ((system, true), &UNHELD_ON_A_HOSTED_RUNNER),
+                &mut failures,
+            );
+            assert!(
+                failures.is_empty(),
+                "{run} missed `{scenario}` on the hosted {system:?} runner, which no row of \
+                 `UNHELD_ON_A_HOSTED_RUNNER` writes: {failures:?}"
+            );
+            let mut failures = Vec::new();
+            say_the_verdicts(
+                &kept.root,
+                &judged,
+                ((system, false), &UNHELD_ON_A_HOSTED_RUNNER),
+                &mut failures,
+            );
+            assert!(
+                !failures.is_empty(),
+                "{run}: what it missed passed the gate on {system:?} off a runner GitHub hosts"
+            );
+        }
+    }
+
     /// The repository this crate is in, as the gates walk it.
     fn repository() -> &'static std::path::Path {
         std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
@@ -1770,11 +1894,48 @@ mod tests {
     }
 
     /// The hosted runs of the gate the table was read across, by their
-    /// commits: a push run and a pull request's run of each, on each system.
-    const HOSTED_RUNS_READ: [&str; 9] = [
-        "2d0a333", "2f4973f", "9bf24ef", "3ac3345", "81590e0", "ab76cb9", "016c42f", "f19e4e6",
-        "e363a44",
+    /// commits: each commit, and how many of its push runs and of its pull
+    /// request's runs were read, each on every system.
+    ///
+    /// A push run and a pull request's of each, and a second pull request's
+    /// of 802c6b9: its pull request was edited once both had run, and an
+    /// edit runs the gate again (`.github/workflows/ci.yml`).
+    const HOSTED_RUNS_READ: [(&str, usize, usize); 10] = [
+        ("2d0a333", 1, 1),
+        ("2f4973f", 1, 1),
+        ("9bf24ef", 1, 1),
+        ("3ac3345", 1, 1),
+        ("81590e0", 1, 1),
+        ("ab76cb9", 1, 1),
+        ("016c42f", 1, 1),
+        ("f19e4e6", 1, 1),
+        ("e363a44", 1, 1),
+        ("802c6b9", 1, 2),
     ];
+
+    /// How many runs of [`HOSTED_RUNS_READ`] were read on each system.
+    fn runs_read_a_system() -> usize {
+        HOSTED_RUNS_READ
+            .iter()
+            .map(|(_, push, pull)| push + pull)
+            .sum()
+    }
+
+    /// Whether `listed` names every commit of [`HOSTED_RUNS_READ`].
+    fn lists_every_commit_read(listed: &[&str]) -> bool {
+        HOSTED_RUNS_READ
+            .iter()
+            .all(|(commit, ..)| listed.contains(commit))
+    }
+
+    /// The push runs and the pull request's runs read of `word`, where it is
+    /// a commit of [`HOSTED_RUNS_READ`].
+    fn runs_read_of(word: &str) -> Option<(usize, usize)> {
+        HOSTED_RUNS_READ
+            .iter()
+            .find(|(commit, ..)| *commit == word)
+            .map(|(_, push, pull)| (*push, *pull))
+    }
 
     /// A passage's words, as the guards on the prose match them.
     ///
@@ -1874,32 +2035,33 @@ mod tests {
     /// one, and each `those` or `these`, is followed by what it counts, past
     /// `ci`, `hosted`, `push`, `pull`, `request's` and `requests'`: by `run`
     /// or `runs`, or straight by `of`, and the commits of the runs, a count of
-    /// them twice the commits named, a push run and a pull request's each, or
-    /// once where it counts only push runs or only pull requests'; by `of
-    /// them`, or `of` and a count with or without `the`, a part of a whole; or
-    /// by one of [`COUNTED_BESIDE_RUNS`]. So `in the eight before them` and
-    /// `in those before them` are refused as `in the eight CI runs before
-    /// them` is, and it names one run by its commit.
+    /// them the runs [`HOSTED_RUNS_READ`] gives the commits named — their push
+    /// runs and their pull requests' both, or only those where it counts only
+    /// push runs or only pull requests'; by `of them`, or `of` and a count
+    /// with or without `the`, a part of a whole; or by one of
+    /// [`COUNTED_BESIDE_RUNS`]. So `in the eight before them` and `in those
+    /// before them` are refused as `in the eight CI runs before them` is, and
+    /// it names one run by its commit.
     fn what_quotes_a_run_unnamed(measured: &str) -> Option<String> {
         /// The words that may stand between a count and the runs it counts.
         const QUALIFYING: [&str; 6] = ["ci", "hosted", "push", "pull", "request's", "requests'"];
         let measured = measured.to_lowercase();
         let words = words(&measured);
         let around = |at: usize| words[at.saturating_sub(6)..(at + 10).min(words.len())].join(" ");
-        let named = |of: usize| {
+        let named = |of: usize| -> Vec<(usize, usize)> {
             if words.get(of) != Some(&"of") {
-                return 0;
+                return Vec::new();
             }
             words[of + 1..]
                 .iter()
-                .take_while(|word| **word == "and" || HOSTED_RUNS_READ.contains(*word))
-                .filter(|word| **word != "and")
-                .count()
+                .take_while(|word| **word == "and" || runs_read_of(word).is_some())
+                .filter_map(|word| runs_read_of(word))
+                .collect()
         };
         let mut quoted = false;
         for (at, word) in words.iter().enumerate() {
             if matches!(*word, "run" | "runs") {
-                if named(at + 1) == 0 {
+                if named(at + 1).is_empty() {
                     return Some(format!(
                         "quotes runs without naming each by its commit: …{}…",
                         around(at)
@@ -1919,21 +2081,23 @@ mod tests {
             let next = at + 1 + qualified;
             let runs = matches!(words.get(next), Some(&("run" | "runs")));
             let commits = named(next + usize::from(runs));
-            if commits > 0 {
+            if !commits.is_empty() {
                 quoted = true;
-                let each = if words[at + 1..next]
+                let between = &words[at + 1..next];
+                let (push, pull) = (between.contains(&"push"), between.contains(&"pull"));
+                let read: usize = commits
                     .iter()
-                    .any(|word| matches!(*word, "push" | "pull"))
-                {
-                    1
-                } else {
-                    2
-                };
-                if let Some(count) = count.filter(|count| *count != each * commits) {
+                    .map(|(pushed, pulled)| match (push, pull) {
+                        (true, false) => *pushed,
+                        (false, true) => *pulled,
+                        _ => pushed + pulled,
+                    })
+                    .sum();
+                if let Some(count) = count.filter(|count| *count != read) {
                     return Some(format!(
-                        "counts {count} runs where the commits it names are of {}, a push run \
-                         and a pull request's each where it counts both: …{}…",
-                        each * commits,
+                        "counts {count} runs where the runs read of the commits it names are \
+                         {read}, their push runs and their pull requests' where it counts both: \
+                         …{}…",
                         around(at)
                     ));
                 }
@@ -1972,6 +2136,11 @@ mod tests {
     /// plant below, written beside runs named as a row names them, is
     /// refused, and the ways the table's rows quote runs, parts of them and
     /// what else they count each pass.
+    ///
+    /// **And a commit's runs read are not always two**: an edit of 802c6b9's
+    /// pull request ran the gate a third time, so `the two CI runs of
+    /// 802c6b9` counts one run fewer than were read, and is refused, where a
+    /// count held to twice the commits passed it.
     #[test]
     fn a_run_quoted_without_its_commit_is_refused_whatever_word_quotes_it() {
         let named = "15.0 ms in the four CI runs of 9bf24ef and 3ac3345, and 11.7 to 14.8";
@@ -1986,6 +2155,11 @@ mod tests {
             "in the four push runs of 81590e0 and ab76cb9",
             "at its limit in three and past it in two",
             "for the four after it",
+            "in the two CI runs of 802c6b9",
+            "in the two push runs of 802c6b9",
+            "in the three pull requests' runs of 802c6b9",
+            "in the twenty CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, \
+             016c42f, f19e4e6, e363a44 and 802c6b9",
         ] {
             assert!(
                 what_quotes_a_run_unnamed(&format!("{named} {plant}")).is_some(),
@@ -2004,6 +2178,10 @@ mod tests {
             "in those of 2f4973f, at its limit in three of them and past it in two of them",
             "for the first of five cold starts, in eleven of the twenty cold starts, against three \
              of twenty cold starts in two probes on the slower of the two machines",
+            "in the three CI runs of 802c6b9, in the two pull requests' runs of 802c6b9 and in the \
+             push run of 802c6b9",
+            "in the twenty-one CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, \
+             016c42f, f19e4e6, e363a44 and 802c6b9",
         ] {
             assert_eq!(
                 what_quotes_a_run_unnamed(&format!("{named} {passed}")),
@@ -2022,8 +2200,9 @@ mod tests {
     /// once when ten had followed it: a count of runs, written once, ages
     /// with every run after it. So every passage that counts the runs read a
     /// system — a
-    /// number of them followed by `a system` — counts twice the commits of
-    /// [`HOSTED_RUNS_READ`], each a push run and a pull request's; a list of
+    /// number of them followed by `a system` — counts the runs
+    /// [`HOSTED_RUNS_READ`] gives its commits, a push run and a pull
+    /// request's of each and a second pull request's of 802c6b9; a list of
     /// runs between that count and the next dash names every one of them;
     /// no passage counts runs since a moment rather than naming them; and
     /// **every such count is bounded by its commits** — a list after it, or
@@ -2040,13 +2219,13 @@ mod tests {
     /// `the eight before them`. So in every row each `run` or `runs` is
     /// followed by `of` and the commits of the runs, and each count from two
     /// written in words and each `those` or `these` by what it counts: runs
-    /// and their commits, a count of them twice the commits named, or once
-    /// where it counts only push runs or only pull requests'; a part of a
-    /// whole, `of them` or `of` and a count; or a thing a row counts beside
-    /// runs ([`what_quotes_a_run_unnamed`]).
+    /// and their commits, a count of them the runs read of the commits named,
+    /// or of their push runs or their pull requests' alone where it counts
+    /// only those; a part of a whole, `of them` or `of` and a count; or a
+    /// thing a row counts beside runs ([`what_quotes_a_run_unnamed`]).
     #[test]
     fn the_hosted_runs_read_are_counted_and_named_alike_everywhere() {
-        let runs = 2 * HOSTED_RUNS_READ.len();
+        let runs = runs_read_a_system();
         let mut counting = std::collections::BTreeSet::new();
         for (file, passage) in passages() {
             let tokens: Vec<&str> = passage.split_whitespace().collect();
@@ -2071,11 +2250,10 @@ mod tests {
                         .zip(&tokens[at + 3..])
                         .take_while(|(_, token)| **token != "—")
                         .map(|(word, _)| *word)
-                        .filter(|word| HOSTED_RUNS_READ.contains(word))
+                        .filter(|word| runs_read_of(word).is_some())
                         .collect();
                     assert!(
-                        listed.is_empty()
-                            || HOSTED_RUNS_READ.iter().all(|run| listed.contains(run)),
+                        listed.is_empty() || lists_every_commit_read(&listed),
                         "`{file}` lists the hosted runs read as {listed:?}, where they are \
                          {HOSTED_RUNS_READ:?}: …{}…",
                         around(at)
@@ -2094,8 +2272,8 @@ mod tests {
                         around(at)
                     );
                     let (first, last) = (
-                        HOSTED_RUNS_READ[0],
-                        HOSTED_RUNS_READ[HOSTED_RUNS_READ.len() - 1],
+                        HOSTED_RUNS_READ[0].0,
+                        HOSTED_RUNS_READ[HOSTED_RUNS_READ.len() - 1].0,
                     );
                     assert!(
                         !listed.is_empty() || (before.contains(&first) && before.contains(&last)),

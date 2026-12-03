@@ -6153,10 +6153,30 @@ mod the_unsafe_rule {
     ];
 
     /// The standard library's `unsafe` functions the macOS half may call, by
-    /// what its code writes and the word invariant 17 names each by.
+    /// the end of the path its code calls each by and the word invariant 17
+    /// names each by.
+    ///
+    /// A call in its `unsafe` that is none of these, of what it declares or
+    /// defines itself, nor of [`SAFE_IN_UNSAFE`] fails
+    /// [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
+    /// another is written here, and named in invariant 17, with it.
     const STANDARD_UNSAFE: [(&str, &str); 2] = [
-        ("Box::from_raw(", "box::from_raw"),
-        ("transmute::<", "transmute"),
+        ("Box::from_raw", "box::from_raw"),
+        ("transmute", "transmute"),
+    ];
+
+    /// The calls the macOS half makes inside its `unsafe` that are safe, each
+    /// by the end of the path its code calls it by, or `.` and the method's
+    /// name: none is `unsafe` to call, so none is named in invariant 17.
+    const SAFE_IN_UNSAFE: [&str; 8] = [
+        "null_mut",
+        "size_of",
+        "Rc::as_ptr",
+        "i8::from",
+        "crate::unseen_behaviour",
+        ".as_ptr",
+        ".cast",
+        ".cast_mut",
     ];
 
     /// What the macOS half writes `unsafe` for, read off its code.
@@ -6171,6 +6191,123 @@ mod the_unsafe_rule {
         sent: std::collections::BTreeSet<String>,
         /// Each of [`STANDARD_UNSAFE`] it calls, by its word.
         standard: Vec<&'static str>,
+        /// Each call inside its `unsafe` that is none of what it declares or
+        /// defines, a function pointer it made by `transmute`, a variant of an
+        /// enum it defines, [`STANDARD_UNSAFE`] and [`SAFE_IN_UNSAFE`].
+        unknown: Vec<String>,
+    }
+
+    /// Whether `call`, a path as [`calls_in`] writes it, ends with `entry`, a
+    /// path's last segments or `.` and a method's name.
+    fn called_as(call: &str, entry: &str) -> bool {
+        call == entry || (!entry.starts_with('.') && call.ends_with(&format!("::{entry}")))
+    }
+
+    /// Each call `code` makes, by the path it calls, its generics left out,
+    /// or a `.` and the name of the method it calls, in the order written.
+    ///
+    /// What is blanked in `code` (`crate::gates::blanked`) is read as no
+    /// call, so no comment and no string's contents are; nor is a keyword
+    /// before a parenthesis, such as `fn(`.
+    fn calls_in(code: &str) -> Vec<String> {
+        /// The keywords a parenthesis may follow, none of them a call.
+        const KEYWORDS: [&str; 6] = ["fn", "if", "in", "match", "return", "while"];
+        let chars: Vec<char> = code.chars().collect();
+        let word = |at: usize| {
+            chars
+                .get(at)
+                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+        };
+        let mut calls = Vec::new();
+        let mut at = 0;
+        while at < chars.len() {
+            let starts =
+                (chars[at].is_alphabetic() || chars[at] == '_') && (at == 0 || !word(at - 1));
+            if !starts {
+                at += 1;
+                continue;
+            }
+            let method = at > 0 && chars[at - 1] == '.';
+            let mut path = String::new();
+            let mut end = at;
+            loop {
+                let start = end;
+                while word(end) {
+                    end += 1;
+                }
+                path.extend(&chars[start..end]);
+                if !chars[end..].starts_with(&[':', ':']) {
+                    break;
+                }
+                end += 2;
+                if chars.get(end) == Some(&'<') {
+                    let mut depth = 0_usize;
+                    while let Some(c) = chars.get(end) {
+                        end += 1;
+                        match c {
+                            '<' => depth += 1,
+                            '>' if chars[end - 2] != '-' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    break;
+                }
+                if !chars
+                    .get(end)
+                    .is_some_and(|c| c.is_alphabetic() || *c == '_')
+                {
+                    break;
+                }
+                path.push_str("::");
+            }
+            if chars.get(end) == Some(&'(') && !KEYWORDS.contains(&path.as_str()) {
+                calls.push(if method { format!(".{path}") } else { path });
+            }
+            at = end.max(at + 1);
+        }
+        calls
+    }
+
+    /// Each call `code` makes inside an `unsafe` block or the body of an
+    /// unsafe function, as [`calls_in`] reads it; `code` is blanked.
+    fn calls_in_unsafe(code: &str) -> Vec<String> {
+        let mut calls = Vec::new();
+        for (at, _) in code.match_indices("unsafe") {
+            let rest = &code[at + "unsafe".len()..];
+            let alone = !code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                && !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_');
+            let trimmed = rest.trim_start();
+            let opened = if trimmed.starts_with('{') {
+                Some(0)
+            } else if trimmed.starts_with("fn ") {
+                // A body, not a declaration that ends at its `;`.
+                trimmed
+                    .find(['{', ';'])
+                    .filter(|end| trimmed[*end..].starts_with('{'))
+            } else {
+                None
+            };
+            let (true, Some(opened)) = (alone, opened) else {
+                continue;
+            };
+            let body = &trimmed[opened..];
+            let mut depth = 0_usize;
+            let closed = body.char_indices().find_map(|(index, c)| {
+                match c {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => return None,
+                }
+                (depth == 0).then_some(index)
+            });
+            calls.extend(calls_in(&body[..=closed.unwrap_or(body.len() - 1)]));
+        }
+        calls
     }
 
     /// What `text`, the macOS half's source, writes `unsafe` for.
@@ -6178,7 +6315,11 @@ mod the_unsafe_rule {
     /// Read with its comments taken out: every `unsafe extern "C"` block with
     /// the library its `#[link]` names, the C string that is the first
     /// argument after each `dlsym(` and each `send(` that is not its own
-    /// declaration, and the standard library's `unsafe` functions it calls.
+    /// declaration; and every call inside an `unsafe` block or the body of an
+    /// `unsafe fn`, each of [`STANDARD_UNSAFE`] said by its word, and each
+    /// that is none of what the half declares or defines, a function pointer
+    /// a `let` binds to what `transmute` made, a variant of an enum it
+    /// defines and [`SAFE_IN_UNSAFE`] said as unknown.
     fn what_the_macos_half_writes_unsafe_for(text: &str) -> MacosUnsafe {
         let code: Vec<&str> = text
             .lines()
@@ -6218,11 +6359,62 @@ mod the_unsafe_rule {
         };
         found.found = first_string_after("dlsym(");
         found.sent = first_string_after("send(").into_iter().collect();
-        found.standard = STANDARD_UNSAFE
-            .iter()
-            .filter(|(called, _)| code.contains(called))
-            .map(|(_, word)| *word)
+        let blank = crate::gates::blanked(text);
+        let after = |keyword: &str| -> std::collections::BTreeSet<String> {
+            blank
+                .match_indices(keyword)
+                .filter(|(at, _)| {
+                    !blank[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                })
+                .filter_map(|(at, _)| {
+                    let rest = &blank[at + keyword.len()..];
+                    let named: String = rest
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect();
+                    (!named.is_empty()).then_some(named)
+                })
+                .collect()
+        };
+        let (own, enums) = (after("fn "), after("enum "));
+        // Each name a `let` binds to what `transmute` made, in an `unsafe`
+        // block or not: its value's first call is one.
+        let transmuted: std::collections::BTreeSet<String> = blank
+            .match_indices("let ")
+            .filter(|(at, _)| !blank[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+            .filter_map(|(at, _)| {
+                let bound = &blank[at + "let ".len()..];
+                let bound = bound.strip_prefix("mut ").unwrap_or(bound);
+                let name: String = bound
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                let value = &bound[name.len()..];
+                let value = value[value.find(['=', ';'])?..].strip_prefix('=')?;
+                let value = &value[..value.find(';').unwrap_or(value.len())];
+                let first = calls_in(value).into_iter().next()?;
+                called_as(&first, "transmute").then_some(name)
+            })
             .collect();
+        for call in calls_in_unsafe(&blank) {
+            let segments: Vec<&str> = call.split("::").collect();
+            let standard = STANDARD_UNSAFE
+                .iter()
+                .find(|(entry, _)| called_as(&call, entry));
+            if let Some((_, word)) = standard {
+                if !found.standard.contains(word) {
+                    found.standard.push(word);
+                }
+                continue;
+            }
+            let known = (segments.len() == 1
+                && (own.contains(&call) || transmuted.contains(&call)))
+                || (segments.len() == 2 && enums.contains(segments[0]))
+                || SAFE_IN_UNSAFE.iter().any(|entry| called_as(&call, entry));
+            if !known && !found.unknown.contains(&call) {
+                found.unknown.push(call);
+            }
+        }
         found
     }
 
@@ -6303,6 +6495,16 @@ mod the_unsafe_rule {
     /// **Invariant 17, which lists it**, also names each function the half
     /// declares, or the count of a library's in words before `c functions`,
     /// and each of [`STANDARD_UNSAFE`] it calls.
+    ///
+    /// **Its clause that lists the half is read, and nothing else of it**:
+    /// read whole, the invariant's own sentence about this test, which says
+    /// `dlsym` and `WKPageForceRepaint`, named them for a clause that left
+    /// both out. **And no call in the half's `unsafe` is left unread**: with
+    /// [`STANDARD_UNSAFE`] a closed list, a call of `CStr::from_ptr` planted
+    /// in it passed with the invariant naming none; so each call inside an
+    /// `unsafe` block or an `unsafe fn` is one the half declares or defines,
+    /// one it made by `transmute`, a variant of its own enum, or one of
+    /// [`STANDARD_UNSAFE`] or [`SAFE_IN_UNSAFE`].
     #[test]
     fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
@@ -6318,8 +6520,17 @@ mod the_unsafe_rule {
             );
         }
         assert!(
-            !writes.declared.is_empty() && !writes.sent.is_empty(),
+            !writes.declared.is_empty() && !writes.sent.is_empty() && !writes.standard.is_empty(),
             "nothing the macOS half writes `unsafe` for was read off it: {writes:?}"
+        );
+        assert!(
+            writes.unknown.is_empty(),
+            "the macOS half calls {:?} inside its `unsafe`, none of them a function it declares \
+             or defines, one it made by `transmute`, a variant of its own enum or a call \
+             `STANDARD_UNSAFE` or `SAFE_IN_UNSAFE` lists: an `unsafe` function of the standard \
+             library is written in `STANDARD_UNSAFE` and named in invariant 17 of `AGENTS.md`, \
+             and a safe call in `SAFE_IN_UNSAFE`",
+            writes.unknown
         );
         let texts = texts_saying_what_the_macos_half_writes_unsafe_for(root, &half);
         for (named, text) in &texts {
@@ -6329,13 +6540,28 @@ mod the_unsafe_rule {
         lists_all_the_macos_half_writes_unsafe_for(invariant, &writes);
     }
 
+    /// The part of `text`, `named`, from `from` to the first `to` after it,
+    /// which `text` holds, in that order.
+    fn clause_of<'a>(text: &'a str, named: &str, (from, to): (&str, &str)) -> &'a str {
+        let start = text
+            .find(from)
+            .unwrap_or_else(|| panic!("{named} holds `{from}`: {text}"));
+        let end = text[start..]
+            .find(to)
+            .unwrap_or_else(|| panic!("{named} holds `{to}` after `{from}`: {text}"));
+        &text[start..start + end]
+    }
+
     /// Each text that says what the macOS half writes `unsafe` for.
     ///
     /// Each by what it is, as [`prose`] reads it: invariant 17 of `AGENTS.md`
-    /// first, then the security answer's row and the `windows-sys` row of
-    /// the same file, the root doc of `nc-platform`, the comment and the
-    /// reason on its `mod macos`, the doc of [`WRITES_UNSAFE`] and the doc of
-    /// the macOS half, whose text is `half`.
+    /// first — its clause that lists the half alone, from `whose macOS half`
+    /// to `a forbid cannot be lifted`, and not its sentences about this test,
+    /// which name what they hold the clause to — then the security answer's
+    /// row and the `windows-sys` row of the same file, the root doc of
+    /// `nc-platform`, the comment and the reason on its `mod macos`, the doc
+    /// of [`WRITES_UNSAFE`] and the doc of the macOS half, whose text is
+    /// the `half` handed in.
     fn texts_saying_what_the_macos_half_writes_unsafe_for(
         root: &std::path::Path,
         half: &str,
@@ -6360,10 +6586,17 @@ mod the_unsafe_rule {
                 .partition(|line| line.trim_start().starts_with("//"));
         let security = "| A sandbox escape through this repository's own code |";
         let unsafe_files = "/// The two files of this tree that write `unsafe`";
+        let invariant =
+            prose(lines_of(&manual, "AGENTS.md", "17. **No `unsafe`", "18. ").into_iter());
         let texts = [
             (
                 "invariant 17 of `AGENTS.md`",
-                prose(lines_of(&manual, "AGENTS.md", "17. **No `unsafe`", "18. ").into_iter()),
+                clause_of(
+                    &invariant,
+                    "invariant 17 of `AGENTS.md`",
+                    ("whose macos half", "a forbid cannot be lifted"),
+                )
+                .to_owned(),
             ),
             (
                 "the security answer's row of `AGENTS.md`",
@@ -6474,10 +6707,24 @@ mod the_unsafe_rule {
     /// What the macOS half writes `unsafe` for is read off its code alone.
     ///
     /// A library, a function, a symbol and a selector each where the half
-    /// writes them, and none in a comment or in a declaration.
+    /// writes them, and none in a comment or in a declaration; and each call
+    /// inside its `unsafe` that is none of what it declares or defines, a
+    /// function pointer it made by `transmute`, a variant of its own enum,
+    /// [`STANDARD_UNSAFE`] and [`SAFE_IN_UNSAFE`] said as unknown, a method
+    /// among them, and none in a comment.
     #[test]
     fn what_the_macos_half_writes_unsafe_for_is_read_off_its_code() {
         let text = [
+            "enum Message {\n",
+            "    RespondsTo(*mut c_void),\n",
+            "}\n",
+            "let d = unsafe { std::ffi::CStr::from_ptr(error.cast()) };\n",
+            "let e = unsafe { pointer.read() };\n",
+            "// let f = unsafe { Rc::from_raw(q) };\n",
+            "let force = unsafe { core::mem::transmute::<*mut c_void, Force>(found) };\n",
+            "unsafe { force(page, context, then) };\n",
+            "let then = unsafe { Box::from_raw(context.cast::<Then>()) };\n",
+            "let parts = unsafe { core::slice::from_raw_parts(start, length) };\n",
             "// #[link(name = \"Nothing\", kind = \"dylib\")]\n",
             "// send(view, c\"inAComment:\", Message::TakesNil)\n",
             "#[link(name = \"objc\", kind = \"dylib\")]\n",
@@ -6520,10 +6767,22 @@ mod the_unsafe_rule {
             writes.sent.iter().map(String::as_str).collect::<Vec<_>>(),
             ["respondsToSelector:", "setAlphaValue:"]
         );
-        assert_eq!(writes.standard, ["transmute"]);
+        assert_eq!(writes.standard, ["transmute", "box::from_raw"]);
+        assert_eq!(
+            writes.unknown,
+            [
+                "std::ffi::CStr::from_ptr",
+                ".read",
+                "core::slice::from_raw_parts"
+            ]
+        );
         assert_eq!(
             counts_of_messages("sends fourteen objective-c messages; the messages are thirteen,"),
             [14, 13]
+        );
+        assert_eq!(
+            calls_in("let x = core::mem::transmute::<Plain, fn() -> i8>(p)(r, s); size_of::<T>();"),
+            ["core::mem::transmute", "size_of"]
         );
     }
 

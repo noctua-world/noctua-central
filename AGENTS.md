@@ -783,7 +783,7 @@ fails a gate a minute or two later.
 | an MCP tool | nothing: a tool is a command (*a command*, above) | `noctua mcp` lists what its session's agent may dispatch now, as the daemon answers it, each entry projected by `nc_schema::entry::as_tool`, and a call is sent as the command its name reads back to, so a tool arrives with its command and an agent reaches it with its feature's agent permit and its person's grant (*an agent permit*); no list of tools is written anywhere, and `docs/mcp-tools.md` is the catalog's projection, not a session's |
 | a page about what the catalog cannot see | a field of `Surfaces` in `crates/nc-catalog-compiler/src/surfaces.rs`, built by `surfaces` in `xtask/src/build.rs` from the crate that holds it, and the page in `docs::all` in `crates/nc-catalog-compiler/src/docs.rs` | the compiler links neither `nc-cli` nor `nc-channel` — both read the crate it generates — so what it publishes of them crosses as a field typed through `nc_schema`, and never as a command: every command a page shows is the catalog being compiled, and a function a field hands it, as `Cli::described` is, reads only what it is handed (`the_pages_read_the_catalog_they_are_handed_and_not_the_one_xtask_links` holds the pages to the catalog on disk). A part left empty is refused (`surfaces-incomplete`) and named in `incomplete` beside the type. Every file a field is built from is a row of `EMITS`, `EMITS_UNDER` and `BY_HAND` in `xtask/src/determinism.rs`, and its needles are that gate's; the page's `Source:` line names them, so `each_page_names_the_registry_it_came_from` checks each exists; and `PAGES`, `PROSE` and `HEADINGS` in `xtask/tests/the_pages_reach_the_catalog.rs` hold its prose and tables, a test there holding each value to the crate it came from. `a_hand_edit_to_any_generated_page_is_drift` reaches the page with no edit, because it reads every page the compiler emits |
 | a target the benchmark judges, or a scenario it times | `TARGETS` in `xtask/src/bench.rs`, and the phase of `apps/desktop/tests/the_window_answers_in_time.rs` that takes the scenario's samples | a target is a number of `NOCTUA.md §12.10`'s table as the table states it, never another, and `the_targets_are_the_ones_the_table_states` writes each again; a scenario is a word the suite writes and `read` refuses where no target judges it, so the two land in one edit, and its count a row of `TAKEN` — a reopening after a crash taking twenty, each waiting for the window it kills to run `RESTARTED_AFTER`; a step of a new kind is the page's own input in `SCRIPT` in `apps/desktop/src/bench.rs` and a word of `Step`; and `cargo xtask check --bench` is the one run that judges a time — plain `check` takes a few samples of each and judges none |
-| a hosted CI run of `cargo xtask check --bench` read for the targets a hosted runner cannot hold | its commit in `HOSTED_RUNS_READ` in the tests of `xtask/src/bench.rs`, and a row of `UNHELD_ON_A_HOSTED_RUNNER` for each target it missed that no row writes, with no root in the code found — its text copied into `WHAT_ELSE_THIS_TOOL_SAYS` in `xtask/src/check.rs` | every passage counting the runs read a system counts the new one and every list of them names it — the house rule for systems and "What is deliberately not claimed" here, the table's doc and `NOCTUA.md §12.10` — as `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds; a new row is named in each account of its runner, here and in §12.10; a target it missed whose root is in the code is fixed, never written; and a claim of these texts it measures false is corrected wherever it is said and written into `REFUTED` |
+| a hosted CI run of `cargo xtask check --bench` read for the targets a hosted runner cannot hold | its commit in `HOSTED_RUNS_READ` in the tests of `xtask/src/bench.rs`, with how many of its push runs and of its pull request's runs were read — an edit of a pull request runs the gate again — and a row of `UNHELD_ON_A_HOSTED_RUNNER` for each target it missed that no row writes, with no root in the code found — its text copied into `WHAT_ELSE_THIS_TOOL_SAYS` in `xtask/src/check.rs`, and the run's samples of that target's scenario, as its log said them, into `MISSED_UNWRITTEN` beside `HOSTED_RUNS_READ` | every passage counting the runs read a system counts the new one and every list of them names it — the house rule for systems and "What is deliberately not claimed" here, the table's doc and `NOCTUA.md §12.10` — as `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds; a new row is named in each account of its runner, here and in §12.10; a target it missed whose root is in the code is fixed, never written; and a claim of these texts it measures false is corrected wherever it is said and written into `REFUTED` |
 | a restorer — anything that starts a channel's daemon on its own | its registration, or its code, starting the daemon as `noctua-daemon --restored` | that one argument, and never the bare daemon: started so, the daemon ends at once, and well, while the `stopped` mark is there or another daemon of the channel runs (`nc_daemon::run::restore`), so no restorer reads the mark itself and no stop has to know of one (`NOCTUA.md §17.5`). The service manager's is the installer's — `nc_cli::install` registers it under the name `restorer_name` gives it and keeps its definition where `kept_in` says, a test's where no login reads it on systemd and launchd, while a test's task on Windows starts at each logon until it is unregistered — from the plan `development_plan` makes, which `cargo xtask dev --install` and the suite below both install, and a start through it is `nc_cli::control`'s; `apps/daemon/tests/the_stop_mark_silences_every_restorer.rs` holds it to restoring a daemon killed, to registering it again and starting it through it when installed over a daemon that runs, to keeping a person's stop when installed over one, and to leaving it down after a stop and after a kill once the mark is written, through the manager's own counters, so a new kind of restorer is a leg of that suite before it ships. The interface's countdown is the second kind, decided in `nc_ipc::alert` — `Run::restorer`, the install's own daemon with `nc_ipc::alert::RESTORED`, which `the_daemon_and_initialize_are_answered_and_nothing_else_is` holds to the daemon's reader — and run by the desktop interface: `Running::look` in `apps/desktop/src/host.rs` asks the module at each look while its daemon is lost and starts what it answers through `host::started`, detached, as the spawner starts a daemon. It has two legs: `the_interfaces_countdown_restores_a_daemon_lost_and_leaves_a_stopped_one_down` in that suite asks the module as the desktop does, by the clock until its countdown ends, and runs what the line answers, over the suites' own install; and `apps/desktop/tests/the_window_answers_what_waits.rs` holds the shipped window to it — its daemon killed, its line counted down no sooner than the countdown, a daemon restored that is not the one killed, and, the `stopped` mark written and that daemon stopped, the window standing with its line drawn again — what that line says and that it counts nothing down, with the mark there, are `nc_ipc::alert`'s, held by that module's own tests. A program that reads the mark to say something — the interface's alert line, an install — reads it through `nc_channel::stopped::on_purpose`, the one reader, and still restores only through `--restored`, so a mark written after it read one holds the daemon down all the same |
 
 Two things are true of all of them:
@@ -1019,9 +1019,13 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     `the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it` holds each of
     those texts, the reason on its `mod` line, `WRITES_UNSAFE`'s doc and `macos.rs`'s own
     to name each library it declares functions of and each symbol it finds by `dlsym`, and
-    each count of its messages to the selectors it sends, and this invariant to name each
+    each count of its messages to the selectors it sends, and this invariant's clause that
+    lists the half — read alone, so that this sentence names nothing for it — to name each
     function it declares — or count a library's — and each `unsafe` function of the
-    standard library it calls.
+    standard library it calls, every call inside its `unsafe` being one it declares or
+    defines, one it made by `transmute`, a variant of its own enum or one `STANDARD_UNSAFE`
+    or `SAFE_IN_UNSAFE` lists, so that an `unsafe` call of the standard library no list
+    holds fails it.
 
 18. **The local database's schema is `local-migrations/` and nothing else.** Every object
     those files build is listed in `crates/nc-local/src/schema.rs` with the BLAKE3 of its
@@ -6041,9 +6045,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the window measured is the release profile's alone. **The hosted runners do not hold
   every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
   named exception). The rows were chosen from the runs of the gate on them read here —
-  eighteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44, and none of a later commit —
-  first from the two of 9bf24ef alone, which left out the key step on macOS,
+  twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
+  request's run of 802c6b9, its pull request edited once both had run, and none of a later
+  commit — first from the two of 9bf24ef alone, which left out the key step on macOS,
   sitting at its limit; each row is a target that runner missed in one of them, with no
   root this tree's code was found to hold, saying the numbers of the runs it was written
   from, each named by its commit, and a hosted run that misses a target not
@@ -6063,9 +6068,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   and past it in two, `WebKit` there timing a step to whole milliseconds; and the frame of
   a filter step at 15 (held), 18, 25 and 16 (held), of a registries step at 15 (held), 19,
   26 and 20 and of a focus change at 11 (held), 17, 17 and 14 (held), a step there being
-  mostly the frame that draws it. **A reopening after a crash is not written, its roots
-  being in the code**: its first — the window drawn out of sight put away at a fixed 600 ms
-  and said ready before its page had drawn (the benchmark, above) — fixed in c15f948, so it
+  mostly the frame that draws it. **A reopening after a crash is not written there, its
+  roots being in the code**: its first — the window drawn out of sight put away at a fixed
+  600 ms and said ready before its page had drawn (the benchmark, above) — fixed in c15f948, so it
   is judged there. The eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 judged that fix:
   the median held in seven, at 46.3, 76.0, 46.5, 45.7, 51.0, 33.1 and 44.0 ms, and missed
   in one, at 276.9, and the 95th percentile missed in all eight, at 371.6, 1017.8, 682.0,
@@ -6073,7 +6078,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   its page's word alone, said before the window drew (the benchmark, above), fixed in
   e363a44 by putting it away only once `WebKit` says its repaint of the page was presented,
   and the two runs of e363a44 held it, its median at 50.2 and 48.6 ms and its 95th
-  percentile at 65.1 and 67.6. **Windows**: cold starts at 3.06,
+  percentile at 65.1 and 67.6, and the three of 802c6b9, at 27.9, 39.4 and 54.4 ms and at
+  43.8, 48.4 and 72.3. **Windows**: cold starts at 3.06,
   3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
   the window started — `WebView2` starting for the install's new folder after the gate's
   other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
@@ -6091,7 +6097,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   37.6 to 111.4 in the sixteen runs before it — every show of that push run slow, 54.8 to
   405.6 ms and 77.2 at the median, its slow ones spread through it, its reopenings at 196.0
   at the 95th percentile and its first cold start's webview made 3.3 s after the window
-  started, on a path e363a44 changed nothing of on Windows. The eight runs of 81590e0, ab76cb9, 016c42f and
+  started, on a path e363a44 changed nothing of on Windows; and, written from the second
+  pull request's run of 802c6b9, a reopening after a crash at 239.5 ms at the 95th
+  percentile, held at 58.9 in the two runs of 802c6b9 before it, the same code, and at 37.8
+  to 101.5 in the eighteen runs before them — its median at 38.0, two of its twenty shown
+  237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, each
+  window loaded 107 ms before that command, so each slow one took a show's time, and the
+  shows of that run slow too, at 120.5 ms at the 95th percentile and up to 421.4, its
+  reopenings after a close up to 402.5. The eight runs of 81590e0, ab76cb9, 016c42f and
   f19e4e6, after most rows were written, missed the targets of those rows again on macOS —
   its slowest cold start of five at 2.41 to 5.35 s, most of the five past 2 s in each run,
   each window's document loading 1.3 to 2.5 s after its webview was made and the first frame
@@ -6107,11 +6120,16 @@ rather than anything decided for the project, and each is a maintainer's to reop
   shape, each miss said not applicable: its slowest cold start of five at 5.01 and 4.27 s,
   the frame of a filter step at 36 and 24 ms, of a registries step at 40 and 32, of a key
   at 17 in one and of a focus change at 17 and 18 — past the numbers its row says at 5.01
-  and 4.27 s, at 36, at 40 and 32 ms and at 18.
+  and 4.27 s, at 36, at 40 and 32 ms and at 18. The three runs of 802c6b9 missed them
+  again in the same shape, each miss said not applicable: on macOS its slowest cold start of
+  five at 2.32 and 4.67 s, the frame of a filter step at 43 ms and of a registries step at 17
+  and 38, and on Windows first cold starts at 3.23, 5.73 and 3.79 s, the slowest's webview
+  made 4.99 s after its window started, and the frame of a filter step at 22.4 ms — past the
+  numbers its row says at 4.67 s, at 43 and 38 ms, at 5.73 s and at 22.4 ms.
   **Every other target held on every runner in every one of those runs but three, each with
   its root in the code, and so judged there and not written**: the reopening after a crash
   on macOS (above), its first root fixed in c15f948 and its second in e363a44, past its
-  target at the median in seven of the eighteen runs and at the 95th percentile in fifteen;
+  target at the median in seven of the twenty-one runs and at the 95th percentile in fifteen;
   and on Linux, in both runs of 2d0a333, the reopening after a crash, at 453 and 401 ms at
   the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s compositing then on (the
   benchmark, above), and in one of them a cold start, at 3.33 s, whose numbers match a
@@ -6133,9 +6151,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   Windows in the pull request's run, and failed on macOS in both and on Windows in the push
   run at its dependency audit, which refused pin-project-lite 0.2.17, yanked that day — on
   Windows in the push run also at the show's 95th percentile, a target then not written.
+  In the three runs of 802c6b9 that reopening held on macOS again; the gate passed on Linux
+  and macOS in all three, with every row that missed said not applicable, and on Windows in
+  the push run and the first pull request's run, and failed on Windows in the second pull
+  request's run at the 95th percentile of the reopening after a crash alone, a target then
+  not written.
   **And a miss of a row there is caught nowhere else unless a real machine of that system
   runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
-  Linux's two rows, and no Mac and no Windows machine, so the nine rows written for macOS
+  Linux's two rows, and no Mac and no Windows machine, so the ten rows written for macOS
   and Windows are judged by no gate at all — a regression in one of them passes the hosted
   runner as not applicable, with no ceiling — until a person runs the gate on one. Every
   number written above but the ones named as the hosted runners', in their runs of the gate
@@ -7906,8 +7929,9 @@ measured and said, its samples and its phases with it, and a miss of it is said 
 applicable on this hosted runner` beside what that runner measured of it
 (`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
 hosted run of the gate, with no root in the code found**, read across the runs its commits
-name — eighteen a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44, and none of a later commit — each
+name — twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f,
+9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
+request's run of 802c6b9, and none of a later commit — each
 saying the numbers of the runs it was
 written from, each named by its commit, and where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
 macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
@@ -7921,7 +7945,16 @@ code found, so written from that run — and the push run of ab76cb9 then measur
 ms, said not applicable, a row by then. The two runs of e363a44 missed one more not written:
 the show on Windows in the push run, at 201.1 ms at the 95th percentile against 37.6 to
 111.4 in the sixteen runs before it, every show of that run slow, with no root in the code
-found — e363a44 changed nothing of its path on Windows — so written from that run. **A target that
+found — e363a44 changed nothing of its path on Windows — so written from that run. The three
+runs of 802c6b9 missed one more not written: the reopening after a crash on Windows in the
+second pull request's run, which an edit of the pull request started, at 239.5 ms at the 95th
+percentile against 58.9 in the two runs of 802c6b9 before it, the same code, and 37.8 to
+101.5 in the eighteen runs before them — its two slow reopenings each a window loaded before
+the Leader's command and shown 237.0 and 279.7 ms after it, and shows and reopenings after a
+close of that run slow too, up to 421.4 and 402.5 ms — with no root in the code found, so
+written from that
+run, and its samples are held to pass the hosted runner as each earlier run's that reopened
+the table (`MISSED_UNWRITTEN`, in `xtask/src/bench.rs`). **A target that
 held in every run is never written, a target with a
 root in the code is fixed and never written, a hosted run that misses a target not written
 reopens the table, no number is another and no sample is dropped or taken again.** A real
@@ -7946,13 +7979,15 @@ their claim. **And the account of those runs is held as it ages**: `NOCTUA.md §
 counting the runs read and naming the targets of each runner after the table moved, and a
 claim the hosted runs measured false lived on in the texts beside the one corrected — so
 `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds every passage counting
-the runs read a system to twice the commits of `HOSTED_RUNS_READ`, every list of them to
+the runs read a system to the runs `HOSTED_RUNS_READ` gives its commits — a push run and a
+pull request's of each, and a second pull request's of 802c6b9 — every list of them to
 all of them and no count of runs to a span since a moment, each such count to its commits —
 a list after it, or the first and the last before it — and none to every run there has
 been, which the runs of the commit that writes it make false once they end, and every row's `run` and `runs`
 to be followed by `of` and the commits of the runs and its counts from two written in words
 and its `those` and `these` by what they count — runs and their commits, a count of them
-twice the commits named or, of push runs or pull requests' runs alone, once; a part of a
+the runs read of the commits named or, of push runs or pull requests' runs alone, of those
+alone; a part of a
 whole, `of them` or `of` and a count; or a thing a row counts beside runs,
 `COUNTED_BESIDE_RUNS` — so that `in the eight before them` fails as `in the eight CI runs
 before them` does;
