@@ -1025,7 +1025,12 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     standard library it calls, every call inside its `unsafe` being one it declares or
     defines, one it made by `transmute`, a variant of its own enum or one `STANDARD_UNSAFE`
     or `SAFE_IN_UNSAFE` lists, so that an `unsafe` call of the standard library no list
-    holds fails it.
+    holds fails it, by a path, by a method or through any other callee: each call is read
+    by what is written before its parentheses — a path whole, read on past a turbofish
+    and with the type it is qualified by, a path in parentheses as that path, a macro by
+    its name and `!`, its expansion unread, and any other expression as a callee no list
+    holds — and a name as the function the half defines by it, so a local the half binds
+    to a function under such a name is not told from that function.
 
 18. **The local database's schema is `local-migrations/` and nothing else.** Every object
     those files build is listed in `crates/nc-local/src/schema.rs` with the BLAKE3 of its
@@ -6101,9 +6106,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   pull request's run of 802c6b9, a reopening after a crash at 239.5 ms at the 95th
   percentile, held at 58.9 in the two runs of 802c6b9 before it, the same code, and at 37.8
   to 101.5 in the eighteen runs before them — its median at 38.0, two of its twenty shown
-  237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, each
-  window loaded 107 ms before that command, so each slow one took a show's time, and the
-  shows of that run slow too, at 120.5 ms at the 95th percentile and up to 421.4, its
+  237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their
+  windows loaded 107 and 108 ms before that command, so each slow one took a show's time,
+  and the shows of that run slow too, at 120.5 ms at the 95th percentile and up to 421.4, its
   reopenings after a close up to 402.5. The eight runs of 81590e0, ab76cb9, 016c42f and
   f19e4e6, after most rows were written, missed the targets of those rows again on macOS —
   its slowest cold start of five at 2.41 to 5.35 s, most of the five past 2 s in each run,
@@ -7952,9 +7957,14 @@ percentile against 58.9 in the two runs of 802c6b9 before it, the same code, and
 101.5 in the eighteen runs before them — its two slow reopenings each a window loaded before
 the Leader's command and shown 237.0 and 279.7 ms after it, and shows and reopenings after a
 close of that run slow too, up to 421.4 and 402.5 ms — with no root in the code found, so
-written from that
-run, and its samples are held to pass the hosted runner as each earlier run's that reopened
-the table (`MISSED_UNWRITTEN`, in `xtask/src/bench.rs`). **A target that
+written from that run; and its samples of that reopening are held to pass the hosted runner,
+as are those of the registries step in the push run of 81590e0 and of the show in the push
+run of e363a44, and those alone (`MISSED_UNWRITTEN`, in `xtask/src/bench.rs`): each a
+target a run after the first rows were written missed while no row wrote it, with no root
+in the code found, and whose row was then written from that run — not what the runs of
+2d0a333, 2f4973f and 9bf24ef missed before any row was written, nor the reopening after a
+crash on macOS that the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 missed, its
+root in the code. **A target that
 held in every run is never written, a target with a
 root in the code is fixed and never written, a hosted run that misses a target not written
 reopens the table, no number is another and no sample is dropped or taken again.** A real

@@ -6166,8 +6166,9 @@ mod the_unsafe_rule {
     ];
 
     /// The calls the macOS half makes inside its `unsafe` that are safe, each
-    /// by the end of the path its code calls it by, or `.` and the method's
-    /// name: none is `unsafe` to call, so none is named in invariant 17.
+    /// by the end of the path its code calls it by, `.` and the method's
+    /// name, or a macro's name and `!`: none is `unsafe` to call, so none is
+    /// named in invariant 17.
     const SAFE_IN_UNSAFE: [&str; 8] = [
         "null_mut",
         "size_of",
@@ -6191,82 +6192,272 @@ mod the_unsafe_rule {
         sent: std::collections::BTreeSet<String>,
         /// Each of [`STANDARD_UNSAFE`] it calls, by its word.
         standard: Vec<&'static str>,
-        /// Each call inside its `unsafe` that is none of what it declares or
-        /// defines, a function pointer it made by `transmute`, a variant of an
-        /// enum it defines, [`STANDARD_UNSAFE`] and [`SAFE_IN_UNSAFE`].
+        /// Each call inside its `unsafe` that no list holds.
+        ///
+        /// None of what it declares or defines, a function pointer it made by
+        /// `transmute`, a variant of an enum it defines, [`STANDARD_UNSAFE`]
+        /// and [`SAFE_IN_UNSAFE`], as [`calls_in`] reads it: a macro it
+        /// invokes, and a call through an expression that is no path, among
+        /// them.
         unknown: Vec<String>,
     }
 
-    /// Whether `call`, a path as [`calls_in`] writes it, ends with `entry`, a
-    /// path's last segments or `.` and a method's name.
+    /// Whether `call`, a path as [`calls_in`] writes it, ends with `entry`: a path's
+    /// last segments, `.` and a method's name, or a macro's name and `!`.
     fn called_as(call: &str, entry: &str) -> bool {
         call == entry || (!entry.starts_with('.') && call.ends_with(&format!("::{entry}")))
     }
 
-    /// Each call `code` makes, by the path it calls, its generics left out,
-    /// or a `.` and the name of the method it calls, in the order written.
+    /// The keywords a parenthesis may follow, none of them a call: what
+    /// follows one is a parenthesis of its own, or a pointer's type.
+    const KEYWORDS: [&str; 7] = ["break", "fn", "if", "in", "match", "return", "while"];
+
+    /// Whether `chars` holds a word's character at `at`.
+    fn word_at(chars: &[char], at: usize) -> bool {
+        chars
+            .get(at)
+            .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+    }
+
+    /// Where the generics opened by the `<` at `at` in `chars` end: just past
+    /// their `>`, an arrow's within them read as no bracket.
+    fn past_generics(chars: &[char], mut at: usize) -> usize {
+        let mut depth = 0_usize;
+        while let Some(c) = chars.get(at) {
+            at += 1;
+            match c {
+                '<' => depth += 1,
+                '>' if chars[at - 2] != '-' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        at
+    }
+
+    /// The path written from `at` in `chars`, and where it ends.
+    ///
+    /// Its segments are joined by `::` and read whole: a turbofish within it,
+    /// as in `ManuallyDrop::<T>::drop`, is left out and the path read on past
+    /// it, and one at its end is left out and ends it.
+    fn path_at(chars: &[char], at: usize) -> (String, usize) {
+        let mut path = String::new();
+        let mut end = at;
+        loop {
+            let start = end;
+            while word_at(chars, end) {
+                end += 1;
+            }
+            path.extend(&chars[start..end]);
+            if !chars[end..].starts_with(&[':', ':']) {
+                break;
+            }
+            let mut next = end + 2;
+            if chars.get(next) == Some(&'<') {
+                next = past_generics(chars, next);
+                end = next;
+                if !chars[next..].starts_with(&[':', ':']) {
+                    break;
+                }
+                next += 2;
+            }
+            if !chars
+                .get(next)
+                .is_some_and(|c| c.is_alphabetic() || *c == '_')
+            {
+                break;
+            }
+            end = next;
+            path.push_str("::");
+        }
+        (path, end)
+    }
+
+    /// The type a path starting at `at` in `chars` is qualified by.
+    ///
+    /// As in `<ManuallyDrop<T>>::drop`, written as it is with its `::`, or
+    /// nothing where no `>::` stands right before it.
+    fn qualified_before(chars: &[char], at: usize) -> Option<String> {
+        if at < 3 || chars[at - 3..at] != ['>', ':', ':'] {
+            return None;
+        }
+        let closed = at - 3;
+        let mut depth = 0_usize;
+        for index in (0..=closed).rev() {
+            match chars[index] {
+                '>' if index == 0 || chars[index - 1] != '-' => depth += 1,
+                '<' => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        return Some(format!("{}::", as_written(&chars[index..=closed])));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// `chars` as written, each run of whitespace one space.
+    fn as_written(chars: &[char]) -> String {
+        chars
+            .iter()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Where the bracket that the `)`, `]` or `}` at `closed` in `chars`
+    /// closes was opened; nothing where `closed` holds no closing bracket or
+    /// none opened it.
+    fn opener_of(chars: &[char], closed: usize) -> Option<usize> {
+        let (open, close) = match chars.get(closed)? {
+            ')' => ('(', ')'),
+            ']' => ('[', ']'),
+            '}' => ('{', '}'),
+            _ => return None,
+        };
+        let mut depth = 0_usize;
+        (0..=closed).rev().find(|index| {
+            if chars[*index] == close {
+                depth += 1;
+            } else if chars[*index] == open {
+                depth -= 1;
+            }
+            depth == 0
+        })
+    }
+
+    /// Where the expression ending in the bracket opened at `start` begins.
+    ///
+    /// Read in `chars` back over the words, fields, paths and brackets written
+    /// right before it, so that `table[0]` is read whole.
+    fn expression_from(chars: &[char], mut start: usize) -> usize {
+        while start > 0 {
+            let before = start - 1;
+            if word_at(chars, before) || matches!(chars[before], '.' | ':') {
+                start = before;
+            } else if let (')' | ']', Some(opener)) = (chars[before], opener_of(chars, before)) {
+                start = opener;
+            } else {
+                break;
+            }
+        }
+        start
+    }
+
+    /// What the call whose arguments the `(` at `at` in `chars` opens calls,
+    /// where an expression is written before it rather than a path or a
+    /// method's name, and whether that is a call to read; nothing where it
+    /// is not such a call.
+    ///
+    /// `opened` is where each call read before it opens its arguments, with
+    /// what it calls. A path in parentheses, as in `(core::ptr::read)(p)`, is
+    /// that path; the call of what a call of `transmute` made is the pointer
+    /// it made, read as no call, since `transmute` is; and anything else — a
+    /// block, an index, a field, a closure, what another call answered — is
+    /// its own text, which no list holds.
+    fn called_by_an_expression(
+        chars: &[char],
+        at: usize,
+        opened: &[(usize, String)],
+    ) -> Option<(String, bool)> {
+        let before = (0..at).rev().find(|index| !chars[*index].is_whitespace())?;
+        // A block or a bracket a space before a parenthesis ends a statement,
+        // and rustfmt writes a call's own right against it.
+        if chars[before] != ')' && before + 1 != at {
+            return None;
+        }
+        let start = opener_of(chars, before)?;
+        let callee = &chars[expression_from(chars, start)..=before];
+        if chars[before] != ')' {
+            return Some((as_written(callee), true));
+        }
+        if let Some((_, call)) = opened.iter().find(|(index, _)| *index == start) {
+            return Some((format!("{call}(…)"), !called_as(call, "transmute")));
+        }
+        let preceded = (0..start)
+            .rev()
+            .find(|index| !chars[*index].is_whitespace());
+        let keyword = preceded.is_some_and(|end| {
+            let begins = (0..=end)
+                .rev()
+                .take_while(|index| word_at(chars, *index))
+                .last();
+            begins.is_some_and(|begins| {
+                KEYWORDS.contains(&chars[begins..=end].iter().collect::<String>().as_str())
+            })
+        });
+        let arguments = preceded
+            .is_some_and(|end| word_at(chars, end) || matches!(chars[end], '>' | ')' | ']' | '!'));
+        if arguments && !keyword {
+            return Some((as_written(callee), true));
+        }
+        let inner = &chars[start + 1..before];
+        let Some(first) = inner.iter().position(|c| !c.is_whitespace()) else {
+            return Some((as_written(callee), true));
+        };
+        let (path, end) = path_at(inner, first);
+        let whole = (inner[first].is_alphabetic() || inner[first] == '_')
+            && inner[end..].iter().all(|c| c.is_whitespace());
+        Some((if whole { path } else { as_written(callee) }, true))
+    }
+
+    /// Each call `code` makes, by what it calls, in the order written: the
+    /// path before its parentheses, whole, its generics left out ([`path_at`])
+    /// and the type it is qualified by kept ([`qualified_before`]); a `.` and
+    /// the name of the method it calls; a macro it invokes, by its name and
+    /// `!`, since its expansion is not read; and, where an expression stands
+    /// before a call's parentheses, what [`called_by_an_expression`] reads.
     ///
     /// What is blanked in `code` (`crate::gates::blanked`) is read as no
     /// call, so no comment and no string's contents are; nor is a keyword
     /// before a parenthesis, such as `fn(`.
     fn calls_in(code: &str) -> Vec<String> {
-        /// The keywords a parenthesis may follow, none of them a call.
-        const KEYWORDS: [&str; 6] = ["fn", "if", "in", "match", "return", "while"];
         let chars: Vec<char> = code.chars().collect();
-        let word = |at: usize| {
-            chars
-                .get(at)
-                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
-        };
         let mut calls = Vec::new();
+        let mut opened: Vec<(usize, String)> = Vec::new();
         let mut at = 0;
         while at < chars.len() {
-            let starts =
-                (chars[at].is_alphabetic() || chars[at] == '_') && (at == 0 || !word(at - 1));
+            if chars[at] == '(' {
+                if let Some((callee, read)) = called_by_an_expression(&chars, at, &opened) {
+                    opened.push((at, callee.clone()));
+                    if read {
+                        calls.push(callee);
+                    }
+                }
+                at += 1;
+                continue;
+            }
+            let starts = (chars[at].is_alphabetic() || chars[at] == '_')
+                && (at == 0 || !word_at(&chars, at - 1));
             if !starts {
                 at += 1;
                 continue;
             }
             let method = at > 0 && chars[at - 1] == '.';
-            let mut path = String::new();
-            let mut end = at;
-            loop {
-                let start = end;
-                while word(end) {
-                    end += 1;
-                }
-                path.extend(&chars[start..end]);
-                if !chars[end..].starts_with(&[':', ':']) {
-                    break;
-                }
-                end += 2;
-                if chars.get(end) == Some(&'<') {
-                    let mut depth = 0_usize;
-                    while let Some(c) = chars.get(end) {
-                        end += 1;
-                        match c {
-                            '<' => depth += 1,
-                            '>' if chars[end - 2] != '-' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    break;
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    break;
-                }
-                if !chars
-                    .get(end)
-                    .is_some_and(|c| c.is_alphabetic() || *c == '_')
-                {
-                    break;
-                }
-                path.push_str("::");
-            }
+            let (path, end) = path_at(&chars, at);
+            let path = qualified_before(&chars, at).unwrap_or_default() + &path;
+            let bracket = chars
+                .get(end + 1..)
+                .unwrap_or_default()
+                .iter()
+                .position(|c| !c.is_whitespace())
+                .map(|skip| end + 1 + skip)
+                .filter(|bracket| matches!(chars[*bracket], '(' | '[' | '{'));
             if chars.get(end) == Some(&'(') && !KEYWORDS.contains(&path.as_str()) {
-                calls.push(if method { format!(".{path}") } else { path });
+                let call = if method { format!(".{path}") } else { path };
+                opened.push((end, call.clone()));
+                calls.push(call);
+            } else if let (Some('!'), Some(bracket), false) = (chars.get(end), bracket, method) {
+                let invoked = format!("{path}!");
+                opened.push((bracket, invoked.clone()));
+                calls.push(invoked);
             }
             at = end.max(at + 1);
         }
@@ -6316,10 +6507,14 @@ mod the_unsafe_rule {
     /// the library its `#[link]` names, the C string that is the first
     /// argument after each `dlsym(` and each `send(` that is not its own
     /// declaration; and every call inside an `unsafe` block or the body of an
-    /// `unsafe fn`, each of [`STANDARD_UNSAFE`] said by its word, and each
-    /// that is none of what the half declares or defines, a function pointer
-    /// a `let` binds to what `transmute` made, a variant of an enum it
-    /// defines and [`SAFE_IN_UNSAFE`] said as unknown.
+    /// `unsafe fn`, as [`calls_in`] reads it, each of [`STANDARD_UNSAFE`]
+    /// said by its word, and each that is none of what the half declares or
+    /// defines, a function pointer a `let` binds to what `transmute` made, a
+    /// variant of an enum it defines and [`SAFE_IN_UNSAFE`] said as unknown.
+    ///
+    /// A call is read by what is written before its parentheses, and a
+    /// name by the function the half defines by it: a local the half binds
+    /// to a function under such a name is not told from that function.
     fn what_the_macos_half_writes_unsafe_for(text: &str) -> MacosUnsafe {
         let code: Vec<&str> = text
             .lines()
@@ -6504,7 +6699,14 @@ mod the_unsafe_rule {
     /// in it passed with the invariant naming none; so each call inside an
     /// `unsafe` block or an `unsafe fn` is one the half declares or defines,
     /// one it made by `transmute`, a variant of its own enum, or one of
-    /// [`STANDARD_UNSAFE`] or [`SAFE_IN_UNSAFE`].
+    /// [`STANDARD_UNSAFE`] or [`SAFE_IN_UNSAFE`]. **Each read by what is
+    /// written before its parentheses**: read by a path directly before them
+    /// alone, `(core::ptr::read::<u8>)(p)` passed, and so did
+    /// `<ManuallyDrop<u8>>::drop` and `ManuallyDrop::<u8>::drop`, read as the
+    /// half's own `drop`, and a macro whose expansion makes the call; so a
+    /// path is read whole, a path in parentheses as itself, a macro by its
+    /// name and `!`, and any other expression there as a callee no list
+    /// holds ([`calls_in`]).
     #[test]
     fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
@@ -6529,7 +6731,8 @@ mod the_unsafe_rule {
              or defines, one it made by `transmute`, a variant of its own enum or a call \
              `STANDARD_UNSAFE` or `SAFE_IN_UNSAFE` lists: an `unsafe` function of the standard \
              library is written in `STANDARD_UNSAFE` and named in invariant 17 of `AGENTS.md`, \
-             and a safe call in `SAFE_IN_UNSAFE`",
+             a safe call or macro in `SAFE_IN_UNSAFE`, and a call through an expression that \
+             is no path, which no list can name, by the path of what it calls",
             writes.unknown
         );
         let texts = texts_saying_what_the_macos_half_writes_unsafe_for(root, &half);
@@ -6749,6 +6952,20 @@ mod the_unsafe_rule {
             "};\n",
             "let c = unsafe { send(view, c\"respondsToSelector:\", Message::RespondsTo(t)) };\n",
             "let found = unsafe { dlsym(EVERY_IMAGE, c\"WKPageForceRepaint\".as_ptr()) };\n",
+            "impl Drop for HotKey {\n",
+            "    fn drop(&mut self) {}\n",
+            "}\n",
+            "let g = unsafe { (core::ptr::read::<u8>)(pointer) };\n",
+            "let h = unsafe { ( core::ptr::read_volatile )(pointer) };\n",
+            "let i = unsafe { let r = { core::ptr::read::<u8> }(pointer); r };\n",
+            "let j = unsafe { [core::ptr::read::<u8>][0](pointer) };\n",
+            "let k = unsafe { (pressed.on_press)() };\n",
+            "let l = unsafe { <core::mem::ManuallyDrop<u8>>::drop(&mut slot) };\n",
+            "let m = unsafe { core::mem::ManuallyDrop::<u8>::drop(&mut slot) };\n",
+            "let n = unsafe { read_it!(pointer) };\n",
+            "let o = unsafe { (core::mem::transmute::<Plain, Bool>)(plain) };\n",
+            "let p = unsafe { core::mem::transmute::<Plain, Bool>(plain)(receiver, sending) };\n",
+            "let q = unsafe { core::mem::transmute::<Plain, Plain>(plain)(receiver)(sending) };\n",
         ]
         .concat();
         let writes = what_the_macos_half_writes_unsafe_for(&text);
@@ -6773,7 +6990,16 @@ mod the_unsafe_rule {
             [
                 "std::ffi::CStr::from_ptr",
                 ".read",
-                "core::slice::from_raw_parts"
+                "core::slice::from_raw_parts",
+                "core::ptr::read",
+                "core::ptr::read_volatile",
+                "{ core::ptr::read::<u8> }",
+                "[core::ptr::read::<u8>][0]",
+                "(pressed.on_press)",
+                "<core::mem::ManuallyDrop<u8>>::drop",
+                "core::mem::ManuallyDrop::drop",
+                "read_it!",
+                "core::mem::transmute(…)(…)",
             ]
         );
         assert_eq!(
@@ -6783,6 +7009,10 @@ mod the_unsafe_rule {
         assert_eq!(
             calls_in("let x = core::mem::transmute::<Plain, fn() -> i8>(p)(r, s); size_of::<T>();"),
             ["core::mem::transmute", "size_of"]
+        );
+        assert_eq!(
+            calls_in("a != b; c!= d; e![1]; f! {2}; if (g)(h) { return (i)(j) } (k, l); { m }(n)"),
+            ["e!", "f!", "g", "i", "{ m }"]
         );
     }
 

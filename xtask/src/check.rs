@@ -12476,7 +12476,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 842] = [
     "16.6, 11.0 (held), 12.3 (held) and 16.0 (held, at its limit) ms in the four CI runs of 9bf24ef and 3ac3345; a step there is mostly the window's own round trip, 6 ms at the median and 10 at the 95th percentile, and the frame that draws it 2, as a probe of that runner split them",
     "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in the pull requests' runs of 81590e0 and ab76cb9, and 11.7 to 14.8 (held) in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345 before them; in the push run of 81590e0 the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in the pull request's run of 81590e0, and in the push run of ab76cb9 they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     "201.1 ms in the push run of e363a44, its median 77.2 and its shows 54.8 to 405.6 ms, the slow ones spread through it, its reopenings at 196.0 (held) at the 95th percentile and the first of its cold starts' webviews made 3.3 s after its window started, against 49.2 (held) in the pull request's run of e363a44 and 37.6 to 111.4 (held) in the sixteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6; a show there is the Leader's command through the daemon to the window's first frame, which e363a44 changed nothing of on Windows",
-    "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, each window loaded 107 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
+    "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their windows loaded 107 and 108 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
     // The second lint's label, said `ok` or failed by `workspace` as each
     // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
     "lints of what links no webview",
@@ -20561,7 +20561,7 @@ mod the_frozen_path_rule {
         ("xtask/dev.rs", 91, 8),
         ("xtask/docs.rs", 8, 1),
         ("xtask/every_generated_value_is_compared.rs", 30, 8),
-        ("xtask/gates.rs", 271, 33),
+        ("xtask/gates.rs", 279, 33),
         ("xtask/history.rs", 115, 3),
         ("xtask/limits.rs", 176, 59),
         ("xtask/local.rs", 83, 8),
@@ -26542,7 +26542,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27250;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27264;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26561,7 +26561,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9229;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9236;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26578,7 +26578,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3170;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3172;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 35956;
+    const THE_REARRANGEMENTS_JUDGED: usize = 35982;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26666,7 +26666,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1176 of 35,956 are accepted by the first-line
+    /// rules the gates apply: **1176 of 35,982 are accepted by the first-line
     /// rule alone, and 882 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26699,7 +26699,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3170 of
+    /// this tree offers, **3172 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a

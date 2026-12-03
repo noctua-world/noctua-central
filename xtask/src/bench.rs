@@ -379,7 +379,7 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 12] = [
         system: nc_platform::clipboard::System::Windows,
         scenario: "crash",
         statistic: Statistic::P95,
-        measured: "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, each window loaded 107 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
+        measured: "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their windows loaded 107 and 108 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
     },
 ];
 
@@ -1538,12 +1538,17 @@ mod tests {
         assert_eq!(lines[11], "registries\tp95\t4\t1000\t16000\theld");
     }
 
-    /// Each hosted run read for the table that missed a target no row wrote
-    /// then, as its log said it.
+    /// Each target a hosted run read for the table missed while no row wrote
+    /// it, with no root in the code found, and whose row was then written
+    /// from that run — a run of 3ac3345, whose runs first judged rows, or of
+    /// a later commit — as its log said it.
     ///
     /// The run and its job, its runner's system, the scenario it missed,
     /// and that scenario's samples in the order taken, in milliseconds,
-    /// twenty to a line.
+    /// twenty to a line. Not what the runs of 2d0a333, 2f4973f and 9bf24ef
+    /// missed before any row was written, nor the reopening after a crash
+    /// on macOS that the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6
+    /// missed, its root in the code: neither is said not applicable.
     const MISSED_UNWRITTEN: [(&str, nc_platform::clipboard::System, &str, &[&str]); 3] = [
         (
             "the push run of 81590e0, job 143136253263",
@@ -1584,9 +1589,8 @@ mod tests {
         ),
     ];
 
-    /// Each target a hosted run read for the table missed while no row wrote
-    /// it is said not applicable on that runner now, and still fails the gate
-    /// on any other machine of its system.
+    /// Each miss a row was written from is said not applicable on its runner
+    /// now, and still fails the gate on any other machine of its system.
     ///
     /// **A hosted run that misses a target not written reopens the table**,
     /// and the second pull request's run of 802c6b9 failed the gate on the
@@ -1595,11 +1599,36 @@ mod tests {
     /// 802c6b9. So each such run's samples of the scenario it missed
     /// ([`MISSED_UNWRITTEN`]), every other scenario held, are judged as its
     /// runner judges them: each target of that scenario they miss is one a
-    /// row writes for that system, and passes there.
+    /// row writes for that system, and passes there. **And each is a miss a
+    /// row was written from**, as its doc says, where it once said it held
+    /// every target a run read missed while no row wrote it, which the eight
+    /// runs of 81590e0, ab76cb9, 016c42f and f19e4e6 made false: each run is
+    /// of 3ac3345, whose runs first judged rows, or of a commit
+    /// [`HOSTED_RUNS_READ`] gives after it, and the row of its system and
+    /// scenario names that commit.
     #[test]
-    fn every_target_a_hosted_run_missed_unwritten_is_said_not_applicable_on_its_runner_now() {
+    fn each_miss_a_row_was_written_from_is_said_not_applicable_on_its_runner_now() {
         let kept = crate::check::LeavesNothingBehind::new("bench-missed-unwritten");
+        let first_rows = HOSTED_RUNS_READ
+            .iter()
+            .position(|(commit, ..)| *commit == "3ac3345")
+            .expect("the commit whose runs first judged rows is one read");
         for (run, system, scenario, lines) in MISSED_UNWRITTEN {
+            let commit = HOSTED_RUNS_READ[first_rows..]
+                .iter()
+                .map(|(commit, ..)| *commit)
+                .find(|commit| {
+                    run.split(|c: char| !c.is_alphanumeric())
+                        .any(|word| word == *commit)
+                });
+            let row = UNHELD_ON_A_HOSTED_RUNNER
+                .iter()
+                .find(|row| (row.system, row.scenario) == (system, scenario));
+            assert!(
+                commit.is_some_and(|commit| row.is_some_and(|row| row.measured.contains(commit))),
+                "{run} is no run of 3ac3345 or a later commit read, or the row of `{scenario}` \
+                 on {system:?} does not name its commit, so no row was written from it: {row:?}"
+            );
             let samples: Vec<Option<u64>> = lines
                 .iter()
                 .flat_map(|line| line.split_whitespace())
@@ -2325,7 +2354,7 @@ mod tests {
 
     /// Claims measured false, each in the words it was written in, and what
     /// measured it false; the one passage of the tree that holds them.
-    const REFUTED: [(&str, &str); 23] = [
+    const REFUTED: [(&str, &str); 27] = [
         (
             "first drawing is done",
             "a window is said ready once its page says it drew, which the hosted macOS runner \
@@ -2409,6 +2438,31 @@ mod tests {
             "a registries step at 19 to 39 ms",
             "the push run of f19e4e6 measured on macOS a filter step at 19 ms and a registries \
              step at 21, within the 25 and 26 their rows say",
+        ),
+        (
+            "each window loaded 107 ms before that command",
+            "in the second pull request's run of 802c6b9 the eleventh reopening after a crash \
+             loaded 108.1 ms before the Leader's command, at 625.9 against 734.0, and the eighth \
+             107.1, at 624.1 against 731.2 (job 143992699214)",
+        ),
+        (
+            "each hosted run read for the table that missed a target no row wrote",
+            "the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 missed the reopening after \
+             a crash on macOS while no row wrote it, at 1017.8 ms at the 95th percentile in the \
+             push run of 81590e0 (job 143136253066), its root in the code; and the push run of \
+             2d0a333 missed macOS's cold start, key, filter and registries steps before any row \
+             was written (job 141530634990); `MISSED_UNWRITTEN` holds neither",
+        ),
+        (
+            "missed while no row wrote it is said not applicable",
+            "the same runs: the reopening after a crash on macOS is judged there, never said \
+             not applicable",
+        ),
+        (
+            "as each earlier run's that reopened the table",
+            "the same runs: a run that misses a target not written reopens the table, and the \
+             eight of 81590e0, ab76cb9, 016c42f and f19e4e6 did with a root in the code, which \
+             was fixed; only a miss a row was written from is held to pass the hosted runner",
         ),
     ];
 
