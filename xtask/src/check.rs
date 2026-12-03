@@ -26541,7 +26541,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27206;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27208;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26594,7 +26594,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [504, 58, 93, 97, 131];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [503, 58, 93, 97, 131];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1178;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1177;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26665,8 +26665,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1178 of 35,878 are accepted by the first-line
-    /// rule alone, and 883 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1177 of 35,878 are accepted by the first-line
+    /// rule alone, and 882 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26687,7 +26687,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **504 ascending sorts, 58 descending, 93
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **503 ascending sorts, 58 descending, 93
     /// swaps, 97 rotations and 131 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///

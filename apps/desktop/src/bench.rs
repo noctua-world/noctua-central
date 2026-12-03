@@ -249,10 +249,22 @@ pub const UNRESTORED: &str = "bench unrestored";
 /// (`crate::page::DREW`). **So does a page that never said it drew**: its
 /// window was put away at `crate::host::OUT_OF_SIGHT_FOR` with no word that it
 /// drew, which a show may then wait for — and every window whose page is
-/// never asked to say it (`window.noctua.unseen`) is put away so. **And so
-/// does a window said ready as its document loaded**, before it was put away,
-/// wherever the Leader came before its page drew: it met the Leader still
-/// drawn out of sight, and was put away only by that show, after it.
+/// never asked to say it (`window.noctua.unseen`) is put away so; and one put
+/// away at that bound once its page said it drew, `WebKit` not having said it
+/// repainted the page by then. **And so does a window said ready as its
+/// document loaded**, before it was put away, wherever the Leader came before
+/// it was: it met the Leader still drawn out of sight, and was put away only
+/// by that show, after it.
+///
+/// **A window put away after the Leader was sent is refused as that, before
+/// anything else it did not say**: the show puts it away wherever it is —
+/// its page not yet having said it drew, or `WebKit` not yet having said it
+/// repainted the page — and says neither afterwards (`crate::host`), so what
+/// the show cut short is not why it was not ready. And a window put away
+/// before `WebKit` said it repainted the page, with no show, was put away at
+/// its page's word alone or at its bound, which no moment it says tells
+/// apart: the refusal names both, with how long after that word and after it
+/// was drawn out of sight it was put away.
 ///
 /// # Errors
 ///
@@ -280,6 +292,13 @@ pub fn ready_when_tapped(
     let (Some(unseen), Some(seen)) = (said(Moment::Unseen), said(Moment::Seen)) else {
         return Err("it was not drawn out of sight and put away before its first show".to_owned());
     };
+    if seen > tapped {
+        return Err(format!(
+            "it was put away {} µs after the Leader was sent to it, so the Leader met it still \
+             drawn out of sight and its show put it away",
+            seen - tapped
+        ));
+    }
     let Some(drew) = said(Moment::Drew) else {
         return Err(
             "its page never said it drew a frame out of sight, so it was put away undrawn"
@@ -293,11 +312,13 @@ pub fn ready_when_tapped(
         ));
     }
     let Some(repainted) = said(Moment::Repainted) else {
-        return Err(
-            "WebKit never said it repainted the page drawn out of sight, so it was put away at \
-             its page's word alone"
-                .to_owned(),
-        );
+        return Err(format!(
+            "it was put away before WebKit said it repainted the page drawn out of sight, {} µs \
+             after its page said it drew there and {} µs after it was drawn so: at its page's \
+             word alone, or at its bound",
+            seen - drew,
+            seen - unseen
+        ));
     };
     if repainted < drew {
         return Err(format!(
@@ -309,13 +330,6 @@ pub fn ready_when_tapped(
         return Err(format!(
             "it was put away at {seen}, before WebKit said it repainted the page at \
              {repainted}"
-        ));
-    }
-    if seen > tapped {
-        return Err(format!(
-            "it was put away {} µs after the Leader was sent to it, so the Leader met it still \
-             drawn out of sight",
-            seen - tapped
         ));
     }
     Ok(())
@@ -769,11 +783,18 @@ mod tests {
     /// A window kept hidden is ready for the Leader, where its system draws
     /// it out of sight, only once it was drawn so, its page drew a frame
     /// there, `WebKit` said it repainted that page and the window was put
-    /// away, in that order, no later than the Leader was sent. A window said
-    /// ready as its document loaded — put away only by the show the Leader
-    /// asked — one whose page never said it drew, put away at its bound, and
-    /// one put away at its page's word alone are each refused, each for what
-    /// it is.
+    /// away, in that order, no later than the Leader was sent.
+    ///
+    /// **Each refused for what it is, as the window says it**: `crate::host`
+    /// says no word of the page's and no repaint once the window was put
+    /// away, and puts it away at a show wherever it is, so a window said
+    /// ready as its document loaded says the show put it away after the
+    /// Leader — before its page drew, and once its page drew with its
+    /// repaint still owed — and not what the show cut short; one whose page
+    /// never said it drew was put away at its bound with no word; and one put
+    /// away at its page's word alone, or at its bound once its page said it,
+    /// with no repaint said, is refused as put away before `WebKit` said it
+    /// repainted the page.
     #[test]
     fn a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader() {
         use Moment::{Drew, Repainted, Seen, Unseen};
@@ -795,17 +816,44 @@ mod tests {
             Ok(()),
             "drew, repainted and put away at one moment"
         );
-        // Said ready as its document loaded, and put away by the show.
-        refused(&drawn, 200, true, "after the Leader");
+        // Said ready as its document loaded, and put away by the show the
+        // Leader sent at 200 asked: before its page said it drew, and once it
+        // had, with its repaint still owed.
+        let undrawn = [(Unseen, 100), (Seen, 205)];
+        refused(&undrawn, 200, true, "5 µs after the Leader");
+        let owed = [(Unseen, 100), (Drew, 150), (Seen, 205)];
+        refused(&owed, 200, true, "5 µs after the Leader");
         // Its page never said it drew, and it was put away at its bound.
-        let wordless = [(Unseen, 100), (Repainted, 2_100), (Seen, 2_100)];
+        let wordless = [(Unseen, 100), (Seen, 2_100)];
         refused(&wordless, 2_300, true, "never said it drew");
-        // Put away at its page's word alone.
+        // Put away at its page's word alone, and at its bound once its page
+        // said it, `WebKit` having said no repaint by then.
+        let unrepainted = "put away before WebKit said it repainted the page";
         let at_its_word = [(Unseen, 100), (Drew, 700), (Seen, 701)];
-        refused(&at_its_word, 900, true, "its page's word alone");
+        refused(&at_its_word, 900, true, unrepainted);
+        refused(
+            &at_its_word,
+            900,
+            true,
+            "1 µs after its page said it drew there",
+        );
+        let at_its_bound = [(Unseen, 100), (Drew, 1_950), (Seen, 2_100)];
+        refused(&at_its_bound, 2_400, true, unrepainted);
+        refused(&at_its_bound, 2_400, true, "2000 µs after it was drawn so");
+        refused(
+            &at_its_bound,
+            2_400,
+            true,
+            "at its page's word alone, or at its bound",
+        );
         // Put away before `WebKit` said it repainted the page.
         let early = [(Unseen, 100), (Drew, 700), (Repainted, 1_400), (Seen, 701)];
-        refused(&early, 1_600, true, "before WebKit said it repainted");
+        refused(
+            &early,
+            1_600,
+            true,
+            "before WebKit said it repainted the page at",
+        );
         // Repainted before its page's word, which is what asks for it.
         let unasked = [(Unseen, 100), (Repainted, 600), (Drew, 700), (Seen, 701)];
         refused(
