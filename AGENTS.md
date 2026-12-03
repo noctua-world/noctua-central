@@ -1031,8 +1031,11 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     type it is qualified by, a method by the `.` before its name, a space between them or
     none, but a range's `..` as no method's, a path in parentheses as that path, a macro
     by its name and `!`, its expansion unread, and any other expression as a callee no
-    list holds — and a name, a raw identifier's as the name it binds, as what the half
-    binds it to only where nothing else in the half binds that name: a function it
+    list holds: a tuple's field, what a `?` answered, and a block, an `if` or a `match`
+    where it stands as a value, though not where it starts a statement or an arm's
+    body, after which Rust reads a parenthesis as what comes next — and a name, a raw
+    identifier's as the name it binds, as what the half binds it to only where nothing
+    else in the half binds that name: a function it
     defines, or declares in an `extern` block read with its library, a `let` whose value
     is a call of `transmute` from `core`, `std` or `alloc` and nothing more, that root
     held as such a name too — by its name alone, `transmute` is whatever the half binds

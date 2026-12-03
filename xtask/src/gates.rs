@@ -6810,16 +6810,18 @@ mod the_unsafe_rule {
         })
     }
 
-    /// Where the expression ending in the bracket opened at `start` begins.
+    /// Where the expression whose last part starts at `start` begins.
     ///
-    /// Read in `chars` back over the words, fields, paths and brackets written
-    /// right before it, so that `table[0]` is read whole.
+    /// Read in `chars` back over the words, fields, paths, `?`s and brackets
+    /// written right before it, so that `table[0]` and `held?` are read whole.
     fn expression_from(chars: &[char], mut start: usize) -> usize {
         while start > 0 {
             let before = start - 1;
-            if word_at(chars, before) || matches!(chars[before], '.' | ':') {
+            if word_at(chars, before) || matches!(chars[before], '.' | ':' | '?') {
                 start = before;
-            } else if let (')' | ']', Some(opener)) = (chars[before], opener_of(chars, before)) {
+            } else if let (')' | ']' | '}', Some(opener)) =
+                (chars[before], opener_of(chars, before))
+            {
                 start = opener;
             } else {
                 break;
@@ -6828,10 +6830,151 @@ mod the_unsafe_rule {
         start
     }
 
+    /// Where the last character written before `at` in `chars` is, past any
+    /// whitespace; nothing where none is.
+    fn written_before(chars: &[char], at: usize) -> Option<usize> {
+        (0..at).rev().find(|index| !chars[*index].is_whitespace())
+    }
+
+    /// The word written last before `at` in `chars`, with where it starts;
+    /// nothing where what is written last is no word's.
+    fn word_before(chars: &[char], at: usize) -> Option<(usize, String)> {
+        let end = written_before(chars, at).filter(|end| word_at(chars, *end))?;
+        let begins = (0..=end)
+            .rev()
+            .take_while(|index| word_at(chars, *index))
+            .last()
+            .unwrap_or(end);
+        Some((begins, chars[begins..=end].iter().collect()))
+    }
+
+    /// What a `(` may follow and open no call.
+    ///
+    /// Each character Rust writes an operator, a bracket that opens, a
+    /// separator or a macro's repetition with, and `>`, which ends a type or
+    /// a turbofish, whose path [`calls_in`] reads.
+    const OPENS: [char; 22] = [
+        '!', '#', '$', '%', '&', '(', '*', '+', ',', '-', '.', '/', ':', ';', '<', '=', '>', '@',
+        '[', '^', '{', '|',
+    ];
+
+    /// The words a block may follow and be one expression with, which Rust
+    /// ends at that block where it starts a statement.
+    ///
+    /// **Not `async`**: a parenthesis after an `async` block is its call
+    /// wherever it stands, as rustc reads `async move { } (1, 2);`.
+    const BLOCK_PREFIXES: [&str; 3] = ["const", "loop", "unsafe"];
+
+    /// The keywords an expression of a head and then a block starts with.
+    const HEADED: [&str; 4] = ["for", "if", "match", "while"];
+
+    /// Where the label written right before `start` in `chars` starts, as
+    /// the `'a` of `'a: loop`; `start` where none is.
+    fn labelled(chars: &[char], start: usize) -> usize {
+        written_before(chars, start)
+            .filter(|colon| chars[*colon] == ':')
+            .and_then(|colon| word_before(chars, colon))
+            .and_then(|(begins, _)| begins.checked_sub(1))
+            .filter(|quote| chars[*quote] == '\'')
+            .unwrap_or(start)
+    }
+
+    /// Where the `if`, `match`, `while` or `for` whose head ends right before
+    /// the block opening at `open` in `chars` starts, read back over that
+    /// head, its brackets whole, to a bracket opening around it or a `=>`;
+    /// `open` where no such keyword stands there first.
+    ///
+    /// Nothing where a block or a return type's `->` stands in between: a
+    /// block may end a head, as in `if { c } { f }`, or a statement before
+    /// it, and a closure's body follows its return type, as the parenthesis
+    /// after it calls the closure in `for x in || -> [u8; 1] { [7] } () {}`.
+    fn headed(chars: &[char], open: usize) -> Option<usize> {
+        let mut at = open;
+        loop {
+            let Some(before) = written_before(chars, at) else {
+                return Some(open);
+            };
+            let arrow = |second: char| before > 0 && chars[before - 1] == second;
+            match chars[before] {
+                ')' | ']' => at = opener_of(chars, before)?,
+                '}' => return None,
+                '(' | '[' | '{' => return Some(open),
+                '>' if arrow('=') => return Some(open),
+                '>' if arrow('-') => return None,
+                _ => match word_before(chars, before + 1) {
+                    Some((begins, word)) if HEADED.contains(&word.as_str()) => {
+                        return Some(labelled(chars, begins));
+                    }
+                    Some((begins, _)) => at = begins,
+                    None => at = before,
+                },
+            }
+        }
+    }
+
+    /// Where the expression whose last block opens at `open` in `chars`
+    /// starts, as Rust reads it: that block, the label or the `unsafe`,
+    /// `const` or `loop` before it ([`BLOCK_PREFIXES`]), or the `if`, `match`,
+    /// `while` or `for` whose head it ends ([`headed`]) — of an `else` chain,
+    /// its first `if`.
+    ///
+    /// Nothing where that cannot be told: a block right after a `}` may end
+    /// the head of an `if` or a `match` whose own head is a block, or start a
+    /// statement after one.
+    fn block_like_start(chars: &[char], open: usize) -> Option<usize> {
+        let start = match written_before(chars, open) {
+            None => open,
+            Some(before) => match word_before(chars, open) {
+                Some((_, word)) if word == "else" => open,
+                Some((begins, word)) if BLOCK_PREFIXES.contains(&word.as_str()) => {
+                    labelled(chars, begins)
+                }
+                Some(_) => headed(chars, open)?,
+                None => match chars[before] {
+                    '}' => return None,
+                    ':' => labelled(chars, open),
+                    c if c != '>' && OPENS.contains(&c) => open,
+                    _ => headed(chars, open)?,
+                },
+            },
+        };
+        match word_before(chars, start) {
+            Some((begins, word)) if word == "else" => {
+                block_like_start(chars, opener_of(chars, written_before(chars, begins)?)?)
+            }
+            _ => Some(start),
+        }
+    }
+
+    /// Whether the expression starting at `start` in `chars` starts a
+    /// statement or a `match` arm's body: right after a `;`, a `{`, a `}` or a
+    /// `=>`, or with nothing before it.
+    ///
+    /// Rust ends such an expression at the end of a block it ends with, and
+    /// reads what follows as the next statement or the next arm's pattern.
+    fn starts_a_statement(chars: &[char], start: usize) -> bool {
+        written_before(chars, start).is_none_or(|end| {
+            matches!(chars[end], ';' | '{' | '}')
+                || (chars[end] == '>' && end > 0 && chars[end - 1] == '=')
+        })
+    }
+
     /// What the call whose arguments the `(` at `at` in `chars` opens calls,
     /// where an expression is written before it rather than a path or a
     /// method's name, and whether that is a call to read; nothing where it
     /// is not such a call.
+    ///
+    /// **Every `(` is a call but after what opens an expression or a name**:
+    /// after an operator, a bracket that opens or a separator ([`OPENS`]) it
+    /// is none, and after a name [`calls_in`] reads the path, the method, the
+    /// macro or the keyword. Read after a closing bracket alone, a tuple's
+    /// field, `holder.0(p)`, and what a `?` answered, `held?(p)`, were read
+    /// as no call. **And a block is a call where it stands as a value**, and
+    /// none where it starts a statement or a `match` arm's body
+    /// ([`starts_a_statement`]), each read back to where its expression
+    /// starts ([`block_like_start`]), a space before the parenthesis or
+    /// none: read by that space, `let r = { core::ptr::read::<u8> } (p)`
+    /// and an `if` and its `else` written so were read as no call.
     ///
     /// `opened` is where each call read before it opens its arguments, with
     /// what it calls. A path in parentheses, as in `(core::ptr::read)(p)`, is
@@ -6845,12 +6988,29 @@ mod the_unsafe_rule {
         at: usize,
         opened: &[(usize, String)],
     ) -> Option<(String, bool)> {
-        let before = (0..at).rev().find(|index| !chars[*index].is_whitespace())?;
-        // A block a space before a parenthesis ends a statement, and rustfmt
-        // writes a call's own right against it; a parenthesis or a bracket
-        // ends no statement, so what follows it is its call.
-        if !matches!(chars[before], ')' | ']') && before + 1 != at {
-            return None;
+        let before = written_before(chars, at)?;
+        match chars[before] {
+            ')' | ']' => {}
+            '}' => {
+                let open = opener_of(chars, before)?;
+                let start = block_like_start(chars, open);
+                if start.is_some_and(|start| starts_a_statement(chars, start)) {
+                    return None;
+                }
+                let callee = &chars[start.unwrap_or(open)..=before];
+                return Some((as_written(callee), true));
+            }
+            c if OPENS.contains(&c) => return None,
+            _ => {
+                let named = word_before(chars, before + 1).is_some_and(|(begins, _)| {
+                    chars[begins].is_alphabetic() || chars[begins] == '_'
+                });
+                if named {
+                    return None;
+                }
+                let callee = &chars[expression_from(chars, before)..=before];
+                return Some((as_written(callee), true));
+            }
         }
         let start = opener_of(chars, before)?;
         let callee = &chars[expression_from(chars, start)..=before];
@@ -6860,18 +7020,9 @@ mod the_unsafe_rule {
         if let Some((_, call)) = opened.iter().find(|(index, _)| *index == start) {
             return Some((format!("{call}(…)"), !the_standard_transmute(call)));
         }
-        let preceded = (0..start)
-            .rev()
-            .find(|index| !chars[*index].is_whitespace());
-        let keyword = preceded.is_some_and(|end| {
-            let begins = (0..=end)
-                .rev()
-                .take_while(|index| word_at(chars, *index))
-                .last();
-            begins.is_some_and(|begins| {
-                KEYWORDS.contains(&chars[begins..=end].iter().collect::<String>().as_str())
-            })
-        });
+        let preceded = written_before(chars, start);
+        let keyword =
+            word_before(chars, start).is_some_and(|(_, word)| KEYWORDS.contains(&word.as_str()));
         let arguments = preceded
             .is_some_and(|end| word_at(chars, end) || matches!(chars[end], '>' | ')' | ']' | '!'));
         if arguments && !keyword {
@@ -7363,7 +7514,12 @@ mod the_unsafe_rule {
     /// reader of cecd8ba, which now reads a raw identifier as its name
     /// ([`unraw`]), a path across a space ([`path_at`]), a method across one
     /// ([`calls_in`]), and `transmute` from its root alone
-    /// ([`the_standard_transmute`]).
+    /// ([`the_standard_transmute`]). **And whatever expression stands before
+    /// the parentheses**: a tuple's field, what a `?` answered and a block
+    /// standing as a value each passed the reader of 4f6d1a3, which now
+    /// reads a parenthesis as a call after all but what opens an expression
+    /// or a name, and a block by where its expression starts
+    /// ([`called_by_an_expression`]).
     #[test]
     fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
@@ -7681,7 +7837,7 @@ mod the_unsafe_rule {
 
         assert_eq!(
             calls_in("a != b; c!= d; e![1]; f! {2}; if (g)(h) { return (i)(j) } (k, l); { m }(n)"),
-            ["e!", "f!", "g", "i", "{ m }"]
+            ["e!", "f!", "g", "i"]
         );
     }
 
@@ -7707,6 +7863,13 @@ mod the_unsafe_rule {
     /// and a call of what that answered, each read as a pointer the
     /// standard library's `transmute` made. A function its `extern "C"`
     /// block declares by a raw identifier is the one called by it.
+    ///
+    /// **And each after `let m` passed the reader of 4f6d1a3**: a call
+    /// through a tuple's field, a space before its parentheses or none, and
+    /// through what a `?` answered, each read as no call, since a closing
+    /// bracket alone ended a callee; and a block, an `if` and its `else`, and
+    /// a `match`, each standing as a value a space before its parentheses,
+    /// read as a statement's end.
     #[test]
     fn a_call_no_list_holds_is_read_as_one_however_it_is_written() {
         let text = [
@@ -7752,6 +7915,15 @@ mod the_unsafe_rule {
             "    fn r#objc_msgSend();\n",
             "}\n",
             "let m = unsafe { r#objc_msgSend() };\n",
+            "let n = (core::ptr::read::<u8> as Read, core::ptr::read::<u8> as Read);\n",
+            "let o = unsafe { (n.0(pointer), n.1 (pointer), held?(pointer)) };\n",
+            "let p = unsafe { let read = { core::ptr::read::<u8> } (pointer); read };\n",
+            "let q = unsafe {\n",
+            "    let read = if null { core::ptr::read_volatile::<u8> }\n",
+            "        else { core::ptr::read::<u8> } (pointer);\n",
+            "    let again = match null { _ => core::ptr::read_unaligned::<u8> } (pointer);\n",
+            "    (read, again)\n",
+            "};\n",
         ]
         .concat();
         let writes = what_the_macos_half_writes_unsafe_for(&text);
@@ -7777,6 +7949,12 @@ mod the_unsafe_rule {
                 "h",
                 "transmute(…)",
                 "::core::ptr::read",
+                "n.0",
+                "n.1",
+                "held?",
+                "{ core::ptr::read::<u8> }",
+                "if null { core::ptr::read_volatile::<u8> } else { core::ptr::read::<u8> }",
+                "match null { _ => core::ptr::read_unaligned::<u8> }",
             ]
         );
         assert_eq!(
@@ -7790,6 +7968,76 @@ mod the_unsafe_rule {
         assert_eq!(
             calls_in("a:: b(); c . d(); <e> :: f(); ..g(); 0..=h(); i?. j(); match ::k::l() {}"),
             ["a::b", ".d", "<e>::f", "g", "h", ".j", "::k::l"]
+        );
+    }
+
+    /// A parenthesis is a call by what is written before it, as Rust reads
+    /// it ([`called_by_an_expression`]).
+    ///
+    /// **A block is a call where it stands as a value**, an `else` chain and
+    /// a label read with it, and none where it starts a statement or a
+    /// `match` arm's body, a space before the parenthesis or none; where that
+    /// cannot be told, as after a block that may end an `if`'s head, or a
+    /// `return` a statement ends before, it is a call. **And so are a tuple's
+    /// field and what a `?` answered**, each of which the reader of 4f6d1a3
+    /// read as no call, since a closing bracket alone ended a callee there,
+    /// and a block a space before its parenthesis ended a statement wherever
+    /// it stood; after an operator, a bracket that opens or a separator,
+    /// none is.
+    #[test]
+    fn a_parenthesis_is_a_call_by_what_is_written_before_it() {
+        assert_eq!(
+            calls_in(
+                "let a = unsafe { b } (c); d = 'e: { break 'e f } (g); \
+                 h(if i { j } else if k { l } else { m } (n)); o = loop { break p }(q); \
+                 r = s.0(t).1(u); v = w? (x); y = z??(a); b = { c } (d); e = { f }.0(g); \
+                 _h(i); j = const { k } (l); S { m: { n } (o) }; if p == { q } (r) {}"
+            ),
+            [
+                "unsafe { b }",
+                "'e: { break 'e f }",
+                "h",
+                "if i { j } else if k { l } else { m }",
+                "loop { break p }",
+                "s.0",
+                "s.0(t).1",
+                "w?",
+                "z??",
+                "{ c }",
+                "{ f }.0",
+                "_h",
+                "const { k }",
+                "{ n }",
+                "{ q }",
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "{ z } (y, x); match m { (0, _) => { a() } (_, 1) => if b { c } else { d } \
+                 (_, 2) => e(), } if f { g } else if h { i } else { j } (k, l); \
+                 'm: loop { n() } (o, p); { unsafe { q() } (r, s); } while t { u() } (v, w); \
+                 for x in y { z() } (a, b); if c[0] { d } else { e } (f, g); \
+                 if h == I::<J> { k } else { l } (m, n); 'o: loop { break 'o; loop { p() } (q, r) }"
+            ),
+            ["a", "e", "n", "q", "u", "z", "p"]
+        );
+        assert_eq!(
+            calls_in(
+                "if a { b(); } return { c } (d); if e { return { f } (g) } \
+                 while h(return { i } (j)) {} if k[return { l } (m)] {} \
+                 match n { O { .. } if p => return { q } (r), _ => {} } \
+                 for s in || -> [u8; 1] { [7] } () { t(s); } if { u } { v } else { w } (x)"
+            ),
+            [
+                "b", "{ c }", "{ f }", "h", "{ i }", "{ l }", "{ q }", "{ [7] }", "t", "{ w }"
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "!(a); #(b); $(c); %(d); &(e); ((f)); *(g); +(h); ,(i); -(j); .(k); /(l); \
+                 :(m); ;(n); <(o); =(p); >(q); @(r); [(s)]; ^(t); {(u)}; |(v);"
+            ),
+            Vec::<String>::new()
         );
     }
 
