@@ -4810,8 +4810,10 @@ impl Running<'_> {
     /// (`crate::pages::lapsed_in`); the loop then does as its standing
     /// says, woken at the latest when a window drawn out of sight is to be
     /// put away ([`Running::out_of_sight_until`]) or a grant a page lists
-    /// lapses — by the thread that wakes it, told that moment
-    /// ([`woken_at`]), since on Linux nothing else would.
+    /// lapses, and every [`crate::pages::LAPSES_LOOKED_EVERY`] while one is
+    /// live, for a machine that slept through its time — by the thread that
+    /// wakes it, told that moment ([`woken_at`]), since on Linux nothing else
+    /// would.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
         self.look(opened);

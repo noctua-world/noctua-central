@@ -53,8 +53,9 @@
 //! **The page of the person's agents** (`NOCTUA.md §12.15`, Stage 15's
 //! hand-off): `agents.list` as a table, every agent a row naming its label,
 //! its identifier, its budget and what it is granted — a grant past its
-//! `valid_until` said as expired, drawn so the moment it passes it, with
-//! nothing read again ([`Kept::lapsed`]) — with a control that
+//! `valid_until` said as expired, drawn so the moment it passes it, or within
+//! [`LAPSES_LOOKED_EVERY`] of the machine waking where it slept through it,
+//! with nothing read again ([`Kept::lapsed`]) — with a control that
 //! revokes it — `agents.revoke` with no feature, ending every grant it holds —
 //! and one that begins the flow granting it a feature, and a control that
 //! begins the flow making an agent. **Each flow is the design system's
@@ -156,6 +157,15 @@ use crate::mirror::{Kind, Page, Place};
 /// second of the daemon recording it, and no oftener, since every read is
 /// journaled.
 pub const FOLLOWS_EVERY: Duration = Duration::from_secs(1);
+
+/// How long the window's loop waits at the most while a grant a page lists
+/// is live, for the wall clock to be looked at ([`lapsed_in`]).
+///
+/// A machine asleep stops the monotonic clock the loop is woken by, on Linux
+/// and macOS, and not the wall clock a page draws a grant's time by, so a
+/// grant whose time passed while it slept is drawn as expired within this of
+/// its waking, asked nothing: a minute, the grain a grant's time is given in.
+pub const LAPSES_LOOKED_EVERY: Duration = Duration::from_secs(60);
 
 /// The reads that are followed rather than paged: the live log
 /// (`NOCTUA.md §12.16`).
@@ -858,9 +868,11 @@ pub struct Kept {
     finishing: Option<String>,
     /// When what its page draws next changes with the clock alone: the
     /// earliest moment a grant its answer lists, still live when it was last
-    /// drawn, passes its `valid_until` ([`holds_until`]), on this machine's
-    /// monotonic clock ([`Kept::lapses`]).
-    lapses: Option<std::time::Instant>,
+    /// drawn, passes its `valid_until` ([`holds_until`]) — on this machine's
+    /// monotonic clock, which the loop is woken by ([`Kept::lapses`]), and on
+    /// the wall clock, in milliseconds since the Unix epoch, which its page
+    /// draws a grant's time by ([`Kept::lapsed`]).
+    lapses: Option<(std::time::Instant, u64)>,
 }
 
 /// A chord a key capture recorded that the kernel refused: drawn on the
@@ -894,11 +906,14 @@ impl Kept {
     /// When its page is to be drawn again with no read: the moment the
     /// earliest grant its answer lists, still live when the page was last
     /// drawn, passes its `valid_until`, from which its page draws that grant
-    /// as expired ([`agents_of`]); none where its answer lists no grant still
-    /// live.
+    /// as expired ([`agents_of`]), on this machine's monotonic clock; none
+    /// where its answer lists no grant still live.
     #[must_use]
     pub const fn lapses(&self) -> Option<std::time::Instant> {
-        self.lapses
+        match self.lapses {
+            Some((lapses, _)) => Some(lapses),
+            None => None,
+        }
     }
 
     /// Whether its page is to be drawn again at `now`, which the wall clock
@@ -909,9 +924,18 @@ impl Kept {
     /// until it is ended, its time up or not, so a read asked as a grant
     /// lapses answers what is held, and one asked while a grant held is past
     /// its time would be asked again each time it answered, for as long as
-    /// its page is in front, each a dispatch the journal records.
+    /// its page is in front, each a dispatch the journal records. **Either
+    /// clock reaching that moment draws it**: a machine asleep stops the
+    /// monotonic clock and not the wall clock the page draws a grant's time
+    /// by, so a grant whose time passed while it slept is drawn as expired at
+    /// the first turn after it woke ([`LAPSES_LOOKED_EVERY`]), not once the
+    /// monotonic clock has made up the time it slept — and a wall clock set
+    /// back draws the page as it stands, the moment then held anew.
     pub fn lapsed(&mut self, now_ms: u64, now: std::time::Instant) -> bool {
-        if self.lapses.is_none_or(|lapses| now < lapses) {
+        if self
+            .lapses
+            .is_none_or(|(lapses, until)| now < lapses && now_ms < until)
+        {
             return false;
         }
         self.lapses = self.lapse_after(now_ms, now);
@@ -920,12 +944,18 @@ impl Kept {
 
     /// When the earliest grant its answer lists still live at `now_ms` — the
     /// moment `now` on this machine's monotonic clock — passes its
-    /// `valid_until`; none where it lists none, or one this machine's clock
-    /// cannot reach.
-    fn lapse_after(&self, now_ms: u64, now: std::time::Instant) -> Option<std::time::Instant> {
+    /// `valid_until`, on the monotonic clock and on the wall clock; none
+    /// where it lists none, or one this machine's clock cannot reach.
+    fn lapse_after(
+        &self,
+        now_ms: u64,
+        now: std::time::Instant,
+    ) -> Option<(std::time::Instant, u64)> {
         match &self.answer {
-            Some(Answer::Answered(value)) => holds_until(value, now_ms)
-                .and_then(|until| now.checked_add(Duration::from_millis(until - now_ms))),
+            Some(Answer::Answered(value)) => holds_until(value, now_ms).and_then(|until| {
+                now.checked_add(Duration::from_millis(until - now_ms))
+                    .map(|lapses| (lapses, until))
+            }),
             _ => None,
         }
     }
@@ -1114,7 +1144,9 @@ pub struct Lapsed {
 /// its pages again, one of them having lapsed ([`Kept::lapsed`]) — every page
 /// asked, none skipped once one lapsed, so each holds its own next moment —
 /// and when the loop is woken next for one ([`Kept::lapses`]), the earliest
-/// among them. Nothing is read for either.
+/// among them, and no later than [`LAPSES_LOOKED_EVERY`] from `now`, so a
+/// grant whose time passed while the machine slept is met by the wall clock
+/// soon after it woke. Nothing is read for either.
 #[must_use]
 pub fn lapsed_in(pages: &mut [Kept], now_ms: u64, now: std::time::Instant) -> Lapsed {
     let mut draws = false;
@@ -1123,7 +1155,10 @@ pub fn lapsed_in(pages: &mut [Kept], now_ms: u64, now: std::time::Instant) -> La
     }
     Lapsed {
         draws,
-        due: pages.iter().filter_map(Kept::lapses).min(),
+        due: pages.iter().filter_map(Kept::lapses).min().map(|due| {
+            now.checked_add(LAPSES_LOOKED_EVERY)
+                .map_or(due, |looked| due.min(looked))
+        }),
     }
 }
 
@@ -7301,12 +7336,17 @@ pub(crate) mod tests {
     ///
     /// **The window's step of its loop for a grant passing its time**
     /// (`super::lapsed_in`), over the reads of its two places: nothing drawn
-    /// before the earliest grant either lists lapses, and the loop woken then;
-    /// drawn at it, each place's next moment held and the loop woken at the
-    /// earlier of the two; drawn once for it; and, both places lapsing at one
-    /// turn, both asked — one skipped once the other lapsed would hold a
-    /// moment already drawn, and wake the loop at once for it, turn after turn
-    /// — and nothing woken for once no grant is live.
+    /// before the earliest grant either lists lapses, and the loop woken
+    /// then, or [`super::LAPSES_LOOKED_EVERY`] on where that is sooner; drawn
+    /// at it, each place's next moment held; drawn once for it; and, both
+    /// places lapsing at one turn, both asked — one skipped once the other
+    /// lapsed would hold a moment already drawn, and wake the loop at once
+    /// for it, turn after turn — and nothing woken for once no grant is live.
+    /// **And a machine that slept through a grant's time**, its monotonic
+    /// clock short of the moment and the wall clock past it, draws the page
+    /// at its first turn after it woke, the next moment held from the wall
+    /// clock — on the monotonic clock alone it was drawn as live once the
+    /// machine woke, for up to what was left of its time as it went to sleep.
     #[test]
     fn a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next() {
         let now = Instant::now();
@@ -7322,10 +7362,13 @@ pub(crate) mod tests {
         };
         // The workspace area's page lists a grant live until `FIRST` and one
         // until `LAST`; the drawer's one until `LAST`.
-        let mut pages = [
-            held(4, &two_live()),
-            held(5, &TWO_AGENTS.replace(LIVE, "2999-12-31T00:00:00.000Z")),
-        ];
+        let both = || {
+            [
+                held(4, &two_live()),
+                held(5, &TWO_AGENTS.replace(LIVE, "2999-12-31T00:00:00.000Z")),
+            ]
+        };
+        let mut pages = both();
         let first = pages[0]
             .lapses()
             .expect("the workspace area's grant is live");
@@ -7335,21 +7378,33 @@ pub(crate) mod tests {
             super::lapsed_in(&mut pages, crate::host::now_ms(), now),
             super::Lapsed {
                 draws: false,
+                due: Some(now + super::LAPSES_LOOKED_EVERY)
+            },
+            "nothing lapsed yet, and the loop woken to look at the wall clock, \
+             the earliest grant far off"
+        );
+        let short = first
+            .checked_sub(Duration::from_secs(1))
+            .expect("a second before a moment centuries on");
+        assert_eq!(
+            super::lapsed_in(&mut pages, FIRST - 1_000, short),
+            super::Lapsed {
+                draws: false,
                 due: Some(first)
             },
-            "nothing lapsed yet, and the loop woken at the earliest grant"
+            "nothing lapsed a second short of it, and the loop woken at the earliest grant"
         );
         let lapsed = super::lapsed_in(&mut pages, FIRST, first);
         let second = first + Duration::from_millis(LAST - FIRST);
-        assert_eq!(pages[0].lapses(), Some(second));
+        assert_eq!(pages[0].lapses(), Some(second), "the next moment held");
         assert_eq!(pages[1].lapses(), Some(drawers));
         assert_eq!(
             lapsed,
             super::Lapsed {
                 draws: true,
-                due: Some(second.min(drawers))
+                due: Some(first + super::LAPSES_LOOKED_EVERY)
             },
-            "the first grant lapsed: drawn again, and woken at the next"
+            "the first grant lapsed: drawn again"
         );
         assert!(
             !super::lapsed_in(&mut pages, FIRST, first).draws,
@@ -7371,6 +7426,33 @@ pub(crate) mod tests {
                 due: None
             },
             "no grant live, nothing drawn nor woken for"
+        );
+        // The machine slept through the first grant's time: its wall clock
+        // is past it and its monotonic clock, stopped while it slept, short of
+        // it. Its first turn draws the page, and holds the next moment from
+        // the wall clock.
+        let mut pages = both();
+        let first = pages[0]
+            .lapses()
+            .expect("the workspace area's grant is live");
+        let woke = Instant::now();
+        assert!(woke < first);
+        assert_eq!(
+            super::lapsed_in(&mut pages, FIRST, woke),
+            super::Lapsed {
+                draws: true,
+                due: Some(woke + super::LAPSES_LOOKED_EVERY)
+            },
+            "a grant whose time passed while the machine slept is drawn at its first turn"
+        );
+        assert_eq!(
+            pages[0].lapses(),
+            Some(woke + Duration::from_millis(LAST - FIRST)),
+            "the next moment held from the wall clock"
+        );
+        assert!(
+            !super::lapsed_in(&mut pages, FIRST, woke).draws,
+            "drawn once for it"
         );
     }
 

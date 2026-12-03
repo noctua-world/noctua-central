@@ -6446,7 +6446,15 @@ rather than anything decided for the project, and each is a maintainer's to reop
   itself: it blocks in GTK's main loop until a source of GTK's own is ready, so a grant on a
   page left in front of a window asked nothing was not drawn as expired within two minutes
   of its time, measured; the moments the loop asks for to look at its alert line and to ask
-  a followed read again are met by the same thread. Held by
+  a followed read again are met by the same thread. **That moment is held on both clocks,
+  either one reaching it drawing the page** (`Kept::lapsed`): the loop and its thread wait on
+  the monotonic clock, which on Linux and macOS stops while the machine sleeps, and the page
+  reads a grant's time on the wall clock, which does not — on the monotonic clock alone, a
+  grant whose time passed in a suspend went on being drawn as live once the machine woke, for
+  up to what was left of its time as it went to sleep, as much as the thirty days a grant
+  may run. So while a grant a page lists is live the loop is woken at least every
+  `LAPSES_LOOKED_EVERY`, a minute, to look at the wall clock (`lapsed_in`), and such a grant
+  is said as expired within a minute of the waking, asked nothing. Held by
   `a_grant_that_lapses_draws_its_page_again_and_reads_nothing`,
   `a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next`,
   `the_thread_that_wakes_the_loop_is_told_each_moment_once`,
