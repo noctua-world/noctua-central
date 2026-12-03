@@ -6024,9 +6024,13 @@ mod the_unsafe_rule {
     /// **The Win32 security calls are `unsafe` to make**, and the Windows half
     /// of `nc-platform` is where they are made (`NOCTUA.md §2.7`, decided on
     /// 2026-11-02): who the token says this process is, an access list built
-    /// and read, a file and a directory created with one. **And so are
-    /// Carbon's hotkey calls**, which the macOS half declares itself and makes
-    /// for the Leader alone (`NOCTUA.md §12.8`, decided for Stage 16). Their
+    /// and read, a file and a directory created with one. **And so are the
+    /// macOS half's**, each a C function it declares itself — Carbon's hotkey
+    /// calls, for the Leader (`NOCTUA.md §12.8`), and the Objective-C
+    /// runtime's messages and the dynamic linker's `dlsym`, for a window drawn
+    /// out of sight whose page is repainted through `WebKit`'s
+    /// `WKPageForceRepaint`, which `dlsym` finds (`NOCTUA.md §12.10`) — each
+    /// decided for Stage 16. Their
     /// crate takes `unsafe_code = "deny"` where the workspace takes `forbid`,
     /// which nothing under it could lift, and allows it on these two modules
     /// alone, each by one attribute on its `mod` line; and each use of the
@@ -6135,6 +6139,392 @@ mod the_unsafe_rule {
                 "`{expected}` was not read, so this walk did not reach the code it is about"
             );
         }
+    }
+
+    /// Each library the macOS half declares C functions of, by the word a
+    /// text saying what that half writes `unsafe` for names it by.
+    ///
+    /// A library not here fails [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
+    /// a fourth is a decision, and its word is written here with it.
+    const MACOS_LIBRARIES: [(&str, &str); 3] = [
+        ("Carbon", "carbon"),
+        ("objc", "objective-c"),
+        ("System", "dlsym"),
+    ];
+
+    /// The standard library's `unsafe` functions the macOS half may call, by
+    /// what its code writes and the word invariant 17 names each by.
+    const STANDARD_UNSAFE: [(&str, &str); 2] = [
+        ("Box::from_raw(", "box::from_raw"),
+        ("transmute::<", "transmute"),
+    ];
+
+    /// What the macOS half writes `unsafe` for, read off its code.
+    #[derive(Debug, Default)]
+    struct MacosUnsafe {
+        /// Each library it declares C functions of, by its `#[link]` name,
+        /// and the functions.
+        declared: Vec<(String, Vec<String>)>,
+        /// Each symbol it finds by `dlsym`.
+        found: Vec<String>,
+        /// Each Objective-C selector it sends.
+        sent: std::collections::BTreeSet<String>,
+        /// Each of [`STANDARD_UNSAFE`] it calls, by its word.
+        standard: Vec<&'static str>,
+    }
+
+    /// What `text`, the macOS half's source, writes `unsafe` for.
+    ///
+    /// Read with its comments taken out: every `unsafe extern "C"` block with
+    /// the library its `#[link]` names, the C string that is the first
+    /// argument after each `dlsym(` and each `send(` that is not its own
+    /// declaration, and the standard library's `unsafe` functions it calls.
+    fn what_the_macos_half_writes_unsafe_for(text: &str) -> MacosUnsafe {
+        let code: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let mut found = MacosUnsafe::default();
+        let mut library: Option<String> = None;
+        let mut block: Option<(String, Vec<String>)> = None;
+        for line in &code {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("#[link(name = \"") {
+                library = rest.split('"').next().map(str::to_owned);
+            } else if line == "unsafe extern \"C\" {" {
+                let named = library
+                    .take()
+                    .expect("each `unsafe extern` block names its library");
+                block = Some((named, Vec::new()));
+            } else if line == "}" {
+                found.declared.extend(block.take());
+            } else if let (Some((_, functions)), Some(rest)) =
+                (block.as_mut(), line.strip_prefix("fn "))
+            {
+                functions.extend(rest.split('(').next().map(str::to_owned));
+            }
+        }
+        let code = code.join("\n");
+        let first_string_after = |call: &str| -> Vec<String> {
+            code.match_indices(call)
+                .filter(|(at, _)| !code[..*at].ends_with("fn "))
+                .filter_map(|(at, _)| {
+                    let rest = &code[at + call.len()..];
+                    let opened = rest.find("c\"")? + 2;
+                    let closed = rest[opened..].find('"')?;
+                    Some(rest[opened..opened + closed].to_owned())
+                })
+                .collect()
+        };
+        found.found = first_string_after("dlsym(");
+        found.sent = first_string_after("send(").into_iter().collect();
+        found.standard = STANDARD_UNSAFE
+            .iter()
+            .filter(|(called, _)| code.contains(called))
+            .map(|(_, word)| *word)
+            .collect();
+        found
+    }
+
+    /// The prose of `lines`, each a comment's marker taken out, joined, in
+    /// lower case, with no backticks and no emphasis.
+    fn prose<'a>(lines: impl Iterator<Item = &'a str>) -> String {
+        lines
+            .map(|line| {
+                let line = line.trim();
+                ["//!", "///", "//"]
+                    .iter()
+                    .find_map(|marker| line.strip_prefix(marker))
+                    .unwrap_or(line)
+                    .trim()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace(['`', '*'], "")
+            .to_lowercase()
+    }
+
+    /// The lines of `text` from the first that starts with `from`, trimmed,
+    /// to the one before the next that starts with `to`, or that line alone
+    /// where `to` is empty.
+    fn lines_of<'a>(text: &'a str, named: &str, from: &str, to: &str) -> Vec<&'a str> {
+        let lines: Vec<&str> = text.lines().collect();
+        let start = lines
+            .iter()
+            .position(|line| line.trim().starts_with(from))
+            .unwrap_or_else(|| panic!("`{named}` holds a line starting `{from}`"));
+        if to.is_empty() {
+            return vec![lines[start]];
+        }
+        let end = lines[start + 1..]
+            .iter()
+            .position(|line| line.trim().starts_with(to))
+            .unwrap_or_else(|| panic!("`{named}` holds a line starting `{to}` after `{from}`"));
+        lines[start..=start + end].to_vec()
+    }
+
+    /// Every number `text` writes right before `objective-c messages` or
+    /// right after `the messages are`, as the prose writes one.
+    fn counts_of_messages(text: &str) -> Vec<usize> {
+        let words: Vec<&str> = text
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-'))
+            .collect();
+        let mut counts = Vec::new();
+        for (at, word) in words.iter().enumerate() {
+            let before = words.get(at + 1..at + 3) == Some(&["objective-c", "messages"][..]);
+            let after = at >= 3 && words[at - 3..at] == ["the", "messages", "are"];
+            if before || after {
+                counts.extend(crate::counts::written(word));
+            }
+        }
+        counts
+    }
+
+    /// Every text that says what the macOS half writes `unsafe` for names
+    /// all of it, as its code writes it.
+    ///
+    /// **Invariant 17, the security answer's row, the `windows-sys` row and
+    /// `nc-platform`'s root went on naming Carbon's hotkey calls and the
+    /// Objective-C runtime's messages alone**, and counting thirteen
+    /// messages, once the half sent fourteen and called `WebKit`'s
+    /// `WKPageForceRepaint` through the address `dlsym` — a C function it
+    /// declares itself — answers for it, handing that call a box its
+    /// completion takes back; while `macos.rs`'s own doc said so, and the
+    /// gate passed. So what the half writes `unsafe` for is read off its
+    /// code ([`what_the_macos_half_writes_unsafe_for`]), and each text —
+    /// invariant 17, the security answer's row and the `windows-sys` row of
+    /// `AGENTS.md`, `nc-platform`'s root doc and the comment and the reason
+    /// on its `mod macos`, [`WRITES_UNSAFE`]'s doc and `macos.rs`'s own —
+    /// names each library it declares functions of by its word
+    /// ([`MACOS_LIBRARIES`]) and each symbol it finds by `dlsym`, and every
+    /// count of its Objective-C messages one of them writes is the number of
+    /// selectors it sends, which invariant 17 and `macos.rs` each write.
+    /// **Invariant 17, which lists it**, also names each function the half
+    /// declares, or the count of a library's in words before `c functions`,
+    /// and each of [`STANDARD_UNSAFE`] it calls.
+    #[test]
+    fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let half = std::fs::read_to_string(root.join("crates/nc-platform/src/macos.rs"))
+            .expect("the macOS half is readable");
+        let writes = what_the_macos_half_writes_unsafe_for(&half);
+        for (library, _) in &writes.declared {
+            assert!(
+                MACOS_LIBRARIES.iter().any(|(named, _)| named == library),
+                "the macOS half declares C functions of `{library}`, which no text is held to \
+                 name: another library is a decision (`AGENTS.md`, invariant 17), and its \
+                 word is written in `MACOS_LIBRARIES` with it"
+            );
+        }
+        assert!(
+            !writes.declared.is_empty() && !writes.sent.is_empty(),
+            "nothing the macOS half writes `unsafe` for was read off it: {writes:?}"
+        );
+        let texts = texts_saying_what_the_macos_half_writes_unsafe_for(root, &half);
+        for (named, text) in &texts {
+            names_all_the_macos_half_writes_unsafe_for(named, text, &writes);
+        }
+        let (_, invariant) = &texts[0];
+        lists_all_the_macos_half_writes_unsafe_for(invariant, &writes);
+    }
+
+    /// Each text that says what the macOS half writes `unsafe` for.
+    ///
+    /// Each by what it is, as [`prose`] reads it: invariant 17 of `AGENTS.md`
+    /// first, then the security answer's row and the `windows-sys` row of
+    /// the same file, the root doc of `nc-platform`, the comment and the
+    /// reason on its `mod macos`, the doc of [`WRITES_UNSAFE`] and the doc of
+    /// the macOS half, whose text is `half`.
+    fn texts_saying_what_the_macos_half_writes_unsafe_for(
+        root: &std::path::Path,
+        half: &str,
+    ) -> Vec<(String, String)> {
+        let read = |named: &str| {
+            std::fs::read_to_string(root.join(named))
+                .unwrap_or_else(|error| panic!("`{named}` is readable: {error}"))
+        };
+        let manual = read("AGENTS.md");
+        let platform = read("crates/nc-platform/src/lib.rs");
+        let gates = read("xtask/src/gates.rs");
+        let doc = |text: &str| {
+            prose(
+                text.lines()
+                    .filter(|line| line.trim_start().starts_with("//!")),
+            )
+        };
+        let (comment, attribute): (Vec<&str>, Vec<&str>) =
+            lines_of(&platform, "lib.rs", "mod windows;", "mod macos;")
+                .into_iter()
+                .skip(1)
+                .partition(|line| line.trim_start().starts_with("//"));
+        let security = "| A sandbox escape through this repository's own code |";
+        let unsafe_files = "/// The two files of this tree that write `unsafe`";
+        let texts = [
+            (
+                "invariant 17 of `AGENTS.md`",
+                prose(lines_of(&manual, "AGENTS.md", "17. **No `unsafe`", "18. ").into_iter()),
+            ),
+            (
+                "the security answer's row of `AGENTS.md`",
+                prose(lines_of(&manual, "AGENTS.md", security, "").into_iter()),
+            ),
+            (
+                "the `windows-sys` row of `AGENTS.md`",
+                prose(lines_of(&manual, "AGENTS.md", "| `windows-sys` |", "").into_iter()),
+            ),
+            ("`nc-platform`'s root doc", doc(&platform)),
+            (
+                "the comment on `nc-platform`'s `mod macos`",
+                prose(comment.into_iter()),
+            ),
+            (
+                "the reason on `nc-platform`'s `mod macos`",
+                prose(attribute.into_iter()),
+            ),
+            (
+                "the doc of `WRITES_UNSAFE`",
+                prose(
+                    lines_of(&gates, "gates.rs", unsafe_files, "const WRITES_UNSAFE").into_iter(),
+                ),
+            ),
+            ("`macos.rs`'s own doc", doc(half)),
+        ];
+        texts
+            .into_iter()
+            .map(|(named, text)| (named.to_owned(), text))
+            .collect()
+    }
+
+    /// Holds `text`, `named`, to name all the macOS half writes `unsafe` for.
+    ///
+    /// Each library the half declares functions of by its word, and each
+    /// symbol it finds by `dlsym`; and every count of its Objective-C messages
+    /// the text writes is the number of selectors it sends — and invariant 17
+    /// and the doc of `macos.rs` write one.
+    fn names_all_the_macos_half_writes_unsafe_for(named: &str, text: &str, writes: &MacosUnsafe) {
+        for (library, _) in &writes.declared {
+            let (_, word) = MACOS_LIBRARIES
+                .iter()
+                .find(|(listed, _)| listed == library)
+                .expect("each library is listed");
+            assert!(
+                text.contains(word),
+                "{named} says what the macOS half writes `unsafe` for and leaves out what it \
+                 declares of `{library}`, which it names by `{word}`: {text}"
+            );
+        }
+        for symbol in &writes.found {
+            assert!(
+                text.contains(&symbol.to_lowercase()),
+                "{named} says what the macOS half writes `unsafe` for and leaves out \
+                 `{symbol}`, which it calls through the address `dlsym` finds: {text}"
+            );
+        }
+        let counts = counts_of_messages(text);
+        assert!(
+            counts.iter().all(|count| *count == writes.sent.len()),
+            "{named} counts the Objective-C messages the macOS half sends as {counts:?}, \
+             where it sends {}: {:?}",
+            writes.sent.len(),
+            writes.sent
+        );
+        if named.starts_with("invariant") || named.starts_with("`macos.rs`") {
+            assert!(
+                !counts.is_empty(),
+                "{named} no longer counts the Objective-C messages the macOS half sends, as \
+                 `the messages are …` or `… Objective-C messages`, so the count is held \
+                 nowhere: {text}"
+            );
+        }
+    }
+
+    /// `invariant`, invariant 17's text, names each function the macOS half
+    /// declares, or counts a library's in words before `c functions`, and
+    /// each of [`STANDARD_UNSAFE`] it calls.
+    fn lists_all_the_macos_half_writes_unsafe_for(invariant: &str, writes: &MacosUnsafe) {
+        let words: Vec<&str> = invariant
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-'))
+            .collect();
+        for (library, functions) in &writes.declared {
+            let counted = words.windows(3).any(|three| {
+                three[1..] == ["c", "functions"]
+                    && crate::counts::written(three[0]) == Some(functions.len())
+            });
+            for function in functions {
+                assert!(
+                    counted || invariant.contains(&function.to_lowercase()),
+                    "invariant 17 of `AGENTS.md` neither names `{function}`, which the macOS \
+                     half declares of `{library}`, nor counts the {} C functions it declares of \
+                     it: {invariant}",
+                    functions.len()
+                );
+            }
+        }
+        for word in &writes.standard {
+            assert!(
+                invariant.contains(word),
+                "invariant 17 of `AGENTS.md` leaves out `{word}`, which the macOS half calls: \
+                 {invariant}"
+            );
+        }
+    }
+
+    /// What the macOS half writes `unsafe` for is read off its code alone.
+    ///
+    /// A library, a function, a symbol and a selector each where the half
+    /// writes them, and none in a comment or in a declaration.
+    #[test]
+    fn what_the_macos_half_writes_unsafe_for_is_read_off_its_code() {
+        let text = [
+            "// #[link(name = \"Nothing\", kind = \"dylib\")]\n",
+            "// send(view, c\"inAComment:\", Message::TakesNil)\n",
+            "#[link(name = \"objc\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn sel_registerName(name: *const c_char) -> *mut c_void;\n",
+            "    fn objc_msgSend();\n",
+            "}\n",
+            "#[link(name = \"System\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {\n",
+            "    let plain = core::mem::transmute::<Plain, Bool>(objc_msgSend);\n",
+            "}\n",
+            "let a = unsafe { send(view, c\"respondsToSelector:\", Message::RespondsTo(s)) };\n",
+            "let b = unsafe {\n",
+            "    send(\n",
+            "        window,\n",
+            "        c\"setAlphaValue:\",\n",
+            "        Message::TakesFloat(0.0),\n",
+            "    )\n",
+            "};\n",
+            "let c = unsafe { send(view, c\"respondsToSelector:\", Message::RespondsTo(t)) };\n",
+            "let found = unsafe { dlsym(EVERY_IMAGE, c\"WKPageForceRepaint\".as_ptr()) };\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&text);
+        assert_eq!(
+            writes.declared,
+            [
+                (
+                    "objc".to_owned(),
+                    vec!["sel_registerName".to_owned(), "objc_msgSend".to_owned()]
+                ),
+                ("System".to_owned(), vec!["dlsym".to_owned()]),
+            ]
+        );
+        assert_eq!(writes.found, ["WKPageForceRepaint"]);
+        assert_eq!(
+            writes.sent.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["respondsToSelector:", "setAlphaValue:"]
+        );
+        assert_eq!(writes.standard, ["transmute"]);
+        assert_eq!(
+            counts_of_messages("sends fourteen objective-c messages; the messages are thirteen,"),
+            [14, 13]
+        );
     }
 
     /// A block is explained by the comment block directly above its statement,

@@ -182,8 +182,10 @@ pub fn unoccluded(webview: &wry::WebView) -> bool {
 /// flush waits for the one still running, and `WebKit` runs its completion
 /// once the drawing after it was presented: the desktop puts the window away
 /// only then (`nc_desktop::host`). Measured by that probe on the runner's
-/// other machine, where the stall does not happen, it came 15 to 588 ms
-/// after the window was drawn out of sight.
+/// other machine, where the stall does not happen — asked as the window was
+/// drawn out of sight, not at the page's word as the desktop asks it — the
+/// completion came 15 to 588 ms after that, in some reopenings before the
+/// page's word.
 ///
 /// **`WKPageForceRepaint` is `WebKit`'s own and not of its published
 /// interface**, and the page it is called on is reached by

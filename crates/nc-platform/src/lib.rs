@@ -35,8 +35,10 @@
 //! runs in — a hotkey the system registers, or a binding of the compositor's —
 //! and the registration where there is one. The X server's is this crate's own
 //! client of the protocol, in safe Rust (`x11.rs`); Windows' is in
-//! `windows.rs` and macOS's in `macos.rs`, which holds nothing else but the
-//! messages a hidden window is drawn by (below). Every
+//! `windows.rs` and macOS's, Carbon's hotkey calls, in `macos.rs`, which holds
+//! nothing else but what a hidden window is drawn and its page repainted by
+//! (below): the Objective-C runtime's messages, and `WebKit`'s
+//! `WKPageForceRepaint`, found by the dynamic linker's `dlsym`. Every
 //! decision of the three — which key, which modifiers, what a refusal means —
 //! is made in [`leader`], compiled on every system.
 //!
@@ -44,7 +46,8 @@
 //! the feature of that name): the one call that puts it into a window, which
 //! Linux makes through GTK and macOS and Windows on the window's handle; on
 //! macOS, a window kept hidden drawn once out of sight before its first show,
-//! through messages `macos.rs` sends; and the variables a desktop's webview
+//! through the messages `macos.rs` sends, and its page repainted then through
+//! the call of `WebKit`'s it finds; and the variables a desktop's webview
 //! is started with ([`webview_environment`]), outside the feature, for the
 //! daemon that starts one and for a desktop started without them, which
 //! starts itself again.
@@ -134,15 +137,19 @@ mod unix;
 )]
 mod windows;
 // **The other module that writes `unsafe`, and there is no third**: Carbon's
-// hotkey calls and the Objective-C runtime's messages to a window and its
-// webview are C functions this module declares itself, which makes each call
-// `unsafe`. Admitted exactly as the Windows half is, by this one attribute,
-// and named beside it in the gate that refuses `unsafe` everywhere else.
+// hotkey calls, the Objective-C runtime's messages to a window and its
+// webview and the dynamic linker's `dlsym` are C functions this module
+// declares itself, which makes each call `unsafe`; and so is the call of
+// `WebKit`'s `WKPageForceRepaint` through the address `dlsym` answers, handed
+// a box its completion takes back and frees. Admitted exactly as the Windows
+// half is, by this one attribute, and named beside it in the gate that
+// refuses `unsafe` everywhere else.
 #[allow(
     unsafe_code,
-    reason = "Carbon's hotkey calls and the Objective-C runtime's messages are `unsafe` to \
-              make, and this module is where they are made; each block says why its pointers \
-              are valid and what it frees"
+    reason = "Carbon's hotkey calls, the Objective-C runtime's messages, the dynamic linker's \
+              `dlsym` and `WebKit`'s `WKPageForceRepaint` it finds are `unsafe` to make, and \
+              this module is where they are made; each block says why its pointers are valid \
+              and what it frees"
 )]
 mod macos;
 // The X server's half of the Leader, in safe Rust. Compiled on every system,

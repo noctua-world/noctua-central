@@ -294,9 +294,10 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate — every one so far read, eighteen a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44 — with
-/// no root in the code found**, saying the numbers of the runs it was
+/// gate read for this table — eighteen a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44, and
+/// none of a later commit — with no root in the code found**, saying the
+/// numbers of the runs it was
 /// written from; a target with a root found is fixed and judged, never
 /// written, as the reopening after a crash on macOS is judged, its first
 /// root fixed in c15f948 and its second, found in the runs of 81590e0 to
@@ -2025,6 +2026,11 @@ mod tests {
     /// [`HOSTED_RUNS_READ`], each a push run and a pull request's; a list of
     /// runs between that count and the next dash names every one of them;
     /// no passage counts runs since a moment rather than naming them; and
+    /// **every such count is bounded by its commits** — a list after it, or
+    /// the first and the last of them in the twelve words before it — and
+    /// never said as every run there has been, `so far` or `every` run, one
+    /// or such run before it, which the runs of the commit that wrote such a
+    /// count made false as soon as they ended; and
     /// each text known to count them is read — the manual, the table and,
     /// where the workspace is above, `NOCTUA.md §12.10`.
     ///
@@ -2074,6 +2080,30 @@ mod tests {
                          {HOSTED_RUNS_READ:?}: …{}…",
                         around(at)
                     );
+                    let before = &words[at.saturating_sub(12)..at];
+                    let ever = before.windows(2).any(|two| {
+                        two == ["so", "far"]
+                            || (two[0] == "every"
+                                && ["run", "runs", "such", "one", "hosted", "ci"].contains(&two[1]))
+                    });
+                    assert!(
+                        !ever,
+                        "`{file}` counts the hosted runs read as every run there has been, which \
+                         the runs of the commit that writes it make false once they end, rather \
+                         than bounding them by their commits: …{}…",
+                        around(at)
+                    );
+                    let (first, last) = (
+                        HOSTED_RUNS_READ[0],
+                        HOSTED_RUNS_READ[HOSTED_RUNS_READ.len() - 1],
+                    );
+                    assert!(
+                        !listed.is_empty() || (before.contains(&first) && before.contains(&last)),
+                        "`{file}` counts the hosted runs read a system without naming them by \
+                         their commits — every one in a list after the count, or the first, \
+                         {first}, and the last, {last}, before it: …{}…",
+                        around(at)
+                    );
                     counting.insert(file.clone());
                 }
                 let by = if matches!(after(1), Some("ci" | "hosted")) {
@@ -2117,7 +2147,7 @@ mod tests {
 
     /// Claims measured false, each in the words it was written in, and what
     /// measured it false; the one passage of the tree that holds them.
-    const REFUTED: [(&str, &str); 19] = [
+    const REFUTED: [(&str, &str); 23] = [
         (
             "first drawing is done",
             "a window is said ready once its page says it drew, which the hosted macOS runner \
@@ -2177,6 +2207,31 @@ mod tests {
             "no dev-dependency of `nc-daemon` or `nc-cli` turns on `nc-platform`'s `webview` \
              (`cargo tree -e features,normal,dev,build -i nc-platform --target all`)",
         ),
+        (
+            "came 15 to 588 ms after the window was drawn out of sight",
+            "the probe that measured it, of commit 04a151f in run 46877393205, asked for the \
+             repaint as the window was drawn out of sight, and its completion came before the \
+             page's word in some reopenings, at 15.3 ms against a word at 262.9 in one; the \
+             window that ships asks for it at that word",
+        ),
+        (
+            "measured past the numbers those rows say on macos",
+            "the runs of 81590e0, ab76cb9, 016c42f and f19e4e6 measured some of them within \
+             their rows' numbers: on macOS a cold start at 2.41 s against 3.97, a filter step \
+             at 19 ms against 25, a registries step at 21 against 26, a key at 17 against 18 \
+             and a focus change at 17 against 17, and on Windows first cold starts at 3.04 to \
+             3.82 s against 3.90",
+        ),
+        (
+            "measured past them too on macos",
+            "the runs of e363a44 measured on macOS a filter step at 24 ms against its row's 25, \
+             a key at 17 against 18 and a focus change at 17 against 17",
+        ),
+        (
+            "a registries step at 19 to 39 ms",
+            "the push run of f19e4e6 measured on macOS a filter step at 19 ms and a registries \
+             step at 21, within the 25 and 26 their rows say",
+        ),
     ];
 
     /// No passage says a claim measured false.
@@ -2214,9 +2269,13 @@ mod tests {
     }
 
     /// The words a passage names each scenario's target by.
+    ///
+    /// **Words no other row's account says**: a show was named by `show`
+    /// alone, which the Windows account's registries step says of the shows
+    /// of its push run, so an account that left the show's row out passed.
     const NAMED_BY: [(&str, &str); 7] = [
         ("cold", "cold start"),
-        ("show", "show"),
+        ("show", "a show at"),
         ("key", "key"),
         ("filter", "filter step"),
         ("registries", "registries step"),
@@ -2294,7 +2353,9 @@ mod tests {
                     assert!(
                         says(account, named),
                         "`{file}` says what the hosted {word} runner cannot hold and leaves out \
-                         its {named}, which the table writes for it: {account}"
+                         its `{}` row, which the table writes for it and a passage names by \
+                         `{named}`: {account}",
+                        row.scenario
                     );
                 }
                 accounts.insert((file.clone(), word));
