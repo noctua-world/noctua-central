@@ -14,7 +14,12 @@
 //! catalog's beat for a connection — the window keeps the state it held and
 //! the daemon may come back (`§12.17`); a connection made again begins having
 //! seen nothing, since a revision is one daemon's. The caller ends the loop,
-//! and nothing else does.
+//! and nothing else does. **A daemon that answered that its kernel does not
+//! run yet is asked again soon** ([`again_once`]): it is starting, or
+//! recovering what its last run left, and runs its kernel a moment later, so
+//! a window started with its daemon — a cold start (`§12.10`) — is drawn from
+//! the kernel's state once it runs, not a heartbeat later; for a heartbeat at
+//! most, after which it is asked as any daemon lost is.
 //!
 //! **A window the daemon started attaches as its desktop** ([`secret_from`],
 //! [`Asker::hand`]): the daemon hands the one process it starts a secret of
@@ -66,6 +71,7 @@
 //! watch never asks to hold its connection longer than the daemon would.
 
 use core::time::Duration;
+use std::time::Instant;
 
 use nc_canon::Value;
 use nc_channel::found::Found;
@@ -79,7 +85,8 @@ pub enum Heard {
     /// The state is at a revision this connection had not seen.
     Changed(Changed),
     /// No connection was made, or the one made failed or closed: the daemon
-    /// is asked again after `ipc_heartbeat_ms`.
+    /// is asked again after `ipc_heartbeat_ms`, or sooner where it answered
+    /// that its kernel does not run yet ([`again_once`]).
     Lost(Unasked),
 }
 
@@ -107,46 +114,91 @@ pub fn again_after() -> Duration {
     Duration::from_millis(nc_catalog::DAEMON.ipc_heartbeat_ms)
 }
 
+/// How long to wait before a daemon that answered that its kernel does not
+/// run yet is asked again: a moment, since one starting or recovering what
+/// its last run left runs its kernel a moment later.
+///
+/// Measured on the hosted runners, a window that waited the heartbeat
+/// instead was drawn from its daemon's state a heartbeat late, two seconds
+/// past a cold start's own time, in some of the cold starts of every system
+/// (`NOCTUA.md §12.10`).
+pub const NOT_RUNNING_YET_AGAIN: Duration = Duration::from_millis(25);
+
+/// How long to wait before the daemon is asked again, once a connection was
+/// lost or never made, `lost` saying why: [`NOT_RUNNING_YET_AGAIN`] where the
+/// daemon answered that its kernel does not run yet, until a heartbeat has
+/// passed since the first of such answers in a row — `since`, which this
+/// keeps, `now` being when it is asked — and [`again_after`] for any other
+/// loss, which ends the row, and for such an answer past that heartbeat.
+///
+/// **So a daemon whose kernel takes long to run is asked as often as a lost
+/// one**: each time is a connection made and its handshake, which the
+/// daemon answers while it opens its store, and a recovery that outlasts a
+/// heartbeat is asked once each heartbeat from then on.
+pub fn again_once(lost: &Unasked, since: &mut Option<Instant>, now: Instant) -> Duration {
+    let not_yet = matches!(
+        lost,
+        Unasked::Refused(refusal) if refusal.code == nc_catalog::ErrorCode::DaemonNotRunning
+    );
+    if !not_yet {
+        *since = None;
+        return again_after();
+    }
+    let first = *since.get_or_insert(now);
+    if now.saturating_duration_since(first) < again_after() {
+        NOT_RUNNING_YET_AGAIN
+    } else {
+        again_after()
+    }
+}
+
 /// Follows the interface's state the daemon of `found`'s install holds,
 /// handing `heard` everything that happens, until it answers
 /// [`Flow::Stop`].
 ///
 /// Each state is handed over once, at the revision it is at; an answer that
 /// says nothing changed is not handed over. A connection lost is tried again
-/// after [`again_after`], whatever lost it.
+/// after [`again_after`], or sooner where the daemon answered that its kernel
+/// does not run yet ([`again_once`]).
 pub async fn follow(found: &Found, heard: &mut impl FnMut(Heard) -> Flow) {
+    let mut not_running_since = None;
     loop {
-        match nc_ipc::client::connect(found).await {
-            Err(unasked) => {
-                if heard(Heard::Lost(unasked)) == Flow::Stop {
-                    return;
-                }
-            }
+        let lost = match nc_ipc::client::connect(found).await {
+            Err(unasked) => unasked,
             Ok(connection) => {
                 if heard(Heard::Reached) == Flow::Stop {
                     return;
                 }
-                if watched(connection, heard).await == Flow::Stop {
-                    return;
+                match watched(connection, heard).await {
+                    Some(unasked) => unasked,
+                    None => return,
                 }
             }
+        };
+        let wait = again_once(&lost, &mut not_running_since, Instant::now());
+        if heard(Heard::Lost(lost)) == Flow::Stop {
+            return;
         }
-        tokio::time::sleep(again_after()).await;
+        tokio::time::sleep(wait).await;
     }
 }
 
-/// Watches over `connection` until it is lost, or `heard` says stop.
-async fn watched(mut connection: Connection, heard: &mut impl FnMut(Heard) -> Flow) -> Flow {
+/// Watches over `connection` until it is lost, answering why, or `heard`
+/// says stop, answering nothing.
+async fn watched(
+    mut connection: Connection,
+    heard: &mut impl FnMut(Heard) -> Flow,
+) -> Option<Unasked> {
     let mut seen = None;
     loop {
         match connection.watch(seen, watch_wait()).await {
             Ok(changed) => {
                 seen = Some(changed.revision);
                 if changed.state.is_some() && heard(Heard::Changed(changed)) == Flow::Stop {
-                    return Flow::Stop;
+                    return None;
                 }
             }
-            Err(unasked) => return heard(Heard::Lost(unasked)),
+            Err(unasked) => return Some(unasked),
         }
     }
 }
@@ -485,13 +537,16 @@ impl Asker {
     /// that made it — said on the info line in `locale`; then the command;
     /// its refusal said on the info line, never dropped; and once it ran, the
     /// prompt cleared where `clear`. What the daemon answers otherwise
-    /// reaches the window through the state it then holds.
+    /// reaches the window through the state it then holds. **Answers the
+    /// refusal as it was said**, and none where the command was not refused,
+    /// so a page that drew what the person chose before the kernel judged it
+    /// — a key capture's chord — can draw what is in force again.
     pub async fn run(
         &mut self,
         (command, arguments): (&str, Value),
         clear: bool,
         locale: nc_catalog::Locale,
-    ) {
+    ) -> Option<String> {
         let none = || Value::object(Vec::<(&str, Value)>::new());
         if let Some(shown) = crate::host::shown_before(command)
             && let Ok(Ok(answered)) = self.dispatch(&shown, none()).await
@@ -504,14 +559,16 @@ impl Asker {
         match self.dispatch(command, arguments).await {
             Ok(Ok(_)) if clear => {
                 let _ = self.dispatch("prompt.clear", none()).await;
+                None
             }
             Ok(Err(refusal)) => {
                 let said = crate::host::refused_said(&refusal, locale);
                 let _ = self
                     .dispatch("info.say", crate::host::say_on_the_info_line(&said))
                     .await;
+                Some(said)
             }
-            _ => {}
+            _ => None,
         }
     }
 

@@ -1,0 +1,1149 @@
+//! The shipped window draws its settings, help and dev pages over a real
+//! daemon: a help page from the one reader's tree, whole inside the smallest
+//! window; a dev page over a read of the machine, and the denial of one for a
+//! person who may not read the realm; a setting written by a press on its
+//! page and read back, the window then drawn in the mode and speaking the
+//! language it chose; a yes or a no, the design system's switch, turned over
+//! by a press and drawn as it now stands; and the Leader recorded by the key
+//! capture — Escape stopping it listening and recording nothing, a choice
+//! the kernel refuses writing nothing, said on the info line, and the capture
+//! drawing the chord in force again with the refusal under it — and heard
+//! in the window once it changed (`NOCTUA.md §12.15`, §12.16; acceptance
+//! criteria 10 and 11).
+//!
+//! **A real daemon and the real binary**, as the window's other suites run
+//! them: the daemon a child of this suite's own binary told to serve a
+//! scratch install (`nc_daemon::testing`) whose person is `carla` — a person
+//! of the realm and no guardian, who may read how the machine stands and not
+//! its records — and the built `noctua-desktop` linked beside that install's
+//! manifest and started on a display of the test's own
+//! (`nc_platform::testing::Display`). The suite changes the interface's state
+//! only as the CLI does, by commands through the one client the window asks
+//! with (`nc_desktop::client::Asker`), and **presses real keys and a real
+//! pointer's button** on the display (`Display::press`, `chord`, `click`),
+//! which reach the window as a hand's would.
+//!
+//! **What the window shows is read from what it says**: the install is a
+//! test's, so the window prints a line of what its page shows each time it
+//! drew (`nc_desktop::host::witnessed_line`) — among it, each settings, help
+//! or dev page it draws by what the page says it shows, every control of them
+//! by what it is found by and its middle, and the document's language and
+//! mode.
+//!
+//! **It stands aside where a test may press no key** — on macOS and Windows
+//! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
+//! name; the Linux job runs it.
+//!
+//! It spawns a process, so no mutation command runs it.
+
+use std::io::BufRead as _;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use nc_canon::Value;
+use nc_daemon::testing::{Installed, PATIENCE};
+use nc_platform::testing::Display;
+
+/// What tells a child of this binary to serve the install it names.
+const SERVES: &str = "NC_DESKTOP_PAGES_SERVES";
+
+/// The one test, by the name the harness filters it with.
+const NAME: &str = "the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting";
+
+/// The keys a keyboard's left Control, Alt and Shift are, and its `K`, as an
+/// X server numbers them: the Linux kernel's codes for the keys, plus 8.
+const CONTROL: u8 = 37;
+/// The left Alt.
+const ALT: u8 = 64;
+/// The left Shift.
+const SHIFT: u8 = 50;
+/// `K`.
+const KEY_K: u8 = 45;
+/// The arrow down.
+const DOWN: u8 = 116;
+/// The arrow up.
+const UP: u8 = 111;
+/// Home.
+const HOME: u8 = 110;
+
+/// How many options of the registries page the keyboard walks down: past the
+/// first screen of a window 600 pixels tall, whose list shows a dozen.
+const WALKED: usize = 24;
+
+/// How many arrows down the keyboard presses on the column beside the list
+/// to read the rest of an entry.
+///
+/// Each is let go at once, and `WebKitGTK` scrolls a box for as long as an
+/// arrow is held, so each scrolls it a few pixels — 24 for the eight,
+/// measured under `Xvfb` — and a pixel takes the entry's name off the
+/// column's top.
+const SCROLLED: usize = 8;
+
+/// The height of the window the registries page is walked in the drawer of.
+///
+/// It is the height `NOCTUA.md §12.16` says the drawer, at the share it keeps
+/// until a person sets one and with the footer at its least, holds the column
+/// drawn whole beside the list as tall as the entry's name from. Under `Xvfb`
+/// the drawer was measured holding it from 250 pixels, alone and among other
+/// pages, and not at 240 alone; the twenty more are room for a system that
+/// draws a line of type taller, which no suite measures, since this one
+/// presses keys on Linux alone.
+const SHORT: i64 = 270;
+
+/// A window wide enough to draw the registries page's column on every system.
+///
+/// It is past the design system's `md` breakpoint, 48 rem, which is 768
+/// pixels at 16 to the rem and 800 under `Xvfb`, where the suite's halving
+/// finds it.
+const WIDE: i64 = 1_024;
+
+/// How many of the catalog's names the suite reads at the column's top.
+///
+/// They are the longest, read in the workspace area of the narrowest window
+/// that draws the column, at the least height, the sidebar shown and the
+/// drawer open below it.
+const LONGEST: usize = 8;
+
+/// A point of the screen inside the window at every size.
+///
+/// It is on the margin the workspace area's page leaves around what it holds:
+/// the window stands at the screen's corner, and a press there runs nothing.
+const MARGIN: (i16, i16) = (8, 8);
+
+/// How often the daemon is asked again while the suite waits for what it
+/// holds to move.
+const READ_EVERY: Duration = Duration::from_millis(50);
+
+/// How long what the daemon holds is watched not moving after a key the
+/// window must record nothing for: well past the time a press it records
+/// takes to be written and said, which the suite's own steps measured under
+/// a few hundred milliseconds.
+const STANDS: Duration = Duration::from_millis(1_500);
+
+/// The desktop's binary running for the install, what it prints read line
+/// by line on a thread of its own; killed and waited for however the suite
+/// leaves.
+struct Desktop {
+    /// The binary, running.
+    child: Child,
+    /// Each line it prints on its standard error, as it prints it.
+    lines: mpsc::Receiver<String>,
+    /// Every line it has printed so far, for a failure to show.
+    heard: Vec<String>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Desktop {
+    /// `binary` started on `display`, its home and every base directory
+    /// under `home`, its standard error piped, and its webview started as the
+    /// daemon starts a desktop's (`nc_platform::webview_environment`).
+    fn start(binary: &Path, display: &Display, home: &Path) -> Self {
+        nc_platform::process::keep_standard_handles_from_children()
+            .expect("this process's standard handles are kept from its children");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the binary under test, its standard error read by this suite, so nothing \
+                      it writes reaches the gate's output"
+        )]
+        let mut command = Command::new(binary);
+        display.handed_to(&mut command);
+        for (variable, directory) in [
+            ("HOME", ""),
+            ("XDG_DATA_HOME", "xdg_data_home"),
+            ("XDG_CACHE_HOME", "xdg_cache_home"),
+            ("XDG_CONFIG_HOME", "xdg_config_home"),
+            ("XDG_STATE_HOME", "xdg_state_home"),
+        ] {
+            let path = home.join(directory);
+            nc_platform::create_private_directory(&path).expect("a base directory");
+            command.env(variable, path);
+        }
+        command
+            .env("MESA_SHADER_CACHE_DISABLE", "true")
+            .envs(
+                nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
+                    .iter()
+                    .copied(),
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("the desktop starts");
+        let error = child.stderr.take().expect("its standard error");
+        let (sender, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(error).lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            lines,
+            heard: Vec::new(),
+        }
+    }
+
+    /// The first line it prints from now on of what it shows that `wanted`
+    /// holds of, within [`PATIENCE`]; the suite fails naming `what`, with
+    /// everything it printed, otherwise.
+    fn until(&mut self, what: &str, wanted: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.lines.recv_timeout(left) {
+                Ok(line) => {
+                    let witnessed = line.starts_with("noctua-desktop: witnessed ");
+                    self.heard.push(line.clone());
+                    if witnessed && wanted(&line) {
+                        return line;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                    panic!(
+                        "the window never showed {what} within {PATIENCE:?}; it printed:\n{}",
+                        self.heard.join("\n")
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// What the witnessed line `line` says of `name`, as its `name=value` word;
+/// nothing where it says none.
+fn word<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split(' ')
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or("")
+}
+
+/// Whether the witnessed line `line` says the workspace area draws a page
+/// that says it shows `what`.
+fn paged(line: &str, what: &str) -> bool {
+    word(line, "paged")
+        .split(',')
+        .any(|one| one.strip_prefix("w:") == Some(what))
+}
+
+/// What the witnessed line `line` says the workspace area's registries page
+/// shows, and nothing where it draws none.
+fn registries_of(line: &str) -> Option<(usize, Option<String>, String)> {
+    registries_in(line, 'w')
+}
+
+/// What the witnessed line `line` says the registries page drawn in the place
+/// whose letter is `at` shows — `w` the workspace area, `d` the drawer — and
+/// nothing where it draws none there.
+///
+/// It says how many entries the prompt's text finds, the one it draws whole,
+/// and whether the column that draws it stands wholly in view — `1` or `0`,
+/// or `-` where the column is not drawn.
+fn registries_in(line: &str, at: char) -> Option<(usize, Option<String>, String)> {
+    let said = word(line, "paged")
+        .split(',')
+        .find_map(|one| one.strip_prefix(&format!("{at}:registries:")))?;
+    let mut parts = said.split(':');
+    let count = parts.next()?.parse().ok()?;
+    let whole = parts.next()?;
+    let seen = parts.next().unwrap_or_default().to_owned();
+    Some((count, (whole != "-").then(|| whole.to_owned()), seen))
+}
+
+/// How far the workspace area's registries page has scrolled its column.
+///
+/// It is how far from its top, and how far it can be, in CSS pixels, as the
+/// witnessed line `line` says; nothing where it draws no column.
+fn scrolled(line: &str) -> Option<(u32, u32)> {
+    let said = word(line, "paged")
+        .split(',')
+        .find_map(|one| one.strip_prefix("w:registries:"))?;
+    let mut parts = said.split(':').skip(3);
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// Every entry the witnessed line `line` says the registries page drawn in
+/// the place whose letter is `at` lists, in its order, by its option's value.
+fn listed(line: &str, at: char) -> Vec<String> {
+    let list = format!("noctua-{at}-registries=");
+    word(line, "pageable")
+        .split(';')
+        .filter_map(|one| {
+            let found = one.rsplit_once('@')?.0.strip_prefix(list.as_str())?;
+            Some(found.trim_end_matches('*').to_owned())
+        })
+        .collect()
+}
+
+/// Whether the witnessed line `line` says the window is shown, laid out,
+/// everything inside it and every control reachable.
+fn whole(line: &str) -> bool {
+    word(line, "shown") == "1"
+        && !word(line, "page").starts_with("0x")
+        && word(line, "fits") == "1"
+        && word(line, "lines") == "1"
+        && word(line, "reachable") == "1"
+}
+
+/// Where the middle of the control of a page found by `found` is on the
+/// screen — the window's corner and the control's place in its page, one CSS
+/// pixel being one of the screen's on a display of the test's own — where
+/// the witnessed line `line` says the page draws one: an option or a button
+/// by what it is found by, and a key capture by its name and what it holds.
+fn control_at(line: &str, found: &str) -> Option<(i16, i16)> {
+    let middle = word(line, "pageable").split(';').find_map(|one| {
+        let (named, middle) = one.rsplit_once('@')?;
+        (named.trim_end_matches('*') == found).then_some(middle)
+    })?;
+    let pair = |pair: &str| -> Option<(i16, i16)> {
+        let (across, down) = pair.split_once(',')?;
+        Some((across.parse().ok()?, down.parse().ok()?))
+    };
+    let (left, top) = pair(word(line, "at"))?;
+    let (across, down) = pair(middle)?;
+    Some((left + across, top + down))
+}
+
+/// Whether the witnessed line `line` says the option found by `found` is its
+/// list's answer.
+fn chosen(line: &str, found: &str) -> bool {
+    word(line, "pageable")
+        .split(';')
+        .any(|one| one.starts_with(&format!("{found}*@")))
+}
+
+/// Waits for the window to stop moving what its pages draw.
+///
+/// A drawer asked to slide open moves them over frames, so a message is said
+/// again and again, the window drawing again and saying where its pages'
+/// controls are, until it says the same twice; the message stays said, one
+/// line on the info line.
+fn settled(
+    window: &mut Desktop,
+    ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+) {
+    let deadline = Instant::now() + PATIENCE;
+    let mut earlier = None;
+    let mut said = 0_u32;
+    loop {
+        said += 1;
+        ask(
+            "info.say",
+            Value::object([("text", Value::text(format!("settled {said}")))]),
+        )
+        .expect("a message said");
+        let line = window.until("the window drawn again", |_| true);
+        let now = (
+            word(&line, "paged").to_owned(),
+            word(&line, "pageable").to_owned(),
+        );
+        if earlier.as_ref() == Some(&now) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window never stopped moving its pages: {line}"
+        );
+        earlier = Some(now);
+        std::thread::sleep(READ_EVERY);
+    }
+}
+
+/// An empty object: a command's arguments where it takes none.
+fn none() -> Value {
+    Value::object(Vec::<(&str, Value)>::new())
+}
+
+/// `page.open` of `kind` on `topic`, in the workspace area.
+fn opened(kind: &str, topic: &str) -> Value {
+    opened_in(kind, topic, "workspace")
+}
+
+/// `page.open` of `kind` on `topic`, in the place named `place`.
+fn opened_in(kind: &str, topic: &str, place: &str) -> Value {
+    Value::object([
+        ("kind", Value::text(kind)),
+        ("topic", Value::text(topic)),
+        ("in", Value::text(place)),
+    ])
+}
+
+/// How many pages the drawer holds, as `shell.read` answers it in `read`.
+fn drawer_holds(read: &Value) -> usize {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    match field(read, "shell")
+        .and_then(|shell| field(&shell, "drawer"))
+        .and_then(|drawer| field(&drawer, "pages"))
+    {
+        Some(Value::Array(ref pages)) => pages.len(),
+        _ => 0,
+    }
+}
+
+/// What the info line says, as `shell.read` answers it in `read`.
+fn message_of(read: &Value) -> String {
+    let field = |value: &Value, name: &str| match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    };
+    match field(read, "shell")
+        .and_then(|shell| field(&shell, "info"))
+        .and_then(|info| field(&info, "message"))
+    {
+        Some(Value::Text(ref message)) => message.clone(),
+        _ => String::new(),
+    }
+}
+
+/// A help page drawn whole in the smallest window, a dev page's read and a
+/// denial of one drawn where its answer would be, a setting chosen by a
+/// press and read back — the window then drawn in the mode and the language
+/// chosen — a switch turned over by a press, and the Leader recorded by the
+/// key capture, a refused choice writing nothing and said, and the new one
+/// heard in the window.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one window's pages, in order: each step stands on the state the one before left, \
+              and splitting it would start a daemon and a webview again for each"
+)]
+fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
+    if let Some(executable) = std::env::var_os(SERVES) {
+        nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
+        return;
+    }
+    if !nc_platform::system::A_TEST_PRESSES_A_KEY {
+        println!(
+            "skipped, not applicable on {}: no test here may press a key or a pointer's button \
+             in a window on a display of its own, and a setting is chosen on its page by a \
+             press; the Linux job runs it",
+            std::env::consts::OS
+        );
+        return;
+    }
+    let this = std::env::current_exe().expect("this test binary");
+    let installed = Installed::for_person(&this, "carla");
+    let built = Path::new(env!("CARGO_BIN_EXE_noctua-desktop"));
+    let desktop = installed
+        .layout
+        .install
+        .join(built.file_name().expect("a binary's name"));
+    if std::fs::hard_link(built, &desktop).is_err() {
+        std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
+    }
+    let mut daemon = installed.spawn_as(
+        &this,
+        &["--exact", NAME, "--nocapture", "--test-threads=1"],
+        &[(SERVES, installed.executable.as_os_str())],
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    drop(runtime.block_on(daemon.connected()));
+    let found = nc_channel::found::beside(&installed.executable).expect("the install");
+    let mut asker = nc_desktop::client::Asker::new(found);
+    let mut ask = |command: &str, args: Value| {
+        runtime
+            .block_on(asker.dispatch(command, args))
+            .expect("the daemon answered")
+    };
+    let display = Display::for_a_window().expect("a display");
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"));
+    window.until("its first run, hidden", |line| word(line, "shown") == "0");
+    ask("leader.tap", none()).expect("the Leader tapped");
+    window.until("itself shown", |line| {
+        word(line, "shown") == "1" && word(line, "keyboard") == "prompt"
+    });
+    let sized = |width: i64, height: i64| {
+        Value::object([
+            ("width", Value::Integer(width)),
+            ("height", Value::Integer(height)),
+        ])
+    };
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+
+    // **A help page**, drawn from the one reader's tree through the design
+    // system's prose, whole inside the window — and inside the smallest, its
+    // every control reached by a touch and by the keyboard.
+    ask("page.open", opened("help", "keybindings")).expect("a help page opened");
+    window.until("a help page", |line| {
+        paged(line, "text:keybindings") && whole(line)
+    });
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("a help page in the smallest window", |line| {
+        paged(line, "text:keybindings") && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+
+    // **A dev page over a read** of the machine, which every person of the
+    // realm may read; **and a denial**, the live log, which is a guardian's
+    // alone: drawn where its answer would be, as the kernel refuses carla.
+    ask("page.open", opened("dev", "limits")).expect("a dev page opened");
+    window.until("a dev page answered", |line| {
+        paged(line, "read:answered") && whole(line)
+    });
+    let refused = ask("dev.logs.read", none()).expect_err("the live log is no adult's");
+    assert_eq!(
+        refused.code,
+        nc_catalog::ErrorCode::PolicyDenied,
+        "{refused:?}"
+    );
+    ask("page.open", opened("dev", "logs")).expect("the live log's page opened");
+    window.until("the live log's page refused", |line| {
+        paged(line, "read:refused") && whole(line)
+    });
+
+    // **The registries page**: every entry of every registry, the one the
+    // keyboard is on drawn whole beside the list; filtered from the prompt
+    // line, the prompt's text finding the daemon's pump among them and the
+    // first found drawn whole; and an entry chosen opens alone, every
+    // control of it reached, and goes back.
+    ask("page.open", opened("dev", "registries")).expect("the registries page opened");
+    let every = window.until("every entry of every registry", |line| {
+        registries_of(line).is_some_and(|(count, _, _)| count > 500) && whole(line)
+    });
+    let (count, first, seen) = registries_of(&every).expect("the registries page");
+    assert_eq!(seen, "1", "the entry drawn whole stands in view: {every}");
+
+    // **Walked down past the first screen by the keyboard, the entry it is
+    // on stays whole in view beside the list** (§12.16): the list scrolls in
+    // a box of its own, and the column beside it does not scroll away with
+    // it — and the options the list scrolled above the page's top are still
+    // read off what the window says.
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("workspace"))]),
+    )
+    .expect("the keyboard on the workspace area");
+    window.until("its keyboard on the workspace area", |line| {
+        word(line, "keyboard") == "workspace"
+    });
+    display.press(&[Display::TAB]).expect("Tab into the list");
+    for _ in 0..WALKED {
+        display.press(&[DOWN]).expect("the arrow down");
+    }
+    // The last of the walk: the list's first option is the one the keyboard
+    // is on once Tab puts it in the list, and each arrow is said to the state
+    // in turn, so a later step's own choice is never overtaken by one of
+    // them still on its way.
+    let walked = window.until("the entry walked to drawn whole", |line| {
+        registries_of(line).is_some_and(|(_, whole, _)| {
+            whole.is_some_and(|whole| listed(line, 'w').get(WALKED) == Some(&whole))
+        })
+    });
+    let (_, _, seen) = registries_of(&walked).expect("the registries page");
+    assert_eq!(
+        seen, "1",
+        "the entry the keyboard walked to is drawn whole out of view: {walked}"
+    );
+    assert!(whole(&walked), "{walked}");
+    let other = listed(&every, 'w')
+        .into_iter()
+        .find(|one| Some(one) != first.as_ref())
+        .expect("a second entry");
+    ask(
+        "shell.hover",
+        Value::object([
+            ("by", Value::text("keyboard")),
+            ("target", Value::text(&other)),
+        ]),
+    )
+    .expect("the keyboard on another entry");
+    window.until("the entry the keyboard is on drawn whole", |line| {
+        registries_of(line).is_some_and(|(_, whole, _)| whole.as_deref() == Some(other.as_str()))
+    });
+    let every = count;
+    ask(
+        "prompt.set",
+        Value::object([("text", Value::text("pump every"))]),
+    )
+    .expect("the prompt filtering");
+    let filtered = window.until("the entries the prompt's text finds", |line| {
+        registries_of(line).is_some_and(|(count, _, _)| (1..every).contains(&count))
+    });
+    let (_, first, _) = registries_of(&filtered).expect("the registries page");
+    let first = first.expect("the first entry found drawn whole");
+    assert!(listed(&filtered, 'w').contains(&first), "{filtered}");
+    ask("window.resize", sized(320, 240)).expect("the window at its least");
+    let least = window.until("the registries page in the smallest window", |line| {
+        registries_of(line).is_some() && word(line, "page") == "320x240"
+    });
+    assert!(whole(&least), "{least}");
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    let wide = window.until("the registries page in a wide window", |line| {
+        registries_of(line).is_some() && word(line, "page") == "800x600"
+    });
+    let option = control_at(&wide, &format!("noctua-w-registries={first}"))
+        .expect("the first entry's option");
+    display.click(option).expect("the pointer's press");
+    let alone = window.until("the entry chosen, alone", |line| {
+        paged(line, &format!("entry:{first}"))
+    });
+    assert!(whole(&alone), "{alone}");
+    display
+        .click(control_at(&alone, "page:w:back").expect("its control that goes back"))
+        .expect("the pointer's press");
+    let again = window.until("the registries page again", |line| {
+        registries_of(line).is_some()
+    });
+    assert_eq!(
+        registries_of(&again).and_then(|(_, whole, _)| whole),
+        Some(first.clone())
+    );
+    // **And Enter on the prompt that filters it opens the entry drawn
+    // whole**, as choosing it does.
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .press(&[Display::ENTER])
+        .expect("Enter pressed on the prompt");
+    let sent = window.until("the entry the prompt's send opened", |line| {
+        paged(line, &format!("entry:{first}"))
+    });
+    display
+        .click(control_at(&sent, "page:w:back").expect("its control that goes back"))
+        .expect("the pointer's press");
+    window.until("the registries page once more", |line| {
+        registries_of(line).is_some()
+    });
+    ask("prompt.clear", none()).expect("the prompt cleared");
+
+    // **And the column opens at its top for each entry it comes to hold**:
+    // scrolled by the keyboard to read the rest of one entry, it does not
+    // hold the next one the list is walked to at that scroll, its name above
+    // the column's top. In the least height the window takes (§12.19), where
+    // the column is shortest, the list is walked from its first entry to two
+    // listed one after the other that the column holds only by scrolling;
+    // the second is scrolled, and the walk back up to the first reads its
+    // name whole at the column's top.
+    let lowest = i64::from(nc_catalog::KERNEL.shell_window_min_height);
+    ask("window.resize", sized(800, lowest)).expect("the window at its least height");
+    let low = window.until(
+        "the registries page in the window at its least height",
+        |line| word(line, "page") == format!("800x{lowest}") && registries_of(line).is_some(),
+    );
+    let entries = listed(&low, 'w');
+    let whole_of = |line: &str| registries_of(line).and_then(|(_, whole, _)| whole);
+    // The keyboard's entry moved off the first listed, so Home, once Tab put
+    // the keyboard in the list, is a move the window draws.
+    ask(
+        "shell.hover",
+        Value::object([
+            ("by", Value::text("keyboard")),
+            ("target", Value::text(&entries[1])),
+        ]),
+    )
+    .expect("the keyboard on the second entry");
+    window.until("the second entry drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[1])
+    });
+    // The pointer brought inside the short window, as for the drawer below.
+    ask(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    )
+    .expect("the keyboard on the prompt");
+    window.until("its keyboard on the prompt", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    display
+        .press(&[Display::TAB, HOME])
+        .expect("Tab into the list, and Home");
+    let mut drawn = window.until("the first entry drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[0])
+    });
+    let mut at = 0;
+    let mut before = 0;
+    loop {
+        let (_, room) = scrolled(&drawn).expect("the column beside the list");
+        if at > 0 && before > 0 && room > 0 {
+            break;
+        }
+        assert!(
+            at + 1 < entries.len(),
+            "no two entries listed one after the other are taller than the column: {drawn}"
+        );
+        before = room;
+        at += 1;
+        display.press(&[DOWN]).expect("the arrow down");
+        drawn = window.until("the next entry drawn whole", |line| {
+            whole_of(line).as_ref() == Some(&entries[at])
+        });
+    }
+    display.press(&[Display::TAB]).expect("Tab to the column");
+    for _ in 0..SCROLLED {
+        display.press(&[DOWN]).expect("the arrow down");
+    }
+    // A message said again and again, so the window draws again and says how
+    // far the column now is, until it says the same twice: the webview
+    // scrolls a box after the keys reach it, and may scroll it over frames.
+    let deadline = Instant::now() + PATIENCE;
+    let mut earlier = None;
+    for said in 0_u32.. {
+        ask(
+            "info.say",
+            Value::object([("text", Value::text(format!("scrolled {said}")))]),
+        )
+        .expect("a message said");
+        let line = window.until("the window drawn again", |_| true);
+        let now = scrolled(&line)
+            .map(|(top, _)| top)
+            .filter(|_| whole_of(&line).as_ref() == Some(&entries[at]));
+        if now.is_some_and(|top| top > 0) && now == earlier {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the column was never scrolled by the keyboard: {line}"
+        );
+        earlier = now;
+        std::thread::sleep(READ_EVERY);
+    }
+    display
+        .chord(&[SHIFT], Display::TAB)
+        .expect("Shift and Tab back to the list");
+    display.press(&[UP]).expect("the arrow up");
+    let back = window.until("the entry before drawn whole", |line| {
+        whole_of(line).as_ref() == Some(&entries[at - 1])
+    });
+    let (_, _, seen) = registries_of(&back).expect("the registries page");
+    assert_eq!(
+        (seen.as_str(), scrolled(&back).map(|(top, _)| top)),
+        ("1", Some(0)),
+        "the entry walked to once the column was scrolled is drawn at that scroll, its name \
+         out of view: {back}"
+    );
+    ask("info.clear", none()).expect("the message cleared");
+
+    // **And in the drawer of a short window**, as tall as the drawer's share,
+    // the entry drawn whole beside the list stands in view there too.
+    ask("window.resize", sized(800, SHORT)).expect("the window made short");
+    window.until("the window made short", |line| {
+        word(line, "page") == format!("800x{SHORT}")
+    });
+    ask("page.open", opened_in("dev", "registries", "drawer"))
+        .expect("the registries page opened in the drawer");
+    // Once the drawer has opened: while it slides open, the column it holds
+    // is drawn in no room at all.
+    window.until(
+        "the registries page in the drawer, the entry drawn whole beside it in view",
+        |line| registries_in(line, 'd').is_some_and(|(_, _, seen)| seen == "1") && whole(line),
+    );
+    ask("page.close", Value::object([("in", Value::text("drawer"))]))
+        .expect("the drawer's page closed");
+    window.until("the drawer's page closed", |line| {
+        !word(line, "paged").contains("d:registries:")
+    });
+
+    // **And in a drawer holding another page**, its tabs rail drawn and the
+    // page in a tab panel of its own, which adds no space above it: as tall
+    // as the drawer's share still, as in a drawer holding it alone, and
+    // walked down past the drawer's first screen by the keyboard, the entry
+    // it is on stays whole in view beside the list there too.
+    ask("page.open", opened_in("help", "keybindings", "drawer"))
+        .expect("a help page opened in the drawer");
+    window.until("a help page in the drawer", |line| {
+        word(line, "paged")
+            .split(',')
+            .any(|one| one == "d:text:keybindings")
+    });
+    ask("page.open", opened_in("dev", "registries", "drawer"))
+        .expect("the registries page opened in the drawer beside the help page");
+    window.until(
+        "the registries page in a drawer holding another page, the entry drawn whole beside \
+         it in view",
+        |line| registries_in(line, 'd').is_some_and(|(_, _, seen)| seen == "1") && whole(line),
+    );
+    assert_eq!(
+        drawer_holds(&ask("shell.read", none()).expect("the state read")),
+        2,
+        "the drawer holds the help page and the registries page, each in a tab"
+    );
+    // The pointer brought inside the short window, on the workspace area's
+    // margin, where a press runs nothing: a display with no window manager
+    // gives the keyboard's keys to the window under the pointer, which the
+    // last press left below this window's bottom. The press takes the
+    // keyboard to the workspace area, once the window has heard it, from the
+    // drawer the suite put it in; the suite then puts it in the drawer again.
+    let drawer = || Value::object([("region", Value::text("drawer"))]);
+    ask("shell.focus", drawer()).expect("the keyboard in the drawer");
+    window.until("its keyboard in the drawer", |line| {
+        word(line, "keyboard") == "drawer"
+    });
+    display
+        .click(MARGIN)
+        .expect("the pointer's press on the margin");
+    window.until(
+        "its keyboard taken to the workspace area by the press",
+        |line| word(line, "keyboard") == "workspace",
+    );
+    ask("shell.focus", drawer()).expect("the keyboard in the drawer again");
+    window.until("its keyboard in the drawer again", |line| {
+        word(line, "keyboard") == "drawer"
+    });
+    for _ in 0..WALKED {
+        display.press(&[DOWN]).expect("the arrow down");
+    }
+    let walked = window.until("the entry walked to in the drawer drawn whole", |line| {
+        registries_in(line, 'd').is_some_and(|(_, whole, _)| {
+            whole.is_some_and(|whole| listed(line, 'd').get(WALKED) == Some(&whole))
+        })
+    });
+    let (_, _, seen) = registries_in(&walked, 'd').expect("the registries page in the drawer");
+    assert_eq!(
+        seen, "1",
+        "the entry the keyboard walked to in a drawer holding another page is drawn whole \
+         out of view: {walked}"
+    );
+    assert!(whole(&walked), "{walked}");
+    // **And the workspace area's, in the least height the window takes**
+    // (§12.19), the drawer open below it: the entry drawn whole beside the
+    // list stands in view there still.
+    ask("window.resize", sized(800, lowest)).expect("the window at its least height");
+    let least = window.until(
+        "the registries pages in the window at its least height",
+        |line| {
+            word(line, "page") == format!("800x{lowest}")
+                && registries_of(line).is_some()
+                && registries_in(line, 'd').is_some()
+        },
+    );
+    let (_, _, seen) = registries_of(&least).expect("the workspace area's registries page");
+    assert_eq!(
+        seen, "1",
+        "the entry drawn whole beside the workspace area's list, the drawer open below it, is \
+         out of view in the window at its least height: {least}"
+    );
+    assert!(whole(&least), "{least}");
+    // **And however many lines its name takes**: with the sidebar shown, in
+    // the narrowest window the column is drawn in, a long name breaks onto
+    // a second line, and the column, as short there as the least height and
+    // the drawer leave it, still holds it whole at its top. That width is
+    // found by halving, since a system draws the `md` breakpoint at the width
+    // its type is scaled to; then each of the catalog's longest names is
+    // listed by the prompt's text and the keyboard put on it.
+    ask("sidebar.show", none()).expect("the sidebar shown");
+    let (mut narrow, mut wide) = (i64::from(nc_catalog::KERNEL.shell_window_min_width), WIDE);
+    let mut drawn_at = |width: i64| {
+        ask("window.resize", sized(width, lowest)).expect("the window resized");
+        let line = window.until("the window resized", |line| {
+            word(line, "page") == format!("{width}x{lowest}") && registries_of(line).is_some()
+        });
+        registries_of(&line).is_some_and(|(_, _, seen)| seen != "-")
+    };
+    assert!(
+        drawn_at(wide) && !drawn_at(narrow),
+        "the column is drawn {WIDE} pixels wide and not at the least width"
+    );
+    while wide - narrow > 1 {
+        let width = i64::midpoint(narrow, wide);
+        if drawn_at(width) {
+            wide = width;
+        } else {
+            narrow = width;
+        }
+    }
+    // The halving may have left the window at that width already, so the
+    // window is drawn again by a message said rather than by the resize.
+    ask("window.resize", sized(wide, lowest))
+        .expect("the window at its narrowest with the column, and its least height");
+    settled(&mut window, &mut ask);
+    let mut longest: Vec<&nc_desktop::pages::Registered> =
+        nc_desktop::pages::registered().iter().collect();
+    longest.sort_by_key(|entry| std::cmp::Reverse(entry.name.chars().count()));
+    for entry in longest.into_iter().take(LONGEST) {
+        ask(
+            "prompt.set",
+            Value::object([(
+                "text",
+                Value::text(format!("{} {}", entry.name, entry.registry)),
+            )]),
+        )
+        .expect("the prompt listing the entry");
+        ask(
+            "shell.hover",
+            Value::object([
+                ("by", Value::text("keyboard")),
+                ("target", Value::text(&entry.value)),
+            ]),
+        )
+        .expect("the keyboard on the entry");
+        let long = window.until("the entry of a long name drawn whole", |line| {
+            whole_of(line).as_ref() == Some(&entry.value)
+        });
+        let (_, _, seen) = registries_of(&long).expect("the workspace area's registries page");
+        assert!(
+            word(&long, "page") == format!("{wide}x{lowest}")
+                && word(&long, "shows").split(',').any(|one| one == "sidebar"),
+            "{long}"
+        );
+        assert_eq!(
+            seen, "1",
+            "`{}`, drawn whole beside the workspace area's list with the sidebar shown, the \
+             window {wide} pixels wide, the narrowest with the column, and at its least height, \
+             the drawer open below it, is cut by the column: {long}",
+            entry.name
+        );
+        assert!(whole(&long), "{long}");
+    }
+    ask("prompt.clear", none()).expect("the prompt cleared");
+    ask("info.clear", none()).expect("the message cleared");
+    ask("sidebar.hide", none()).expect("the sidebar hidden");
+    window.until("the sidebar hidden", |line| {
+        !word(line, "shows").split(',').any(|one| one == "sidebar")
+    });
+    for _ in 0..2 {
+        ask("page.close", Value::object([("in", Value::text("drawer"))]))
+            .expect("a page of the drawer closed");
+    }
+    window.until("the drawer's pages closed", |line| {
+        !word(line, "paged")
+            .split(',')
+            .any(|one| one.starts_with("d:"))
+    });
+    ask("window.resize", sized(800, 600)).expect("the window resized");
+    window.until("the window tall again", |line| {
+        word(line, "page") == "800x600"
+    });
+
+    // **A setting chosen by a press on its page**, written by its set and
+    // read back: the window drawn in the mode chosen.
+    ask("page.open", opened("settings", "appearance")).expect("a setting opened");
+    let drawn = window.until("the appearance's page", |line| {
+        paged(line, "setting:answered") && chosen(line, "noctua-w-field-mode=system")
+    });
+    let dark = control_at(&drawn, "noctua-w-field-mode=dark").expect("the dark mode's option");
+    display.click(dark).expect("the pointer's press");
+    let dark = window.until("the window drawn dark", |line| {
+        word(line, "root") == "en/dark" && chosen(line, "noctua-w-field-mode=dark")
+    });
+    assert!(whole(&dark), "{dark}");
+    assert_eq!(
+        ask("settings.appearance.read", none())
+            .expect("the appearance read")
+            .to_canonical(),
+        r#"{"mode":"dark"}"#
+    );
+
+    // **The language chosen**, and the window speaking it.
+    ask("page.open", opened("settings", "language")).expect("a setting opened");
+    let drawn = window.until("the language's page", |line| {
+        paged(line, "setting:answered") && chosen(line, "noctua-w-field-language=system")
+    });
+    let portuguese =
+        control_at(&drawn, "noctua-w-field-language=pt-BR").expect("Portuguese's option");
+    display.click(portuguese).expect("the pointer's press");
+    window.until("the window speaking Portuguese", |line| {
+        word(line, "root") == "pt-BR/dark" && chosen(line, "noctua-w-field-language=pt-BR")
+    });
+    assert_eq!(
+        ask("settings.language.read", none())
+            .expect("the language read")
+            .to_canonical(),
+        r#"{"language":"pt-BR"}"#
+    );
+
+    // **A yes or a no pressed on its page**: the chord modifier of the
+    // chords' first row, the design system's switch, which says its state
+    // either way, turned over by the pointer and written by the set — the
+    // row found again by its key, since the read lists a row by its chord.
+    let rows_of = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        let read = ask("settings.chords.read", none()).expect("the chords read");
+        let field = |value: &Value, name: &str| match value {
+            Value::Object(fields) => fields.get(name).cloned(),
+            _ => None,
+        };
+        match field(&read, "chords") {
+            Some(Value::Array(ref rows)) => rows
+                .iter()
+                .filter_map(|row| match (field(row, "key"), field(row, "chord")) {
+                    (Some(Value::Text(ref key)), Some(Value::Bool(chord))) => {
+                        Some((key.clone(), chord))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        }
+    };
+    let (key, held) = rows_of(&mut ask)
+        .first()
+        .cloned()
+        .expect("the chords hold a first row");
+    let chord_of = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        rows_of(ask)
+            .into_iter()
+            .find(|(bound, _)| *bound == key)
+            .map(|(_, chord)| chord)
+    };
+    // The switch of the row whose key capture holds `key`, as `line` draws
+    // it, and whether it is on.
+    let switch_of = |line: &str| {
+        word(line, "pageable").split(';').find_map(|one| {
+            let found = one.rsplit_once('@')?.0;
+            let at = found
+                .strip_prefix("capture=w.chords.")?
+                .strip_suffix(&format!(".key={key}"))?;
+            let switch = format!("page:w:toggle:chords.{at}.chord");
+            control_at(line, &switch).map(|_| chosen(line, &switch))
+        })
+    };
+    ask("page.open", opened("settings", "chords")).expect("a setting opened");
+    let drawn = window.until("the chords' page", |line| {
+        paged(line, "setting:answered") && switch_of(line) == Some(held)
+    });
+    display
+        .click(control_at(&drawn, "page:w:toggle:chords.0.chord").expect("the first row's switch"))
+        .expect("the pointer's press");
+    let deadline = Instant::now() + PATIENCE;
+    while chord_of(&mut ask) == Some(held) {
+        assert!(
+            Instant::now() < deadline,
+            "the switch pressed was never written; the info line says {:?}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    window.until("the switch drawn turned over", |line| {
+        switch_of(line) == Some(!held)
+    });
+
+    // **The Leader recorded by the key capture**: a press on it listens, the
+    // chord pressed is what it records, and the setting writes it.
+    ask("page.open", opened("settings", "leader")).expect("a setting opened");
+    let held = "capture=w.leader=Control+Alt+Space";
+    let drawn = window.until("the Leader's page", |line| {
+        paged(line, "setting:answered") && control_at(line, held).is_some()
+    });
+    let capture = control_at(&drawn, held).expect("the key capture");
+    let leader_is = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        ask("settings.leader.read", none())
+            .expect("the Leader read")
+            .to_canonical()
+    };
+    let before = leader_is(&mut ask);
+
+    // **Escape stops the capture listening and keeps the chord in force**:
+    // pressed while it listens it records nothing — no set runs, so none is
+    // refused and the info line says nothing — and a chord pressed after it
+    // is not the one recorded, since nothing listens for it any more.
+    let said_before = message_of(&ask("shell.read", none()).expect("the state read"));
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape pressed while the capture listens");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the chord pressed once Escape stopped the capture");
+    let stood_until = Instant::now() + STANDS;
+    while Instant::now() < stood_until {
+        assert_eq!(
+            leader_is(&mut ask),
+            before,
+            "a key pressed after Escape was recorded, so Escape did not stop the capture"
+        );
+        assert_eq!(
+            message_of(&ask("shell.read", none()).expect("the state read")),
+            said_before,
+            "Escape pressed while the capture listened set something"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // A press on it listens again, the chord pressed is what it records, and
+    // the setting writes it.
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the chord pressed");
+    let deadline = Instant::now() + PATIENCE;
+    while leader_is(&mut ask) != r#"{"leader":"Control+Alt+KeyK"}"# {
+        assert!(
+            Instant::now() < deadline,
+            "the Leader recorded was never written: {}",
+            leader_is(&mut ask)
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_ne!(before, leader_is(&mut ask));
+    let recorded = "capture=w.leader=Control+Alt+KeyK";
+    let drawn = window.until("the Leader's page read again", |line| {
+        control_at(line, recorded).is_some()
+    });
+
+    // **A choice the kernel refuses writes nothing**, and is said on the
+    // info line: a Leader holding its channel's chord modifier.
+    let capture = control_at(&drawn, recorded).expect("the key capture");
+    display.click(capture).expect("the pointer's press");
+    std::thread::sleep(READ_EVERY);
+    display
+        .chord(&[ALT, SHIFT], KEY_K)
+        .expect("the chord pressed");
+    let deadline = Instant::now() + PATIENCE;
+    let collides = nc_catalog::ErrorCode::ChannelShortcutLeaderCollides.code();
+    while !message_of(&ask("shell.read", none()).expect("the state read")).contains(collides) {
+        assert!(
+            Instant::now() < deadline,
+            "the refused Leader was never said: {}",
+            message_of(&ask("shell.read", none()).expect("the state read"))
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    assert_eq!(
+        leader_is(&mut ask),
+        r#"{"leader":"Control+Alt+KeyK"}"#,
+        "a refused choice wrote nothing"
+    );
+    // **And the capture draws the chord in force again**, the refusal under
+    // it: the design system's script draws the chord it recorded until the
+    // value is written, and the value read again is the one it held before.
+    window.until("the capture drawing the Leader in force, refused", |line| {
+        control_at(line, "capture=w.leader=Control+Alt+KeyK=refused").is_some()
+    });
+
+    // **The new Leader heard in the window**: tapped there, it puts the
+    // keyboard on the prompt line, and tapped again it opens the leader menu.
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the new Leader pressed");
+    window.until("its keyboard on the prompt by the new Leader", |line| {
+        word(line, "keyboard") == "prompt"
+    });
+    display
+        .chord(&[CONTROL, ALT], KEY_K)
+        .expect("the new Leader pressed again");
+    window.until("the leader menu by the new Leader", |line| {
+        word(line, "keyboard") == "drawer"
+            && word(line, "shows").split(',').any(|part| part == "drawer")
+    });
+}

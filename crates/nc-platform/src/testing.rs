@@ -473,6 +473,24 @@ impl Display {
         self.faked(&inputs)
     }
 
+    /// Presses `key` with each of `held` held down, as a hand presses a
+    /// chord: every key of `held` goes down in order, then `key` goes down
+    /// and up, then `held` goes up in the other order — through `XTEST`, as
+    /// [`Self::press`] presses a key.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn chord(&self, held: &[u8], key: u8) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = held
+            .iter()
+            .map(|down| (2, *down, (0, 0)))
+            .chain([(2, key, (0, 0)), (3, key, (0, 0))])
+            .chain(held.iter().rev().map(|up| (3, *up, (0, 0))))
+            .collect();
+        self.faked(&inputs)
+    }
+
     /// Moves this display's pointer to `at`, in the screen's pixels from its
     /// corner, and presses its first button there and lets it go, as a hand
     /// on its mouse would: through `XTEST`, as [`Self::press`] presses a

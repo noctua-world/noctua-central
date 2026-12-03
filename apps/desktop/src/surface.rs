@@ -564,19 +564,28 @@ pub fn answered(id: &str, answer: &Value) -> Option<View> {
 pub const WORKSPACE: &str = "noctua-workspace";
 
 /// The workspace area's markup, holding the surface of `shown` where the page
-/// in front of the window's workspace area is a surface the window read, and
-/// named in its locale: its region, whole.
+/// in front of the window's workspace area is a surface the window read, or
+/// `page` where it is a settings, a help or a dev page, and named in its
+/// locale: its region, whole.
 #[must_use]
-pub fn workspace_markup(shown: Option<(&View, Locale)>) -> String {
+pub fn workspace_markup(
+    shown: Option<(&View, Locale)>,
+    page: Option<(&crate::pages::View, Locale)>,
+) -> String {
     dioxus_ssr::render_element(rsx! {
-        TheWorkspace { shown: shown.map(|(view, locale)| (view.clone(), locale)) }
+        TheWorkspace {
+            shown: shown.map(|(view, locale)| (view.clone(), locale)),
+            page: page.map(|(view, locale)| (view.clone(), locale)),
+        }
     })
 }
 
 /// The workspace area, beside the sidebar and above the footer: the surface
-/// the page in front of it shows, where it is one, and nothing otherwise.
+/// the page in front of it shows, where it is one, the settings, help or dev
+/// page in front of it (`crate::pages`), where it is one of those, and
+/// nothing otherwise.
 ///
-/// **A surface it holds is a stop of the keyboard**, since the area scrolls
+/// **A surface or a page it holds is a stop of the keyboard**, since the area scrolls
 /// what is taller than it and the system's webview gives a box that scrolls
 /// no stop of its own, so a keyboard alone reaches all of it (§12.19) — **a
 /// region named by the interface's own text for it**, in the window's locale,
@@ -585,12 +594,19 @@ pub fn workspace_markup(shown: Option<(&View, Locale)>) -> String {
 /// nothing is no stop and no region, and the keyboard given up to it is on
 /// nothing in the page.
 #[component]
-pub fn TheWorkspace(shown: Option<(View, Locale)>) -> Element {
-    let (stop, region, named) = shown.as_ref().map_or((None, None, None), |(_, locale)| {
+pub fn TheWorkspace(
+    shown: Option<(View, Locale)>,
+    page: Option<(crate::pages::View, Locale)>,
+) -> Element {
+    let locale = shown
+        .as_ref()
+        .map(|(_, locale)| *locale)
+        .or_else(|| page.as_ref().map(|(_, locale)| *locale));
+    let (stop, region, named) = locale.map_or((None, None, None), |locale| {
         (
             Some("0"),
             Some("region"),
-            Some(crate::text::said(Text::PartWorkspace, *locale)),
+            Some(crate::text::said(Text::PartWorkspace, locale)),
         )
     });
     rsx! {
@@ -598,6 +614,8 @@ pub fn TheWorkspace(shown: Option<(View, Locale)>) -> Element {
             "aria-label": named,
             if let Some((view, _)) = shown {
                 TheSurface { view }
+            } else if let Some((view, _)) = page {
+                crate::pages::ThePage { view }
             }
         }
     }
@@ -1792,14 +1810,14 @@ pub(crate) mod tests {
     #[test]
     pub(crate) fn the_workspace_area_holds_its_surface_and_is_then_a_stop() {
         assert_eq!(
-            super::workspace_markup(None),
+            super::workspace_markup(None, None),
             "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>"
         );
         let view = shown(SHOWN);
         for locale in nc_catalog::Locale::ALL.iter().copied() {
             let named = crate::text::said(nc_catalog::interface::Text::PartWorkspace, locale);
             assert!(!named.is_empty() && !named.starts_with("part."), "{named}");
-            let written = super::workspace_markup(Some((&view, locale)));
+            let written = super::workspace_markup(Some((&view, locale)), None);
             assert!(
                 written.starts_with(&format!(
                     "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" \

@@ -1533,8 +1533,10 @@ fn word_before_the_number(preceding: &str) -> &str {
 /// A number written as a word or as digits.
 ///
 /// Words as well as digits, because that is how every one of these was written —
-/// "**five** compile-fail fixtures", not "5".
-fn written(word: &str) -> Option<usize> {
+/// "**five** compile-fail fixtures", not "5". And the reading of a number
+/// another gate holds the prose to, rather than a second one beside it: the
+/// count of the macOS half's messages, in `gates.rs`.
+pub(crate) fn written(word: &str) -> Option<usize> {
     match word {
         "one" => Some(1),
         "two" => Some(2),

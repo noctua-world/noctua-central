@@ -8,9 +8,9 @@
 //! the build wrote ([`PAGES`]) and hands it out as the tree the one reader of
 //! Markdown answers ([`Page::document`]). Nothing here writes a page or adds
 //! to one: a page that repeats generated content by hand would be a second
-//! account of it (`§20.5`). **No binary links this crate yet**: the
-//! desktop's help and dev pages, which draw these trees, are what will carry
-//! it into an install.
+//! account of it (`§20.5`). **The desktop carries it into an install**: its
+//! help and dev pages draw these trees (`apps/desktop/src/pages.rs`), so the
+//! pages are bytes of `noctua-desktop`.
 //!
 //! **Read before anything carries it, three times.** The catalog compiler
 //! reads every page it emits through `nc_markdown` and writes nothing while

@@ -169,7 +169,8 @@ backend services — everything `NOCTUA.md §1` describes. What is in it today:
   and the prompt line — drawn from it, and what the window asks sent as a command or a
   note: a control's command, and the prompt's text (`NOCTUA.md §12.1`, §12.3). Its binary
   is `noctua-desktop`, which answers `--probe`, asking with no daemon whether a system can
-  host the interface.
+  host the interface — as the window that ships: started by hand without the variables
+  the daemon starts a desktop with, the binary runs itself again with them.
 
 It is one repository on purpose (`NOCTUA.md §10.1`): those parts share the command
 catalog, the policy pack, the generated types and the journal format. `NOCTUA.md §10.2`
@@ -371,6 +372,7 @@ cargo xtask build --sheet     # the desktop's sheet, built by Tailwind from its 
 cargo xtask check     # THE gate. CI runs this, `cargo xtask dev` for the stack
                       #   it needs, the `cargo install` for cargo-deny, and
                       #   `cargo xtask build` twice in the determinism job
+cargo xtask check --bench     # the gate, then the desktop measured against its targets
 cargo xtask dev       # bring up PostgreSQL and the central log store
 cargo xtask dev --install     # install this checkout as its development channel
 cargo xtask dev --uninstall   # remove it, its profile kept
@@ -414,6 +416,225 @@ nix-shell -p pkg-config gtk3 webkitgtk_4_1 libsoup_3 xvfb nodejs pnpm \
 
 `cargo xtask dev --install` builds the desktop interface with the CLI and the daemon, so on
 Linux it runs where the same libraries are.
+
+**`cargo xtask check --bench` is the gate and then the benchmark** (`xtask/src/bench.rs`,
+`NOCTUA.md §12.10`), and CI's three gate jobs pass it. After the tests it builds
+`noctua-desktop` in the release profile — the one that ships, whose window the targets are
+for; measured, the development profile's misses the filter step's frame under `Xvfb`, at
+22 ms at the 95th percentile against the release profile's 12 — and runs
+`apps/desktop/tests/the_window_answers_in_time.rs` with `NC_DESKTOP_BENCH` naming
+`target/bench/` and `NC_DESKTOP_BENCH_BINARY` that binary: the window over a real daemon of <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+this checkout, a child of the suite's own binary told to serve a scratch install, on a
+display the test is handed — on Linux an `Xvfb` of its own, drawn by software, and the
+session's own on macOS and Windows — run with `--bench`, which says the first frame it draws
+after each show with the keyboard on the prompt line, so a key typed next reaches it, and
+takes the steps its standard input asks for, timing each in its page
+(`apps/desktop/src/bench.rs`). It takes **five cold starts**, each from no daemon and no
+window running, timed from the daemon's start to the window's first frame drawn once shown
+with the keyboard on the prompt line — the window started, and `leader.tap` sent, once the
+daemon answers, a command refused while its kernel does not run yet asked again at once —
+each from the state the one before kept: that daemon is stopped as `noctua stop` stops one,
+which keeps the interface's state before it ends, since a kill between two of the pumps that
+keep it restored a window shown with the keyboard on the prompt, the Leader then opening the
+leader menu and the sample answered by nothing, in four of ten runs measured; and the state
+each restores is read before the Leader is sent and held to have every window hidden, which
+a kill planted straight after a pump kept the window shown fails at the next cold start;
+**a hundred shows and a hundred reopenings**, the window hidden by `window.hide` and closed by
+`window.close` in turn, each from the `leader.tap` sent to that frame; **two hundred steps
+of each kind** — a letter typed into the prompt line where it filters nothing, one typed where
+it filters the command list, one typed where it filters the registries page, open in the
+workspace area, each a scenario of its own, and the keyboard moved between the prompt line
+and the modeline — each the page's own input, begun at least 50 ms after the one before, and timed
+from the input to its response drawn: the time to the response's being in the page, the
+window's own round trip for a filter step included, and the frame that draws it from that
+frame's start, but never the wait for the display's next refresh, which no work shortens;
+and **twenty reopenings after a crash**: from then on the window is the daemon's own, the
+suite's daemon told to start its desktop with `--bench` (`nc_daemon::run::serve_with`),
+whose first line is the process it is (`nc_desktop::bench::began`); each, hidden and having
+run `nc_daemon::desktop::RESTARTED_AFTER`, is killed through the door that holds a process
+to its record (`nc_platform::process::Verified`), and the one the daemon started at once in
+its place, once its witness says it is hidden — on macOS only once it was drawn out of
+sight and put away, its witness held until then (below) — is shown by `leader.tap`, timed
+to its frame as read off its standard error's file, read again each millisecond while the
+frame is
+waited for — and read from its start once it no longer begins with what was read of it,
+since the daemon makes that file anew for each window it starts, and ext4 gave the new
+one the number of the one before: a reader that knew the file by its number read nothing
+of the next window's, measured on the hosted Linux runner, and waited for its first line
+until it failed (`a_file_made_anew_where_one_was_read_is_read_from_its_start`).
+**Every window a suite starts is started as the daemon starts a desktop**: its webview's
+variables are the ones `nc_platform::webview_environment` names, which the daemon starts
+every desktop with and the window's suites start theirs with — but the probe's, which
+starts the binary without them as a person runs it by hand, and the binary started so runs
+itself again with them (`starts_again` in `apps/desktop/src/main.rs`), so the probe
+answers for the window that ships and fails where its windows were opened without them —
+on Linux `WebKitGTK`'s compositing mode off, without which a window kept hidden paid for
+its drawing at its first show where the GPU is drawn by software, measured as reopenings
+after a crash: about 350 ms here, under `Xvfb` with `LIBGL_ALWAYS_SOFTWARE=1` on four
+cores, at 366 to 369 ms at the median, a target missed, against 16 to 17 with it off; and
+about 540 to 610 ms on the hosted Linux runner, at 569 and 637 to 644 ms at the median
+against 31 to 32 with it off in the two runs that took both, its median with it on 385 to
+644 ms from one run there to the next; and 65 against 17 on this machine's GPU. It costs
+every page drawn by the CPU, and a 3D scene drawn flat (What is deliberately not claimed).
+**On macOS 14 and later a window's page is never slowed while its window is hidden**
+(`host::attributes`, `wry`'s background throttling off, which it sets nowhere else: an
+earlier macOS keeps `WKWebView`'s own scheduling of a hidden page), kept for a window
+hidden longer than any benchmark keeps one — the window kept ready, hidden until the
+Leader is pressed — which `wry`'s documentation of the setting says a webview may suspend
+until it is shown again; **and no effect of it is measured**: a probe on the hosted macOS
+runner took three runs of five cold starts with the hidden page slowed and three without,
+and the first frame once shown came about half a second late in two of fifteen each way
+— and one more, slowed, was drawn in time and heard by the window half a second later —
+the slowest of each run at 1.77 to 2.22 s slowed and at 1.56 to 2.25 s not; a hidden window's
+page runs at its full rate for it. **On macOS a window kept hidden is drawn once out of
+sight before its first show** (`nc_platform::webview::Unseen`, decided by `draws_unseen` in
+`apps/desktop/src/host.rs`): its webview's occlusion detection turned off
+(`nc_platform::webview::unoccluded`, `WebKit`'s own switch
+`_setWindowOcclusionDetectionEnabled:`, sent only once the view answers that it responds to
+it, so a `WebKit` without it keeps the window as it was), and the window, once its document
+loaded while the state wants it hidden, made unable to become the key window (`tao`'s own
+`set_focusable`), ordered in behind every other window with its alpha at nought, every click
+let through and out of Mission Control, `Exposé` and the window cycle, its page asked to say
+when it has drawn a frame there (`window.noctua.unseen`: every face it asked for settled,
+then two animation frames, `nc_desktop::page::DREW`), **`WebKit` asked at that word to paint
+the page whole again and say when that drawing was presented**
+(`nc_platform::webview::repaint`: `WebKit`'s own `WKPageForceRepaint`, found by `dlsym` and
+called on the page the view answers `_pageRefForTransitionToWKWebView` with, asked only once
+the view answers that it responds to it, so a `WebKit` without either puts the window away
+at the page's word, as before), then put away once it says so (`host::away_at_its_word`), at
+`OUT_OF_SIGHT_FOR` — two seconds — at the latest, or as a show comes — ordered out, its
+collection behaviour, its clicks, its alpha and whether it can become the key window given
+back as they were, which it reads back with whether it is the key or the main window as
+it is put away, and a run with `--bench` says where it is not (`bench unrestored`); and **it is
+said hidden and ready only once put away** (`host::asks_its_witness`): its witness waits
+for it. The messages and the call are `crates/nc-platform/src/macos.rs`'s, through the
+Objective-C runtime and the dynamic linker, the repaint's completion a plain C function, so
+no block is written. Measured by a probe on the hosted macOS runner, in one job, with every window
+drawn out of sight and with none in turn — **a window that asked for no face at once**,
+where the one that ships asks for every one, running the benchmark alone: a reopening after a crash, its window
+never shown before and its first drawing made at its first show, took 415 and 534 ms at the
+95th percentile and 78 and 101 at the median with the occlusion detection off alone, and 51
+and 52 ms at the 95th percentile, 35 and 37 at the median, drawn out of sight first, each of
+its forty shown while drawn out of sight still and taking 18 to 95 ms. **Put away at a fixed
+600 ms, the window that ships was said ready before it had drawn**: in the four CI runs of
+9bf24ef and 3ac3345, after the gate's suites, 38 of the 73 reopenings shown while it was
+drawn out of sight met its first frame 514 to 752 ms after that began, each show waiting
+for it, at 144 to 414 ms, and every one of the 7 shown once it had been put away took 35
+to 43 — which of the faces asked at once and the suites run before made the difference is
+not measured. **And put away at the page's word alone, it was said ready before it drew**:
+in the six CI runs of 81590e0, ab76cb9 and 016c42f, the first to judge that reopening, 50 of
+the 120 said that word 36 to 96 ms after the window was drawn out of sight, against 0.59 to
+1.48 s for the other 70, and 42 of those 50 shows waited for the first drawing, at 161 ms to
+1.34 s, which put the 95th percentile past its target in all six, at 371.6, 1017.8, 682.0,
+623.1, 441.1 and 1170.5 ms, and the median in one, at 276.9, and in the two runs of f19e4e6,
+at 319.0 and 554.6; each face waited for by its own load, in ab76cb9, and the page waited
+for until visible, in 016c42f, changed neither, and were undone. **A probe of the hosted
+runner found why**, in spindumps of the page's web process: on the runner's M1 machine,
+which has no GPU process, that process paints its layers itself and blocks its main thread
+once on its first accelerated flush, for 0.3 to 1.3 s, ending 0.86 to 1.73 s after the
+page's first contentful paint however soon the window was ordered in, and two animation frames
+with nothing new to paint flush nothing — so the word came before that flush was done, and
+the show's paint waited for it. A forced repaint paints every layer again, so its flush waits
+for that one, and `WebKit` runs its completion once the drawing after it was presented; on
+the runner's M2 Pro machine, where a GPU process does that work and no show waited, the
+probe asked for it as the window was drawn out of sight, not at the page's word as the
+window that ships does, and had its completion 15 to 588 ms after that, in some reopenings
+before the page's word. **Put away once that drawing was
+presented, the window held that reopening on the hosted macOS runner** in both runs of
+e363a44, at 65.1 and 67.6 ms at the 95th percentile and 50.2 and 48.6 at the median: in the
+19 of their 40 reopenings whose page said its word 43 to 81 ms after the window was drawn
+out of sight, `WebKit` said it repainted the page 0.51 to 1.42 s after that word, in the 21
+whose word came 0.68 to 1.51 s after it, 7 to 31 ms after it, and every show took 37 to 81
+ms. The benchmark's suite holds every
+window the daemon starts there to have been put away as it was, and each reopening after a
+crash's to have been drawn out of sight, its page to have said it drew a frame there,
+`WebKit` to have said it repainted the page and the window to have been put away, in that
+order and before the Leader was sent to it — and no window elsewhere to have said any of the
+four (`nc_desktop::bench::ready_when_tapped`, `DRAWS_OUT_OF_SIGHT`): a window said ready
+as its document loaded meets a Leader sent before its page drew still drawn out of sight, as
+38 of the 73 above did, and is put away by that show, after it; one whose page is never
+asked to say it drew is put away at its bound with no word; and one put away at its page's
+word alone says no repaint before it was put away. **Only a run on macOS can catch any of
+them**: on Linux no window is drawn out of sight, so each, planted in `host.rs`, changes
+nothing a run there does, and no lint, test or operator of `xtask/mutants.py` run there
+tells it apart — the operators hold the judgement's own clauses instead
+(`a_window_drawn_out_of_sight_is_ready_only_once_put_away_before_the_leader`), and
+`away_at_its_word`'s — and the hosted macOS runner's job holds the wiring, in plain `check`,
+which takes one reopening after a crash, and with `--bench`, which takes twenty. What it costs: `WebKit` counts a page
+visible whenever its window is ordered in and its view not hidden — its own `isViewVisible`
+asks occlusion only while the detection is on, and never the window's Space — so a shown
+window's page runs as one in view, its timers, its animation frames and the prompt's caret
+at their full rate, wherever that window is: covered, on another Space, under a locked
+screen or on a display that sleeps (What is deliberately not claimed). **Every face the design
+system's sheets name is asked for once, as the document is read**
+(`nc_desktop::page::SCRIPT`): the faces are not served (`NOCTUA.md §12.1`), each fails,
+and the engine lays the page out again at each failure — asked for one at a time as text
+first needed a face, `WebKitGTK` asked for 134 of the 153 as the registries page was
+drawn, and on the hosted Linux runner the first 35 or so of its filter steps took two to
+three times as long, the 95th percentile at 31 and 32 ms; asked for at once, every face
+failed within 15 ms of the document and the 95th percentile was 18 and 19 ms on the same
+machine. Each face stays declared as the design system's sheet declares it, so the page is
+drawn as before — a face's range of characters is what keeps a family the system has, such
+as its Noto Sans Arabic, which holds the digits and the space, from drawing the rest of a
+monospaced line; and once the faces are served this would fetch every one of them, so it is
+kept while they are not. **And a window
+asks its daemon again 25 ms after a watch refused because the kernel does not run yet**
+(`nc_desktop::client::again_once`), for a heartbeat at most, where it waited the heartbeat:
+a cold start whose window asked before the kernel ran was two seconds late, measured on the
+hosted Windows runner at 3.2 s, the kernel's state reaching the window at 2.9 s against the
+kernel's running at 1.2, and the slowest of five at 1.0 s once it asked again soon.
+**How many it takes is written once**, as `TAKEN` in `xtask/src/bench.rs`, which the suite
+is told by `NC_DESKTOP_BENCH_TAKES` and takes, and a scenario holding any other count is
+refused before a target is judged.
+Every sample is written to `target/bench/samples.tsv`, and every target's statistic, by <!-- allow-reference: names `target/bench/samples.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+nearest rank, to `target/bench/summary.tsv`, both made anew each run and in microseconds; <!-- allow-reference: names `target/bench/summary.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+each target is `NOCTUA.md §12.10`'s number as its table states it (`TARGETS`: every cold
+start within 2 s; a show, a reopening and a reopening after a crash within 100 ms at the
+median and 200 ms at the 95th percentile; each kind of step within 16 ms at the 95th), a
+sample nothing answered ranks as slower than any, and a target missed fails the gate as a failing test does. **Its own guard
+is a planted slowdown**: `a_planted_slowdown_fails_the_judgement` slows what this machine
+measured past each target by the least that crosses it and holds that target, and no
+other, missed; and a slowdown planted in the window itself — 150 ms before a show is
+applied, 20 ms before a draft is drawn — was measured missing the median of the shows and
+of the reopenings and the filter step's frame; and the registries page drawing every entry
+it found at each step, as it did before it listed thirty-two at a time
+(`nc_desktop::pages::LISTED_MAX`), was measured at 98 ms at the 95th percentile of its
+filter steps, past its frame. CI keeps `target/bench/` with each system's <!-- allow-reference: names `target/bench/`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+run, as `bench-linux`, `bench-macos` and `bench-windows`, once the gate passed — a step
+runs only after the one before it passed, so a failing run's numbers are in its log alone,
+**and a target missed has its scenario's samples said there**, every one in the order
+taken, twenty to a line (`bench::missed_samples`): which samples were slow, and when — the
+first cold start alone, or every reopening after a crash — tells a slow machine from a
+slow window, and the statistic and its spread do not. **And in every run, whatever the
+verdict, where each cold start's and each reopening after a crash's time went** is said
+there, a sample to a line (`bench::phases_said`), from `target/bench/phases.tsv`, which the <!-- allow-reference: names `target/bench/phases.tsv`, which `cargo xtask check --bench` writes and a tree that has not run it does not hold -->
+suite writes beside its samples: for a cold start, from the daemon's start, its answering,
+its store opened — its status no longer `starting`, asked while its kernel does not run yet
+— and its kernel running; for both, the window's own moments as it says them with `--bench`
+on the system's clock (`nc_desktop::bench::Moment`: its start, its webview made, its
+document loaded, its window drawn out of sight, its page's frame drawn there, `WebKit`'s
+repaint of that page presented and its window put away again, its show), the Leader's command sent and the first frame drawn — for a reopening after a crash, from the end of the
+window killed before it. The suite holds, in every run, that each window said each of its
+moments, in their order on its own clock.
+**Plain `check` runs the same suite** with one cold start, two shows, two reopenings,
+sixteen steps of each kind and one reopening after a crash, writing nothing and judging no time: it holds that every sample
+is taken, so the benchmark cannot rot between the runs that judge it — and, in every run, the
+page's own measure: a show by `window.show` with the keyboard put on the modeline is held to
+be said with the keyboard off the prompt, and every step answered to take no less than the
+frame the page says drew it, some frame of each kind a time, so a page that says every show
+is on the prompt, a step that leaves its frame out and one that is no time at all each fail
+the window's suite in plain `check`, as each was planted and measured failing.
+
+**On a runner GitHub hosts a target written as that runner's is said not applicable when
+it misses** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's named exception, *Not
+applicable is a property of the system, never of the machine*): CI judges what its runners
+hold, and every other target fails the gate there as anywhere. **So a change to the desktop
+(`apps/desktop`), the daemon's path to the interface — what starts, follows and answers a
+desktop — or the kernel's shell (`crates/nc-kernel/src/shell.rs`) runs `cargo xtask check
+--bench` on a real machine before its push**, where every target is judged and a miss fails
+the gate — which judges the table for that machine's system alone. This project runs it on
+Linux, so the rows written for macOS and Windows are judged by no gate at all until a Mac or
+a Windows machine runs it (What is deliberately not claimed).
 
 `cargo xtask dev --install` installs this checkout as its development channel, on every
 system and with or without the stack: it builds the CLI, the daemon, the desktop
@@ -523,14 +744,14 @@ fails a gate a minute or two later.
 | a command of the kernel's own | `catalog/commands.toml`, in a namespace the kernel keeps, and `crates/nc-kernel/src/builtin.rs` | a namespace the kernel keeps is a row of `RESERVED` in `crates/nc-kernel/src/registry.rs`, refused to every plugin from then on, and a row of the loop in `a_namespace_the_kernel_keeps_is_refused_before_anything_is_compiled` in `crates/nc-kernel/tests/activation.rs`; a `Builtin` variant, in its `ALL`, named as the catalog names the command, with its arm in `builtin` in `crates/nc-kernel/src/dispatch.rs` — `every_command_the_catalog_gives_the_kernel_is_one_it_runs_and_it_runs_no_other` holds the catalog, the registry and the handlers to each other both ways — and a test holding the arguments the handler reads to `Command::arguments`, both ways; one that changes state outside every unit is noted as having left the machine before it runs, so an undo stops at the step that ran it, and changes nothing until its dispatch's entry has landed — `limits.prune` is rehearsed as a dry run, then journaled as allowed by `pruned_once_journaled` in `crates/nc-kernel/src/dispatch.rs`, and only then deletes, and an agent's change is rehearsed by the directory, then journaled as allowed with what it makes by `changed_once_journaled`, and only then made — since nothing a journal refuses afterwards could put it back. One that changes state only through the command it dispatches — `surfaces.activate` — is named in `dispatches_what_it_shows` in `crates/nc-kernel/src/ui.rs`, so it opens no unit and leaves no note of having left the machine, and in `AS_WHAT_IT_RUNS` in `crates/nc-catalog-compiler/src/docs.rs` and its mirror in `xtask/tests/the_pages_reach_the_catalog.rs`, so `docs/commands.md` says undo takes back what it runs |
 | a feature of the platform | `policy/world.json`, `policy/packs/<profile>/features.cedar` with its cases in `policy/packs/<profile>/tests/features.toml`, and the command's `resource_selector = "feature:<id>"` | the `Feature` sits in the world under its realm — two rows of `THE_WORLD` in `xtask/src/policy.rs` — and its permit names it by its id and its verb (`resource == Feature::"<id>"`), with a case for each constraint: another verb (`the_action_is_the_boundary`), another kind of principal (`the_principal_is_the_boundary`) and another feature, which moves the lists the *policy* row names. No static gate holds a selector's feature to the world, so the kernel's suite dispatches the command and reads its entity back from the journal; and a development install keeps the world it was installed with until `cargo xtask dev --install` copies it in again |
 | an agent permit | `policy/packs/<profile>/features.cedar` — `principal is Agent`, one verb, `resource == Feature::"<id>"` — beside the person's permit on the same feature, with its cases in `policy/packs/<profile>/tests/features.toml` | it is half of what an agent is answered: the decision point asks the same request again as the agent's operator, so the person's permit on the feature is the other half, and an agent reaches the feature only once its person grants it that feature with `agents.grant` — a grant may name any feature of the realm, and one no agent permit names allows nothing. Its cases ask as an agent marked `via_agent`, one link from its person: its kind of principal is refused with a `Device` so marked (`the_principal_is_the_boundary`), since a person is let in by the person's permit and an unmarked agent is refused by the core; the other half is a case asked as the person so marked; and an outsider's agent pins Cedar's answer over the whole world, which moves the lists the *policy* row names. A feature whose commands change who may act for a person takes none: the person's permits on `agents` and `mcp` ask `principal is User`, and the `agents.*` that change and a setting's set run at the top of a call tree only (`only_at_the_top` in `crates/nc-kernel/src/registry.rs`), refused nested with `[NC-KERN-0025]` |
-| a setting | `catalog/commands.toml` — `settings.<setting>.read` and `settings.<setting>.set`, commands of the kernel's own in category `noctua.settings`, the read answering the one object the set takes whole — both locales, `crates/nc-kernel/src/settings.rs`, and the setting's feature (*a feature of the platform*, above) | the set's one effect is the kernel's own entry in the channel's local store, staged in the set's unit, so it is named in `writes_only_its_entry` in `crates/nc-kernel/src/settings.rs` — by the command, never by its namespace — or `leaves_the_machine` in `crates/nc-kernel/src/history.rs` notes it as having left the machine and every undo stops at it — and in `TAKEN_BACK_WHOLE` in `crates/nc-catalog-compiler/src/docs.rs` and its mirror in `xtask/tests/the_pages_reach_the_catalog.rs`, so `docs/commands.md` says undo takes its step back, as `of_the_kernels_own_changes_undo_takes_back_undo_redo_and_the_switch_alone` in `crates/nc-kernel/src/history.rs` holds the kernel to; **the set runs at the top of a call tree only** — `only_at_the_top` in `crates/nc-kernel/src/registry.rs` reads it from the namespace and from its being a change or decided as one, so a set declared no change but decided under `Write` is kept there too, and the decision point refuses it nested with `[NC-KERN-0025]` — so its row in `apps/daemon/tests/every_command_from_the_cli.rs` goes after `kernel.undo` and `kernel.redo`, which still step through the write before them; an entry holding anything but the texts the module writes is refused as a row the kernel did not write, never read as the default; and what the setting holds is a field of `nc_kernel::Settings`, read by `Kernel::settings`. A value that lets something act for the person — MCP's on — is named in `switches_mcp_on` and `puts_mcp_on` in `crates/nc-kernel/src/settings.rs`, so the decision point holds its set, and an undo or a redo that would put it back, for the person's confirmation in the Noctua window under codes of its own (`NOCTUA.md §12.15`); a value that does not, never waits. A setting is never a permission (`NOCTUA.md §14.3`): what a principal may do stays a grant's. **A setting whose value is the channel's `<config>/keybindings.json`** — the four shortcut settings — is a variant of `Which` in the same module, in its `ALL`, with its two names and its one field, a variant of `Shortcut` it is asked as and of `nc_channel::keys::Change` the daemon's keeper hands the judge (`Keybindings` in `apps/daemon/src/environment.rs`): its read answers the keys in force and its set is `written_once_journaled` in `crates/nc-kernel/src/dispatch.rs` — judged by the keeper, journaled as allowed, and only then written — never named in `writes_only_its_entry`, so it is a step that left the machine and every undo stops at it; it is decided on `feature:interface`, its schema's bounds are held to the vocabulary by `every_bound_the_shortcut_schemas_declare_is_held_to_its_source`, a refusal of a choice is one of the codes under *A shortcut setting refused* in `catalog/errors.toml`, and its rows join `FITTING`, `ROWS` and `SHORTCUTS` in `crates/nc-kernel/tests/the_decision_point.rs`. **A setting of how the interface is shown** — the footer's visibility, the language, the appearance — is neither: its value is a part of the interface's state (`crates/nc-kernel/src/shell.rs`), a variant of `Setting` there, in its `ALL`, with its one field, its closed list of words in `words` — the first its default — a field of `Chosen`, and its two commands variants of `Verb`, so everything *a part of the interface's state* joins applies; the commands are declared `reversibility = "read"` on `feature:interface`, the set `Write` and the read `Read`, the set's schema listing the words in `words`' order, which `each_setting_of_the_interface_is_one_word_of_its_own_list` holds both ways; the set is a row of the top-only list in `only_a_setting_or_an_agent_change_of_the_kernels_own_runs_at_the_top_alone`, and its nested refusal a case of `a_plugin_sets_no_setting_of_the_interface_from_inside_a_command`; and the desktop reads it as a field of `Settings` in `apps/desktop/src/mirror.rs`, each word a row of that type's `WORDS` |
+| a setting | `catalog/commands.toml` — `settings.<setting>.read` and `settings.<setting>.set`, commands of the kernel's own in category `noctua.settings`, the read answering the one object the set takes whole — both locales, `crates/nc-kernel/src/settings.rs`, and the setting's feature (*a feature of the platform*, above) | the set's one effect is the kernel's own entry in the channel's local store, staged in the set's unit, so it is named in `writes_only_its_entry` in `crates/nc-kernel/src/settings.rs` — by the command, never by its namespace — or `leaves_the_machine` in `crates/nc-kernel/src/history.rs` notes it as having left the machine and every undo stops at it — and in `TAKEN_BACK_WHOLE` in `crates/nc-catalog-compiler/src/docs.rs` and its mirror in `xtask/tests/the_pages_reach_the_catalog.rs`, so `docs/commands.md` says undo takes its step back, as `of_the_kernels_own_changes_undo_takes_back_undo_redo_and_the_switch_alone` in `crates/nc-kernel/src/history.rs` holds the kernel to; **the set runs at the top of a call tree only** — `only_at_the_top` in `crates/nc-kernel/src/registry.rs` reads it from the namespace and from its being a change or decided as one, so a set declared no change but decided under `Write` is kept there too, and the decision point refuses it nested with `[NC-KERN-0025]` — so its row in `apps/daemon/tests/every_command_from_the_cli.rs` goes after `kernel.undo` and `kernel.redo`, which still step through the write before them; an entry holding anything but the texts the module writes is refused as a row the kernel did not write, never read as the default; and what the setting holds is a field of `nc_kernel::Settings`, read by `Kernel::settings`. A value that lets something act for the person — MCP's on — is named in `switches_mcp_on` and `puts_mcp_on` in `crates/nc-kernel/src/settings.rs`, so the decision point holds its set, and an undo or a redo that would put it back, for the person's confirmation in the Noctua window under codes of its own (`NOCTUA.md §12.15`); a value that does not, never waits. A setting is never a permission (`NOCTUA.md §14.3`): what a principal may do stays a grant's. **A setting whose value is the channel's `<config>/keybindings.json`** — the four shortcut settings — is a variant of `Which` in the same module, in its `ALL`, with its two names and its one field, a variant of `Shortcut` it is asked as and of `nc_channel::keys::Change` the daemon's keeper hands the judge (`Keybindings` in `apps/daemon/src/environment.rs`): its read answers the keys in force and its set is `written_once_journaled` in `crates/nc-kernel/src/dispatch.rs` — judged by the keeper, journaled as allowed, and only then written — never named in `writes_only_its_entry`, so it is a step that left the machine and every undo stops at it; it is decided on `feature:interface`, its schema's bounds are held to the vocabulary by `every_bound_the_shortcut_schemas_declare_is_held_to_its_source`, a refusal of a choice is one of the codes under *A shortcut setting refused* in `catalog/errors.toml`, and its rows join `FITTING`, `ROWS` and `SHORTCUTS` in `crates/nc-kernel/tests/the_decision_point.rs`. **A setting of how the interface is shown** — the footer's visibility, the language, the appearance — is neither: its value is a part of the interface's state (`crates/nc-kernel/src/shell.rs`), a variant of `Setting` there, in its `ALL`, with its one field, its closed list of words in `words` — the first its default — a field of `Chosen`, and its two commands variants of `Verb`, so everything *a part of the interface's state* joins applies; the commands are declared `reversibility = "read"` on `feature:interface`, the set `Write` and the read `Read`, the set's schema listing the words in `words`' order, which `each_setting_of_the_interface_is_one_word_of_its_own_list` holds both ways; the set is a row of the top-only list in `only_a_setting_or_an_agent_change_of_the_kernels_own_runs_at_the_top_alone`, and its nested refusal a case of `a_plugin_sets_no_setting_of_the_interface_from_inside_a_command`; and the desktop reads it as a field of `Settings` in `apps/desktop/src/mirror.rs`, each word a row of that type's `WORDS`. **Every setting's page is drawn with no code of its own** (`apps/desktop/src/pages.rs`): the settings list is every pair the registry holds, under the categories its set carries, and a setting's page is its set's schema over what its read answered (`fields`) — a closed set of words a choice, a yes or a no the design system's `Switch`, named in a row by the row's command, a property `CAPTURED` names the design system's `KeyCapture`, the one `MODIFIER` names a choice of the grammar's modifiers, a list of objects a row for each — so a property of another shape is drawn as the text it holds until a shape is given it there, and a word whose label is no locale's tag is the interface's own text where `WORDS` there names one (a text of `catalog/interface.toml`) and the word otherwise |
 | an interface text | `catalog/interface.toml` — a `[[text]]` with its `id`, its `text`, its `params` and where it is `shown` — and `"interface.<id>"` in both locale files | the id is two or more lower-case words joined by dots, which becomes the handle `nc_catalog::interface::Text::<Id>`, and the key is `interface.` and the id, nothing else (`interface-text-name`, `interface-text-key`); `shown` says in one English sentence where the interface shows it (`interface-text-unplaced`); a sentence is one key, so a count that reads differently for one and for many is two texts, and its placeholders are exactly `params`; the entry claims its key, so a sentence under `interface.` that no entry names is `unreferenced-key`. `docs/interface.md` publishes every text in both locales. **The desktop says a text only by its handle** (`apps/desktop/src/text.rs`: `said`, and `said_with` for one that takes parameters), never by a text written where it is drawn; a control is still named by its command's display name and a refusal by its code's message, which are their own registries'. Two ids of which one, with a backtick after it, sorts before the other with a hyphen after the same letters are listed on the page in an order its test refuses (`every_page_lists_its_entries_in_order`): name the second so that it does not open with the first |
 | a construct of the Markdown this tree reads | `crates/nc-markdown/src/lib.rs` — the block or the inline, its reading and the `Rule` each way of writing it wrongly is refused by, in `Rule::ALL` with its word and its sentence — and `crates/nc-markdown/tests/markdown-corpus.tsv` | a row of the corpus in the same edit for what is read, and one for each refusal: `every_rule_has_a_row_that_refuses_by_it` fails a rule with no row, and a row is written as the suite prints a tree, compared as text. **The subset is closed on purpose**: whatever is outside it is refused where it is read, never passed through as text, so a construct is added only with what the interface draws it as, and a link's target stays one of `Target`'s three forms — `https` the only scheme. A link in a row whose target ends in `.md` and names no file of this repository is refused by the reference gate, which reads the corpus as it reads every text file: give the target an anchor, or name a file that exists. A clause is an operator in `xtask/mutants.py`, under `markdown`, which the crate's own command kills. The catalog compiler reads every wiki text written in Markdown and every page it emits through this crate (`markdown-outside-the-subset`, naming the file and the line), so a construct taken out fails `cargo xtask build` on the first page that used it |
-| a page an install carries | a row of `PAGES` in `crates/nc-pages/src/lib.rs`, in the order of the names, with whether the help pages list it | nothing for a page the catalog compiler emits but the row: `the_pages_are_the_generated_pages_on_disk_and_the_changelog` fails until `PAGES` is every generated page under `docs/` and the changelog, each embedded as the file holds it, and `each_list_holds_the_pages_its_section_names` holds the help list written out. A page is never written here: it is generated (*a page about what the catalog cannot see*, below), and what a person reads in their own language is the registries' texts, not a page's prose, which is English with a column for each locale (`NOCTUA.md §12.16`) |
+| a page an install carries | a row of `PAGES` in `crates/nc-pages/src/lib.rs`, in the order of the names, with whether the help pages list it | nothing for a page the catalog compiler emits but the row: `the_pages_are_the_generated_pages_on_disk_and_the_changelog` fails until `PAGES` is every generated page under `docs/` and the changelog, each embedded as the file holds it, and `each_list_holds_the_pages_its_section_names` holds the help list written out. The desktop links the crate and is what carries the pages into an install: its help list holds every page whose row says help, and its dev list every page whose row says dev, as `docs/<name>` (`apps/desktop/src/pages.rs`), each drawn from the one reader's tree, and its registries page every entry such a page writes in one of the two shapes the catalog compiler writes an entry in (`pages::entries_of`) — so a generator that writes an entry in another shape is a change to that function too, which `every_entry_of_every_registry_is_listed_from_its_page` fails until it is. A page is never written here: it is generated (*a page about what the catalog cannot see*, below), and what a person reads in their own language is the registries' texts, not a page's prose, which is English with a column for each locale (`NOCTUA.md §12.16`) |
 | a part of the interface's state, or a command that changes it | `crates/nc-kernel/src/shell.rs` — a field of `State`, its writing in `to_value`, its strict reading in `from_value` and its rules in `holds` — and, for a command, a `Verb` with its arm in `Change::made`, `catalog/commands.toml` on `feature:interface` as a read, both locales | a field written and not read back strictly, or read and not held by `holds`, is a saved state trusted or set aside wrongly: `varied` in the module's tests gives the field a value the first run's state does not hold, which `what_is_kept_is_read_back_as_itself` names without `..` and reads back, and a rule it is held to is a row of `State::rules` of its own, asked inside no other, with an edit in `rule_breakers` that breaks it and no other rule — the test refuses a rule no edit breaks alone — and a shape that changes what a saved state means is a new `SHAPE`, which sets every older one aside. A command is a variant of `Verb` in its `ALL`, named as the catalog names it, with what it reads in `reads`, which `the_declared_commands_of_the_interface_are_the_ones_this_module_implements` holds to `Command::arguments` both ways; its namespace, if new, a row of `RESERVED` in `crates/nc-kernel/src/registry.rs` and of the loop in `a_namespace_the_kernel_keeps_is_refused_before_anything_is_compiled`; a row of `FITTING` in `crates/nc-kernel/tests/the_decision_point.rs` and of `ROWS` in `apps/daemon/tests/every_command_from_the_cli.rs`; and a bound in its schema held equal to its `[kernel]` limit in `every_bound_the_schemas_declare_is_the_catalogs`. Never `mutating`: a change of what a window shows is no step (`NOCTUA.md §12.1`). A command whose change moves at the rate a window draws may also be a fact a note says (`nc_kernel::Kernel::note`): a row of `FACTS` in the same module, the fact's name beside the command, whose arguments the fact is — held to that command's schema and decided as it is — and a row of `a_note_says_the_facts_of_the_interfaces_rate_and_nothing_else` — a fact an interface's window says by itself, as a size or a place its system gave it, said only within its command's bounds, since one refused takes the note's other facts back with it. **And the desktop's reader of it**: a field the state gains is read by `Shell::read` in `apps/desktop/src/mirror.rs`, which refuses a state holding a field it does not read — the window then keeps drawing the state it held — and `every_field_is_read_as_itself` there gives it a value; a part the daemon answers a watch with beside the state (`Watched::state` in `apps/daemon/src/server.rs`) is read by `watched_shell` there, which refuses one it does not read, and `a_watch_is_answered_with_the_state_beside_the_environment_and_the_leader` gives it a value beside every other part; **and a part whose value the window uses has a reader of its own beside `watched_shell`, and a test of its own that gives it values and refuses its other shapes** — the count of the writes of the keybinding configuration, `keys`, by `watched_keys` (`a_watchs_count_of_the_keys_written_is_read_as_the_daemon_writes_it`), and the window reads the keys in force again when it is another number (`reads_the_keys_again` in `apps/desktop/src/host.rs`); the serials of the calls held for the person, `confirmations`, by `held_in` (`the_calls_held_are_the_serials_a_watch_lists`); and how many times what the surfaces show moved, `surfaces`, by `surfaces_in` (`what_the_surfaces_show_is_counted_beside_the_state`); a fact a note says is a variant of `Fact` there too; and what the state holds of a seat other than the system's own is drawn by `apps/desktop/src/seat.rs`, written onto the page as the design system's seat attributes, never by a class or a rule written here |
-| a read the dev pages show of this machine | `catalog/commands.toml` — a command of `dev.`, a read, both locales — and its handler in `crates/nc-kernel/src/dev.rs` | everything *a command of the kernel's own* joins, and: a row of `DECLARED` beside the module's tests, with the arguments it reads and what it is decided on — `feature:interface` for what counts, names and versions say, the realm for a record that says who did what — **never a feature of its own while one more would take `agents.list` past a frame** (`the_widest_list_of_agents_fits_one_frame` in `crates/nc-kernel/src/agents.rs`: an agent may be granted every feature the shipped world holds); a row of `FITTING` in `crates/nc-kernel/tests/the_decision_point.rs` and in `apps/daemon/tests/agent_sessions.rs`, of `ROWS` in `apps/daemon/tests/every_command_from_the_cli.rs`, and of `DEV_FOR_EVERYONE` or `DEV_RECORDS` beside the decision point's cases, which dispatch each as a guardian, an adult, a child, a frozen account, a device and an agent. An answer whose rows can grow is paged: `from` and `max` read by `page`, `max`'s maximum `[kernel] dev_page_max` — `every_bound_the_paged_schemas_declare_is_the_catalogs` holds the schema to it — its rows cut by `fitting` and `next` said. A count against a limit is a field of `Used` and a row of `counts`, named `<table>.<limit>` as `catalog/limits.toml` writes it, which a test holds to the registry; a table is answered from `nc_catalog::TABLES` alone, counted by `nc_prune::sqlite::Sqlite::rows`, never by the pruner's own count, which refuses a table a trigger protects. What the daemon holds and the kernel does not is a method of `nc_kernel::Hosting`, answered by `Host` in `apps/daemon/src/environment.rs` from the server. **A line of the log reaches an answer only through the sink** (`LogSink::kept`), which is the type wall's: nothing here formats one |
+| a read the dev pages show of this machine | `catalog/commands.toml` — a command of `dev.`, a read, both locales — and its handler in `crates/nc-kernel/src/dev.rs` | everything *a command of the kernel's own* joins, and: a row of `DECLARED` beside the module's tests, with the arguments it reads and what it is decided on — `feature:interface` for what counts, names and versions say, the realm for a record that says who did what — **never a feature of its own while one more would take `agents.list` past a frame** (`the_widest_list_of_agents_fits_one_frame` in `crates/nc-kernel/src/agents.rs`: an agent may be granted every feature the shipped world holds); a row of `FITTING` in `crates/nc-kernel/tests/the_decision_point.rs` and in `apps/daemon/tests/agent_sessions.rs`, of `ROWS` in `apps/daemon/tests/every_command_from_the_cli.rs`, and of `DEV_FOR_EVERYONE` or `DEV_RECORDS` beside the decision point's cases, which dispatch each as a guardian, an adult, a child, a frozen account, a device and an agent. An answer whose rows can grow is paged: `from` and `max` read by `page`, `max`'s maximum `[kernel] dev_page_max` — `every_bound_the_paged_schemas_declare_is_the_catalogs` holds the schema to it — its rows cut by `fitting` and `next` said. A count against a limit is a field of `Used` and a row of `counts`, named `<table>.<limit>` as `catalog/limits.toml` writes it, which a test holds to the registry; a table is answered from `nc_catalog::TABLES` alone, counted by `nc_prune::sqlite::Sqlite::rows`, never by the pruner's own count, which refuses a table a trigger protects. What the daemon holds and the kernel does not is a method of `nc_kernel::Hosting`, answered by `Host` in `apps/daemon/src/environment.rs` from the server. **A line of the log reaches an answer only through the sink** (`LogSink::kept`), which is the type wall's: nothing here formats one. **The desktop needs nothing for it**: its dev list holds every `dev.<topic>.read` the registry holds, then the registries page, and a dev page draws the answer as its fields and its lists of objects as tables (`apps/desktop/src/pages.rs`) — paged by `page.into` and `page.back` where the schema takes `from`, and followed every `FOLLOWS_EVERY` from `next` where the read is a row of `FOLLOWED` |
 | a class of the desktop's markup | `class: "…"` in `rsx!` under `apps/desktop/src`, then `cargo xtask build --sheet` | written as a string literal right after `class:` — one written any other way is refused, since the sheet could not be built for it — as lower-case words joined by `-`, with variants before a `:` and a fraction of two whole numbers after a utility that takes one, a size or a place (`FRACTIONAL`), in no other shape (`judged` in `xtask/src/tailwind.rs`): no arbitrary value, colour written out, custom property, opacity modifier — a palette step's colour, whose name ends in a number, and a share after it among them — or important flag, and a sheet that mixes a colour (`color-mix(`) is refused whatever wrote it (`what_it_lacks`). A size a utility takes as a bare value — `border-8`, `w-px`, `h-screen` — is Tailwind's own length and held by nothing here. A utility Tailwind knows only from its own theme — its palette, its type sizes, a number between two steps of the spacing scale — emits nothing here, where only the design system's bridge is imported, and is refused as a class with no rule: a spacing, radius or type utility is a token the bridge maps by name (`gap-4`, `m-0`, `h-shell-line`, `text-body`), Tailwind's own multiplier taken out, so `gap-5` is no class; a token the design system does not map for Tailwind is a gap of the design system's, never a mapping written here. **The utilities are in no cascade layer**, as the design system's sheets are not, and are linked after them, so a utility on a design system's root composes it — `shrink` on a footer line gives way where the design system's rule says `flex: none` — and only one of the same specificity or less; a utility on one of its roots is a decision about that component's layout, made only where the window needs it. `check` builds the sheet again and refuses `apps/desktop/src/sheet.rs` where it differs |
-| a control of the desktop's footer or of its drawer's controls rail, or a word its document says | a control of the footer: a variant of `Action` in `apps/desktop/src/footer.rs`, in its `ALL`, with its command in `command`, and the control drawn in `TheFooter` with `action:` set to that command; a control of the drawer's rail: a variant of `Control` in `apps/desktop/src/drawer.rs`, in its `ALL`, its command's name in `word`, what it runs in `run`, and the control drawn in `ControlsRail`; a word: a variant of `Said` in `apps/desktop/src/host.rs`, read by `said`, said by `SCRIPT` in `apps/desktop/src/page.rs` | **a control of the footer or of the rail runs a command, and only a command**: its `data-nd-action` is the command's name, which the page says back as `action <command>` and `said` reads through `Action::of` and `Control::of`, and — for the one control that is neither, the alert line's — through `over::offer_of`, which reads the two words an offer is found by (`restore`, `start`), no command's name, as `Said::Offer`: the window then starts the install's own CLI with `start` where the line drawn offers that word (`Running::offered`, `nc_ipc::alert::Run::offered`), and dispatches nothing — while the prompt's send control, the design system's own, writes none: a press of it is the prompt's send, which `prompt.js` says as `nd-prompt-send` for Enter and that control alike and the page says as `send` (`Said::Send`), so it does what Enter does; so a word the page makes up is read as nothing — and a control of a plugin's surface writes there what it is found by instead, its surface and its node's pointer (`surface::hook`), which no command is spelled as, so `said` never reads it as the command its node names (`every_control_is_found_by_its_node_and_never_by_its_command`): **a press of one is `surfaces.activate`, and only that** — the page says `activate`, the hook and the text of each field of its surface (`Said::Activate`, read back by `surface::hook_of`), and the window asks the kernel to activate that node of a surface it drew with the inputs the node binds (`surface::activation`, `a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs`), the kernel reading what the node runs from the tree it kept; a footer's action takes no argument (`every_action_is_a_command_without_arguments`), and a rail's control takes only what `run` gives it from the state the window holds — a constant, or a place the state names — never anything the page says (`every_control_and_tab_runs_its_command`); one that needs a value a person chooses is a command list's, not a control's; it is named by its command's display name in the window's locale (`title_of`) — the send control and the alert line's control by the interface's own texts (`crate::text`) — never a text written here. A word is one of a closed set, each written one way, and `only_the_closed_set_is_read_from_the_webview` names it beside the shapes refused; a word whose text is free — a draft — is the whole of the message after its word and one space, held to its command's bound before it is said. What the page says is evidence only of what the person could do from the CLI, with one word excepted, and no word carries a page's own markup back. **The one word that confirms is `answer <serial> confirm|decline`** (`Said::Answer`), which no command, binding, list, control or surface makes the page say: the page says it only for a press its engine marked a person's (`isTrusted`), begun inside the question by a key or a pointer going down — no key held down — once the question had stood for the catalog's `[daemon] interface_answer_after_ms`, which the region writes for it (`data-noctua-answer-after`), on the question's own confirm or decline control or its cancel, when the design system's dialog then closed with that answer (`SCRIPT`, and `--probe`'s `Exercised::unanswered`, which presses, keys, cancels, submits and closes a question by script in the system's webview and holds that nothing is answered); and the window takes it only through `over::answered` — for the call it asks about, attached, once, and a question that has stood in the window shown for that bound (`over::ANSWER_AFTER`, `over::stood`), counted again for each question — and sends it as `Ask::Settle`, a confirm or a decline on its attached connection, which is no command (`an_answer_to_a_held_call_is_no_command`). Every other word confirms nothing — what the system's own pointer is over is said as that seat's hover, a target of `shell.hover`'s shape, and what the page says it shows (`seen`) is of a closed shape, runs nothing and is printed for a test's install alone — and the window acts on what a word names only as one of eight things it reads it through — the six that run a command, the offer and the answer above: a control's `Action` or `Control`, a key of the vocabulary by its `KeyboardEvent.code` run by the binding in force (`keys::key_of`), the leader menu's entry a binding in force names (`Keymap::is_entry`) or the `w` list's action (`drawer::ACTIONS`), an option of the prompt's list the window itself offers — a registered command, or a parameter or a value its schema gives (`host::picked`) — and a tab of the drawer or an entry of the sidebar naming a page the drawer or the window's workspace area holds (`drawer::tab`, `sidebar::chosen`), and a control of a plugin's surface the window drew, by the hook it is found by (`surface::hook_of`), run as `surfaces.activate` naming that node and the inputs it binds and never what it runs (`surface::activation`, `a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs`); the alert line's offer (`over::offer_of`), which starts the install's CLI; and the answer to the question asked (`over::answered`), which is sent as a confirm or a decline — each held by a test of `apps/desktop/src/host.rs`, `drawer.rs`, `sidebar.rs`, `surface.rs` or `over.rs` beside the shapes refused |
+| a control of the desktop's footer or of its drawer's controls rail, or a word its document says | a control of the footer: a variant of `Action` in `apps/desktop/src/footer.rs`, in its `ALL`, with its command in `command`, and the control drawn in `TheFooter` with `action:` set to that command; a control of the drawer's rail: a variant of `Control` in `apps/desktop/src/drawer.rs`, in its `ALL`, its command's name in `word`, what it runs in `run`, and the control drawn in `ControlsRail`; a word: a variant of `Said` in `apps/desktop/src/host.rs`, read by `said`, said by `SCRIPT` in `apps/desktop/src/page.rs` | **a control of the footer or of the rail runs a command, and only a command**: its `data-nd-action` is the command's name, which the page says back as `action <command>` and `said` reads through `Action::of` and `Control::of`, and — for the one control that is neither, the alert line's — through `over::offer_of`, which reads the two words an offer is found by (`restore`, `start`), no command's name, as `Said::Offer`: the window then starts the install's own CLI with `start` where the line drawn offers that word (`Running::offered`, `nc_ipc::alert::Run::offered`), and dispatches nothing — while the prompt's send control, the design system's own, writes none: a press of it is the prompt's send, which `prompt.js` says as `nd-prompt-send` for Enter and that control alike and the page says as `send` (`Said::Send`), so it does what Enter does; so a word the page makes up is read as nothing — and a control of a plugin's surface writes there what it is found by instead, its surface and its node's pointer (`surface::hook`), which no command is spelled as, so `said` never reads it as the command its node names (`every_control_is_found_by_its_node_and_never_by_its_command`): **a press of one is `surfaces.activate`, and only that** — the page says `activate`, the hook and the text of each field of its surface (`Said::Activate`, read back by `surface::hook_of`), and the window asks the kernel to activate that node of a surface it drew with the inputs the node binds (`surface::activation`, `a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs`), the kernel reading what the node runs from the tree it kept; a footer's action takes no argument (`every_action_is_a_command_without_arguments`), and a rail's control takes only what `run` gives it from the state the window holds — a constant, or a place the state names — never anything the page says (`every_control_and_tab_runs_its_command`); one that needs a value a person chooses is a command list's, not a control's; it is named by its command's display name in the window's locale (`title_of`) — the send control and the alert line's control by the interface's own texts (`crate::text`) — never a text written here. A word is one of a closed set, each written one way, and `only_the_closed_set_is_read_from_the_webview` names it beside the shapes refused; a word whose text is free — a draft — is the whole of the message after its word and one space, held to its command's bound before it is said. What the page says is evidence only of what the person could do from the CLI, with one word excepted, and no word carries a page's own markup back. **The one word that confirms is `answer <serial> confirm|decline`** (`Said::Answer`), which no command, binding, list, control or surface makes the page say: the page says it only for a press its engine marked a person's (`isTrusted`), begun inside the question by a key or a pointer going down — no key held down — once the question had stood for the catalog's `[daemon] interface_answer_after_ms`, which the region writes for it (`data-noctua-answer-after`), on the question's own confirm or decline control or its cancel, when the design system's dialog then closed with that answer (`SCRIPT`, and `--probe`'s `Exercised::unanswered`, which presses, keys, cancels, submits and closes a question by script in the system's webview and holds that nothing is answered); and the window takes it only through `over::answered` — for the call it asks about, attached, once, and a question that has stood in the window shown for that bound (`over::ANSWER_AFTER`, `over::stood`), counted again for each question — and sends it as `Ask::Settle`, a confirm or a decline on its attached connection, which is no command (`an_answer_to_a_held_call_is_no_command`). Every other word confirms nothing — what the system's own pointer is over is said as that seat's hover, a target of `shell.hover`'s shape, and what the page says it shows (`seen`) is of a closed shape, runs nothing and is printed for a test's install alone — and the window acts on what a word names only as one of nine things it reads it through — the seven that run a command, the offer and the answer above: a control's `Action` or `Control`, a key of the vocabulary by its `KeyboardEvent.code` run by the binding in force (`keys::key_of`), the leader menu's entry a binding in force names (`Keymap::is_entry`) or the `w` list's action (`drawer::ACTIONS`), an option of the prompt's list the window itself offers — a registered command, or a parameter or a value its schema gives (`host::picked`) — and a tab of the drawer or an entry of the sidebar naming a page the drawer or the window's workspace area holds (`drawer::tab`, `sidebar::chosen`), and a control of a plugin's surface the window drew, by the hook it is found by (`surface::hook_of`), run as `surfaces.activate` naming that node and the inputs it binds and never what it runs (`surface::activation`, `a_press_is_the_node_and_the_inputs_it_binds_and_never_what_it_runs`), and a word of a settings, a help or a dev page the window drew — an entry of one of its lists, one of its controls by its `page:` action, a chord one of its key captures recorded (`pages::listed`, `pages::pressed_of`, `pages::captured_of`, read by `host::page_option` and `host::captured`) — run only as `pages::runs` finds it on the page as drawn where it was said, over what that page's read answered (`a_word_of_a_page_is_read_in_one_shape`, `a_press_on_a_setting_runs_its_set_with_that_one_change`); the alert line's offer (`over::offer_of`), which starts the install's CLI; and the answer to the question asked (`over::answered`), which is sent as a confirm or a decline — each held by a test of `apps/desktop/src/host.rs`, `drawer.rs`, `sidebar.rs`, `surface.rs` or `over.rs` beside the shapes refused |
 | a bullet of `NOCTUA.md §12` the desktop answers to | a row of `BULLETS` in the tests of `apps/desktop/src/footer.rs`, by its section and the first 32 characters of its text with its emphasis taken out | **every bullet is a row and every row a bullet**: `every_bullet_of_the_interfaces_sections_is_held` reads every section Stage 16 builds (`SECTIONS` there: all of §12 but §12.12, §12.13, §12.20 and §12.21) from `NOCTUA.md` wherever the workspace is above this repository and refuses a bullet with no row, a row with no bullet and the two in another order, so a bullet written or rewritten there is a row moved here in the same change. A row is held by a test of this crate, which the table also runs — by one of them but for a part arriving later, which the row names — by a test elsewhere in this repository, or by a suite of this crate's that starts a process, named by its file and its name, which the table holds that file to declaring under `#[test]` or `#[tokio::test]` — by the design system's own suite, saying what of the primitive's — not yet, saying what builds it — or by nothing, saying why the bullet claims nothing a test could hold; a sentence written *as built* under those sections is prose, never a bullet |
 | an asset the desktop's webview loads | its path's constant and its arm in `embedded`, in `apps/desktop/src/assets.rs`, and its link in `apps/desktop/src/page.rs`, by a path relative to the document | never a file read when the interface runs: an answer is bytes the binary embeds, found by the whole path the webview sent, nothing decoded or joined, so no path reaches a file. Its type is a row of `TYPES` by its extension. A file the design system ships needs no row — every one of `noctua_design_dist::FILES` is served under `DIST` by its own name — and `every_file_the_design_system_ships_is_served_as_itself` fails on a release that ships a kind `TYPES` does not hold, `every_address_is_one_the_protocol_answers` on a link the protocol does not answer. **And nothing the document loads is anywhere else**: its first word in its head is its content security policy (`POLICY` in `apps/desktop/src/page.rs`), which lets the page load a script, a sheet or a font from its own origin alone and an image from it or written inline, and connect, frame, submit or take a base nowhere — so a script is a file the protocol serves, the page's own two among them (`assets::SCRIPT`, `assets::ENHANCES`), never one written inline, which the policy refuses to run; a markup attribute `style` is refused as well, so a component whose markup writes one is drawn only once the policy says why it may. `noctua-desktop --probe` asks the page for an address off the protocol and holds the policy to refusing it, and its own files to none of them refused |
 | a list filtered by typing | the list's items as `nc_fuzzy::Item`s, matched by one `nc_fuzzy::Matcher` | never a second matcher, and never the fields joined into one text — the desktop's command list builds each command's item of the fields `kernel.find` builds one of, in its order (`apps/desktop/src/commands.rs`), from the registry asked in each locale, and matches it in the window, since a dispatch per keystroke would journal what a person types: each field goes in with its `nc_fuzzy::Role` — a name, or a tag or a synonym, in every language at once — so a word reports the field it matched and a name outranks a tag; build the items once and match on every keystroke. A position is a `char` index into that field's own text, never a byte; the empty query lists every item in the order given; and a bound a command declares on its query is `nc_fuzzy::QUERY_CHARS_MAX`, held equal by a test beside the command |
@@ -561,6 +782,8 @@ fails a gate a minute or two later.
 | an MCP method | `Engine::heard` in `apps/cli/src/mcp.rs`, and a unit test in that file answering it | a method is answered only when this server offers what it belongs to, and every other is `-32601`; a capability is never declared for a feature that sends the client a request — elicitation, sampling, roots, tasks — because what a client answers would be read as the person's; a call's fields are a closed set, every other refused with `-32602`, and no field is ever read as a confirmation; every answer is one line through the session's one writer; and a protocol revision joins `REVISIONS` only once a saved schema of it shows every answer to a request whose id was read valid in it, so a revision this server does not speak is answered in its newest and the client declines it — an error answering a line whose id could not be read carries no `id`, which `2025-11-25`'s schema reads and `2025-06-18`'s does not |
 | an MCP tool | nothing: a tool is a command (*a command*, above) | `noctua mcp` lists what its session's agent may dispatch now, as the daemon answers it, each entry projected by `nc_schema::entry::as_tool`, and a call is sent as the command its name reads back to, so a tool arrives with its command and an agent reaches it with its feature's agent permit and its person's grant (*an agent permit*); no list of tools is written anywhere, and `docs/mcp-tools.md` is the catalog's projection, not a session's |
 | a page about what the catalog cannot see | a field of `Surfaces` in `crates/nc-catalog-compiler/src/surfaces.rs`, built by `surfaces` in `xtask/src/build.rs` from the crate that holds it, and the page in `docs::all` in `crates/nc-catalog-compiler/src/docs.rs` | the compiler links neither `nc-cli` nor `nc-channel` — both read the crate it generates — so what it publishes of them crosses as a field typed through `nc_schema`, and never as a command: every command a page shows is the catalog being compiled, and a function a field hands it, as `Cli::described` is, reads only what it is handed (`the_pages_read_the_catalog_they_are_handed_and_not_the_one_xtask_links` holds the pages to the catalog on disk). A part left empty is refused (`surfaces-incomplete`) and named in `incomplete` beside the type. Every file a field is built from is a row of `EMITS`, `EMITS_UNDER` and `BY_HAND` in `xtask/src/determinism.rs`, and its needles are that gate's; the page's `Source:` line names them, so `each_page_names_the_registry_it_came_from` checks each exists; and `PAGES`, `PROSE` and `HEADINGS` in `xtask/tests/the_pages_reach_the_catalog.rs` hold its prose and tables, a test there holding each value to the crate it came from. `a_hand_edit_to_any_generated_page_is_drift` reaches the page with no edit, because it reads every page the compiler emits |
+| a target the benchmark judges, or a scenario it times | `TARGETS` in `xtask/src/bench.rs`, and the phase of `apps/desktop/tests/the_window_answers_in_time.rs` that takes the scenario's samples | a target is a number of `NOCTUA.md §12.10`'s table as the table states it, never another, and `the_targets_are_the_ones_the_table_states` writes each again; a scenario is a word the suite writes and `read` refuses where no target judges it, so the two land in one edit, and its count a row of `TAKEN` — a reopening after a crash taking twenty, each waiting for the window it kills to run `RESTARTED_AFTER`; a step of a new kind is the page's own input in `SCRIPT` in `apps/desktop/src/bench.rs` and a word of `Step`; and `cargo xtask check --bench` is the one run that judges a time — plain `check` takes a few samples of each and judges none |
+| a hosted CI run of `cargo xtask check --bench` read for the targets a hosted runner cannot hold | its commit in `HOSTED_RUNS_READ` in the tests of `xtask/src/bench.rs`, with how many of its push runs and of its pull request's runs were read — an edit of a pull request runs the gate again — and a row of `UNHELD_ON_A_HOSTED_RUNNER` for each target it missed that no row writes, with no root in the code found — its text copied into `WHAT_ELSE_THIS_TOOL_SAYS` in `xtask/src/check.rs`, and the run's samples of that target's scenario, as its log said them, into `MISSED_UNWRITTEN` beside `HOSTED_RUNS_READ` | every passage counting the runs read a system counts the new one and every list of them names it — the house rule for systems and "What is deliberately not claimed" here, the table's doc and `NOCTUA.md §12.10` — as `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds; a new row is named in each account of its runner, here and in §12.10; a target it missed whose root is in the code is fixed, never written; and a claim of these texts it measures false is corrected wherever it is said and written into `REFUTED` |
 | a restorer — anything that starts a channel's daemon on its own | its registration, or its code, starting the daemon as `noctua-daemon --restored` | that one argument, and never the bare daemon: started so, the daemon ends at once, and well, while the `stopped` mark is there or another daemon of the channel runs (`nc_daemon::run::restore`), so no restorer reads the mark itself and no stop has to know of one (`NOCTUA.md §17.5`). The service manager's is the installer's — `nc_cli::install` registers it under the name `restorer_name` gives it and keeps its definition where `kept_in` says, a test's where no login reads it on systemd and launchd, while a test's task on Windows starts at each logon until it is unregistered — from the plan `development_plan` makes, which `cargo xtask dev --install` and the suite below both install, and a start through it is `nc_cli::control`'s; `apps/daemon/tests/the_stop_mark_silences_every_restorer.rs` holds it to restoring a daemon killed, to registering it again and starting it through it when installed over a daemon that runs, to keeping a person's stop when installed over one, and to leaving it down after a stop and after a kill once the mark is written, through the manager's own counters, so a new kind of restorer is a leg of that suite before it ships. The interface's countdown is the second kind, decided in `nc_ipc::alert` — `Run::restorer`, the install's own daemon with `nc_ipc::alert::RESTORED`, which `the_daemon_and_initialize_are_answered_and_nothing_else_is` holds to the daemon's reader — and run by the desktop interface: `Running::look` in `apps/desktop/src/host.rs` asks the module at each look while its daemon is lost and starts what it answers through `host::started`, detached, as the spawner starts a daemon. It has two legs: `the_interfaces_countdown_restores_a_daemon_lost_and_leaves_a_stopped_one_down` in that suite asks the module as the desktop does, by the clock until its countdown ends, and runs what the line answers, over the suites' own install; and `apps/desktop/tests/the_window_answers_what_waits.rs` holds the shipped window to it — its daemon killed, its line counted down no sooner than the countdown, a daemon restored that is not the one killed, and, the `stopped` mark written and that daemon stopped, the window standing with its line drawn again — what that line says and that it counts nothing down, with the mark there, are `nc_ipc::alert`'s, held by that module's own tests. A program that reads the mark to say something — the interface's alert line, an install — reads it through `nc_channel::stopped::on_purpose`, the one reader, and still restores only through `--restored`, so a mark written after it read one holds the daemon down all the same |
 
 Two things are true of all of them:
@@ -711,7 +934,14 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     `RUSTDOCFLAGS=-D warnings` handed to that one child (the variable itself is refused in
     the environment, invariant 10), while an ordinary `cargo build` still compiles.
     Private items are documented because most of this tree's prose is on them, and the doc
-    step is the only one that reads intra-doc links.
+    step is the only one that reads intra-doc links. **And clippy runs a second time over
+    what links no webview** — the daemon and the CLI, libraries and binaries, built as they
+    ship — since the workspace's lint unifies every member's features, so `nc-platform` is
+    linted there with the `webview` feature the desktop turns on, and an item only that
+    feature's code uses, left outside it, is dead only where it is built without it:
+    measured, the Objective-C half of `crates/nc-platform/src/macos.rs` outside the
+    feature gave 21 dead items building `nc-platform` alone for macOS, which every other
+    step passed (`lints of what links no webview`).
 
 15. **A clippy allow arrives with the paragraph that earns it.** The workspace starts with
     none. `every_hatch_carries_its_reason` refuses an `allow` or `expect` with neither a
@@ -745,7 +975,17 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     creates the daemon's pipe through `tokio`'s `create_with_security_attributes_raw`,
     which is `unsafe` for the descriptor it is handed (decided on 2026-11-02,
     `NOCTUA.md §2.7`), and whose macOS half makes Carbon's hotkey calls, six C functions
-    it declares itself, for the Leader alone (decided for Stage 16, `NOCTUA.md §12.8`): a
+    it declares itself, for the Leader (decided for Stage 16, `NOCTUA.md §12.8`), and, for
+    a window kept hidden drawn once out of sight and put away once its page was repainted
+    (decided for Stage 16, `NOCTUA.md §12.10`), sends a window and its webview fourteen
+    Objective-C messages through the runtime's two functions it declares itself,
+    `sel_registerName` and `objc_msgSend`, each through a `transmute` of `objc_msgSend` to
+    the exact signature of the method it reaches, and calls `WebKit`'s `WKPageForceRepaint`,
+    outside its published interface, through the address the dynamic linker's `dlsym` — a
+    C function it declares itself as well — answers for it, transmuted to the signature
+    `WKPage.h` gives it, with a plain C function as its completion and, as that
+    completion's context, a box handed out by `Box::into_raw`, which the completion takes
+    back by `Box::from_raw` and frees, once: a
     `forbid` cannot be lifted by anything
     under it, so that crate writes the workspace's lints out with `unsafe_code = "deny"`
     and allows it on `crates/nc-platform/src/windows.rs` and
@@ -771,7 +1011,42 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     its comment; and
     `#![doc(test(attr(forbid(unsafe_code))))]` at every library root, the generated
     catalog's included, which `every_library_root_forbids_unsafe_in_its_doctests` asks
-    of cargo's member list, a doctest being a crate the other two never read.
+    of cargo's member list, a doctest being a crate the other two never read. **And what
+    the macOS half writes it for is read off its code**, since this invariant, the
+    security answer's row, the `windows-sys` row and `nc-platform`'s root went on naming
+    its hotkey calls and its messages alone, and counting one message fewer, once it
+    called `WKPageForceRepaint`:
+    `the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it` holds each of
+    those texts, the reason on its `mod` line, `WRITES_UNSAFE`'s doc and `macos.rs`'s own
+    to name each library it declares functions of and each symbol it finds by `dlsym`, and
+    each count of its messages to the selectors it sends, and this invariant's clause that
+    lists the half — read alone, so that this sentence names nothing for it — to name each
+    function it declares — or count a library's — and each `unsafe` function of the
+    standard library it calls, every call inside its `unsafe` being one it declares or
+    defines, one it made by `transmute`, a variant of its own enum or one `STANDARD_UNSAFE`
+    or `SAFE_IN_UNSAFE` lists, so that an `unsafe` call of the standard library no list
+    holds fails it, by a path, by a method or through any other callee: each call is read
+    by what is written before its parentheses, a space between them or none — a path
+    whole, read on past a turbofish and a space on either side of its `::`, and with the
+    type it is qualified by, a method by the `.` before its name, a space between them or
+    none, but a range's `..` as no method's, a path in parentheses as that path, a macro
+    by its name and `!`, its expansion unread, and any other expression as a callee no
+    list holds: a tuple's field, what a `?` or a `.await` answered, and a block, an `if`
+    or a `match` where it stands as a value, as a block written first in the head of an
+    `if`, a `match` or a `while`, or right after a `for`'s `in`, does, though not where
+    it starts a statement or an arm's body, after which Rust reads a parenthesis as what
+    comes next — and a name, a raw
+    identifier's as the name it binds, as what the half binds it to only where nothing
+    else in the half binds that name: a function it
+    defines, or declares in an `extern` block read with its library, a `let` whose value
+    is a call of `transmute` from `core`, `std` or `alloc` and nothing more, that root
+    held as such a name too — by its name alone, `transmute` is whatever the half binds
+    it to — an enum, whose path is read as a variant only where it ends with one, or, by
+    a path's end, an item of the standard library only from `core`, `std` or `alloc`. So
+    an item, a generic, a macro handed it, a glob, or a `use` or an `extern crate` that
+    binds such a name anywhere in the half fails it — but one of the standard library's
+    own item under its own name, where the half defines nothing by that name — and so
+    does a `let`, a parameter or a pattern, where a call is by that name alone.
 
 18. **The local database's schema is `local-migrations/` and nothing else.** Every object
     those files build is listed in `crates/nc-local/src/schema.rs` with the BLAKE3 of its
@@ -1055,7 +1330,7 @@ entry owns.
 | Something that never read the token speaking to the daemon, or answering for it | a proof keyed by the token at each end, over both nonces and a domain of its own, compared in constant time, with the token never sent | "Each end of a connection proves it holds the token, and neither sends it" |
 | An identifier handed out twice, across a crash or a clock moved back | a ceiling made durable before a millisecond past it is handed out, and a start that resumes above it and the newest unit its local database keeps, waiting for the clock | "A daemon starts only on a profile that is its user's alone, and mints nothing it cannot resume above" |
 | Two daemons over one profile, a network reaching a daemon, or a request reaching the kernel unproven | an instance lock taken at once or refused, no listener a network can reach, and every connection proven before a request is read, each refusal logged | "A daemon serves its kernel to its user alone, one to a profile, and to nothing a network reaches" |
-| A sandbox escape through this repository's own code | no `unsafe` written anywhere but the Win32 calls of `nc-platform`'s Windows half and the Carbon hotkey calls of its macOS half, each beside its reason, plugins included, and what `forbid` does not reach written down | invariant 17 |
+| A sandbox escape through this repository's own code | no `unsafe` written anywhere but the Win32 calls of `nc-platform`'s Windows half and, of its macOS half, the Carbon hotkey calls, the Objective-C runtime's messages, and the dynamic linker's `dlsym` and the call of `WebKit`'s `WKPageForceRepaint` it finds, handed a box its completion takes back once, each beside its reason, plugins included, and what `forbid` does not reach written down | invariant 17 |
 | Something that is not this install's daemon answering the CLI, or the CLI printing what a terminal acts on | the endpoint's other end read off the system, the token read only when private, the daemon's proof, the welcome held to the process and the channel, and every text from the daemon escaped | "The CLI sends nothing until both ends are proven, and prints nothing a terminal acts on" |
 | A stop reaching a process that is not the daemon, or a restorer starting a daemon a person stopped | the daemon asked first, a signal only through the process its PID record is held to, and the `stopped` mark written durably before anything is asked and read by the daemon's own restored start | "The CLI starts and stops its own channel's daemon, and signals nothing it did not hold to its record" |
 | An agent doing what its person may not or what it may not itself, or acting for someone the directory did not name | the session opened by the kernel from the directory's answer, for the asking person alone; every decision of its tree asked once for each link at one moment and one epoch, the first denial the answer; each entry naming the agent and whom it acts for | "An agent acts as itself and as the person it acts for, and is never confirmed" |
@@ -2125,13 +2400,14 @@ the second over two dozen rounds each a coin the wait's select tosses —
 `a_desktop_the_daemon_started_attaches_and_answers_what_waits_and_nothing_else_does` over a
 daemon a child of the test binary serves, whose desktop is another child handed its secret:
 a second connection of it attaching and refused an attach asked again, the CLI's held
-calls confirmed and declined there, a desktop started again by a person's `leader.tap` once
-the first ended, a connection that did not attach and one that attached with a proof of no
+calls confirmed and declined there, a desktop started again at once once the first ended
+and its connections closed, a connection that did not attach and one that attached with a proof of no
 secret refused, a held call ended in 14 by the daemon's stop well before
 `confirmation_ttl_ms`, and each refused attach and answer logged as `ipc.refused` by its
 code; and `a_desktop_attaches_by_its_own_process_proving_its_own_secret`, each half held
 alone — `a_sessions_call_held_while_mcp_was_switched_off_is_refused_once_confirmed` and
-`a_press_of_the_leader_starts_the_desktop_again_where_the_one_started_last_is_gone` in
+`a_press_of_the_leader_starts_the_desktop_again_where_the_one_started_last_is_gone` and
+`a_desktop_that_ran_its_bound_is_started_again_once_its_connection_ends` in
 `apps/daemon/src/server.rs`, `no_request_the_wire_reads_carries_a_confirmation` in
 `crates/nc-ipc/src/message.rs`, and
 `a_session_asks_for_its_tools_and_dispatches_and_is_refused_the_rest` in
@@ -2278,9 +2554,12 @@ macOS and Windows, where no test may press a key in a window on a display of its
   held call is read or answered the command goes on alone, so what it says on the info
   line, or the prompt it clears, comes when it ends, whatever the window asked meanwhile;
 - a held call whose desktop went away waits its whole time, unless another desktop the
-  daemon starts attaches and answers it; and a desktop that ended is started again only
-  when the daemon serves, a person's connection announces a display, or the Leader is
-  pressed — never by a loop of starts.
+  daemon starts attaches and answers it; and a desktop that ended is started again when
+  the daemon serves, a person's connection announces a display, or the Leader is pressed,
+  and of the daemon's own accord only once one of its connections ended with it having
+  run `RESTARTED_AFTER`, five seconds (`apps/daemon/src/desktop.rs`) — never by a loop of
+  starts faster than one each five seconds, and a desktop that ends sooner, as one that
+  cannot open its window does, waits for the next of the three.
 
 ### What the interface shows is the kernel's, changed by commands that are no step, and read back only as written
 
@@ -5764,6 +6043,177 @@ rather than anything decided for the project, and each is a maintainer's to reop
   system reports while one the window itself asked for is owed, which the window takes as
   its own doing (`host::Echo`) and does not say, so a gesture made in that moment is said
   at its next step; and a place on Wayland, which tells a window none.
+- **The desktop's targets, where the benchmark does not reach** (`cargo xtask check
+  --bench`, `NOCTUA.md §12.10`). **A reopening after a crash is held once the desktop the
+  daemon started in its place is ready**: the daemon starts one at once once a connection
+  of the one that ended closed, so the window is ready again within a second of the
+  crash — the time a webview takes to be made — and a press of the Leader before then
+  meets the window being made, measured by hand at 360 ms to 366 ms from the window
+  started to its first frame shown; on macOS a press while the window made is still drawn
+  out of sight, its page not yet having said it drew there or `WebKit` not yet having said
+  it repainted the page, puts it away and shows it at
+  once, and its first frame waits for that drawing — 144 to 414 ms in the 38 of 73
+  reopenings shown so in the four hosted runs of 9bf24ef and 3ac3345, the window then said
+  ready before it — which the benchmark, sending the Leader once the window is said ready,
+  does not time; and a desktop that ended before it ran
+  `RESTARTED_AFTER` is started again only by that press, on the person's path. A show is timed from `leader.tap` sent
+  as a client sends it, so the Leader's own delivery — the system's hotkey to the window, or
+  a compositor running `noctua leader` — is not in it; a step's input is the page's own,
+  the engine's editing command or a focus call, so the engine's handling of a real key
+  before it is not timed; the wait for the display's next refresh is counted nowhere; and
+  WebKitGTK times a page to whole milliseconds, so a step's time there is a whole number
+  of them. The daemon measured over is the suite's own binary, built as the tests are, and
+  the window measured is the release profile's alone. **The hosted runners do not hold
+  every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
+  named exception). The rows were chosen from the runs of the gate on them read here —
+  twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
+  request's run of 802c6b9, its pull request edited once both had run, and none of a later
+  commit — first from the two of 9bf24ef alone, which left out the key step on macOS,
+  sitting at its limit; each row is a target that runner missed in one of them, with no
+  root this tree's code was found to hold, saying the numbers of the runs it was written
+  from, each named by its commit, and a hosted run that misses a target not
+  written reopens the table. **Linux** (drawn by software): the frame of a filter step at
+  20, 18, 15 (held) and 20 ms at the 95th percentile in the four runs of 9bf24ef and
+  3ac3345, the first to ask for every face at once, and of a registries step at 23, 25, 20 and 23, its steps even from
+  the first, a step there being the window's own round trip, 5 to 7 ms at the median, and
+  the frame that draws it, 4 to 8, as a probe of that runner split them. **macOS** (a
+  virtual machine with no GPU of its own), in the four runs of 9bf24ef and 3ac3345: cold
+  starts at 1.90 s, held, and 2.47, 3.02 and 3.97 s, each window's document loading 1.3 to
+  2.2 s after its webview was made — `WebKit`'s own processes starting — which put a show
+  past 2 s by itself in three of them, and the first frame 470 to 950 ms after the show in
+  eleven of the twenty, against three of twenty, at 700 to 783 ms, in a probe whose window
+  asked for no face at once and ran the benchmark alone, which of the two made the
+  difference not measured; the frame of a key at 16, 16 and 15 ms, held, and 10, and at 18
+  and 15, and 18 and 16, in the runs of 2d0a333 and 2f4973f — at its limit in three runs
+  and past it in two, `WebKit` there timing a step to whole milliseconds; and the frame of
+  a filter step at 15 (held), 18, 25 and 16 (held), of a registries step at 15 (held), 19,
+  26 and 20 and of a focus change at 11 (held), 17, 17 and 14 (held), a step there being
+  mostly the frame that draws it. **A reopening after a crash is not written there, its
+  roots being in the code**: its first — the window drawn out of sight put away at a fixed
+  600 ms and said ready before its page had drawn (the benchmark, above) — fixed in c15f948, so it
+  is judged there. The eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 judged that fix:
+  the median held in seven, at 46.3, 76.0, 46.5, 45.7, 51.0, 33.1 and 44.0 ms, and missed
+  in one, at 276.9, and the 95th percentile missed in all eight, at 371.6, 1017.8, 682.0,
+  623.1, 441.1, 1170.5, 319.0 and 554.6 — its second root in the code, the window put away at
+  its page's word alone, said before the window drew (the benchmark, above), fixed in
+  e363a44 by putting it away only once `WebKit` says its repaint of the page was presented,
+  and the two runs of e363a44 held it, its median at 50.2 and 48.6 ms and its 95th
+  percentile at 65.1 and 67.6, and the three of 802c6b9, at 27.9, 39.4 and 54.4 ms and at
+  43.8, 48.4 and 72.3. **Windows**: cold starts at 3.06,
+  3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
+  the window started — `WebView2` starting for the install's new folder after the gate's
+  other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
+  one in two probes that ran the benchmark alone (0.39 and 0.64 s in one, 0.56 and 0.93 in
+  the other), a freshly built binary and the system's scanner kept off it or not changing
+  nothing; the frame of a filter step at 16.6, 11.0, 12.3 and 16.0 ms, held at its
+  limit in the last, a step there being mostly the window's own round trip; and, written
+  from the runs of 81590e0 and ab76cb9, the frame of a registries step at 16.1 and 22.1 ms
+  in their push runs, held at 11.9 and 12.2 in their pull requests' and at 11.7 to 14.8 in
+  the eight runs before — in the first push run its slow steps spread through it, 8.3 to
+  22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in its
+  pull request's run, and in the second they filled its first 140 steps, 13.9 ms at their
+  median against 9.4 for the 60 after them; and, written from the push run of e363a44, a
+  show at 201.1 ms at the 95th percentile, held at 49.2 in its pull request's run and at
+  37.6 to 111.4 in the sixteen runs before it — every show of that push run slow, 54.8 to
+  405.6 ms and 77.2 at the median, its slow ones spread through it, its reopenings at 196.0
+  at the 95th percentile and its first cold start's webview made 3.3 s after the window
+  started, on a path e363a44 changed nothing of on Windows; and, written from the second
+  pull request's run of 802c6b9, a reopening after a crash at 239.5 ms at the 95th
+  percentile, held at 58.9 in the two runs of 802c6b9 before it, the same code, and at 37.8
+  to 101.5 in the eighteen runs before them — its median at 38.0, two of its twenty shown
+  237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their
+  windows loaded 107 and 108 ms before that command, so each slow one took a show's time,
+  and the shows of that run slow too, at 120.5 ms at the 95th percentile and up to 421.4, its
+  reopenings after a close up to 402.5. The eight runs of 81590e0, ab76cb9, 016c42f and
+  f19e4e6, after most rows were written, missed the targets of those rows again on macOS —
+  its slowest cold start of five at 2.41 to 5.35 s, most of the five past 2 s in each run,
+  each window's document loading 1.3 to 2.5 s after its webview was made and the first frame
+  0.6 to 1.57 s after the show in 33 of the 40; the frame of a filter step at 19 to 38 ms and
+  of a registries step at 21 to 39, their slow steps spread through each run; of a key at 17
+  and 19 ms in two, and of a focus change at 17, 17 and 18 in three — and on Windows first
+  cold starts at 3.04 to 5.95 s, the slowest's webview made 5.27 s after its window started,
+  against 0.54 to 1.06 s for the four after each, each in the shape its row says and each
+  miss said not applicable; past the numbers its row says, on macOS, its cold start at 5.35
+  s, its filter step at 29 to 38 ms and its registries step at 30 to 39 in seven of the
+  eight, its key at 19 and its focus change at 18, and on Windows its first cold start at
+  4.07 to 5.95 s in four. The two runs of e363a44 missed them again on macOS, in the same
+  shape, each miss said not applicable: its slowest cold start of five at 5.01 and 4.27 s,
+  the frame of a filter step at 36 and 24 ms, of a registries step at 40 and 32, of a key
+  at 17 in one and of a focus change at 17 and 18 — past the numbers its row says at 5.01
+  and 4.27 s, at 36, at 40 and 32 ms and at 18. The three runs of 802c6b9 missed them
+  again in the same shape, each miss said not applicable: on macOS its slowest cold start of
+  five at 2.32 and 4.67 s, the frame of a filter step at 43 ms and of a registries step at 17
+  and 38, and on Windows first cold starts at 3.23, 5.73 and 3.79 s, the slowest's webview
+  made 4.99 s after its window started, and the frame of a filter step at 22.4 ms — past the
+  numbers its row says at 4.67 s, at 43 and 38 ms, at 5.73 s and at 22.4 ms.
+  **Every other target held on every runner in every one of those runs but three, each with
+  its root in the code, and so judged there and not written**: the reopening after a crash
+  on macOS (above), its first root fixed in c15f948 and its second in e363a44, past its
+  target at the median in seven of the twenty-one runs and at the 95th percentile in fifteen;
+  and on Linux, in both runs of 2d0a333, the reopening after a crash, at 453 and 401 ms at
+  the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s compositing then on (the
+  benchmark, above), and in one of them a cold start, at 3.33 s, whose numbers match a
+  window that asked again a heartbeat after its daemon refused it rather than 25 ms —
+  inferred, that run having kept no order of its samples — both roots fixed in 855276c.
+  **So `cargo xtask check --bench` passed on every hosted runner in both runs of
+  3ac3345**, the last before that reopening was judged, with every row then written that
+  missed said not applicable on the hosted runner, its numbers with it — the reopening after
+  a crash on macOS among them, a row then, and the key step there not yet a row, and held.
+  In both runs of 81590e0, which judged that reopening, it passed on Linux, with every row
+  that missed said not applicable, and on Windows in the pull request's run; it failed on
+  macOS in both at that reopening's 95th percentile alone, and on Windows in the push run at
+  the registries step's 95th percentile alone, a target then not written. In both runs of
+  ab76cb9, of 016c42f and of f19e4e6 it passed on Linux and Windows, with every row that
+  missed said not applicable, and failed on macOS at that reopening alone — each a tree
+  that put the window away at its page's word alone. In both runs of e363a44, the first to
+  put it away once `WebKit` said its repaint was presented, that reopening held on macOS; the
+  gate passed on Linux in both, with every row that missed said not applicable, and on
+  Windows in the pull request's run, and failed on macOS in both and on Windows in the push
+  run at its dependency audit, which refused pin-project-lite 0.2.17, yanked that day — on
+  Windows in the push run also at the show's 95th percentile, a target then not written.
+  In the three runs of 802c6b9 that reopening held on macOS again; the gate passed on Linux
+  and macOS in all three, with every row that missed said not applicable, and on Windows in
+  the push run and the first pull request's run, and failed on Windows in the second pull
+  request's run at the 95th percentile of the reopening after a crash alone, a target then
+  not written.
+  **And a miss of a row there is caught nowhere else unless a real machine of that system
+  runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
+  Linux's two rows, and no Mac and no Windows machine, so the ten rows written for macOS
+  and Windows are judged by no gate at all — a regression in one of them passes the hosted
+  runner as not applicable, with no ceiling — until a person runs the gate on one. Every
+  number written above but the ones named as the hosted runners', in their runs of the gate
+  or a probe of them, was measured on a development machine, under its own `Xvfb`.
+- **A 3D scene drawn in depth on Linux.** Every desktop is started there with
+  `WebKitGTK`'s compositing mode off (`nc_platform::webview_environment`), and without it
+  the engine draws a 3D scene flat: measured on `WebKitGTK` 2.52, a face set 100 pixels
+  back in a scene with `transform-style: preserve-3d` keeps its whole size, where with
+  compositing on it shrinks with its depth. The desktop draws no 3D scene yet; the 3D
+  layout mode (`NOCTUA.md §12.13`) and the design system's `Lineage` will need a window
+  drawn with compositing on, which nothing here asks for: **that conflict is handed to
+  Stage 17**, which builds the 3D layout mode, as `NOCTUA.md §12.13` says — compositing on
+  again brings back the first show's cost, a reopening after a crash measured at 366 to 369
+  ms at the median here drawing by software, 65 ms on this machine's GPU and 540 to 610 ms
+  on the hosted Linux runner.
+- **A window drawn out of sight, as a person at a Mac meets it.** On macOS a window kept
+  hidden is drawn once out of sight before its first show (the benchmark, above): ordered
+  in behind every other window, its alpha at nought, every click let through, out of
+  Mission Control, `Exposé` and the window cycle, unable to become the key or the main window,
+  and put away as it was once its page said it drew a frame there and `WebKit` said it
+  repainted the page, within `OUT_OF_SIGHT_FOR`.
+  And every window's webview has `WebKit`'s occlusion detection off, so a shown window's page
+  runs at its full rate wherever the window is. The hosted runner, which has no person at
+  it, holds that it is drawn, repainted and put away and reads back as it was; whether its
+  first show is in time is the benchmark's (above); **what only a real Mac can confirm is a
+  manual check**:
+  that the keyboard stays with the application that had it while the window is drawn, that
+  no Space switches and nothing is drawn in Mission Control or the window cycle meanwhile,
+  that a window kept ready on a second display, or after the person moved to another Space,
+  is drawn there unseen and shown where the state puts it — and **what a shown window's page
+  costs where nobody sees it**: whether its page is slowed, or runs its timers, its
+  animation frames and the prompt's caret at their full rate, once the person moves to
+  another Space, locks the screen or lets the display sleep, which `WebKit` itself no longer
+  slows (`nc_platform::webview::unoccluded`).
 - **The desktop's seats, past the one a system gives.** A seat other than the system's own
   exists only where a command names it, since no system's second pointer reaches the
   window yet (`NOCTUA.md §5.12`); `apps/desktop/src/seat.rs` writes it onto the page as
@@ -5817,10 +6267,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   measured by hand under `Xvfb` with real keys.
 - **The three settings of how the interface is shown, past the footer.** The kernel holds
   the language and the appearance, every window is answered them with the state, and the
-  desktop reads both (`Settings` in `apps/desktop/src/mirror.rs`) — and draws by neither
-  yet: the window speaks the locale it was started in, English, and is drawn in the mode
-  the system preferred when it opened, until the step that draws the settings pages makes
-  the window follow them. The footer's visibility is followed: `hidden` draws the design
+  desktop reads both (`Settings` in `apps/desktop/src/mirror.rs`) and follows both
+  (`follow_the_settings` in `apps/desktop/src/host.rs`): it speaks the language chosen —
+  the environment's where the person left it to the system, read by the CLI's rule, which
+  `the_systems_language_is_the_environments_as_the_cli_reads_it` holds the window's copy
+  of to — and is drawn in the mode chosen, the window, the webview's own background and
+  the document's root told it when it moves; a mode left to the system is the one the
+  system preferred when the window opened, so a preference changed while it runs is taken
+  at its next start. The footer's visibility is followed: `hidden` draws the design
   system's folding footer with the state's "shown now" on it, which under `hidden` is a
   reveal — a Leader tap or `footer.show` begins it, and the kernel ends it once a keyboard
   moves and none is left on the footer or the drawer (`footer_let_go` and `changed` in
@@ -5841,8 +6295,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   naming a compositor's binding, the prompt's send control and the sentence for a text
   nothing handles, the command list's sentence where nothing matches, the confirmation
   surface's labels, the daemon alert line's sentences, offers and countdown, and the undo
-  notice. Two kinds wait for the parts that draw them: the names of each setting's
-  choices for the settings pages, and the connection online for a realm's server.
+  notice, and the settings, help and dev pages' headings, controls and the words of the
+  settings' choices. One waits for the part that draws it: the connection online, for a
+  realm's server.
   `every_interface_text_is_said_by_the_desktop_or_waits_for_its_part` in
   `xtask/tests/the_registry_reaches_the_code.rs` holds each text to a use in the desktop's
   own code or to a row of its list of texts whose part has not arrived, which fails for a
@@ -5885,8 +6340,99 @@ rather than anything decided for the project, and each is a maintainer's to reop
   a text's length, which is its caller's: a wiki text is held to 64 KiB by its judge, and
   a page an install carries by nothing but the build that embeds it. A link's target is
   read, never opened: what an `https` address leads to, and whether a page a path names
-  exists, are its reader's to decide. And no part of the interface draws the tree yet:
-  the help and dev pages that render `nc_pages::PAGES` arrive with the desktop's pages.
+  exists, are its reader's to decide. The desktop's help and dev pages draw the tree
+  (`apps/desktop/src/pages.rs`), and an `https` address there is drawn as its text and the
+  address, leading nowhere, since the webview navigates nowhere.
+- **The settings, help and dev pages, as the desktop draws them.** Each setting's page is
+  its set's schema over what its read answered, and a press sets that answer with the one
+  value changed, so a field of a shape the page does not know — a text that is no key of
+  the grammar, a number — is drawn as the text it holds and changed nowhere there; a key
+  capture records a key or a chord as the design system's script writes one and the kernel
+  judges it — every key but Escape, which stops it listening and keeps the chord in force,
+  as the window's suite holds — a refusal said on the info line and under the capture as its `refusal`, the
+  capture drawn anew by a count of its page's refusals so it draws the chord in force again
+  — the script draws what it recorded until the caller writes a value, and the value read
+  again is the one in force before (`Refusal` in `apps/desktop/src/pages.rs`); **the
+  Leader's own chord cannot be recorded where the system holds the Leader**, as it does for
+  every install but a test's, since the system hands it to the Leader's listener and never
+  to the page, so pressed while a capture listens it taps the Leader, and only a test's
+  install, which asks the system for nothing, records it in the window's suite; a yes or a
+  no is the design system's `Switch`, whose own script the page does not load, so it shows
+  what the read says until the read answers again; and a row of a keys table can be rebound
+  or taken away there, never added — a command the table does not bind is bound from the CLI. A setting's
+  value is read when its page is first shown and again once a command the window ran has
+  ended, the keys were written or the interface's settings moved, so a store setting set
+  from elsewhere — MCP's, by the CLI — shows on its open page only once one of those
+  happens. The live log is this machine's own ring, read again from where its last answer
+  ended every `FOLLOWS_EVERY` while its page shows, and from there too once a command the
+  window ran makes it stale — never from its start again while it holds lines, which drew
+  each line once more — each read journaled; the central log
+  is read from its own store where the stack exists, which no page reads yet. A dev page's
+  field names are the answer's, drawn as written in both locales. **The registries page
+  reads its entries off the pages generated from the registries** (`pages::entries_of`):
+  an entry is what the catalog compiler writes in one of its two shapes — a heading of the
+  second level that is one name in code, what follows it to the next its fields, or a row
+  of a table that opens with one name in code — so an entry, a field or a registry the
+  catalog gains reaches it with no code, and a shape the compiler stops writing reaches it
+  as nothing, which `every_entry_of_every_registry_is_listed_from_its_page` holds against
+  every command, error code, category, capability, log event, table, external identifier,
+  interface text, notification and email the catalog holds; a member of an entry is told
+  from a field of it only by its name — `<entry>.<member>`, as a category is named for
+  its set — and a table under an entry that names no member is held as written. It is
+  filtered by the prompt's text wherever it is drawn, while the prompt asks for nothing
+  and opens no list (`host::typed_by`), a send of it opening the entry drawn whole
+  (`pages::sent_on`, `host::sent_asks`), and the column beside it is the design system's
+  `md` breakpoint's, so a window narrower than that reads an entry by opening it alone.
+  **It lists the first thirty-two the text finds** (`pages::LISTED_MAX`), saying how many it
+  found where that is more, since a filter step draws the list again and every entry drawn
+  at each step missed §12.10's frame; the rest are reached by narrowing the text, which
+  `every_entry_is_found_by_its_name_and_its_registry` holds for every entry by its name and
+  its registry's title, and `a_witness_reads_every_control_a_list_of_the_catalogs_draws`
+  holds every list the catalog grows to fewer controls than a test's witness reads. From
+  the `md` breakpoint on the page is as tall as its area, and the list and the column each
+  scroll in a box of their own, the heading with the list, and the list's heading and the
+  entry's name each open their box with no space above them (`pages::Whole`), and the column
+  opens at its top for each entry it comes to hold, however far it was scrolled for the one
+  before (`page::SCRIPT`, which reads the entry off `data-noctua-whole`), so a keyboard
+  walking the list keeps the entry drawn whole in view, its name whole at the column's top.
+  The column is never shorter than the name, however many lines it breaks onto: the list
+  asks the row for no height of its own (`contain-size`) and the column for the name's
+  alone, what the entry holds below the name standing in a box of no height whose overflow
+  the column scrolls (`pages::Whole`). With the footer at its least — the info line folded,
+  the prompt one line — that holds in the workspace area at every height the window takes,
+  the sidebar shown or not and the drawer open below it or not, for a name of two lines at
+  most, as the catalog's longest are where the column is narrowest (the window at the `md`
+  breakpoint, the sidebar shown), and in the drawer, at the share it keeps until a person
+  sets one, from a window 270 pixels tall (measured under `Xvfb` from 250, and by no suite
+  on macOS or Windows, where the window's suite presses no key; in a window shorter than
+  the one the drawer holds it from, below 250 pixels under `Xvfb`, the drawer is still
+  taller than the column but not than the column and the page's space above it, so the
+  column runs past the drawer's bottom until the drawer's own scroll brings it into view,
+  its name whole there too); a taller footer — the info line
+  expanded over a long message, a prompt of several lines — takes what it grew from the
+  room the two share, so each holds it from a window taller by as much. Where the drawer
+  holds other pages too, a tab panel is as tall as its content and adds no space above what
+  it holds (`drawer::TheDrawer`), so the page is as tall there as in a drawer holding it
+  alone. The window's suite walks it past its first screen and reads the column there, a
+  control a box scrolled above the page read with its middle below zero, scrolls the column
+  in the least height the window takes and walks the list back to the entry before,
+  reading its name at the column's top, opens it in the drawer alone of a window 270 pixels
+  tall and in a drawer holding a help page there, walking it, and reads the workspace
+  area's in the least height the window takes, the drawer open below it — and there, the
+  sidebar shown and the window at the narrowest width that draws the column, which it finds
+  by halving, the catalog's eight longest names;
+  the sidebar and the settings, help and dev lists are filtered by nothing yet
+  (`NOCTUA.md §12.7`). A denial is drawn on the page for whoever is refused — the
+  kernel's suite holds which people, accounts, devices and agents are — and the real
+  window's suite (`apps/desktop/tests/the_window_draws_its_pages.rs`) draws one for a
+  person of the realm who is no guardian; it presses and clicks on Linux alone, where a
+  test may (`nc_platform::system::A_TEST_PRESSES_A_KEY`). A changed Leader is heard in the
+  page at once, by its keys read again; asking the system for it is the listener's, which
+  a test's install never asks (`listened` in `apps/desktop/src/host.rs`), so a window's
+  suite holds the keys read again and the new Leader heard, the order of the asking —
+  the new chord asked for before the old one is let go — is held over a registration a
+  test makes (`a_changed_leader_is_asked_for_before_the_old_one_is_let_go`), and a real
+  registration by `nc_platform`'s own suite.
 - **A generated page is English, with a column for each locale** (`NOCTUA.md §12.16`):
   its prose says what the code does in the language of every artifact here, and what a
   person is told — a command's names, an error's message, an interface text — sits in
@@ -7375,11 +7921,12 @@ same constants: before the tests, a `not applicable` line for each suite this sy
 aside (`THE_SUITES_A_SYSTEM_STANDS_ASIDE`); after them, `the ones that need what this
 system lacks` on the count line; and beside the verdict, `not applicable here: <suite>`.
 `finish` holds those lines to the list as it holds the stack's parts, so on macOS (the
-order on disk, the part of the Leader's suite that presses a registered hotkey, and the
-suite about the desktop interface answering what waits for the person) and on
+order on disk, the part of the Leader's suite that presses a registered hotkey, the
+suite about the desktop interface answering what waits for the person, and the one about
+it drawing its settings, help and dev pages) and on
 Windows (the order on disk, the checkout script's guards, the two suites about
 leaving a session, `nc-platform`'s and the daemon's, `nc-platform`'s about the link a
-name in the bin directory reaches its program by, and that suite of the desktop's) a suite that stopped saying so is a
+name in the bin directory reaches its program by, and those two suites of the desktop's) a suite that stopped saying so is a
 refusal, and
 `the_suites_a_system_stands_aside_are_the_ones_written_down_for_it` holds the list per
 system, empty on Linux. `ANNOUNCES_WHAT_THE_SYSTEM_LACKS` in `xtask/src/check.rs` counts
@@ -7393,6 +7940,88 @@ whole word, so a suite that reaches it through `use nc_platform::system;`, or un
 another name, is found as one writing the whole path is, and
 `a_door_is_asked_however_it_was_brought_into_scope` hands that reader the spellings the
 tree does not hold.
+
+**One named exception, and it is of the machine: a target of the benchmark a hosted runner
+cannot hold** (decided on 2026-11-30: CI judges what it holds). `cargo xtask check --bench`
+judges every target on every machine but a runner GitHub hosts — known by GitHub's own
+`RUNNER_ENVIRONMENT` saying `github-hosted` (`bench::on_a_hosted_runner`) and by no other
+sign — where a target `bench::UNHELD_ON_A_HOSTED_RUNNER` writes for that runner's system is still
+measured and said, its samples and its phases with it, and a miss of it is said `not
+applicable on this hosted runner` beside what that runner measured of it
+(`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
+hosted run of the gate, with no root in the code found**, read across the runs its commits
+name — twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f,
+9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
+request's run of 802c6b9, and none of a later commit — each
+saying the numbers of the runs it was
+written from, each named by its commit, and where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
+macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
+a crash on macOS whose root was in the code; read across every run, the first is written
+and the second's root fixed, in c15f948. The eight runs of 81590e0, ab76cb9, 016c42f and
+f19e4e6 after them missed two targets not written: that reopening on macOS in all eight, a
+second root in the code — the window put away at its page's word alone — fixed in e363a44,
+whose two runs held it; and the registries step on Windows in the push run
+of 81590e0, at 16.1 ms against 11.7 to 14.8 in the eight runs before, with no root in the
+code found, so written from that run — and the push run of ab76cb9 then measured it at 22.1
+ms, said not applicable, a row by then. The two runs of e363a44 missed one more not written:
+the show on Windows in the push run, at 201.1 ms at the 95th percentile against 37.6 to
+111.4 in the sixteen runs before it, every show of that run slow, with no root in the code
+found — e363a44 changed nothing of its path on Windows — so written from that run. The three
+runs of 802c6b9 missed one more not written: the reopening after a crash on Windows in the
+second pull request's run, which an edit of the pull request started, at 239.5 ms at the 95th
+percentile against 58.9 in the two runs of 802c6b9 before it, the same code, and 37.8 to
+101.5 in the eighteen runs before them — its two slow reopenings each a window loaded before
+the Leader's command and shown 237.0 and 279.7 ms after it, and shows and reopenings after a
+close of that run slow too, up to 421.4 and 402.5 ms — with no root in the code found, so
+written from that run; and its samples of that reopening are held to pass the hosted runner,
+as are those of the registries step in the push run of 81590e0 and of the show in the push
+run of e363a44, and those alone (`MISSED_UNWRITTEN`, in `xtask/src/bench.rs`): each a
+target a run after the first rows were written missed while no row wrote it, with no root
+in the code found, and whose row was then written from that run — not what the runs of
+2d0a333, 2f4973f and 9bf24ef missed before any row was written, nor the reopening after a
+crash on macOS that the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 missed, its
+root in the code. **A target that
+held in every run is never written, a target with a
+root in the code is fixed and never written, a hosted run that misses a target not written
+reopens the table, no number is another and no sample is dropped or taken again.** A real
+machine judges the rows of its own system alone: a change to the desktop, the daemon's path
+to the interface or the kernel's shell runs `cargo xtask check --bench` locally before its
+push (Commands), where every target fails the gate when missed — on Linux, the one system
+this project runs it on, so the rows of macOS and Windows are judged by no gate until a Mac
+or a Windows machine runs it (What is deliberately not claimed). **Every passage that says a
+real machine judges a hosted runner's rows says that as well, and none points at what is
+said not applicable with a word like `these`**: the claim is written in the manual, CI's
+gate step, `NOCTUA.md §12.10` and the docs of the table and of `ui::unheld`, and a copy
+left behind or a list put before such a sentence changed what one said, so
+`every_passage_saying_a_real_machine_judges_the_rows_says_no_gate_judges_macos_and_windows`
+and `what_a_hosted_runner_says_not_applicable_is_named_and_never_pointed_at`, in
+`xtask/src/bench.rs`, read every passage of the tree's prose for the two: every file the walk
+reaches that is text, whatever its kind — `xtask/mutants.py`'s comments, the manifests, the
+scripts and the migrations as well as the Markdown and the sources — and `NOCTUA.md` where
+the workspace is above, and `every_file_of_the_tree_holding_a_word_is_read_for_its_passages`
+fails a walk that leaves one such file unread, or a run below the workspace that leaves its
+`NOCTUA.md` unread, where both guards also require `NOCTUA.md §12.10` among the texts saying
+their claim. **And the account of those runs is held as it ages**: `NOCTUA.md §12.10` went on
+counting the runs read and naming the targets of each runner after the table moved, and a
+claim the hosted runs measured false lived on in the texts beside the one corrected — so
+`the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds every passage counting
+the runs read a system to the runs `HOSTED_RUNS_READ` gives its commits — a push run and a
+pull request's of each, and a second pull request's of 802c6b9 — every list of them to
+all of them and no count of runs to a span since a moment, each such count to its commits —
+a list after it, or the first and the last before it — and none to every run there has
+been, which the runs of the commit that writes it make false once they end, and every row's `run` and `runs`
+to be followed by `of` and the commits of the runs and its counts from two written in words
+and its `those` and `these` by what they count — runs and their commits, a count of them
+the runs read of the commits named or, of push runs or pull requests' runs alone, of those
+alone; a part of a
+whole, `of them` or `of` and a count; or a thing a row counts beside runs,
+`COUNTED_BESIDE_RUNS` — so that `in the eight before them` fails as `in the eight CI runs
+before them` does;
+`every_account_of_a_hosted_runner_names_every_target_written_for_it`
+holds each account of what a hosted runner cannot hold, here and in `NOCTUA.md §12.10`, to
+every row the table writes for that system; and `no_passage_says_a_claim_measured_false`
+holds every passage of the same prose clear of each claim in its `REFUTED`, in the words it
+was written in, with what measured it false.
 
 ### Two tallies are not a pairing
 
@@ -7667,7 +8296,7 @@ systems' trees.
 | `clap`, `anstream`, `anstyle` | The command surface, in `xtask` only |
 | `rustix` | Unix's process calls the standard library does not make, in `crates/nc-platform`'s Unix half and, for one call, its X client, and for a Unix target alone — decided on 2026-11-08: a session of the daemon's own (`setsid`), and the session a test reads back (`getsid`); a process held to its PID record and signalled through it — a pidfd on Linux (`pidfd_open`, `pidfd_send_signal`), signal 0 and `kill` on macOS — and the user the process runs as (`getuid`, and `geteuid` where no private directory is at hand to probe, and in `x11.rs`, the X client every system compiles, which asks it for whose socket file a server's may be); and the group a test reads back (`getpgid`), all through safe wrappers, so no FFI is written on Unix. `default-features = false`, with `std` and `process` and nothing else. Already in the graph at this version under `wasmtime`, so it adds no package (`cargo tree -i rustix`) |
 | `ed25519-dalek` | A device's key (`NOCTUA.md §16.2`): the Ed25519 public key a profile's flake and its journal's keeper derive from, and the key iroh takes as the device's identity in Stage 25 (`§13.2`), at the major iroh pins — a cryptographic primitive, which `§2.3` names as not viable in-house. `default-features = false` and `zeroize` alone: no `rand_core`, because the seed is drawn by `nc_platform::random`; no `fast`, because the one public key a start derives needs no precomputed tables. Its family arrives with it and adds nothing to write: `curve25519-dalek` (and `curve25519-dalek-derive`, its SIMD backend's macro), `ed25519` (the signature's type), `signature`, `fiat-crypto` (a backend compiled for some targets only), and `rustc_version`, which `curve25519-dalek`'s build script reads; `sha2` 0.11 and `subtle` are in the graph already. `cargo tree -i ed25519-dalek` says who takes it |
-| `windows-sys` | The Win32 security calls of `crates/nc-platform`'s Windows half, and only there, compiled for a Windows target alone — decided on 2026-11-02: who the process token names (`OpenProcessToken`, `GetTokenInformation`), an access list built (`InitializeAcl`, `AddAccessAllowedAceEx`) and read (`GetSecurityInfo`, `GetAce`), a file and a directory created with a descriptor of their own (`CreateFileW`, `CreateDirectoryW`), the system's random bytes, which a device's seed and the daemon's token are drawn from (`BCryptGenRandom`), and the other end of a named pipe — its process from either end (`GetNamedPipeClientProcessId`, `GetNamedPipeServerProcessId`, feature `Win32_System_Pipes`), the user that process's token names (`OpenProcess`, `OpenProcessToken`), and the pipe's owner (`GetSecurityInfo` over a kernel object); when this process started, which its PID record holds (`GetProcessTimes`); a process held to its PID record through one handle — opened to query, terminate and wait for it (`OpenProcess`), its creation time, its image's path (`QueryFullProcessImageNameW`) and its token's user read through it, and it ended and waited for through it (`TerminateProcess`, `WaitForSingleObject`), and one this user may not hold read through a handle opened to query it alone, which is never held; and its own standard handles kept from every child but as the handles a spawn hands one (`SetHandleInformation`); and, behind the test doors alone, a descriptor written onto one path or one process through its handle (`SetKernelObjectSecurity`), from its text when it holds a conditional entry (`ConvertStringSecurityDescriptorToSecurityDescriptorW`), and a thread made to act as this user holding no privilege (`CreateRestrictedToken`, `ImpersonateLoggedOnUser`, `RevertToSelf`); and the Leader's hotkey, registered on a thread that reads its own message queue (`RegisterHotKey`, `UnregisterHotKey`, `MapVirtualKeyW`, `PeekMessageW`, `GetMessageW`, `PostThreadMessageW`). Not written here because the declarations — every structure's layout and every function's signature — would be ours to get right, with no compiler to check them against the system's. Version 0.61, which `tokio`'s `mio` already brings, so it adds no package; its features are the modules those calls are in, pinned in that crate's manifest. It is the one dependency whose calls are `unsafe`, and invariant 17 says how that is held — the other `unsafe` this tree writes is around Carbon's hotkey calls, which the macOS half declares itself |
+| `windows-sys` | The Win32 security calls of `crates/nc-platform`'s Windows half, and only there, compiled for a Windows target alone — decided on 2026-11-02: who the process token names (`OpenProcessToken`, `GetTokenInformation`), an access list built (`InitializeAcl`, `AddAccessAllowedAceEx`) and read (`GetSecurityInfo`, `GetAce`), a file and a directory created with a descriptor of their own (`CreateFileW`, `CreateDirectoryW`), the system's random bytes, which a device's seed and the daemon's token are drawn from (`BCryptGenRandom`), and the other end of a named pipe — its process from either end (`GetNamedPipeClientProcessId`, `GetNamedPipeServerProcessId`, feature `Win32_System_Pipes`), the user that process's token names (`OpenProcess`, `OpenProcessToken`), and the pipe's owner (`GetSecurityInfo` over a kernel object); when this process started, which its PID record holds (`GetProcessTimes`); a process held to its PID record through one handle — opened to query, terminate and wait for it (`OpenProcess`), its creation time, its image's path (`QueryFullProcessImageNameW`) and its token's user read through it, and it ended and waited for through it (`TerminateProcess`, `WaitForSingleObject`), and one this user may not hold read through a handle opened to query it alone, which is never held; and its own standard handles kept from every child but as the handles a spawn hands one (`SetHandleInformation`); and, behind the test doors alone, a descriptor written onto one path or one process through its handle (`SetKernelObjectSecurity`), from its text when it holds a conditional entry (`ConvertStringSecurityDescriptorToSecurityDescriptorW`), and a thread made to act as this user holding no privilege (`CreateRestrictedToken`, `ImpersonateLoggedOnUser`, `RevertToSelf`); and the Leader's hotkey, registered on a thread that reads its own message queue (`RegisterHotKey`, `UnregisterHotKey`, `MapVirtualKeyW`, `PeekMessageW`, `GetMessageW`, `PostThreadMessageW`). Not written here because the declarations — every structure's layout and every function's signature — would be ours to get right, with no compiler to check them against the system's. Version 0.61, which `tokio`'s `mio` already brings, so it adds no package; its features are the modules those calls are in, pinned in that crate's manifest. It is the one dependency whose calls are `unsafe`, and invariant 17 says how that is held — the other `unsafe` this tree writes is the macOS half's, around Carbon's hotkey calls, the Objective-C runtime's messages and the dynamic linker's `dlsym`, which it declares itself, and the call of `WebKit`'s `WKPageForceRepaint`, which `dlsym` finds |
 | `noctua-design`, `noctua-design-dist` | The only cross-repository dependencies this repository has, the design system's own crates, at one release from crates.io, where it publishes them (`NOCTUA.md §10.11`) — a release resolves in a clone made anywhere and on every runner, which a sibling's path does not, and needs no `allow-git` in `deny.toml`, which a git tag would. `nc-desktop` takes both: `noctua-design` for its components — the footer, its lines and its corners, the drawer and the sidebar, the drawer's rails, a toolbar and a tab strip in their rail forms, and the option list, its groups, its options and the text a query's words are marked in, and what a plugin's surface is drawn with: a paragraph, a heading, a button, a switch, a field of one line, of a number and of several lines, a list and its items, and a divider — and its theme model, the palette and the mode a document's root is stamped with; `noctua-design-dist` for every file it ships, served by name through the interface's custom protocol (`apps/desktop/src/assets.rs`), the order its sheets are linked in, read from its own `base.html`, and each palette's values; the colour a window's webview is painted with before its page has a first frame is `noctua-design`'s own, the page colour of the palette in the window's mode. `xtask` takes `noctua-design-dist` for the Tailwind bridge the desktop's sheet is built against (`xtask/src/tailwind.rs`). `noctua-design` 0.3.1 brings its own crates — its grammars, icons, lineage, theme and tokens — and nothing of a third party's. `noctua-colors` is reached **through** them and never directly (`§8.6`), which a gate holds |
 | `wry`, `tao` | The desktop interface's window and the system's own webview in it (`NOCTUA.md §4`, "Desktop app shell") — WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows — hosted directly rather than through `dioxus-desktop`, whose tree brings `image` (an AV1 encoder under BSD-2-Clause), a tray, a menu bar, a global hotkey, a file dialog and an edit socket bound on loopback, which `apps/` may not write. Neither is viable in-house (`§2.3` names a browser engine). Pinned exactly: `wry` with `os-webview` and `protocol` alone — the custom protocol every asset the webview loads is served through — and `tao` with `rwh_06` alone, the root manifest saying why each, and the one call each system makes its own way — GTK's box on Linux, the window's handle elsewhere — is `nc_platform::webview`, behind the feature only `nc-desktop` turns on, so the daemon and the CLI link no webview. On Linux they bring GTK 3's Rust bindings, `glib` 0.18 among them, which `deny.toml` answers for |
 | `dioxus`, `dioxus-ssr` | The interface's markup, written as `rsx!` (`NOCTUA.md §4`, "Rust UI framework"), its first frame rendered into the document the webview is handed before the window is shown (`apps/desktop/src/page.rs`), and its footer rendered again from each state the daemon answers, which the page is brought to (`apps/desktop/src/footer.rs`). Pinned exactly at the release `noctua-design` 0.3.1 is built with, every crate of the family at it in the lockfile; `dioxus` with `macro`, `html` and `signals` alone, each a feature `noctua-design` 0.3.1 enables itself, so the crate that takes the design system adds none |
@@ -7681,7 +8310,11 @@ dynamic string does not compile into a log event, the argument-schema validator 
 than ignored (decided 2026-09-28) — and the Leader's delivery in `crates/nc-platform`
 (decided for Stage 16): a client of the X11 protocol for the seven requests a grab needs,
 in safe Rust, and the declarations of Carbon's six hotkey functions, where a crate would
-bring a C library's bindings or the rest of Carbon with it.
+bring a C library's bindings or the rest of Carbon with it — and beside them the
+Objective-C runtime's two, which a window kept hidden is drawn out of sight through on
+macOS, and the dynamic linker's `dlsym`, which finds `WebKit`'s `WKPageForceRepaint` that
+window's page is repainted through (decided for Stage 16, `NOCTUA.md §12.10`), where a crate
+would bring the rest of `AppKit` and `WebKit`, and a block, which that call takes none of.
 
 **Adding to this list is a conversation, not a commit** (`NOCTUA.md §2.3`). If an in-house
 solution is viable, stop and ask.

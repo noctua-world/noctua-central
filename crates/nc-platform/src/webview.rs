@@ -15,8 +15,13 @@
 //! user data folder even then, is handed the folder to keep it in — on Linux
 //! no store with a folder is built at all, since `WebKitGTK` given one still
 //! makes its cache and its HSTS store under the user's own directories, by the
-//! executable's name. Every other decision about the window and its webview
-//! is the desktop's, made the same on every system.
+//! executable's name. **On macOS a window kept hidden can be drawn before its
+//! first show** (`unoccluded`, `Unseen`, `repaint`): `WebKit`'s window
+//! occlusion detection turned off on its webview, the window drawn once out
+//! of sight, and its page repainted whole there, through what `macos.rs`
+//! sends and calls, where nothing is done on any other system. Every other decision about the window and its webview —
+//! when a window is drawn out of sight among them — is the desktop's, made
+//! the same on every system.
 //!
 //! # What this answers (`§2.4`)
 //!
@@ -105,14 +110,191 @@ impl Kept {
         Self(cfg!(windows).then(|| wry::WebContext::new(Some(folder.to_path_buf()))))
     }
 
-    /// A builder of a webview that keeps nothing of its own: in private, and
-    /// handed the folder where one is kept.
-    pub fn builder(&mut self) -> wry::WebViewBuilder<'_> {
-        match self.0.as_mut() {
-            Some(context) => wry::WebViewBuilder::new_with_web_context(context),
-            None => wry::WebViewBuilder::new(),
+    /// What a webview that keeps nothing of its own is built with: in
+    /// private, and handed the folder where one is kept; every other
+    /// attribute the system's own, for its caller to set.
+    pub fn attributes(&mut self) -> wry::WebViewAttributes<'_> {
+        let mut attributes = wry::WebViewAttributes::default();
+        attributes.context = self.0.as_mut();
+        attributes.incognito = true;
+        attributes
+    }
+}
+
+/// On macOS, `WebKit`'s window occlusion detection turned off on
+/// `webview`, where `WebKit` answers its switch: whether it was — never on
+/// any other system, whose webview has no such detection to turn off.
+///
+/// **Why** (`NOCTUA.md §12.10`): `WKWebView` marks its page visible only once
+/// `AppKit` reports its window no longer occluded, which a probe on the hosted
+/// macOS runner measured about 30 ms after each show, and 150 ms to over a
+/// second after some first shows; with it off, the page learned it was
+/// visible 3 to 5 ms after the show. And a window drawn out of sight
+/// ([`Unseen`]) is drawn only so, since a window `AppKit` counts as occluded
+/// is one `WebKit` does not draw. **What it costs**: with it off, `WebKit`
+/// counts a page visible whenever its window is ordered in and its view is
+/// not hidden — its own `isViewVisible` asks the window's occlusion only
+/// while the detection is on, and never asks which Space the window is on —
+/// so a shown window's page runs as one in view, its timers, its animation
+/// frames and the prompt's caret at their full rate, wherever that window is:
+/// covered by other windows, on another Space, under a locked screen or on a
+/// display that sleeps. That is a Mac's power, spent on every window this
+/// opens, shown or drawn out of sight; whether a person's Mac slows such a
+/// page by other means is what only a person at one can check (`AGENTS.md`,
+/// What is deliberately not claimed).
+///
+/// **The switch is `WebKit`'s own and not of its published interface**
+/// (`_setWindowOcclusionDetectionEnabled:`), so it is sent only once the
+/// view answers that it responds to it: a `WebKit` without it is left as it
+/// is, and its window drawn as it was before this existed — never drawn out
+/// of sight, which the answer here decides.
+#[must_use]
+pub fn unoccluded(webview: &wry::WebView) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use wry::WebViewExtMacOS as _;
+        let view = webview.webview();
+        crate::macos::occlusion_detection_off(std::ptr::from_ref(&*view).cast_mut().cast())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = webview;
+        false
+    }
+}
+
+/// On macOS, `WebKit` asked to paint `webview`'s page whole and present that
+/// drawing, `then` run once it has — once, on the event loop's thread —
+/// whether it was asked: never on any other system, where `then` is let go
+/// and never runs, as it is where `WebKit` does not answer the call.
+///
+/// **Why** (`NOCTUA.md §12.10`): a window drawn out of sight ([`Unseen`]) is
+/// put away once its page says it drew a frame there, a word the hosted
+/// macOS runner measured said 36 to 96 ms after the window was drawn so in 50
+/// of 120 reopenings after a crash, and 42 of those 50 shows then waited 161
+/// ms to 1.34 s for their first drawing. A probe of that runner found where
+/// the time went: with no GPU process of its own, the page's web process
+/// paints its layers itself, and its first accelerated flush blocks its main
+/// thread once, for 0.3 to 1.3 s, anchored to the page's first paint, not to
+/// the window — so the page's two animation frames, with nothing new to
+/// paint, say their word before that flush is done, and the next paint, the
+/// show's, pays for it. **A forced repaint paints every layer again**, so its
+/// flush waits for the one still running, and `WebKit` runs its completion
+/// once the drawing after it was presented: the desktop puts the window away
+/// only then (`nc_desktop::host`). Measured by that probe on the runner's
+/// other machine, where the stall does not happen — asked as the window was
+/// drawn out of sight, not at the page's word as the desktop asks it — the
+/// completion came 15 to 588 ms after that, in some reopenings before the
+/// page's word.
+///
+/// **`WKPageForceRepaint` is `WebKit`'s own and not of its published
+/// interface**, and the page it is called on is reached by
+/// `_pageRefForTransitionToWKWebView`, which the view is asked only once it
+/// answers that it responds to it: a `WebKit` without either is asked
+/// nothing, and the window is put away at its page's word as it was before
+/// this existed.
+#[must_use]
+pub fn repaint(webview: &wry::WebView, then: Box<dyn FnOnce()>) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use wry::WebViewExtMacOS as _;
+        let view = webview.webview();
+        crate::macos::repaint(std::ptr::from_ref(&*view).cast_mut().cast(), then)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (webview, then);
+        false
+    }
+}
+
+/// Whether this system draws a window kept hidden out of sight before its
+/// first show ([`Unseen`]): macOS alone, where `WebKit` answers its occlusion
+/// switch ([`unoccluded`]) — which the benchmark's suite holds of every
+/// window the daemon keeps ready there, and of none elsewhere.
+pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
+
+/// A window kept hidden, drawn once out of sight before its first show, on
+/// macOS — so its first drawing can be made before its first show rather
+/// than at it — until [`Unseen::ended`] puts it away as it was.
+///
+/// **Why** (`NOCTUA.md §12.10`): a `WKWebView` window that was never shown
+/// makes its first drawing at its first show, which on the hosted macOS
+/// runner sometimes took 150 ms to nearly a second — the window the daemon
+/// keeps ready, measured by a probe as a reopening after a crash at 415 and
+/// 534 ms at the 95th percentile, its median 78 and 101; drawn once out of
+/// sight first, in the same job, 51 and 52 ms, its median 35 and 37. **That
+/// probe's window asked for no typeface at once**, where the one that ships
+/// asks for every one (`nc_desktop::page::SCRIPT`), and ran the benchmark
+/// alone. The one that ships, after the gate's other suites, drew its first
+/// frame 514 to 752 ms after it was drawn out of sight in 38 of the 73
+/// reopenings the four CI runs that measured it showed while it was, and each
+/// show waited for that frame; where the 600 ms it was then drawn for had
+/// passed first, all 7 were drawn in time. **So the desktop puts it away once
+/// its page says it drew a frame** — every face it asked for settled first,
+/// then two animation frames — **and `WebKit`, asked then to repaint the
+/// page whole, says it presented that drawing** ([`repaint`]), since the
+/// page's word alone was measured said before the window drew
+/// (`nc_desktop::page::DREW`); or at a bound, and calls the window ready
+/// only then. When it is drawn is the desktop's to decide
+/// (`nc_desktop::host::draws_unseen`).
+///
+/// **Drawn so that no person sees it, or reaches it**: unable to become the
+/// key window — and so the main one — its alpha nought, every click let
+/// through, out of Mission Control, `Exposé` and the window cycle, and
+/// ordered behind every other window; and put away by being ordered out and
+/// given back its alpha, its clicks, its collection behaviour and whether it
+/// can become the key window exactly as they were.
+#[derive(Debug)]
+pub struct Unseen {
+    /// What the window was, which it is given back.
+    #[cfg(target_os = "macos")]
+    was: crate::macos::Was,
+    /// Nothing: no window is drawn out of sight on any other system, so
+    /// none is ever made there.
+    #[cfg(not(target_os = "macos"))]
+    never: core::convert::Infallible,
+}
+
+impl Unseen {
+    /// `window`, hidden, drawn out of sight; nothing on any system but
+    /// macOS, where a window is drawn as it is first shown and nothing is
+    /// done.
+    #[must_use]
+    pub fn drawn(window: &tao::window::Window) -> Option<Self> {
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::WindowExtMacOS as _;
+            let was = crate::macos::was(window.ns_window())?;
+            window.set_focusable(false);
+            crate::macos::out_of_sight(window.ns_window(), was);
+            Some(Self { was })
         }
-        .with_incognito(true)
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            None
+        }
+    }
+
+    /// `window`, drawn out of sight by [`Unseen::drawn`], put away as it
+    /// was — able to become the key window again where it was: whether it
+    /// reads back exactly as it was, and was neither the key window nor the
+    /// main one as it was put away.
+    #[must_use]
+    pub fn ended(self, window: &tao::window::Window) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::WindowExtMacOS as _;
+            let unfocused = crate::macos::in_sight_again(window.ns_window(), self.was);
+            window.set_focusable(self.was.focusable());
+            unfocused && crate::macos::reads_as(window.ns_window(), self.was)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            match self.never {}
+        }
     }
 }
 

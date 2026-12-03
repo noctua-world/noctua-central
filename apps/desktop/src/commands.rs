@@ -89,6 +89,11 @@ pub struct Command {
     pub texts: Vec<Texts>,
     /// Its parameters, required first, then by name.
     pub parameters: Vec<Parameter>,
+    /// The categories it is listed under, by name.
+    pub categories: Vec<String>,
+    /// The JSON Schema of its arguments, as declared: what a setting's page
+    /// is drawn from (`crate::pages`).
+    pub schema: String,
 }
 
 impl Command {
@@ -241,6 +246,12 @@ impl Commands {
                         })
                         .collect(),
                     parameters: parameters_of(command.args_schema),
+                    categories: command
+                        .categories
+                        .iter()
+                        .map(|category| (*category).to_owned())
+                        .collect(),
+                    schema: command.args_schema.to_owned(),
                 })
                 .collect(),
         )
@@ -275,6 +286,8 @@ impl Commands {
                         name: listed.name.clone(),
                         texts,
                         parameters: parameters_of(&listed.args_schema),
+                        categories: listed.categories.clone(),
+                        schema: listed.args_schema.clone(),
                     })
                 })
                 .collect(),
@@ -565,6 +578,8 @@ pub(crate) mod tests {
                 })
                 .collect(),
             parameters: parameters_of(schema),
+            categories: Vec::new(),
+            schema: schema.to_owned(),
         }
     }
 

@@ -150,6 +150,24 @@ pub(crate) fn not_applicable(what: &str) {
     anstream::println!("  {ASIDE}n/a{ASIDE:#}   {}", aligned(&text));
 }
 
+/// A target of the benchmark this hosted runner missed and cannot hold,
+/// with what was measured of it (`bench::UNHELD_ON_A_HOSTED_RUNNER`).
+///
+/// **Its own kind, as [`not_applicable`]'s is, and neither a failure nor a
+/// skip**: the target was measured and missed, and the runner's own numbers
+/// are said with it, but it is not this runner's to hold — the one exception
+/// to every target judged on every machine. A real machine of that system
+/// judges it when it runs the gate, which this project does on Linux alone,
+/// so a row of macOS's or Windows' is judged by no gate until a Mac or a
+/// Windows machine runs it. Not one of the parts [`not_applicable_parts`]
+/// holds to the system, since what decides it is the machine the run is on,
+/// by name.
+pub(crate) fn unheld(text: &str) {
+    let _printing = while_printing();
+    let text = format!("not applicable on this hosted runner ({SYSTEM}): {text}");
+    anstream::println!("  {ASIDE}n/a{ASIDE:#}   {}", aligned(&text));
+}
+
 /// What each not-applicable line said, in the order they were printed.
 static NOT_APPLICABLE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -916,7 +934,7 @@ mod tests {
         /// Written down because the two counts it compares are two walks of one
         /// directory list, so a filter on that list moves both and neither
         /// notices.
-        const THE_SOURCE_FILES: usize = 218;
+        const THE_SOURCE_FILES: usize = 221;
         /// The lines this gate actually reads: the tree, less both exemptions.
         ///
         /// **A pin, not a ratchet.** It stands at the ground exactly, so it
@@ -935,7 +953,7 @@ mod tests {
         /// failure spells out: source added is ordinary work and the number goes
         /// up with it, but source *deleted* and a class *exempted* look
         /// identical from here, and only one of them is something to accept.
-        const THE_GROUND_THIS_READS: usize = 130_452;
+        const THE_GROUND_THIS_READS: usize = 135_666;
 
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
         let mut directories = vec![root.join("xtask/src")];

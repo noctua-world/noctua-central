@@ -5026,6 +5026,32 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         "interface.list.nothing-matches",
         ["Nothing matches", "Nada corresponde"],
     ),
+    ("interface.page.back", ["Back", "Voltar"]),
+    ("interface.page.categories", ["Categories", "Categorias"]),
+    ("interface.page.dev", ["Dev pages", "Páginas de dev"]),
+    ("interface.page.help", ["Help", "Ajuda"]),
+    (
+        "interface.page.listed",
+        [
+            "The first {shown} of the {found} entries found are listed; type to narrow them",
+            "As primeiras {shown} das {found} entradas encontradas estão listadas; digite para restringi-las",
+        ],
+    ),
+    (
+        "interface.page.newest",
+        ["Go to the newest line", "Ir para a linha mais nova"],
+    ),
+    ("interface.page.next", ["Next rows", "Próximas linhas"]),
+    (
+        "interface.page.nothing",
+        ["Nothing to show here", "Nada a mostrar aqui"],
+    ),
+    (
+        "interface.page.previous",
+        ["Previous rows", "Linhas anteriores"],
+    ),
+    ("interface.page.registries", ["Registries", "Registros"]),
+    ("interface.page.settings", ["Settings", "Configurações"]),
     ("interface.part.drawer", ["Drawer", "Gaveta"]),
     ("interface.part.footer", ["Footer", "Rodapé"]),
     (
@@ -5053,6 +5079,18 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["The system's mode", "O modo do sistema"],
     ),
     (
+        "interface.settings.capture.listening",
+        [
+            "Press the new keys, or Escape",
+            "Pressione as novas teclas, ou Escape",
+        ],
+    ),
+    ("interface.settings.capture.none", ["None", "Nenhuma"]),
+    (
+        "interface.settings.capture.remove",
+        ["Remove this binding", "Remover esta associação"],
+    ),
+    (
         "interface.settings.footer.always",
         ["Always shown", "Sempre visível"],
     ),
@@ -5063,6 +5101,13 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "interface.settings.language.system",
         ["The system's language", "O idioma do sistema"],
+    ),
+    (
+        "interface.settings.with-chord",
+        [
+            "{command} with the chord modifier held",
+            "{command} com o modificador do acorde pressionado",
+        ],
     ),
     (
         "notification.catalog.mechanism.body",
@@ -5962,6 +6007,17 @@ pub const KEYS: &[&str] = &[
     "interface.history.undo-takes-back",
     "interface.leader.bind",
     "interface.list.nothing-matches",
+    "interface.page.back",
+    "interface.page.categories",
+    "interface.page.dev",
+    "interface.page.help",
+    "interface.page.listed",
+    "interface.page.newest",
+    "interface.page.next",
+    "interface.page.nothing",
+    "interface.page.previous",
+    "interface.page.registries",
+    "interface.page.settings",
     "interface.part.drawer",
     "interface.part.footer",
     "interface.part.info-line",
@@ -5973,9 +6029,13 @@ pub const KEYS: &[&str] = &[
     "interface.settings.appearance.dark",
     "interface.settings.appearance.light",
     "interface.settings.appearance.system",
+    "interface.settings.capture.listening",
+    "interface.settings.capture.none",
+    "interface.settings.capture.remove",
     "interface.settings.footer.always",
     "interface.settings.footer.hidden",
     "interface.settings.language.system",
+    "interface.settings.with-chord",
     "notification.catalog.mechanism.body",
     "notification.catalog.mechanism.title",
 ];

@@ -237,6 +237,116 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.list.nothing-matches` | Nothing matches | Nada corresponde |
 
+## `page.back`
+
+An entry of a registry opened alone from the registries page, on the control that goes back to the registries page.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.back` | Back | Voltar |
+
+## `page.categories`
+
+The name of the settings list's categories, on its left, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.categories` | Categories | Categorias |
+
+## `page.dev`
+
+The dev list's heading and its list's name, above every read of this machine and every page generated from a registry.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.dev` | Dev pages | Páginas de dev |
+
+## `page.help`
+
+The help list's heading and its list's name, above every page help shows.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.help` | Help | Ajuda |
+
+## `page.listed`
+
+The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found.
+
+Parameters: `{shown}`, `{found}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.listed` | The first {shown} of the {found} entries found are listed; type to narrow them | As primeiras {shown} das {found} entradas encontradas estão listadas; digite para restringi-las |
+
+## `page.newest`
+
+The live log's dev page, on the control that goes to the newest line and follows the log again.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.newest` | Go to the newest line | Ir para a linha mais nova |
+
+## `page.next`
+
+A dev page read a page of rows at a time, on the control that goes on to the rows after.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.next` | Next rows | Próximas linhas |
+
+## `page.nothing`
+
+A page that has nothing to show: a list or a table that holds nothing, and a topic nothing is known by.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.nothing` | Nothing to show here | Nada a mostrar aqui |
+
+## `page.previous`
+
+A dev page read a page of rows at a time, on the control that goes back to the rows before.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.previous` | Previous rows | Linhas anteriores |
+
+## `page.registries`
+
+The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.registries` | Registries | Registros |
+
+## `page.settings`
+
+The settings list's heading, above its categories and the settings of the one chosen.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.settings` | Settings | Configurações |
+
 ## `part.drawer`
 
 The drawer's name, for a screen reader, and its controls rail's while it shows nothing named.
@@ -347,6 +457,36 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.settings.appearance.system` | The system's mode | O modo do sistema |
 
+## `settings.capture.listening`
+
+A shortcut setting's page, said while a key capture waits for the keys to record.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.capture.listening` | Press the new keys, or Escape | Pressione as novas teclas, ou Escape |
+
+## `settings.capture.none`
+
+A shortcut setting's page, on a key capture that holds no key.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.capture.none` | None | Nenhuma |
+
+## `settings.capture.remove`
+
+A shortcut setting's page, on the control that takes a binding away.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.capture.remove` | Remove this binding | Remover esta associação |
+
 ## `settings.footer.always`
 
 The footer setting's page, for the choice that always shows the footer.
@@ -376,4 +516,14 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.settings.language.system` | The system's language | O idioma do sistema |
+
+## `settings.with-chord`
+
+The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command.
+
+Parameters: `{command}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.with-chord` | {command} with the chord modifier held | {command} com o modificador do acorde pressionado |
 

@@ -94,6 +94,35 @@ pub const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self
 /// links have loaded, through the webview's message channel.
 pub const LOADED: &str = "loaded";
 
+/// The word the document's script says, asked by `window.noctua.unseen`
+/// through the webview's message channel, once its window is drawn out of
+/// sight before its first show (`crate::host::draws_unseen`): meant for the
+/// window's first frame drawn there.
+///
+/// **Said once every typeface the page asked for settled, then two
+/// animation frames**: the faces fail and the page is laid out again at
+/// each failure ([`SCRIPT`]), so the word waits for the last of them. The
+/// window is never put away before it, which is when a show was measured
+/// waiting half a second on the hosted macOS runner (`NOCTUA.md §12.10`).
+///
+/// **What the word does not hold is that the window drew**: in the six CI
+/// runs of 81590e0, ab76cb9 and 016c42f, put away at it, 50 of the 120
+/// reopenings after a crash said it 36 to 96 ms after the window was drawn
+/// out of sight, against 0.59 to 1.48 s for the other 70, and 42 of those 50
+/// shows waited for the first drawing, at 161 ms to 1.34 s. Each face waited
+/// for by its own load, and the page waited for until visible, changed
+/// neither, and were undone. A probe of that runner found why: with no GPU
+/// process of its own, the page's web process paints its layers itself, and
+/// its first accelerated flush blocks it once, for 0.3 to 1.3 s, from the
+/// page's first paint — and two animation frames with nothing new to paint
+/// flush nothing, so the word came before that flush was done and the
+/// show's paint waited for it. **So the window is not put away at this word
+/// alone**: `WebKit` is asked then to repaint the page whole, which waits for
+/// that flush, and the window is put away, and said hidden and ready, once
+/// `WebKit` says that drawing was presented (`crate::host::away_at_its_word`),
+/// or at a bound.
+pub const DREW: &str = "drew";
+
 /// The word the document's script says the page's scale with: how many
 /// device pixels one CSS pixel is, in thousandths, written after it.
 pub const SCALE: &str = "scale";
@@ -107,12 +136,12 @@ pub const ACTION: &str = "action";
 pub const DRAFT: &str = "draft";
 
 /// The document's own script: what the page says ([`LOADED`], [`SCALE`],
-/// [`ACTION`] and [`DRAFT`], and the keys, the lists, the focus and what the
-/// system's own pointer is over), and `window.noctua`'s calls, `draw`,
-/// `draft`, `keys`, `held`, `focus`, `shown`, `asks`, `seats` and `witness`,
-/// which bring the page to the state, tell it the keys in force, that its
-/// window was shown and the seats that are not the system's own, and ask it
-/// what it shows.
+/// [`ACTION`], [`DRAFT`] and [`DREW`], and the keys, the lists, the focus and
+/// what the system's own pointer is over), and `window.noctua`'s calls,
+/// `draw`, `draft`, `keys`, `held`, `focus`, `shown`, `unseen`, `asks`,
+/// `seats` and `witness`, which bring the page to the state, tell it the keys
+/// in force, that its window was shown or drawn out of sight and the seats
+/// that are not the system's own, and ask it what it shows.
 ///
 /// **Its size is said whenever it changes**, once it has loaded and at each
 /// resize: `viewport` and its width and height in CSS pixels, which the
@@ -131,14 +160,16 @@ pub const DRAFT: &str = "draft";
 ///
 /// **The system's own pointer is said by what it is over**: whenever it
 /// moves onto another element, the target the nearest control or option
-/// around it names — its `data-nd-action` or its `data-nd-value`, a word of
-/// the closed shape `shell.hover` takes — or, where there is none and once it
+/// around it names — its `data-nd-action` or its `data-nd-value`, or a page's
+/// switch's group, a word of the closed shape `shell.hover` takes — or, where
+/// there is none and once it
 /// leaves the page, nothing; a word said once is not said again until it
 /// changes. **Every other seat is written where the window says**
 /// (`crate::seat`): `seats` takes every seat drawn that the window no longer
 /// names off the page, then writes each seat named through the design
 /// system's `seats.js` — its hover and its drag on the element whose
-/// `data-nd-action` or `data-nd-value` is the word named, compared as text,
+/// `data-nd-action` or `data-nd-value`, or whose group as a page's switch, is
+/// the word named, compared as text,
 /// and its keyboard on the element its selection names inside the part its
 /// keyboard is on, else on that part's own element, the one `focus` gives the
 /// system's own keyboard. **A selection that names an option of a list is
@@ -164,8 +195,43 @@ pub const DRAFT: &str = "draft";
 /// it is on; which parts draw anything; which call an open question asks
 /// about, whether it bears the mark of a call that cannot be undone, and
 /// where the middle of its control that confirms is; every control
-/// of a surface drawn, by its hook and the middle of it; and every seat's
-/// state, by the element it is on.
+/// of a surface drawn, by its hook and the middle of it; the document's
+/// language and mode; every settings, help or dev page drawn, by what it says
+/// it shows — and, for one that draws an entry whole beside its list, whether
+/// that column and the first thing in it stand wholly inside the window and
+/// every box that clips them, or `-` where the column is not drawn — and every
+/// control of them, by what it is found by and the middle of it, below zero
+/// where a box scrolled it above the page or left of it — a switch by its
+/// group, `*` after it where it is on, and a key
+/// capture by its name and the chord in force, then `/` and the
+/// chord it draws instead where it draws the one it recorded, and `=refused`
+/// while a refusal stands on it; and every seat's state, by the element it is
+/// on.
+///
+/// **What a person does on a settings, a help or a dev page is said as what
+/// it chose** (`crate::pages`): an option of a page's list as any list's is,
+/// `choose` and `active` with the list's name; a page's control by its
+/// action, `page:` and the place it is drawn in, and a yes or a no — the
+/// design system's `Switch` — by the group it is named, which is that action;
+/// and a chord a key capture
+/// recorded — the design system's `nd-key-capture-change` — as `capture`, the
+/// capture's name and the chord, or the name alone for one emptied. **And a
+/// key capture listening hears every key that reaches the page**: while one
+/// listens, the window's own hearing below takes no key, so every key but
+/// Escape is recorded — a key of the menu's table among them — **and Escape
+/// stops it listening and keeps the chord in force**, as the design system's
+/// script does with it, so Escape is never bound there, as the grammar binds
+/// it nowhere (`NC-CHAN-0025`). **The Leader's own chord
+/// never reaches the page where the system holds it**, as it does for every
+/// install but a test's (`crate::host`'s `listened`: an X11 grab, a hotkey of
+/// Windows' or of macOS's, a compositor's binding): the system hands it to
+/// the Leader's listener, so pressed while a capture listens it taps the
+/// Leader, the keyboard goes to the prompt line and the capture stops
+/// listening, and it is not recorded there. A test's install, which asks the
+/// system for nothing, hears it in the page alone, and records it. `root`
+/// stamps the document's root with the
+/// language and the mode the interface's settings say, which the window
+/// calls when either moves.
 ///
 /// **The keys are heard before anything else hears them**, on the window in
 /// its capture phase: the Leader's chord going down, which is said and kept
@@ -258,13 +324,37 @@ pub const DRAFT: &str = "draft";
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
 /// naming no element of the page is taken off whatever holds it — the prompt
 /// that named a list a draw closed.
+///
+/// **A column drawn for another entry opens at its top**: an element that
+/// says which entry it draws whole (`data-noctua-whole`, the registries
+/// page's column, `crate::pages`) and is brought to another is scrolled back
+/// to its start, since it is the element kept, and the scroll a person gave
+/// it for the entry before would hold the next one's name above its top.
+///
+/// **Every typeface the design system's sheets name is asked for once, as
+/// the document is read** (`NOCTUA.md §12.10`): the faces are not served
+/// (§12.1), so each fails, and the engine lays the page out again at each
+/// failure. Asked for one at a time, as text first needs a face, they failed
+/// while a person typed: measured on the hosted Linux runner, whose engine
+/// asks for 134 of the 153 as the registries page is drawn, the first 35 or
+/// so of its filter steps took 2 to 3 times as long — the 95th percentile at
+/// 31 and 32 ms — and asked for at once, every face failed within 15 ms of
+/// the document and the 95th percentile was 18 and 19 ms. Every face is
+/// still declared as the design system's sheet declares it, so the page is
+/// drawn as before: a face's range of characters is what keeps a family the
+/// system has from drawing others, which leaving the sheet's faces out would
+/// not keep. **Kept while the faces are not served**: once they are, this
+/// would fetch every one of them, the subsets of three CJK families among
+/// them.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
   const viewport = () => say('viewport ' + window.innerWidth + ' ' + window.innerHeight);
   window.addEventListener('load', () => { scale(); say('loaded'); viewport(); });
   window.addEventListener('resize', () => { scale(); viewport(); });
+  window.addEventListener('DOMContentLoaded', () => document.fonts.forEach((face) => { face.load().catch(() => {}); }));
   const SURFACE = 'section[id^=\x22noctua-surface-\x22]';
+  const TOGGLE = '[role=switch][data-nd-group^=\x22page:\x22]';
   const PRESSED = '[data-nd-action*=\x22#\x22], [role=switch][data-nd-group*=\x22#\x22]';
   const hookOf = (control) => control.getAttribute('data-nd-action') || control.getAttribute('data-nd-group');
   const activate = (control) => {
@@ -287,6 +377,8 @@ pub const SCRIPT: &str = r"(() => {
     }
     const control = event.target instanceof Element ? event.target.closest('[data-nd-action]') : null;
     if (control) say('action ' + control.getAttribute('data-nd-action'));
+    const toggle = !control && event.target instanceof Element ? event.target.closest(TOGGLE) : null;
+    if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));
     const tab = event.target instanceof Element ? event.target.closest('#noctua-drawer .nd-tab') : null;
     if (tab) say('choose pages ' + tab.getAttribute('data-nd-value'));
   });
@@ -357,6 +449,10 @@ pub const SCRIPT: &str = r"(() => {
     const active = activeOf(area ? area.getAttribute('aria-controls') : null);
     say(active === null ? 'send' : 'send ' + active);
   });
+  document.addEventListener('nd-key-capture-change', (event) => {
+    const { name, value } = event.detail;
+    if (typeof name === 'string' && typeof value === 'string') say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);
+  });
   document.addEventListener('nd-option-choose', (event) => {
     if (event.detail.value !== null) say('choose ' + event.detail.name + ' ' + event.detail.value);
   });
@@ -389,7 +485,8 @@ pub const SCRIPT: &str = r"(() => {
   });
   const TARGET = /^[A-Za-z0-9._:\/-]{1,64}$/;
   const targetOf = (element) => {
-    const word = element.getAttribute('data-nd-action') || element.getAttribute('data-nd-value');
+    const word = element.getAttribute('data-nd-action') || element.getAttribute('data-nd-value')
+      || (element.matches(TOGGLE) ? element.getAttribute('data-nd-group') : null);
     return word && TARGET.test(word) ? word : null;
   };
   let hovered = null;
@@ -399,7 +496,7 @@ pub const SCRIPT: &str = r"(() => {
     say(target === null ? 'hover' : 'hover ' + target);
   };
   document.addEventListener('pointerover', (event) => {
-    const element = event.target instanceof Element ? event.target.closest('[data-nd-action], [data-nd-value]') : null;
+    const element = event.target instanceof Element ? event.target.closest('[data-nd-action], [data-nd-value], ' + TOGGLE) : null;
     hover(element ? targetOf(element) : null);
   });
   document.documentElement.addEventListener('pointerleave', () => hover(null));
@@ -449,6 +546,9 @@ pub const SCRIPT: &str = r"(() => {
     for (const element of root.querySelectorAll('[data-nd-action], [data-nd-value]')) {
       if (element.getAttribute('data-nd-action') === word || element.getAttribute('data-nd-value') === word) return element;
     }
+    for (const element of root.querySelectorAll(TOGGLE)) {
+      if (element.getAttribute('data-nd-group') === word) return element;
+    }
     return null;
   };
   const STAMPS = [['hover', 'data-nd-seat-hover'], ['focus', 'data-nd-seat-focus'], ['active', 'data-nd-seat-active'], ['drag', 'data-nd-seat-drag'], ['option', 'data-nd-seat-option']];
@@ -463,10 +563,11 @@ pub const SCRIPT: &str = r"(() => {
   const modifier = (code) => ['Control', 'Alt', 'Shift', 'Meta', 'OS'].some((name) => code.startsWith(name));
   const holds = () => keys.mods.every((on, at) => !on || downs[at]);
   const release = () => { if (held) { held = false; say('leader up'); } };
+  const listening = (event) => event.target instanceof Element && event.target.closest('[data-nd-key-capture][data-nd-listening]') !== null;
   window.addEventListener('keydown', (event) => {
     if (SUPER.includes(event.code)) superDown = true;
     downs = flags(event);
-    if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code)) return;
+    if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code) || listening(event)) return;
     if (event.code === keys.code && holds()) {
       event.preventDefault();
       if (!held && !event.repeat && downs.every((on, at) => on === keys.mods[at])) { held = true; say('leader down'); }
@@ -528,6 +629,7 @@ pub const SCRIPT: &str = r"(() => {
     for (let at = after.length; at < before.length; at += 1) {
       if (lives[at]) lives[at].remove();
     }
+    if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') !== next.getAttribute('data-noctua-whole')) live.scrollTop = 0;
   };
   window.noctua = {
     draw(markup) {
@@ -565,6 +667,11 @@ pub const SCRIPT: &str = r"(() => {
       }
     },
     shown() { since = performance.now(); },
+    unseen() { document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => say('drew')))); },
+    root(lang, mode) {
+      document.documentElement.setAttribute('lang', lang);
+      document.documentElement.setAttribute('data-theme', mode);
+    },
     asks() { reask(); },
     draft(text) {
       const area = document.querySelector('footer .nd-prompt-input');
@@ -719,8 +826,45 @@ pub const SCRIPT: &str = r"(() => {
         const box = one.getBoundingClientRect();
         return hookOf(one) + '@' + Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
       });
+      const middleOf = (one) => {
+        const box = one.getBoundingClientRect();
+        return Math.round(box.left + box.width / 2) + ',' + Math.round(box.top + box.height / 2);
+      };
+      const PAGES = 'section[data-noctua-page]';
+      const beside = (page) => {
+        const column = page.querySelector('[data-noctua-whole]');
+        if (!column) return '';
+        if (!rendered(column)) return ':-';
+        const start = column.firstElementChild;
+        return ':' + bit(whole(column) && start !== null && whole(start));
+      };
+      const scrolled = (page) => {
+        const column = page.querySelector('[data-noctua-whole]');
+        if (!column || !rendered(column)) return '';
+        return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, Math.round(column.scrollHeight - column.clientHeight));
+      };
+      const paged = Array.from(root.querySelectorAll(PAGES)).filter(rendered)
+        .map((one) => one.id.slice('noctua-page-'.length) + ':' + one.getAttribute('data-noctua-page') + beside(one) + scrolled(one));
+      const drew = (capture) => {
+        const recorded = capture.querySelector(':scope > input[type=hidden]');
+        return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
+          + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '');
+      };
+      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
+        .filter(rendered).map((one) => {
+          const list = one.closest('[role=listbox]');
+          const capture = one.closest('[data-nd-key-capture]');
+          const found = one.matches('[role=option]')
+            ? (list ? list.id : '') + '=' + one.getAttribute('data-nd-value') + (one.getAttribute('aria-selected') === 'true' ? '*' : '')
+            : one.matches('.nd-key-capture-control') && capture ? 'capture=' + capture.getAttribute('data-nd-key-capture') + '=' + capture.getAttribute('data-nd-value') + drew(capture)
+              : one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + (one.getAttribute('aria-checked') === 'true' ? '*' : '')
+                : one.getAttribute('data-nd-action');
+          return found + '@' + middleOf(one);
+        });
+      const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
-        shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', ...seen].join(' '));
+        shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', rooted,
+        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -753,8 +897,10 @@ import { enhanceRoving } from "./dist/roving.js";
 import { seatHover, seatFocus, seatDrag, seatOption, clearSeat } from "./dist/seats.js";
 import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
-window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); };
-window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); };
+import { enhanceKeyCaptures, releaseKeyCaptures } from "./dist/key-capture.js";
+enhanceKeyCaptures();
+window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); };
+window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
 /// The document, in `locale` and `theme`, its footer `footer`, as the
@@ -826,7 +972,7 @@ pub(crate) mod tests {
     use nc_channel::Channel;
     use noctua_design::model::{Mode, Palette};
 
-    use super::{ACTION, DRAFT, ENHANCES, LOADED, POLICY, SCALE, SCRIPT, document};
+    use super::{ACTION, DRAFT, DREW, ENHANCES, LOADED, POLICY, SCALE, SCRIPT, document};
     use crate::assets::{Answered, answer};
     use crate::footer::{Context, View, markup, view};
     use crate::theme::Theme;
@@ -960,7 +1106,8 @@ pub(crate) mod tests {
                     "./dist/roving.js",
                     "./dist/seats.js",
                     "./dist/dialog.js",
-                    "./dist/message-bar.js"
+                    "./dist/message-bar.js",
+                    "./dist/key-capture.js",
                 ],
                 "{written}"
             );
@@ -1067,6 +1214,20 @@ pub(crate) mod tests {
         }
     }
 
+    /// Every face the design system's sheets name is asked for once, as the
+    /// document is read, and a face that fails says nothing: none is then
+    /// asked for while a person types, when each failure laid the page out
+    /// again under the person's keys.
+    #[test]
+    fn every_face_the_sheets_name_is_asked_for_once_as_the_document_is_read() {
+        assert!(
+            SCRIPT.contains(
+                "window.addEventListener('DOMContentLoaded', () => document.fonts.forEach((face) => { face.load().catch(() => {}); }));"
+            ),
+            "{SCRIPT}"
+        );
+    }
+
     /// The script says the page's size in CSS pixels once it loaded and at
     /// each resize, a press of a surface's control as its hook and each
     /// field of its surface — never as the action the footer's controls say —
@@ -1085,8 +1246,37 @@ pub(crate) mod tests {
             "const PRESSED = '[data-nd-action*=\\x22#\\x22], \
              [role=switch][data-nd-group*=\\x22#\\x22]';",
             "const marked = open && open.querySelector('.nd-dialog-mark') ? '!' : '';",
+            "if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code) || \
+             listening(event)) return;",
+            "event.target.closest('[data-nd-key-capture][data-nd-listening]') !== null;",
+            "say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);",
+            "document.documentElement.setAttribute('lang', lang);",
+            "document.documentElement.setAttribute('data-theme', mode);",
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
-             pressable.join(';') : '-', ...seen].join(' '));",
+             pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
+             pageable.length ? pageable.join(';') : '-', ...seen].join(' '));",
+            // A page's switch, pressed by its group and drawn by its state.
+            "const TOGGLE = '[role=switch][data-nd-group^=\\x22page:\\x22]';",
+            "if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));",
+            "one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + \
+             (one.getAttribute('aria-checked') === 'true' ? '*' : '')",
+            // A key capture by what it draws: the chord it recorded, and a
+            // refusal standing on it.
+            "return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + \
+             recorded.value : '')\n          + (capture.getAttribute('data-nd-refused') === \
+             'true' ? '=refused' : '');",
+            // A page drawing an entry whole beside its list, by whether that
+            // column and its start stand in view.
+            "const column = page.querySelector('[data-noctua-whole]');",
+            "if (!rendered(column)) return ':-';",
+            "return ':' + bit(whole(column) && start !== null && whole(start));",
+            // And how far that column is scrolled from its top, and can be.
+            "return ':' + Math.round(column.scrollTop) + ':' + Math.max(0, \
+             Math.round(column.scrollHeight - column.clientHeight));",
+            "one.getAttribute('data-noctua-page') + beside(one) + scrolled(one));",
+            // A column drawn for another entry opens at its top.
+            "if (next.hasAttribute('data-noctua-whole') && was.getAttribute('data-noctua-whole') \
+             !== next.getAttribute('data-noctua-whole')) live.scrollTop = 0;",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }
@@ -1094,6 +1284,22 @@ pub(crate) mod tests {
             SCRIPT.find("activate(pressed);") < SCRIPT.find("say('action ' +"),
             "a press of a surface's control is said as an action"
         );
+    }
+
+    /// Asked while its window is drawn out of sight, the script says `drew`
+    /// once every face it asked for settled and two animation frames passed.
+    ///
+    /// Each face settles failed, as each does while none is served; the
+    /// second frame is asked for in the first; and the word, the one the
+    /// window reads, holds no frame drawn by then (`DREW`).
+    #[test]
+    fn the_script_says_it_drew_out_of_sight_once_every_face_settled() {
+        let asked = format!(
+            "unseen() {{ document.fonts.ready.then(() => requestAnimationFrame(() => \
+             requestAnimationFrame(() => say('{DREW}')))); }},"
+        );
+        assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
+        assert_eq!(DREW, "drew");
     }
 
     /// The script says the words the window reads — the scale, that the
@@ -1170,14 +1376,17 @@ pub(crate) mod tests {
             "enhanceOptionLists();",
             "enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); \
              enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
-             enhanceDialogs(root); };",
+             enhanceDialogs(root); enhanceKeyCaptures(root); };",
             "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
-             releaseDialogs(root); releaseMessageBars(root); };",
+             releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };",
+            "enhanceKeyCaptures();",
         ] {
             assert!(ENHANCES.contains(handed), "{handed} is not in {ENHANCES}");
         }
         for (shipped, exported) in [
             ("drawer.js", "export function enhanceDrawers("),
+            ("key-capture.js", "export function enhanceKeyCaptures("),
+            ("key-capture.js", "export function releaseKeyCaptures("),
             ("tabs.js", "export function enhanceTabs("),
             ("tabs.js", "export function releaseTabs("),
             ("roving.js", "export function enhanceRoving("),

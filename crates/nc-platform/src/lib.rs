@@ -35,13 +35,22 @@
 //! runs in — a hotkey the system registers, or a binding of the compositor's —
 //! and the registration where there is one. The X server's is this crate's own
 //! client of the protocol, in safe Rust (`x11.rs`); Windows' is in
-//! `windows.rs` and macOS's in `macos.rs`, which holds nothing else. Every
+//! `windows.rs` and macOS's, Carbon's hotkey calls, in `macos.rs`, which holds
+//! nothing else but what a hidden window is drawn and its page repainted by
+//! (below): the Objective-C runtime's messages, and `WebKit`'s
+//! `WKPageForceRepaint`, found by the dynamic linker's `dlsym`. Every
 //! decision of the three — which key, which modifiers, what a refusal means —
 //! is made in [`leader`], compiled on every system.
 //!
 //! **And the webview the desktop interface is drawn in** (`webview`, behind
 //! the feature of that name): the one call that puts it into a window, which
-//! Linux makes through GTK and macOS and Windows on the window's handle.
+//! Linux makes through GTK and macOS and Windows on the window's handle; on
+//! macOS, a window kept hidden drawn once out of sight before its first show,
+//! through the messages `macos.rs` sends, and its page repainted then through
+//! the call of `WebKit`'s it finds; and the variables a desktop's webview
+//! is started with ([`webview_environment`]), outside the feature, for the
+//! daemon that starts one and for a desktop started without them, which
+//! starts itself again.
 //!
 //! **And a program registered with this system's service manager**
 //! ([`service`]), for an installer and the tests that stand in for one: its
@@ -128,14 +137,19 @@ mod unix;
 )]
 mod windows;
 // **The other module that writes `unsafe`, and there is no third**: Carbon's
-// hotkey calls are C functions this module declares itself, which makes each
-// call `unsafe`. Admitted exactly as the Windows half is, by this one
-// attribute, and named beside it in the gate that refuses `unsafe` everywhere
-// else.
+// hotkey calls, the Objective-C runtime's messages to a window and its
+// webview and the dynamic linker's `dlsym` are C functions this module
+// declares itself, which makes each call `unsafe`; and so is the call of
+// `WebKit`'s `WKPageForceRepaint` through the address `dlsym` answers, handed
+// a box its completion takes back and frees. Admitted exactly as the Windows
+// half is, by this one attribute, and named beside it in the gate that
+// refuses `unsafe` everywhere else.
 #[allow(
     unsafe_code,
-    reason = "Carbon's hotkey calls are `unsafe` to make, and this module is where they are \
-              made; each block says why its pointers are valid and what it frees"
+    reason = "Carbon's hotkey calls, the Objective-C runtime's messages, the dynamic linker's \
+              `dlsym` and `WebKit`'s `WKPageForceRepaint` it finds are `unsafe` to make, and \
+              this module is where they are made; each block says why its pointers are valid \
+              and what it frees"
 )]
 mod macos;
 // The X server's half of the Leader, in safe Rust. Compiled on every system,
@@ -292,6 +306,83 @@ pub const PRIVATE_FILE: &str = imp::PRIVATE_FILE;
 /// in full must be asked for more: true on macOS, where `F_FULLFSYNC` is
 /// what reaches the platter.
 pub const FSYNC_STOPS_SHORT_OF_THE_DISK: bool = cfg!(target_os = "macos");
+
+/// The variables the system's webview is started with in the desktop
+/// interface on `system`, set over whatever else it is started with: **on
+/// Linux, `WebKitGTK`'s compositing mode off**
+/// (`WEBKIT_DISABLE_COMPOSITING_MODE`), and none elsewhere.
+///
+/// **A window kept hidden is shown at once there only so** (`NOCTUA.md
+/// §12.10`). Compositing, `WebKitGTK` sets its drawing up on the GPU when a
+/// window is first shown, not when it is made, so the window the daemon keeps
+/// ready paid that at its first show, measured as a reopening after a crash:
+/// about 350 ms on a development machine under `Xvfb` with
+/// `LIBGL_ALWAYS_SOFTWARE=1` on four cores (366 to 369 ms at the median
+/// against 16 to 17 with it off), about 540 to 610 ms on the hosted Linux
+/// runner, which draws by software too (569 and 637 to 644 ms at the median
+/// against 31 to 32, in the two runs that took both), and 65 ms against 17 on
+/// a machine's own GPU. **What it costs**: the page is drawn by the CPU
+/// into one surface, so no part of it is moved on the GPU, and a 3D scene is
+/// drawn flat — measured on `WebKitGTK` 2.52, a face set 100 pixels back in
+/// one with `transform-style: preserve-3d` keeps its whole size instead of
+/// shrinking with its depth. The desktop draws no 3D scene.
+///
+/// **Compiled in every build, outside `webview`**, since the daemon, which
+/// starts a desktop, links no webview. **Set by whatever starts a desktop,
+/// and by the desktop where its starter did not**: the desktop cannot set
+/// them on itself, since setting a running process's environment is
+/// `unsafe`, nor through `wry`, which has no setting for them; so the daemon
+/// starts each desktop with them, the window's suites but the probe's start
+/// theirs as the daemon does, and the desktop's binary started without them —
+/// a probe run by hand, as the probe's suite starts it — starts itself again
+/// with them, so every window it opens is drawn as the one that ships.
+#[must_use]
+pub const fn webview_environment(
+    system: clipboard::System,
+) -> &'static [(&'static str, &'static str)] {
+    match system {
+        clipboard::System::Linux => &[("WEBKIT_DISABLE_COMPOSITING_MODE", "1")],
+        clipboard::System::MacOs | clipboard::System::Windows => &[],
+    }
+}
+
+/// `NSWindowCollectionBehavior`'s bits this crate sets or clears, as
+/// `AppKit` numbers them: how Mission Control and Spaces treat a window —
+/// managed, transient or stationary, one of the three — and whether it is
+/// in the window cycle, one of two.
+#[cfg_attr(
+    all(not(all(target_os = "macos", feature = "webview")), not(test)),
+    expect(dead_code, reason = "macOS's window's alone; tested on every system")
+)]
+mod behaviour {
+    /// Managed by Mission Control and Spaces as a document window is.
+    pub(crate) const MANAGED: usize = 1 << 2;
+    /// Hidden by Mission Control and `Exposé`, floating in Spaces.
+    pub(crate) const TRANSIENT: usize = 1 << 3;
+    /// Left in place by Mission Control, as the desktop is.
+    pub(crate) const STATIONARY: usize = 1 << 4;
+    /// In the window cycle.
+    pub(crate) const PARTICIPATES_IN_CYCLE: usize = 1 << 5;
+    /// Out of the window cycle.
+    pub(crate) const IGNORES_CYCLE: usize = 1 << 6;
+    /// The two groups a window holds one bit of each of at most.
+    pub(crate) const GROUPS: usize =
+        MANAGED | TRANSIENT | STATIONARY | PARTICIPATES_IN_CYCLE | IGNORES_CYCLE;
+}
+
+/// The collection behaviour a macOS window is drawn out of sight with, from
+/// the one it had, `behaviour` (`macos.rs`): **transient — hidden by
+/// Mission Control and `Exposé` — and out of the window cycle**, so for the
+/// moment it is ordered in nothing that lists windows lists it, and every
+/// other bit it held kept. Each of the two groups those two belong to is
+/// cleared first, since `AppKit` refuses a window two bits of one group.
+#[cfg_attr(
+    all(not(all(target_os = "macos", feature = "webview")), not(test)),
+    expect(dead_code, reason = "macOS's window's alone; tested on every system")
+)]
+pub(crate) const fn unseen_behaviour(behaviour: usize) -> usize {
+    (behaviour & !behaviour::GROUPS) | behaviour::TRANSIENT | behaviour::IGNORES_CYCLE
+}
 
 /// What this system has that a suite needs: asked by the suite before it
 /// runs, and by the gate to name each suite that stands aside.
@@ -1263,6 +1354,52 @@ mod tests {
             expected,
             "what this system lacks for a suite is not what it is written to lack"
         );
+    }
+
+    /// A desktop's webview is started on Linux with `WebKitGTK`'s
+    /// compositing mode off, and with nothing set on macOS and Windows.
+    ///
+    /// **Held for every system on every system**, since the answer is a
+    /// value of the system named and not of the one this runs on: a window
+    /// started on Linux with compositing on pays for its drawing at its first
+    /// show, which a reopening after a crash measured at about 350 ms on a
+    /// development machine drawing by software, and at about 540 to 610 ms on
+    /// the hosted Linux runner.
+    #[test]
+    fn a_desktop_on_linux_is_started_with_compositing_off() {
+        use super::clipboard::System;
+        assert_eq!(
+            super::webview_environment(System::Linux),
+            [("WEBKIT_DISABLE_COMPOSITING_MODE", "1")]
+        );
+        for system in [System::MacOs, System::Windows] {
+            assert_eq!(super::webview_environment(system), [], "{system:?}");
+        }
+    }
+
+    /// A macOS window drawn out of sight is transient — hidden by Mission
+    /// Control and `Exposé` — and out of the window cycle, whatever it was of
+    /// each group before, and keeps every other bit it held.
+    ///
+    /// The numbers are `AppKit`'s own, as `NSWindow.h` writes them: managed
+    /// `1 << 2`, transient `1 << 3`, stationary `1 << 4`, in the cycle
+    /// `1 << 5`, out of it `1 << 6`; joining every Space `1 << 0` and a full
+    /// screen's auxiliary `1 << 8` are two bits it keeps.
+    #[test]
+    fn a_window_drawn_out_of_sight_is_listed_nowhere_and_keeps_its_other_bits() {
+        let (transient, ignores_cycle) = (1 << 3, 1 << 6);
+        let unseen = transient | ignores_cycle;
+        for (was, drawn) in [
+            (0, unseen),
+            ((1 << 2) | (1 << 5), unseen),
+            ((1 << 4) | (1 << 6), unseen),
+            ((1 << 3) | (1 << 5), unseen),
+            (unseen, unseen),
+            ((1 << 0) | (1 << 2) | (1 << 8), unseen | (1 << 0) | (1 << 8)),
+            ((1 << 16) | (1 << 5), unseen | (1 << 16)),
+        ] {
+            assert_eq!(super::unseen_behaviour(was), drawn, "{was:#b}");
+        }
     }
 
     /// A directory held once is held: a second hold waits until the first

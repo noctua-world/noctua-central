@@ -222,9 +222,27 @@ jobs:
       # all steps of this one command, so there is exactly one thing to run and
       # exactly one thing that can pass. The desktop interface's suite opens its
       # window on an `Xvfb` of its own, as `nc-platform`'s presses the Leader on
-      # one, and the image ships `Xvfb`.
+      # one, and the image ships `Xvfb`. **`--bench` measures the desktop
+      # interface against its startup and response targets after the tests**
+      # (`xtask/src/bench.rs`, `NOCTUA.md §12.10`), a target missed failing the
+      # gate as a test does, on every system's job — but for a target that
+      # file writes as a hosted runner's own, which it says not applicable on
+      # this hosted runner, with what the runner measured. Those rows are
+      # judged only by the gate run on a real machine of their system, and
+      # this project runs that gate on Linux alone, so the rows of macOS and
+      # Windows are judged by no gate until a Mac or a Windows machine runs it.
       - name: cargo xtask check
-        run: cargo xtask check
+        run: cargo xtask check --bench
+
+      # **The numbers, kept with the run**: every sample and every target's
+      # statistic the benchmark wrote, under a name of this system's own. A
+      # step runs only once the one before it passed, so a run the gate failed
+      # keeps its numbers in the gate's log alone.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-linux
+          path: target/bench/
+          if-no-files-found: error
 
   # **The gate on macOS, with no stack.** No runner but Linux's brings the
   # container stack up, so each step that needs it says it is not applicable
@@ -251,7 +269,12 @@ jobs:
       - name: pnpm
         run: npm install -g pnpm@11.9.0
       - name: cargo xtask check
-        run: cargo xtask check
+        run: cargo xtask check --bench
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-macos
+          path: target/bench/
+          if-no-files-found: error
 
   # **The gate on Windows, with no stack**, as the `macos` job above.
   windows:
@@ -278,7 +301,12 @@ jobs:
       - name: pnpm
         run: npm install -g pnpm@11.9.0
       - name: cargo xtask check
-        run: cargo xtask check
+        run: cargo xtask check --bench
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-windows
+          path: target/bench/
+          if-no-files-found: error
 
   # Determinism across *processes*, which the in-process check cannot prove: two
   # generations inside one run share an allocator and a heap layout. This builds

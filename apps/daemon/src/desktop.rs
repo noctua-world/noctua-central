@@ -10,11 +10,20 @@
 //! (`nc_platform::process::spawn_detached`). The daemon keeps the secret and
 //! the process it started, and nothing else of it: the secret is never written
 //! to disk, logged or sent. A desktop that runs on is not started again; one
-//! that ended — killed, or closed — is started again the next time the daemon
-//! is asked to ([`Desktop::wanted`]): when its kernel begins to serve, when a
-//! person's connection announces a graphical environment, and before a press of
-//! the Leader is dispatched, so a person who closed or killed it opens it again
-//! by the Leader, and never through a loop of starts.
+//! that ended is started again the next time the daemon is asked to
+//! ([`Desktop::wanted`]): when its kernel begins to serve, when a person's
+//! connection announces a graphical environment, and before a press of the
+//! Leader is dispatched, so a person who closed or killed it opens it again by
+//! the Leader. **And one that ended having run [`RESTARTED_AFTER`] is started
+//! again at once** ([`Desktop::ended`]): the daemon asks, once a connection
+//! whose other end was that process ended, whether the process ended too — a
+//! desktop's connections end with it, killed or crashed — so a hidden window is
+//! ready again before the person asks for one, and a reopening after a crash
+//! shows a window as a reopening after a close does (`NOCTUA.md §12.10`). **Never
+//! through a loop of starts**: one that ended sooner — that cannot open its
+//! window where it is started, or ends as it starts — waits for the next time
+//! the daemon is asked, so the daemon starts at most one desktop of its own
+//! accord each [`RESTARTED_AFTER`].
 //!
 //! **Where a window could be shown, and nowhere else** ([`environment_for`]):
 //! on macOS and Windows the daemon runs inside the person's session, so the
@@ -66,8 +75,31 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
+use core::time::Duration;
+use std::time::Instant;
+
 use nc_ipc::{Drawn, Graphical, Secret};
 use nc_platform::clipboard::System;
+
+/// How long a desktop the daemon started must have run for another to be
+/// started at once when it ends ([`Desktop::ended`]): far longer than a
+/// desktop that cannot open its window takes to end — a missing display, a
+/// webview that will not start, each measured ending within a second of its
+/// start — so a desktop that ends as it starts is started again only when the
+/// daemon is next asked for one, and one that ends each time it has run this
+/// long costs the machine one start a desktop takes, under a second's work,
+/// each five seconds at most.
+pub const RESTARTED_AFTER: Duration = Duration::from_secs(5);
+
+/// How long the daemon waits, once a connection of the desktop it started
+/// ended, for that process to be one that ended: a process's connections
+/// close as it ends, a moment before the system says it has; and a desktop
+/// that renewed a connection still runs once this has passed.
+pub const ENDS_WITHIN: Duration = Duration::from_secs(1);
+
+/// How often, within [`ENDS_WITHIN`], the daemon asks whether the desktop
+/// ended.
+pub const LOOKS_EVERY: Duration = Duration::from_millis(20);
 
 /// The desktop interface a daemon starts, and the one it started last.
 #[derive(Debug)]
@@ -78,17 +110,41 @@ pub struct Desktop {
     arguments: Vec<String>,
     /// Where its standard error goes.
     standard_error: PathBuf,
+    /// How long one must have run to be started again at once when it ends:
+    /// [`RESTARTED_AFTER`], save in a test that holds another bound.
+    again_after: Duration,
     /// The one started last, while it may still run.
     started: Mutex<Option<Started>>,
 }
 
-/// One desktop the daemon started: its process, and the secret it was handed.
+/// One desktop the daemon started: its process, the secret it was handed,
+/// and when it was started.
 #[derive(Debug)]
 struct Started {
     /// The process, reaped once it ends or is let go.
     process: nc_platform::process::Detached,
     /// The secret it was handed down its standard input.
     secret: Secret,
+    /// When it was started.
+    since: Instant,
+}
+
+/// What became of the desktop the daemon started last, asked of a process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// That process is not the one the daemon started last, or none was.
+    Other,
+    /// It runs.
+    Running,
+    /// It ended, having run this long.
+    After(Duration),
+}
+
+/// Whether a desktop that ended having run `ran` is started again at once,
+/// where one must have run `again_after` ([`RESTARTED_AFTER`]).
+#[must_use]
+pub fn started_again_at_once(ran: Duration, again_after: Duration) -> bool {
+    ran >= again_after
 }
 
 /// What came of asking for a desktop.
@@ -133,14 +189,49 @@ impl Desktop {
         Self::at(executable, arguments, standard_error)
     }
 
+    /// This desktop, started again at once only once one ran `again_after`
+    /// rather than `RESTARTED_AFTER`. **For tests only**: a suite that
+    /// holds a desktop's end to a bound of its own.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn started_again_after(mut self, again_after: Duration) -> Self {
+        self.again_after = again_after;
+        self
+    }
+
     /// The desktop at `executable`.
     const fn at(executable: PathBuf, arguments: Vec<String>, standard_error: PathBuf) -> Self {
         Self {
             executable,
             arguments,
             standard_error,
+            again_after: RESTARTED_AFTER,
             started: Mutex::new(None),
         }
+    }
+
+    /// What became of the desktop started last, asked of the process `peer`:
+    /// [`Ended::Other`] where `peer` is not it — another program's
+    /// connection, or a desktop started before it — [`Ended::Running`] while
+    /// it runs, and how long it had run once it ended.
+    pub fn ended(&self, peer: u32) -> Ended {
+        let mut started = self.started.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(last) = started.as_mut().filter(|last| last.process.pid() == peer) else {
+            return Ended::Other;
+        };
+        match last.process.ended() {
+            Ok(None) => Ended::Running,
+            Ok(Some(_)) => Ended::After(last.since.elapsed()),
+            Err(_) => Ended::Other,
+        }
+    }
+
+    /// Whether a desktop that ended having run `ran` is started again at once
+    /// ([`started_again_at_once`], over this desktop's bound).
+    #[must_use]
+    pub fn again_at_once(&self, ran: Duration) -> bool {
+        started_again_at_once(ran, self.again_after)
     }
 
     /// A desktop, started where none the daemon started runs and a window
@@ -189,7 +280,11 @@ impl Desktop {
         ) {
             Ok(process) => {
                 let pid = process.pid();
-                *started = Some(Started { process, secret });
+                *started = Some(Started {
+                    process,
+                    secret,
+                    since: Instant::now(),
+                });
                 Wanted::Started(pid)
             }
             Err(_) => Wanted::NotStarted,
@@ -243,29 +338,38 @@ impl Desktop {
 ///
 /// **On Linux, a display named**: the environment `announced` when a person's
 /// connection announced one — its variables set over the daemon's — or none
-/// set where the daemon's own, which `own` reads, names a display; and nothing
-/// where neither names one. **On macOS and Windows, none set**: the daemon runs
-/// inside the person's session there, and its children with it.
+/// of its own set where the daemon's own, which `own` reads, names a display;
+/// and nothing where neither names one. **And there `WebKitGTK`'s compositing
+/// mode turned off**, whichever names the display, after it, so nothing
+/// announced turns it on again (`nc_platform::webview_environment`). **On
+/// macOS and Windows, none set** but what that names there, which is nothing:
+/// the daemon runs inside the person's session there, and its children with it.
 pub fn environment_for(
     system: System,
     announced: Option<&Graphical>,
     own: &dyn Fn(&str) -> Option<OsString>,
 ) -> Option<Vec<(String, String)>> {
+    let webview = || {
+        nc_platform::webview_environment(system)
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+    };
     match system {
-        System::MacOs | System::Windows => Some(Vec::new()),
+        System::MacOs | System::Windows => Some(webview().collect()),
         System::Linux => {
             if let Some(announced) = announced {
                 return Some(
                     announced
                         .pairs()
                         .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                        .chain(webview())
                         .collect(),
                 );
             }
             Graphical::DISPLAYS
                 .iter()
                 .any(|name| own(name).is_some_and(|value| !value.is_empty()))
-                .then(Vec::new)
+                .then(|| webview().collect())
         }
     }
 }
@@ -283,8 +387,24 @@ const WAITS: &str = "nc-daemon-desktop-waits";
 /// attaches nothing.
 #[cfg(test)]
 pub(crate) fn waiting_for(ends: &std::path::Path, standard_error: PathBuf) -> Desktop {
-    Desktop::for_tests(
+    waiting_at(
         std::env::current_exe().expect("this test binary"),
+        ends,
+        standard_error,
+    )
+}
+
+/// A desktop that waits for the file `ends`, as [`waiting_for`] starts one,
+/// started as `executable` — this test binary under another name, which a
+/// test may take away and give back.
+#[cfg(test)]
+pub(crate) fn waiting_at(
+    executable: PathBuf,
+    ends: &std::path::Path,
+    standard_error: PathBuf,
+) -> Desktop {
+    Desktop::for_tests(
+        executable,
         [
             "--exact",
             "desktop::tests::a_desktop_attaches_by_its_own_process_proving_its_own_secret",
@@ -330,6 +450,9 @@ mod tests {
     /// The file the stand-in writes in the install's state directory once it
     /// attached.
     const ATTACHED: &str = "stand-in.attached";
+
+    /// The file the second stand-in writes there once it attached.
+    const AGAIN: &str = "stand-in.again";
 
     /// How many held calls the stand-in answers before it ends.
     const ANSWERS: u32 = 4;
@@ -399,8 +522,12 @@ mod tests {
                     "an attach refused closes its connection"
                 );
             }
-            nc_platform::create_private(&found.layout.state.join(ATTACHED))
-                .expect("the attach is told");
+            nc_platform::create_private(&found.layout.state.join(if second {
+                AGAIN
+            } else {
+                ATTACHED
+            }))
+            .expect("the attach is told");
             if second {
                 let mut seen = None;
                 let deadline = tokio::time::Instant::now() + crate::testing::PATIENCE;
@@ -539,31 +666,6 @@ mod tests {
         assert!(mcp().contains(r#""on":false"#), "declined, MCP stays off");
     }
 
-    /// Once a desktop the daemon of `installed` started again attached, a
-    /// person's `leader.tap` asked of it over `person` until one did: each
-    /// press asks for a desktop, and the one before may not have ended yet
-    /// when one is asked.
-    async fn started_again_by_the_leader(
-        installed: &crate::testing::Installed,
-        person: &mut nc_ipc::Client,
-    ) {
-        let deadline = tokio::time::Instant::now() + crate::testing::PATIENCE;
-        while !installed.layout.state.join(ATTACHED).exists() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "no desktop attached once the Leader was pressed: {}",
-                std::fs::read_to_string(&installed.layout.desktop_err).unwrap_or_default()
-            );
-            let tap = Request::Dispatch {
-                command: nc_ipc::leader::TAP.to_owned(),
-                args: nc_ipc::leader::tap(),
-            };
-            let tapped = asked(person, tap).await;
-            assert!(matches!(tapped, Answer::Result(_)), "{tapped:?}");
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-    }
-
     /// A held call answered on `person`'s connection, which did not attach,
     /// is refused with `NC-DMN-0018`; and an attach with a proof of no secret,
     /// on a connection of its own to `daemon`, with `NC-DMN-0017`, and closed.
@@ -623,9 +725,11 @@ mod tests {
     /// the CLI waits for it the same way** (`NOCTUA.md §12.15`): confirmed, it
     /// ends in 0 and MCP reads on; switched off, it is never held and ends in
     /// 0 at once; switched on again and declined, it ends in 15 with
-    /// `NC-KERN-0034` and MCP reads off. **The Leader starts it again**: once
-    /// that desktop ended, a person's `leader.tap` starts another, which
-    /// attaches. A person's connection that did not attach answering a held
+    /// `NC-KERN-0034` and MCP reads off. **It is started again at once once
+    /// it ended**: its connections end with it, and the daemon then starts
+    /// another, which attaches — a daemon told to start one again however
+    /// long the one that ended ran, so the first's end alone starts it, and no
+    /// press of the Leader. A person's connection that did not attach answering a held
     /// call is refused with `NC-DMN-0018`, and one attaching with a proof of no
     /// secret is refused with `NC-DMN-0017` and closed. **A stop ends a held
     /// call's wait**: an irreversible command from the CLI held while the
@@ -644,7 +748,10 @@ mod tests {
             let found = nc_channel::found::beside(Path::new(&executable)).expect("the install");
             let mut arguments = this_test_alone();
             arguments.extend(["--skip".to_owned(), STANDS_IN.to_owned()]);
-            let desktop = super::Desktop::for_tests(this, arguments, found.layout.desktop_err);
+            // Started again at once whenever one ends, however long it ran,
+            // so the second is started by the first's end alone.
+            let desktop = super::Desktop::for_tests(this, arguments, found.layout.desktop_err)
+                .started_again_after(Duration::ZERO);
             crate::run::serve_with(Path::new(&executable), desktop).expect("the daemon ran");
             return;
         }
@@ -701,11 +808,12 @@ mod tests {
         );
         mcp_waits_for_the_desktop(&found, &english);
         told_within(&installed, ANSWERED, "the desktop never answered");
-        std::fs::remove_file(installed.layout.state.join(ATTACHED)).expect("the attach is read");
-        runtime.block_on(async {
-            started_again_by_the_leader(&installed, &mut person).await;
-            refused_where_not_attached(&mut daemon, &mut person).await;
-        });
+        told_within(
+            &installed,
+            AGAIN,
+            "no desktop was started again once the one that answered ended",
+        );
+        runtime.block_on(refused_where_not_attached(&mut daemon, &mut person));
         let holding = {
             let (found, english) = (found.clone(), english.clone());
             std::thread::spawn(move || nc_cli::run(&line("photo"), &found, &english))
@@ -764,7 +872,9 @@ mod tests {
     /// same process; a proof of its secret over a connection's nonces attaches
     /// that connection from its process, and not from another process, from no
     /// process the system named, over another connection's nonces, nor as a
-    /// proof of another secret; and once it ended, nothing attaches.
+    /// proof of another secret; and once it ended, nothing attaches. **Its end
+    /// is asked of its own process alone**: running, then ended, and another
+    /// process's end never its.
     #[test]
     fn a_desktop_attaches_by_its_own_process_proving_its_own_secret() {
         if std::env::args().any(|argument| argument == super::WAITS) {
@@ -796,6 +906,12 @@ mod tests {
             panic!("the desktop was not started");
         };
         assert_eq!(desktop.wanted(None, &x), super::Wanted::Running(pid));
+        assert_eq!(desktop.ended(pid), super::Ended::Running);
+        assert_eq!(
+            desktop.ended(pid + 1),
+            super::Ended::Other,
+            "another process's end is not this desktop's"
+        );
         let drawn = nc_ipc::Drawn::new([1; 32], [2; 32]);
         let proof = desktop
             .started
@@ -827,6 +943,52 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "it never ended");
             std::thread::sleep(Duration::from_millis(20));
         }
+        assert!(
+            matches!(desktop.ended(pid), super::Ended::After(_)),
+            "an ended desktop is said to have ended"
+        );
+        assert_eq!(desktop.ended(pid + 1), super::Ended::Other);
+    }
+
+    /// A desktop that ended is started again at once once it had run its
+    /// bound, and not a moment sooner; and the bounds are the ones written,
+    /// each wait shorter than the one it waits within.
+    #[test]
+    fn a_desktop_is_started_again_at_once_once_it_ran_its_bound() {
+        let bound = super::RESTARTED_AFTER;
+        let a_moment = Duration::from_millis(1);
+        let short = bound
+            .checked_sub(a_moment)
+            .expect("a bound longer than a moment");
+        assert!(super::started_again_at_once(bound, bound), "at its bound");
+        assert!(super::started_again_at_once(bound + a_moment, bound));
+        assert!(
+            !super::started_again_at_once(short, bound),
+            "a moment short of its bound"
+        );
+        assert!(!super::started_again_at_once(Duration::ZERO, bound));
+        assert!(super::started_again_at_once(Duration::ZERO, Duration::ZERO));
+        assert_eq!(
+            (bound, super::ENDS_WITHIN, super::LOOKS_EVERY),
+            (
+                Duration::from_secs(5),
+                Duration::from_secs(1),
+                Duration::from_millis(20)
+            ),
+            "the bounds `NOCTUA.md §12.10` and this module's header state"
+        );
+        assert!(super::LOOKS_EVERY < super::ENDS_WITHIN);
+        assert!(super::ENDS_WITHIN < bound);
+        let desktop = super::Desktop::for_tests(
+            std::path::PathBuf::from("not-there"),
+            Vec::new(),
+            std::path::PathBuf::from("not-there.err"),
+        );
+        assert!(desktop.again_at_once(bound));
+        assert!(!desktop.again_at_once(short));
+        let held = desktop.started_again_after(Duration::ZERO);
+        assert!(held.again_at_once(Duration::ZERO));
+        assert_eq!(held.ended(1), super::Ended::Other, "none was started");
     }
 
     /// A desktop is started where a window could be shown, with the
@@ -835,8 +997,10 @@ mod tests {
     /// **Linux names a display or starts nothing**: the environment announced
     /// is set whole, whatever the daemon's names; with none announced, the
     /// daemon's own is enough where it names an X or a Wayland display, and
-    /// one naming neither — or naming one empty — starts nothing. macOS and
-    /// Windows start one as the daemon was started, announced or not.
+    /// one naming neither — or naming one empty — starts nothing. Either way
+    /// `WebKitGTK`'s compositing mode is turned off there, after what was
+    /// announced, so nothing announced turns it on again. macOS and Windows
+    /// start one as the daemon was started, announced or not.
     #[test]
     fn a_desktop_is_started_where_a_window_could_be_shown_in_the_environment_announced() {
         let announced = Graphical::new([
@@ -849,21 +1013,26 @@ mod tests {
         let wayland = |name: &str| (name == "WAYLAND_DISPLAY").then(|| OsString::from("w-0"));
         let empty = |name: &str| (name == "DISPLAY").then(OsString::new);
         let other = |name: &str| (name == "XAUTHORITY").then(|| OsString::from("/a"));
+        let compositing_off = || ("WEBKIT_DISABLE_COMPOSITING_MODE".to_owned(), "1".to_owned());
         let set = Some(vec![
             ("WAYLAND_DISPLAY".to_owned(), "wayland-1".to_owned()),
             ("XDG_RUNTIME_DIR".to_owned(), "/run/u".to_owned()),
+            compositing_off(),
         ]);
         for own in [&none as &dyn Fn(&str) -> Option<OsString>, &x, &other] {
             assert_eq!(
                 environment_for(System::Linux, Some(&announced), own),
                 set,
-                "what was announced is set whole"
+                "what was announced is set whole, and compositing turned off after it"
             );
         }
-        assert_eq!(environment_for(System::Linux, None, &x), Some(Vec::new()));
+        assert_eq!(
+            environment_for(System::Linux, None, &x),
+            Some(vec![compositing_off()])
+        );
         assert_eq!(
             environment_for(System::Linux, None, &wayland),
-            Some(Vec::new())
+            Some(vec![compositing_off()])
         );
         for own in [&none as &dyn Fn(&str) -> Option<OsString>, &empty, &other] {
             assert_eq!(

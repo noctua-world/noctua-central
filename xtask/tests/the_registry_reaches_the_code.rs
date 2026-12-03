@@ -1252,18 +1252,10 @@ fn every_interface_text_carries_its_key_its_params_and_where_it_is_shown() {
 /// off it, and one that stays on it once said fails
 /// [`every_interface_text_is_said_by_the_desktop_or_waits_for_its_part`], so
 /// a text whose part is already drawn cannot sit unused.
-const WAITING_FOR_THEIR_PART: [(&str, &str); 7] = [
-    (
-        "connection.online",
-        "a realm's server reached, which nothing says before Stage 22",
-    ),
-    ("settings.appearance.dark", "the settings pages"),
-    ("settings.appearance.light", "the settings pages"),
-    ("settings.appearance.system", "the settings pages"),
-    ("settings.footer.always", "the settings pages"),
-    ("settings.footer.hidden", "the settings pages"),
-    ("settings.language.system", "the settings pages"),
-];
+const WAITING_FOR_THEIR_PART: [(&str, &str); 1] = [(
+    "connection.online",
+    "a realm's server reached, which nothing says before Stage 22",
+)];
 
 /// The desktop's own code, each source up to its tests: what a window can
 /// say.

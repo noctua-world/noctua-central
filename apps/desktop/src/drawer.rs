@@ -51,10 +51,21 @@
 //! does (`list.nothing-matches`); and **the content is a tab panel of each
 //! tab** while the tabs rail is there — the design system's `TabPanel`, the
 //! page in focus's holding what the drawer shows and every other's nothing —
-//! so every tab names a panel the page holds.
+//! so every tab names a panel the page holds. **A panel is as tall as the
+//! content and adds no space above what it holds**, since the design system's
+//! is as tall as what it holds and opens with a space of its own: what the
+//! drawer shows is drawn in a drawer holding other pages as in one holding it
+//! alone, and a page as tall as the area it is drawn in — the registries page,
+//! whose list and column each scroll in a box of their own (`crate::pages`) —
+//! is as tall in either, and does not grow to its list's height for the
+//! content to scroll its column away.
 //!
-//! **Not drawn yet**, and why: what a page other than a list shows in the
-//! drawer, which arrives with the pages.
+//! **A page in focus that is no list is drawn as the workspace area draws
+//! it**: a plugin's surface (`crate::surface`), and a settings, a help or a
+//! dev page (`crate::pages`), each inside the drawer's content, which is a
+//! stop of the keyboard named by the drawer's own text while no tab panel
+//! holds it. **Not drawn yet**, and why: the home page, which nothing
+//! declares the content of until Stage 17.
 //!
 //! **It is as tall as the state says** (`drawer.resize`): the share the state
 //! holds is the design system's `Drawer`'s `share`, a whole percentage of the
@@ -391,6 +402,9 @@ pub struct View {
     /// The surface the page in focus shows, where it is a surface the window
     /// read and the drawer shows no list (`crate::surface`).
     pub surface: Option<crate::surface::View>,
+    /// The page in focus, where it is a settings, a help or a dev page and
+    /// the drawer shows no list (`crate::pages`).
+    pub page: Option<crate::pages::View>,
 }
 
 impl View {
@@ -407,6 +421,7 @@ impl View {
             rail: None,
             tabs: None,
             surface: None,
+            page: None,
         }
     }
 
@@ -598,7 +613,22 @@ pub fn view(
         rail,
         tabs: (tabs.len() > 1).then(|| (title_of(List::Tabs.named_by(), locale), tabs)),
         surface: None,
+        page: None,
     }
+}
+
+/// The page of the settings, the help or the dev pages the drawer of `shell`
+/// shows: its page in focus, where it is of one of those kinds and the
+/// drawer is open and shows no list.
+#[must_use]
+pub fn page_shown(shell: &Shell) -> Option<&Page> {
+    if shell.asking.is_some() || shell.drawer.collapsed {
+        return None;
+    }
+    shell
+        .pages
+        .get(&shell.drawer.focused?)
+        .filter(|page| matches!(page.kind, Kind::Settings | Kind::Help | Kind::Dev))
 }
 
 /// The surface the drawer of `shell` shows: the one its page in focus shows,
@@ -641,6 +671,7 @@ pub fn TheDrawer(view: View) -> Element {
         rail,
         tabs,
         surface,
+        page,
     } = view;
     let share = share.to_string();
     let panels: Vec<(String, bool)> = tabs
@@ -652,10 +683,11 @@ pub fn TheDrawer(view: View) -> Element {
     // where nothing in it is**: the command list, which the prompt's keys
     // walk and no keyboard stops on, alone in the drawer — in a tab panel,
     // the panel is the stop — so a keyboard alone reaches all it holds.
-    let (stop, role, named) = match &list {
-        Some((List::Commands, named, _)) if panels.is_empty() => {
+    let (stop, role, named) = match (&list, &page) {
+        (Some((List::Commands, named, _)), _) if panels.is_empty() => {
             (Some("0"), Some("region"), Some(named.clone()))
         }
+        (None, Some(_)) if panels.is_empty() => (Some("0"), Some("region"), Some(label.clone())),
         _ => (None, None, None),
     };
     rsx! {
@@ -667,14 +699,15 @@ pub fn TheDrawer(view: View) -> Element {
                     }
                     div { tabindex: stop, role, "aria-label": named,
                         if panels.is_empty() {
-                            Shown { list, surface, empty }
+                            Shown { list, surface, page, empty }
                         } else {
                             for (value, selected) in panels {
-                                TabPanel { name: TABS, value,
+                                TabPanel { name: TABS, value, class: "h-full pbs-0",
                                     if selected {
                                         Shown {
                                             list: list.clone(),
                                             surface: surface.clone(),
+                                            page: page.clone(),
                                             empty: empty.clone(),
                                         }
                                     }
@@ -705,17 +738,23 @@ pub fn TheDrawer(view: View) -> Element {
 
 /// What the drawer shows: the list, where it shows one — the command list,
 /// which the prompt filters, saying `empty` where nothing matches — and
-/// otherwise the surface its page in focus shows, where it shows one.
+/// otherwise the surface its page in focus shows, or the settings, help or
+/// dev page in focus, where it shows one.
 #[component]
 fn Shown(
     list: Option<(List, String, Vec<Row>)>,
     surface: Option<crate::surface::View>,
+    page: Option<crate::pages::View>,
     empty: String,
 ) -> Element {
     let drawn = surface.filter(|_| list.is_none());
+    let paged = page.filter(|_| list.is_none());
     rsx! {
         if let Some(view) = drawn {
             crate::surface::TheSurface { view }
+        }
+        if let Some(view) = paged {
+            crate::pages::ThePage { view }
         }
         if let Some((list, label, rows)) = list {
             OptionList {
@@ -1051,6 +1090,8 @@ pub(crate) mod tests {
                 })
                 .collect(),
             parameters: Vec::new(),
+            categories: Vec::new(),
+            schema: String::new(),
         }]);
         let coloured = view(
             Some(&shell),
@@ -1098,6 +1139,8 @@ pub(crate) mod tests {
                         })
                         .collect(),
                     parameters: Vec::new(),
+                    categories: Vec::new(),
+                    schema: String::new(),
                 })
                 .collect(),
         )
@@ -1639,10 +1682,11 @@ pub(crate) mod tests {
 
     /// Every tab names a panel the drawer holds: with the tabs rail there,
     /// the content is the design system's tab panel of each tab, by the
-    /// strip's name and the tab's page, the page in focus's holding what the
-    /// drawer shows and every other's nothing — so no tab's `aria-controls`
-    /// or address names an element the page does not hold. With one page
-    /// there is no rail and no panel.
+    /// strip's name and the tab's page, each as tall as the content and
+    /// adding no space above what it holds, the page in focus's holding what
+    /// the drawer shows and every other's nothing — so no tab's `aria-controls`
+    /// or address names an element the page does not hold. With one page there
+    /// is no rail and no panel.
     #[test]
     pub(crate) fn every_tab_names_a_panel_the_drawer_holds() {
         let ids = |written: &str, name: &str| -> Vec<String> {
@@ -1673,8 +1717,19 @@ pub(crate) mod tests {
                     "the tab's address is its panel: {written}"
                 );
             }
-            let panels: Vec<&str> = written.split("class=\"nd-tab-panel\"").skip(1).collect();
-            assert_eq!(panels.len(), 3, "{written}");
+            // Each as tall as the content and adding no space above what it
+            // holds: the design system's is as tall as what it holds, and
+            // opens with a space of its own.
+            let panels: Vec<&str> = written
+                .split("class=\"nd-tab-panel h-full pbs-0\"")
+                .skip(1)
+                .collect();
+            assert_eq!(
+                panels.len(),
+                3,
+                "every panel is as tall as the drawer's content, with no space above what it \
+                 holds: {written}"
+            );
             for (panel, page) in panels.iter().zip([3_u64, 4, 5]) {
                 assert!(
                     panel.starts_with(&format!(" id=\"nd-tabs-{TABS}-{page}-panel\"")),

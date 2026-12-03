@@ -239,3 +239,93 @@ id = "settings.appearance.dark"
 text = "interface.settings.appearance.dark"
 params = []
 shown = "The appearance setting's page, for the dark mode."
+
+[[text]]
+id = "page.settings"
+text = "interface.page.settings"
+params = []
+shown = "The settings list's heading, above its categories and the settings of the one chosen."
+
+[[text]]
+id = "page.categories"
+text = "interface.page.categories"
+params = []
+shown = "The name of the settings list's categories, on its left, for a screen reader."
+
+[[text]]
+id = "page.help"
+text = "interface.page.help"
+params = []
+shown = "The help list's heading and its list's name, above every page help shows."
+
+[[text]]
+id = "page.dev"
+text = "interface.page.dev"
+params = []
+shown = "The dev list's heading and its list's name, above every read of this machine and every page generated from a registry."
+
+[[text]]
+id = "page.registries"
+text = "interface.page.registries"
+params = []
+shown = "The registries page's heading and its list's name, and the dev list's entry that opens it, above every entry of every registry."
+
+[[text]]
+id = "page.listed"
+text = "interface.page.listed"
+params = ["shown", "found"]
+shown = "The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found."
+
+[[text]]
+id = "page.back"
+text = "interface.page.back"
+params = []
+shown = "An entry of a registry opened alone from the registries page, on the control that goes back to the registries page."
+
+[[text]]
+id = "page.nothing"
+text = "interface.page.nothing"
+params = []
+shown = "A page that has nothing to show: a list or a table that holds nothing, and a topic nothing is known by."
+
+[[text]]
+id = "page.previous"
+text = "interface.page.previous"
+params = []
+shown = "A dev page read a page of rows at a time, on the control that goes back to the rows before."
+
+[[text]]
+id = "page.next"
+text = "interface.page.next"
+params = []
+shown = "A dev page read a page of rows at a time, on the control that goes on to the rows after."
+
+[[text]]
+id = "page.newest"
+text = "interface.page.newest"
+params = []
+shown = "The live log's dev page, on the control that goes to the newest line and follows the log again."
+
+[[text]]
+id = "settings.capture.listening"
+text = "interface.settings.capture.listening"
+params = []
+shown = "A shortcut setting's page, said while a key capture waits for the keys to record."
+
+[[text]]
+id = "settings.capture.none"
+text = "interface.settings.capture.none"
+params = []
+shown = "A shortcut setting's page, on a key capture that holds no key."
+
+[[text]]
+id = "settings.capture.remove"
+text = "interface.settings.capture.remove"
+params = []
+shown = "A shortcut setting's page, on the control that takes a binding away."
+
+[[text]]
+id = "settings.with-chord"
+text = "interface.settings.with-chord"
+params = ["command"]
+shown = "The chords setting's page, on each row's switch that says the row's command is pressed with the chord modifier held as well, named by the command."

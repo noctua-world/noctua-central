@@ -31,6 +31,13 @@
 //!   rail, and the sidebar beside the workspace area, listing what is open in
 //!   it — both drawn from the state, every control, tab and entry a command
 //!   run as the person.
+//! - **The settings, the help and the dev pages** ([`pages`]): each setting a
+//!   page drawn from its set's schema over what its read answered, a press a
+//!   set with the one value changed; each help page drawn from the one
+//!   reader's tree through the design system's prose; each dev page from the
+//!   answer of a read of the machine, paged or followed, and a refusal drawn
+//!   where the answer would be. The window speaks the language and is drawn
+//!   in the mode the interface's settings say.
 //! - **The surfaces a plugin shows** ([`surface`]): the tree the kernel kept
 //!   for each, read strictly as the kernel's closed set of nodes and drawn by
 //!   the design system's components, every text escaped and every control
@@ -52,7 +59,11 @@
 //! **The interface is a view** (`§12.1`): it holds no authoritative state, so
 //! killing it loses nothing, and a window opened again draws what the daemon
 //! held. **`--probe`** asks whether this system can host the interface at all,
-//! with no daemon ([`host::probe`]).
+//! with no daemon ([`host::probe`]); **`--bench`** is the interface for a
+//! test's install measured for the benchmark — the first frame drawn after
+//! each show with the keyboard on the prompt said, and the steps its
+//! standard input asks for timed
+//! ([`host::bench`], [`crate::bench`]; `§12.10`).
 //!
 //! # What this answers (`§2.4`)
 //!
@@ -98,6 +109,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod assets;
+pub mod bench;
 pub mod client;
 pub mod commands;
 pub mod drawer;
@@ -107,6 +119,7 @@ pub mod keys;
 pub mod mirror;
 pub mod over;
 pub mod page;
+pub mod pages;
 pub mod seat;
 pub mod sheet;
 pub mod sidebar;

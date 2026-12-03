@@ -13,7 +13,11 @@
 //! and the probe's observer say read from its message channel: the page's
 //! background at its first frame and once settled, each painted into a pixel
 //! and read back, the page's size, and what its footer and its drawer did
-//! when exercised. **On a display the test is handed**
+//! when exercised. **Started as a person starts it by hand**, with none of
+//! the variables the daemon starts a desktop's webview with
+//! (`nc_platform::webview_environment`), which the binary then runs itself
+//! again with: so the probe answers for the window that ships, and fails
+//! where its windows were opened without them. **On a display the test is handed**
 //! (`nc_platform::testing::Display`): on Linux an `Xvfb` of its own, so no
 //! window reaches a person's session, and the session's own on macOS and
 //! Windows. **It is handed a home and a temporary directory of its own**,
@@ -113,6 +117,13 @@ fn the_window_opens_hidden_paints_its_theme_first_and_closes() {
         probe.env(variable, &temporary);
     }
     probe.env("MESA_SHADER_CACHE_DISABLE", "true");
+    // Started as a person starts it by hand, with none of the variables the
+    // daemon starts a desktop's webview with: the binary runs itself again
+    // with them, so the window probed is drawn as the one that ships, and a
+    // probe whose windows were opened without them fails.
+    for (variable, _) in nc_platform::webview_environment(nc_platform::clipboard::SYSTEM) {
+        probe.env_remove(variable);
+    }
     let display = nc_platform::testing::Display::for_a_window().expect("a display");
     let ran = display
         .handed_to(&mut probe)

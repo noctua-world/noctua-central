@@ -93,18 +93,18 @@ pub fn serve(executable: &Path) -> Result<Stopped, Refused> {
     serving(&found, desktop)
 }
 
-/// What [`serve`] runs, its desktop interface `desktop` rather than the one
+/// What `serve` runs, its desktop interface `desktop` rather than the one
 /// the install names: **for tests**, which start a stand-in of their own
-/// where the install's desktop is not built.
+/// where the install's desktop is not built, or the desktop started with
+/// arguments of a test's own — the benchmark's, which has the daemon start
+/// the window it measures with `--bench`.
 ///
 /// # Errors
 ///
-/// [`Refused`], as [`serve`] refuses.
-#[cfg(test)]
-pub(crate) fn serve_with(
-    executable: &Path,
-    desktop: crate::desktop::Desktop,
-) -> Result<Stopped, Refused> {
+/// `Refused`, as `serve` refuses.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn serve_with(executable: &Path, desktop: crate::desktop::Desktop) -> Result<Stopped, Refused> {
     serving(
         &nc_channel::found::beside(executable).map_err(Refused::Install)?,
         desktop,

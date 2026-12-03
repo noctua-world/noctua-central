@@ -363,8 +363,19 @@ pub const BLANK_RANGES: [(u32, u32); 8] = [
 /// shown to a person has either replaced by `U+FFFD`. The measured case is
 /// sixteen variation selectors, a byte in every two of them, carried unseen
 /// through a schema's description and a title.
+///
+/// **Printable ASCII is answered before either table is walked**, since
+/// neither holds a point of it, and it is nearly every character a schema, a
+/// title or a line is written in. Walking both tables for each character of
+/// a schema's text was 0.36 s of the 0.88 s a debug build took to compile
+/// and validate one of 40,000 names, the work a test of this crate bounds by
+/// two seconds, and the test sweeping every point holds the answer to the
+/// tables.
 #[must_use]
 pub fn unseen(character: char) -> bool {
+    if character == ' ' || character.is_ascii_graphic() {
+        return false;
+    }
     let point = character as u32;
     shows_nothing(character)
         || BLANK_RANGES
@@ -1566,8 +1577,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        EXCERPT, KEYWORDS, MAX_SCHEMA_DEPTH, MAX_VIOLATIONS, Schema, SchemaError, SchemaFault,
-        Violation, ViolationKind, excerpt, is_a_cedar_type_name, shows_nothing,
+        BLANK_RANGES, EXCERPT, INVISIBLE_RANGES, KEYWORDS, MAX_SCHEMA_DEPTH, MAX_VIOLATIONS,
+        Schema, SchemaError, SchemaFault, Violation, ViolationKind, excerpt, is_a_cedar_type_name,
+        shows_nothing, unseen,
     };
     use crate::{Selector, SelectorError};
 
@@ -2210,6 +2222,31 @@ mod tests {
         );
     }
 
+    /// `unseen` answers at every point what the two tables hold there.
+    ///
+    /// It answers printable ASCII before walking them, so each point is asked
+    /// of it and of the tables themselves, read here with no clause of its: a
+    /// shortcut that took in a control, `DEL` or a point past ASCII answers
+    /// one of them otherwise.
+    #[test]
+    fn every_point_is_unseen_as_the_two_tables_say() {
+        let held = |point: u32| {
+            INVISIBLE_RANGES
+                .iter()
+                .chain(BLANK_RANGES.iter())
+                .any(|(first, last)| *first <= point && point <= *last)
+        };
+        let differing: Vec<String> = (0..=u32::from(char::MAX))
+            .filter_map(char::from_u32)
+            .filter(|character| unseen(*character) != held(u32::from(*character)))
+            .map(|character| format!("U+{:04X}", u32::from(character)))
+            .collect();
+        assert!(
+            differing.is_empty(),
+            "`unseen` answers otherwise than the tables at {differing:?}"
+        );
+    }
+
     /// JSON's own whitespace is not refused, though the table's first row holds it.
     ///
     /// The control beside the refusal above: a schema written over several
@@ -2696,7 +2733,7 @@ mod tests {
     ///
     /// **A bound in time, and the only way to hold these.** No count of
     /// comparisons can be read from outside a lookup. So each case is sized so
-    /// that the scan it refuses, planted back, takes at least four times the
+    /// that the scan it refuses, planted back, takes more than twice the
     /// bound in a debug build, while the lookups take a small part of it. A
     /// run slowed by a loaded machine gets three tries; one past four times the
     /// bound is not a slow machine, and ends them. `scan` names what a failure
@@ -2724,6 +2761,12 @@ mod tests {
     /// declared names, what a schema of many names costs is their square — on
     /// the host, at `activate` and at every dispatch, with no fuel to meter it
     /// — while the crate's header says the schema alone bounds the work.
+    ///
+    /// Measured in a debug build, the work takes 0.48 s; with the required
+    /// names found by a scan, 5.2 s, and with the arguments' keys so found,
+    /// 10.7 s. It took 0.88 s before printable ASCII was answered first by
+    /// `unseen`, and 2.3 to 3.9 s in each try of a run on the hosted macOS
+    /// runner and of one on the hosted Windows runner.
     #[test]
     fn many_names_cost_their_count_and_not_its_square() {
         /// Enough names that a scan of them costs many times a lookup.

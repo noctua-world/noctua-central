@@ -6024,9 +6024,13 @@ mod the_unsafe_rule {
     /// **The Win32 security calls are `unsafe` to make**, and the Windows half
     /// of `nc-platform` is where they are made (`NOCTUA.md §2.7`, decided on
     /// 2026-11-02): who the token says this process is, an access list built
-    /// and read, a file and a directory created with one. **And so are
-    /// Carbon's hotkey calls**, which the macOS half declares itself and makes
-    /// for the Leader alone (`NOCTUA.md §12.8`, decided for Stage 16). Their
+    /// and read, a file and a directory created with one. **And so are the
+    /// macOS half's**, each a C function it declares itself — Carbon's hotkey
+    /// calls, for the Leader (`NOCTUA.md §12.8`), and the Objective-C
+    /// runtime's messages and the dynamic linker's `dlsym`, for a window drawn
+    /// out of sight whose page is repainted through `WebKit`'s
+    /// `WKPageForceRepaint`, which `dlsym` finds (`NOCTUA.md §12.10`) — each
+    /// decided for Stage 16. Their
     /// crate takes `unsafe_code = "deny"` where the workspace takes `forbid`,
     /// which nothing under it could lift, and allows it on these two modules
     /// alone, each by one attribute on its `mod` line; and each use of the
@@ -6135,6 +6139,2135 @@ mod the_unsafe_rule {
                 "`{expected}` was not read, so this walk did not reach the code it is about"
             );
         }
+    }
+
+    /// Each library the macOS half declares C functions of, by the word a
+    /// text saying what that half writes `unsafe` for names it by.
+    ///
+    /// A library not here fails [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
+    /// a fourth is a decision, and its word is written here with it.
+    const MACOS_LIBRARIES: [(&str, &str); 3] = [
+        ("Carbon", "carbon"),
+        ("objc", "objective-c"),
+        ("System", "dlsym"),
+    ];
+
+    /// The standard library's `unsafe` functions the macOS half may call, by
+    /// the end of the path its code calls each by and the word invariant 17
+    /// names each by.
+    ///
+    /// A call in its `unsafe` that is none of these, of what it declares or
+    /// defines itself, nor of [`SAFE_IN_UNSAFE`] fails
+    /// [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
+    /// another is written here, and named in invariant 17, with it.
+    const STANDARD_UNSAFE: [(&str, &str); 2] = [
+        ("Box::from_raw", "box::from_raw"),
+        ("transmute", "transmute"),
+    ];
+
+    /// The calls the macOS half makes inside its `unsafe` that are safe, each
+    /// by the end of the path its code calls it by, `.` and the method's
+    /// name, or a macro's name and `!`: none is `unsafe` to call, so none is
+    /// named in invariant 17.
+    const SAFE_IN_UNSAFE: [&str; 8] = [
+        "null_mut",
+        "size_of",
+        "Rc::as_ptr",
+        "i8::from",
+        "crate::unseen_behaviour",
+        ".as_ptr",
+        ".cast",
+        ".cast_mut",
+    ];
+
+    /// What the macOS half writes `unsafe` for, read off its code.
+    #[derive(Debug, Default)]
+    struct MacosUnsafe {
+        /// Each library it declares C functions of, by its `#[link]` name,
+        /// and the functions.
+        declared: Vec<(String, Vec<String>)>,
+        /// Each symbol it finds by `dlsym`.
+        found: Vec<String>,
+        /// Each Objective-C selector it sends.
+        sent: std::collections::BTreeSet<String>,
+        /// Each of [`STANDARD_UNSAFE`] it calls, by its word.
+        standard: Vec<&'static str>,
+        /// Each call inside its `unsafe` that no list holds.
+        ///
+        /// None of what it declares or defines, a function pointer it made by
+        /// `transmute`, a variant of an enum it defines, [`STANDARD_UNSAFE`]
+        /// and [`SAFE_IN_UNSAFE`], as [`calls_in`] reads it: a macro it
+        /// invokes, and a call through an expression that is no path, among
+        /// them.
+        unknown: Vec<String>,
+        /// Each name a call inside its `unsafe` is read by that it also
+        /// binds otherwise, with the line it does so on ([`bound_otherwise`]).
+        bound_otherwise: Vec<(String, usize)>,
+    }
+
+    /// Whether `c` is a character of a word.
+    fn is_word(c: char) -> bool {
+        c.is_alphanumeric() || c == '_'
+    }
+
+    /// Each byte at which `blank` writes `word` as a word of its own.
+    fn words_at<'a>(blank: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
+        blank
+            .match_indices(word)
+            .map(|(at, _)| at)
+            .filter(move |at| {
+                !blank[..*at].ends_with(is_word) && !blank[at + word.len()..].starts_with(is_word)
+            })
+    }
+
+    /// The word `text` ends with, or nothing where it ends with none.
+    fn last_word(text: &str) -> &str {
+        &text[text.trim_end_matches(is_word).len()..]
+    }
+
+    /// The line of `text` its byte `at` is on.
+    fn line_at(text: &str, at: usize) -> usize {
+        text[..at].matches('\n').count() + 1
+    }
+
+    /// Where the bracket `blank` opens at byte `open` is closed; nothing
+    /// where no `(`, `[` or `{` is there, or it is never closed.
+    fn closer(blank: &str, open: usize) -> Option<usize> {
+        let (opens, closes) = match blank[open..].chars().next()? {
+            '(' => ('(', ')'),
+            '[' => ('[', ']'),
+            '{' => ('{', '}'),
+            _ => return None,
+        };
+        let mut depth = 0_usize;
+        blank[open..].char_indices().find_map(|(index, c)| {
+            if c == opens {
+                depth += 1;
+            } else if c == closes {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + index);
+                }
+            }
+            None
+        })
+    }
+
+    /// The parts of `list` its commas outside any bracket part, each with
+    /// the byte it starts at.
+    fn parts_of(list: &str) -> Vec<(usize, &str)> {
+        let mut parts = Vec::new();
+        let (mut depth, mut start) = (0_isize, 0);
+        for (index, c) in list.char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    parts.push((start, &list[start..index]));
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push((start, &list[start..]));
+        parts
+    }
+
+    /// Each enum `blank` defines, by its name, with the names of its
+    /// variants.
+    fn enums_in(
+        blank: &str,
+    ) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        let mut enums =
+            std::collections::BTreeMap::<String, std::collections::BTreeSet<String>>::new();
+        for at in words_at(blank, "enum") {
+            let named = blank[at + "enum".len()..].trim_start();
+            let name: String = named.chars().take_while(|c| is_word(*c)).collect();
+            let Some(open) = named.find('{').map(|open| blank.len() - named.len() + open) else {
+                continue;
+            };
+            let (false, Some(close)) = (name.is_empty(), closer(blank, open)) else {
+                continue;
+            };
+            let variants = enums.entry(name).or_default();
+            for (_, variant) in parts_of(&blank[open + 1..close]) {
+                let mut variant = variant.trim();
+                while let Some(attribute) = variant.strip_prefix('#') {
+                    let attribute = attribute.trim_start();
+                    let past = closer(attribute, 0).map_or(attribute.len(), |close| close + 1);
+                    variant = attribute[past..].trim_start();
+                }
+                let name: String = variant.chars().take_while(|c| is_word(*c)).collect();
+                if !name.is_empty() {
+                    variants.insert(name);
+                }
+            }
+        }
+        enums
+    }
+
+    /// A name a `use` or an `extern crate` of the half binds.
+    #[derive(Debug, PartialEq)]
+    struct Imported {
+        /// The name bound.
+        name: String,
+        /// The first segment of the path it is bound to.
+        root: String,
+        /// Whether it is bound by `as` under a name the path does not end
+        /// with.
+        renamed: bool,
+        /// The line it is bound on.
+        line: usize,
+    }
+
+    /// The tokens of a `use` tree: its words, `::`, and each other
+    /// character that is not whitespace.
+    fn tokens_of(tree: &str) -> Vec<&str> {
+        let mut tokens = Vec::new();
+        let mut rest = tree.trim_start();
+        while let Some(c) = rest.chars().next() {
+            let length = if is_word(c) {
+                rest.find(|c: char| !is_word(c)).unwrap_or(rest.len())
+            } else if rest.starts_with("::") {
+                2
+            } else {
+                c.len_utf8()
+            };
+            tokens.push(&rest[..length]);
+            rest = rest[length..].trim_start();
+        }
+        tokens
+    }
+
+    /// Each name the `use` tree `tokens` binds from `at`, the path to it
+    /// after `prefix`, onto `bound`, bound on `line`; whether it holds a glob.
+    fn use_tree<'a>(
+        tokens: &[&'a str],
+        at: &mut usize,
+        prefix: &[&'a str],
+        line: usize,
+        bound: &mut Vec<Imported>,
+    ) -> bool {
+        let mut path = prefix.to_vec();
+        let mut glob = false;
+        while let Some(token) = tokens.get(*at).copied() {
+            *at += 1;
+            match token {
+                "::" => {}
+                "*" => return true,
+                "{" => {
+                    while tokens.get(*at).is_some_and(|token| *token != "}") {
+                        let from = *at;
+                        glob |= use_tree(tokens, at, &path, line, bound);
+                        if tokens.get(*at) == Some(&",") || *at == from {
+                            *at += 1;
+                        }
+                    }
+                    *at += 1;
+                    return glob;
+                }
+                word if word.starts_with(is_word) => {
+                    if tokens.get(*at) == Some(&"::") {
+                        path.push(word);
+                        continue;
+                    }
+                    let last = if word == "self" {
+                        path.last().copied().unwrap_or(word)
+                    } else {
+                        path.push(word);
+                        word
+                    };
+                    let (name, renamed) = if tokens.get(*at) == Some(&"as") {
+                        let alias = tokens.get(*at + 1).copied().unwrap_or_default();
+                        *at += 2;
+                        (alias, alias != last)
+                    } else {
+                        (last, false)
+                    };
+                    bound.push(Imported {
+                        name: name.to_owned(),
+                        root: path.first().copied().unwrap_or(name).to_owned(),
+                        renamed,
+                        line,
+                    });
+                    return glob;
+                }
+                _ => return glob,
+            }
+        }
+        glob
+    }
+
+    /// How the half's code binds names other than by defining them, read
+    /// off it once for [`bound_otherwise`].
+    #[derive(Debug, Default)]
+    struct Bindings {
+        /// Each name a `use` or an `extern crate` binds.
+        imported: Vec<Imported>,
+        /// The line of each glob a `use` imports.
+        globs: Vec<usize>,
+        /// The bytes each `use` and `extern crate` spans, to its `;`.
+        imports: Vec<(usize, usize)>,
+        /// Each name a list of generic parameters binds, with its line: one
+        /// right after `impl`, or after the name an item defines.
+        generic: Vec<(String, usize)>,
+        /// The bytes the brackets of each macro invocation span.
+        invoked: Vec<(usize, usize)>,
+    }
+
+    /// How `blank`, the half's blanked code, binds names other than by
+    /// defining them.
+    fn bindings_in(blank: &str) -> Bindings {
+        let mut bindings = Bindings::default();
+        for at in words_at(blank, "use") {
+            let rest = &blank[at + "use".len()..];
+            // `use<…>` is a bound's precise capture, and imports nothing.
+            let (false, Some(end)) = (rest.trim_start().starts_with('<'), rest.find(';')) else {
+                continue;
+            };
+            bindings.imports.push((at, at + "use".len() + end));
+            let tokens = tokens_of(&rest[..end]);
+            let line = line_at(blank, at);
+            if use_tree(&tokens, &mut 0, &[], line, &mut bindings.imported) {
+                bindings.globs.push(line);
+            }
+        }
+        for at in words_at(blank, "extern") {
+            let rest = &blank[at + "extern".len()..];
+            let named = rest
+                .trim_start()
+                .strip_prefix("crate")
+                .filter(|named| named.starts_with(char::is_whitespace));
+            let (Some(named), Some(end)) = (named, rest.find(';')) else {
+                continue;
+            };
+            bindings.imports.push((at, at + "extern".len() + end));
+            let tokens = tokens_of(&named[..named.find(';').unwrap_or(named.len())]);
+            let root = tokens.first().copied().unwrap_or_default();
+            let name = match tokens.as_slice() {
+                [_, "as", alias] => alias,
+                _ => root,
+            };
+            bindings.imported.push(Imported {
+                name: name.to_owned(),
+                root: root.to_owned(),
+                renamed: name != root,
+                line: line_at(blank, at),
+            });
+        }
+        for (open, _) in blank.match_indices('<') {
+            let before = blank[..open].trim_end();
+            let named = last_word(before);
+            let defining = last_word(before[..before.len() - named.len()].trim_end());
+            let lists = named == "impl"
+                || (!named.is_empty()
+                    && ["fn", "struct", "enum", "union", "type", "trait"].contains(&defining));
+            if !lists {
+                continue;
+            }
+            let mut depth = 0_usize;
+            let list = blank[open + 1..]
+                .char_indices()
+                .find_map(|(index, c)| {
+                    match c {
+                        '<' | '(' | '[' => depth += 1,
+                        '>' if blank[..open + 1 + index].ends_with('-') => {}
+                        '>' | ')' | ']' if depth == 0 => {
+                            return Some(&blank[open + 1..open + 1 + index]);
+                        }
+                        '>' | ')' | ']' => depth -= 1,
+                        _ => {}
+                    }
+                    None
+                })
+                .unwrap_or_default();
+            for (start, parameter) in parts_of(list) {
+                let parameter = parameter.trim_start();
+                let parameter = parameter
+                    .strip_prefix("const ")
+                    .unwrap_or(parameter)
+                    .trim_start();
+                let name: String = parameter.chars().take_while(|c| is_word(*c)).collect();
+                if !name.is_empty() {
+                    bindings
+                        .generic
+                        .push((name, line_at(blank, open + 1 + start)));
+                }
+            }
+        }
+        for (bang, _) in blank.match_indices('!') {
+            let named = last_word(blank[..bang].trim_end());
+            let after = &blank[bang + 1..];
+            let open = bang + 1 + (after.len() - after.trim_start().len());
+            if let (false, false, Some(close)) = (
+                named.is_empty(),
+                KEYWORDS.contains(&named),
+                closer(blank, open),
+            ) {
+                bindings.invoked.push((open, close));
+            }
+        }
+        bindings
+    }
+
+    /// What the half defines by a name a call inside its `unsafe` may be
+    /// read by.
+    #[derive(Debug, Default)]
+    struct Defined {
+        /// Each function it defines, or declares in an `extern` block read
+        /// as one with its library.
+        functions: std::collections::BTreeSet<String>,
+        /// Each enum it defines, with the names of its variants.
+        enums: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+        /// Each name a `let` binds to what the standard library's `transmute`
+        /// made, by the byte the name is written at, with the first segment
+        /// of the path it calls that by.
+        transmuted: std::collections::BTreeMap<usize, (String, String)>,
+        /// The bytes each `extern` block spans.
+        externs: Vec<(usize, usize)>,
+        /// Each C function an `extern` block read with its library
+        /// declares.
+        declared: std::collections::BTreeSet<String>,
+    }
+
+    /// The item keywords a name a type or a module is bound by follows.
+    const ITEMS: [&str; 6] = ["enum", "mod", "struct", "trait", "type", "union"];
+
+    /// The lines at which `blank`, the half's blanked code, binds `name`
+    /// otherwise than as what a call inside its `unsafe` is read as by that
+    /// name: by itself, as a value, where `called`, and as the first segment
+    /// of a path otherwise.
+    ///
+    /// **Any binding of it, anywhere in the half, but the one it is read
+    /// as**: read file-wide, a name is the binding in scope where it is
+    /// called, and `let force = core::ptr::read::<u8> as …` in one function
+    /// passed as the `force` another binds to what `transmute` made, and
+    /// `use core::ptr as Message` as the half's enum. So it is bound by a
+    /// `use` or an `extern crate` — but the standard library's own item under
+    /// its own name, where the half defines nothing by it — by a glob, which
+    /// may bind any name, by a generic parameter, and by an item: a `struct`,
+    /// a second `enum`, a `union`, a `type`, a `trait` or a `mod`. A value is
+    /// bound, too, wherever else it is written but as the `fn` the half
+    /// defines — not one an `extern` block declares where that block was not
+    /// read with its library — the `let` that binds what `transmute` made to
+    /// it, and a call or a path from it: by a `let`, a parameter, a
+    /// closure's, a pattern, a `static` or a `const`; and a path's first
+    /// segment, wherever a macro is handed it but as a path.
+    fn bound_otherwise(
+        blank: &str,
+        bindings: &Bindings,
+        defined: &Defined,
+        name: &str,
+        called: bool,
+    ) -> Vec<usize> {
+        let function = defined.functions.contains(name);
+        let enumerated = defined.enums.contains_key(name);
+        let transmuted = defined.transmuted.values().any(|(bound, _)| bound == name);
+        let own = function || enumerated || transmuted;
+        let mut lines: Vec<usize> = bindings
+            .imported
+            .iter()
+            .filter(|imported| {
+                imported.name == name
+                    && (own
+                        || imported.renamed
+                        || !STANDARD_ROOTS.contains(&imported.root.as_str()))
+            })
+            .map(|imported| imported.line)
+            .collect();
+        lines.extend(&bindings.globs);
+        lines.extend(
+            bindings
+                .generic
+                .iter()
+                .filter(|(bound, _)| bound == name)
+                .map(|(_, line)| *line),
+        );
+        let within = |spans: &[(usize, usize)], at: usize| {
+            spans
+                .iter()
+                .any(|(start, end)| (*start..=*end).contains(&at))
+        };
+        let mut first = true;
+        for at in words_at(blank, name) {
+            let before = blank[..at].trim_end();
+            if within(&bindings.imports, at) || before.ends_with('.') || before.ends_with("::") {
+                continue;
+            }
+            let after = blank[at + name.len()..].trim_start();
+            let previous = last_word(before);
+            let item = ITEMS.contains(&previous);
+            let bound = if called {
+                let declaration = within(&defined.externs, at) && !defined.declared.contains(name);
+                let definition = (function && previous == "fn" && !declaration)
+                    || defined.transmuted.contains_key(&at);
+                let used = after.starts_with('(') || after.starts_with("::");
+                !definition && (previous == "fn" || item || !used)
+            } else {
+                let definition = enumerated && previous == "enum" && std::mem::take(&mut first);
+                (item && !definition) || (within(&bindings.invoked, at) && !after.starts_with("::"))
+            };
+            if bound {
+                lines.push(line_at(blank, at));
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// Whether `call`, a path as [`calls_in`] writes it, is `entry`: a path's
+    /// last segments, `.` and a method's name, or a macro's name and `!`.
+    ///
+    /// **Written as it is, or as the end of a path from the standard
+    /// library's root**, `core`, `std` or `alloc`, with a `::` before it or
+    /// none: by its end alone, `evil::transmute`, a module of the half's that
+    /// names `core::ptr::read` so, was read as `transmute`.
+    fn called_as(call: &str, entry: &str) -> bool {
+        let rooted = call.strip_prefix("::").unwrap_or(call);
+        call == entry
+            || (!entry.starts_with('.')
+                && call.ends_with(&format!("::{entry}"))
+                && STANDARD_ROOTS
+                    .iter()
+                    .any(|root| rooted.starts_with(&format!("{root}::"))))
+    }
+
+    /// Whether `path`, as [`calls_in`] writes it, is `transmute` written from
+    /// the standard library's root.
+    ///
+    /// **Not by its name alone**, which is whatever the half binds
+    /// `transmute` to: a `fn transmute` of its own, safe, answering
+    /// `core::ptr::read::<u8>` as an `unsafe fn`, made the `let` bound to
+    /// what it answered read as a pointer `transmute` made, each call
+    /// through it unread, and a closure bound so outside any `unsafe` the
+    /// same; a name a call inside the `unsafe` is read by is held to be
+    /// bound nowhere else ([`bound_otherwise`]), and that `let`'s value is
+    /// read nowhere.
+    fn the_standard_transmute(path: &str) -> bool {
+        path != "transmute" && called_as(path, "transmute")
+    }
+
+    /// The roots of the standard library's paths.
+    const STANDARD_ROOTS: [&str; 3] = ["alloc", "core", "std"];
+
+    /// The keywords a parenthesis may follow, none of them a call but the
+    /// one written after a `.`, `await`: what follows one is a parenthesis
+    /// of its own, a pattern, or a tuple's or a pointer's type.
+    ///
+    /// Every keyword Rust reserves but the four a path may start with
+    /// (`crate`, `self`, `Self` and `super`): with a space between a path
+    /// and its parentheses read as none, `let (a, b)` and `&mut (p)` would
+    /// be calls.
+    ///
+    /// **And `await` after a `.` is no name but the end of an expression**,
+    /// whose answer a parenthesis after it calls, as rustc reads
+    /// `reader.await(p)`: read as a keyword alone, that passed as no call,
+    /// so [`called_by_an_expression`] reads it as a callee no list holds.
+    const KEYWORDS: [&str; 48] = [
+        "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do",
+        "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl", "in",
+        "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
+        "return", "static", "struct", "trait", "true", "try", "type", "typeof", "unsafe",
+        "unsized", "use", "virtual", "where", "while", "yield",
+    ];
+
+    /// Whether `chars` holds a word's character at `at`.
+    fn word_at(chars: &[char], at: usize) -> bool {
+        chars
+            .get(at)
+            .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+    }
+
+    /// Where the generics opened by the `<` at `at` in `chars` end: just past
+    /// their `>`, an arrow's within them read as no bracket.
+    fn past_generics(chars: &[char], mut at: usize) -> usize {
+        let mut depth = 0_usize;
+        while let Some(c) = chars.get(at) {
+            at += 1;
+            match c {
+                '<' => depth += 1,
+                '>' if chars[at - 2] != '-' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        at
+    }
+
+    /// The path written from `at` in `chars`, and where it ends.
+    ///
+    /// Its segments are joined by `::` and read whole, a space on either side
+    /// of it read as none, as Rust reads it: a turbofish within it, as in
+    /// `ManuallyDrop::<T>::drop`, is left out and the path read on past it,
+    /// and one at its end is left out and ends it. **Read on across a space**,
+    /// since `ManuallyDrop:: drop`, which rustfmt joins and
+    /// `#[rustfmt::skip]` keeps, was read as the path that ends before it and
+    /// the half's own `drop` after; but not past a keyword, after which a `::`
+    /// opens a path from the root.
+    fn path_at(chars: &[char], at: usize) -> (String, usize) {
+        // What stands after the `::` written after `from`, a space on either
+        // side of it or none; nothing where no `::` is.
+        let joined = |from: usize| {
+            let colons = (from..chars.len()).find(|index| !chars[*index].is_whitespace())?;
+            chars[colons..].starts_with(&[':', ':']).then(|| {
+                (colons + 2..chars.len())
+                    .find(|index| !chars[*index].is_whitespace())
+                    .unwrap_or(chars.len())
+            })
+        };
+        let mut path = String::new();
+        let mut end = at;
+        loop {
+            let start = end;
+            while word_at(chars, end) {
+                end += 1;
+            }
+            let segment: String = chars[start..end].iter().collect();
+            let keyword = KEYWORDS.contains(&segment.as_str());
+            path.push_str(&segment);
+            let Some(mut next) = joined(end).filter(|_| !keyword) else {
+                break;
+            };
+            if chars.get(next) == Some(&'<') {
+                end = past_generics(chars, next);
+                let Some(after) = joined(end) else {
+                    break;
+                };
+                next = after;
+            }
+            if !chars
+                .get(next)
+                .is_some_and(|c| c.is_alphabetic() || *c == '_')
+            {
+                break;
+            }
+            end = next;
+            path.push_str("::");
+        }
+        (path, end)
+    }
+
+    /// The type a path starting at `at` in `chars` is qualified by.
+    ///
+    /// As in `<ManuallyDrop<T>>::drop`, written as it is with its `::`, a
+    /// space on either side of that read as none, or nothing where no `>::`
+    /// stands before it.
+    fn qualified_before(chars: &[char], at: usize) -> Option<String> {
+        let written_before =
+            |end: usize| (0..end).rev().find(|index| !chars[*index].is_whitespace());
+        let colon = written_before(at)?;
+        if colon == 0 || chars[colon - 1..=colon] != [':', ':'] {
+            return None;
+        }
+        let closed = written_before(colon - 1)?;
+        if chars[closed] != '>' || (closed > 0 && chars[closed - 1] == '-') {
+            return None;
+        }
+        let mut depth = 0_usize;
+        for index in (0..=closed).rev() {
+            match chars[index] {
+                '>' if index == 0 || chars[index - 1] != '-' => depth += 1,
+                '<' => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        return Some(format!("{}::", as_written(&chars[index..=closed])));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// `chars` as written, each run of whitespace one space.
+    fn as_written(chars: &[char]) -> String {
+        chars
+            .iter()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Where the bracket that the `)`, `]` or `}` at `closed` in `chars`
+    /// closes was opened; nothing where `closed` holds no closing bracket or
+    /// none opened it.
+    fn opener_of(chars: &[char], closed: usize) -> Option<usize> {
+        let (open, close) = match chars.get(closed)? {
+            ')' => ('(', ')'),
+            ']' => ('[', ']'),
+            '}' => ('{', '}'),
+            _ => return None,
+        };
+        let mut depth = 0_usize;
+        (0..=closed).rev().find(|index| {
+            if chars[*index] == close {
+                depth += 1;
+            } else if chars[*index] == open {
+                depth -= 1;
+            }
+            depth == 0
+        })
+    }
+
+    /// Where the expression whose last part starts at `start` begins.
+    ///
+    /// Read in `chars` back over the words, fields, paths, `?`s and brackets
+    /// written right before it, so that `table[0]` and `held?` are read whole.
+    fn expression_from(chars: &[char], mut start: usize) -> usize {
+        while start > 0 {
+            let before = start - 1;
+            if word_at(chars, before) || matches!(chars[before], '.' | ':' | '?') {
+                start = before;
+            } else if let (')' | ']' | '}', Some(opener)) =
+                (chars[before], opener_of(chars, before))
+            {
+                start = opener;
+            } else {
+                break;
+            }
+        }
+        start
+    }
+
+    /// Where the last character written before `at` in `chars` is, past any
+    /// whitespace; nothing where none is.
+    fn written_before(chars: &[char], at: usize) -> Option<usize> {
+        (0..at).rev().find(|index| !chars[*index].is_whitespace())
+    }
+
+    /// The word written last before `at` in `chars`, with where it starts;
+    /// nothing where what is written last is no word's.
+    fn word_before(chars: &[char], at: usize) -> Option<(usize, String)> {
+        let end = written_before(chars, at).filter(|end| word_at(chars, *end))?;
+        let begins = (0..=end)
+            .rev()
+            .take_while(|index| word_at(chars, *index))
+            .last()
+            .unwrap_or(end);
+        Some((begins, chars[begins..=end].iter().collect()))
+    }
+
+    /// What a `(` may follow and open no call.
+    ///
+    /// Each character Rust writes an operator, a bracket that opens, a
+    /// separator or a macro's repetition with, and `>`, which ends a type or
+    /// a turbofish, whose path [`calls_in`] reads.
+    const OPENS: [char; 22] = [
+        '!', '#', '$', '%', '&', '(', '*', '+', ',', '-', '.', '/', ':', ';', '<', '=', '>', '@',
+        '[', '^', '{', '|',
+    ];
+
+    /// The words a block may follow and be one expression with, which Rust
+    /// ends at that block where it starts a statement.
+    ///
+    /// **Not `async`**: a parenthesis after an `async` block is its call
+    /// wherever it stands, as rustc reads `async move { } (1, 2);`.
+    const BLOCK_PREFIXES: [&str; 3] = ["const", "loop", "unsafe"];
+
+    /// The keywords an expression of a head and then a block starts with.
+    const HEADED: [&str; 4] = ["for", "if", "match", "while"];
+
+    /// Where the label written right before `start` in `chars` starts, as
+    /// the `'a` of `'a: loop`; `start` where none is.
+    fn labelled(chars: &[char], start: usize) -> usize {
+        written_before(chars, start)
+            .filter(|colon| chars[*colon] == ':')
+            .and_then(|colon| word_before(chars, colon))
+            .and_then(|(begins, _)| begins.checked_sub(1))
+            .filter(|quote| chars[*quote] == '\'')
+            .unwrap_or(start)
+    }
+
+    /// Where the `if`, `match`, `while` or `for` whose head ends right before
+    /// the block opening at `open` in `chars` starts, read back over that
+    /// head, its brackets whole, to a bracket opening around it or a `=>`;
+    /// `open` where no such keyword stands there first.
+    ///
+    /// **And `open` where the block is written straight after that keyword,
+    /// or after a `for`'s `in`**: no head ends there, but one starts, the
+    /// block its first operand and a value. Read back to the keyword, as the
+    /// reader of d301dd4 read it, `if { core::ptr::read::<bool> }(p) {}`,
+    /// whose block rustc calls, was an `if` that starts a statement, and its
+    /// parenthesis no call; and so were a `match`, a `while` and a `for`.
+    ///
+    /// Nothing where a block or a return type's `->` stands in between: a
+    /// block may end a head, as in `if { c } { f }`, or a statement before
+    /// it, and a closure's body follows its return type, as the parenthesis
+    /// after it calls the closure in `for x in || -> [u8; 1] { [7] } () {}`.
+    fn headed(chars: &[char], open: usize) -> Option<usize> {
+        let mut at = open;
+        loop {
+            let Some(before) = written_before(chars, at) else {
+                return Some(open);
+            };
+            let arrow = |second: char| before > 0 && chars[before - 1] == second;
+            match chars[before] {
+                ')' | ']' => at = opener_of(chars, before)?,
+                '}' => return None,
+                '(' | '[' | '{' => return Some(open),
+                '>' if arrow('=') => return Some(open),
+                '>' if arrow('-') => return None,
+                _ => match word_before(chars, before + 1) {
+                    Some((_, word))
+                        if at == open && (word == "in" || HEADED.contains(&word.as_str())) =>
+                    {
+                        return Some(open);
+                    }
+                    Some((begins, word)) if HEADED.contains(&word.as_str()) => {
+                        return Some(labelled(chars, begins));
+                    }
+                    Some((begins, _)) => at = begins,
+                    None => at = before,
+                },
+            }
+        }
+    }
+
+    /// Where the expression whose last block opens at `open` in `chars`
+    /// starts, as Rust reads it: that block, the label or the `unsafe`,
+    /// `const` or `loop` before it ([`BLOCK_PREFIXES`]), or the `if`, `match`,
+    /// `while` or `for` whose head it ends ([`headed`]) — of an `else` chain,
+    /// its first `if`.
+    ///
+    /// Nothing where that cannot be told: a block right after a `}` may end
+    /// the head of an `if` or a `match` whose own head is a block, or start a
+    /// statement after one.
+    fn block_like_start(chars: &[char], open: usize) -> Option<usize> {
+        let start = match written_before(chars, open) {
+            None => open,
+            Some(before) => match word_before(chars, open) {
+                Some((_, word)) if word == "else" => open,
+                Some((begins, word)) if BLOCK_PREFIXES.contains(&word.as_str()) => {
+                    labelled(chars, begins)
+                }
+                Some(_) => headed(chars, open)?,
+                None => match chars[before] {
+                    '}' => return None,
+                    ':' => labelled(chars, open),
+                    c if c != '>' && OPENS.contains(&c) => open,
+                    _ => headed(chars, open)?,
+                },
+            },
+        };
+        match word_before(chars, start) {
+            Some((begins, word)) if word == "else" => {
+                block_like_start(chars, opener_of(chars, written_before(chars, begins)?)?)
+            }
+            _ => Some(start),
+        }
+    }
+
+    /// Whether the expression starting at `start` in `chars` starts a
+    /// statement or a `match` arm's body: right after a `;`, a `{`, a `}` or a
+    /// `=>`, or with nothing before it.
+    ///
+    /// Rust ends such an expression at the end of a block it ends with, and
+    /// reads what follows as the next statement or the next arm's pattern.
+    fn starts_a_statement(chars: &[char], start: usize) -> bool {
+        written_before(chars, start).is_none_or(|end| {
+            matches!(chars[end], ';' | '{' | '}')
+                || (chars[end] == '>' && end > 0 && chars[end - 1] == '=')
+        })
+    }
+
+    /// What the call whose arguments the `(` at `at` in `chars` opens calls,
+    /// where an expression is written before it rather than a path or a
+    /// method's name, and whether that is a call to read; nothing where it
+    /// is not such a call.
+    ///
+    /// **Every `(` is a call but after what opens an expression or a name**:
+    /// after an operator, a bracket that opens or a separator ([`OPENS`]) it
+    /// is none, and after a name [`calls_in`] reads the path, the method, the
+    /// macro or the keyword, **but after a `.await`**, which ends an
+    /// expression and whose answer is called, as rustc reads it: the reader
+    /// of d301dd4 passed over the keyword and read `reader.await(p)` as no
+    /// call. Read after a closing bracket alone, a tuple's field, as in the
+    /// call `holder.0(p)`, and what a `?` answered, as in `held?(p)`, were
+    /// read as no call. **And a block is a call where it stands as a
+    /// value**, one written right after an `if`, a `match`, a `while` or
+    /// a `for`'s `in` among them, the first operand of its head
+    /// ([`headed`]), and none where it starts a statement or a `match` arm's
+    /// body ([`starts_a_statement`]), each read back to where its expression
+    /// starts ([`block_like_start`]), a space before the parenthesis or
+    /// none: read by that space, `let r = { core::ptr::read::<u8> } (p)`
+    /// and an `if` and its `else` written so were read as no call.
+    ///
+    /// `opened` is where each call read before it opens its arguments, with
+    /// what it calls. A path in parentheses, as in `(core::ptr::read)(p)`, is
+    /// that path; the call of what a call of the standard library's
+    /// `transmute` made ([`the_standard_transmute`]) is the pointer it made,
+    /// read as no call, since `transmute` is; and anything else — a
+    /// block, an index, a field, a closure, what another call answered — is
+    /// its own text, which no list holds.
+    fn called_by_an_expression(
+        chars: &[char],
+        at: usize,
+        opened: &[(usize, String)],
+    ) -> Option<(String, bool)> {
+        let before = written_before(chars, at)?;
+        match chars[before] {
+            ')' | ']' => {}
+            '}' => {
+                let open = opener_of(chars, before)?;
+                let start = block_like_start(chars, open);
+                if start.is_some_and(|start| starts_a_statement(chars, start)) {
+                    return None;
+                }
+                let callee = &chars[start.unwrap_or(open)..=before];
+                return Some((as_written(callee), true));
+            }
+            c if OPENS.contains(&c) => return None,
+            _ => {
+                let word = word_before(chars, before + 1);
+                let awaited = word
+                    .as_ref()
+                    .filter(|(_, word)| word == "await")
+                    .and_then(|(begins, _)| written_before(chars, *begins))
+                    .filter(|dot| chars[*dot] == '.');
+                if let Some(dot) = awaited {
+                    let from = written_before(chars, dot)
+                        .map_or(dot, |end| expression_from(chars, end + 1));
+                    return Some((as_written(&chars[from..=before]), true));
+                }
+                let named = word.is_some_and(|(begins, _)| {
+                    chars[begins].is_alphabetic() || chars[begins] == '_'
+                });
+                if named {
+                    return None;
+                }
+                let callee = &chars[expression_from(chars, before)..=before];
+                return Some((as_written(callee), true));
+            }
+        }
+        let start = opener_of(chars, before)?;
+        let callee = &chars[expression_from(chars, start)..=before];
+        if chars[before] != ')' {
+            return Some((as_written(callee), true));
+        }
+        if let Some((_, call)) = opened.iter().find(|(index, _)| *index == start) {
+            return Some((format!("{call}(…)"), !the_standard_transmute(call)));
+        }
+        let preceded = written_before(chars, start);
+        let keyword =
+            word_before(chars, start).is_some_and(|(_, word)| KEYWORDS.contains(&word.as_str()));
+        let arguments = preceded
+            .is_some_and(|end| word_at(chars, end) || matches!(chars[end], '>' | ')' | ']' | '!'));
+        if arguments && !keyword {
+            return Some((as_written(callee), true));
+        }
+        let inner = &chars[start + 1..before];
+        let Some(first) = inner.iter().position(|c| !c.is_whitespace()) else {
+            return Some((as_written(callee), true));
+        };
+        let (path, end) = path_at(inner, first);
+        let whole = (inner[first].is_alphabetic() || inner[first] == '_')
+            && inner[end..].iter().all(|c| c.is_whitespace());
+        Some((if whole { path } else { as_written(callee) }, true))
+    }
+
+    /// Each call `code` makes, by what it calls, in the order written: the
+    /// path before its parentheses, whole, its generics left out ([`path_at`])
+    /// and the type it is qualified by kept ([`qualified_before`]), or the
+    /// `::` it is written from where it is from the root; a `.` and the name
+    /// of the method it calls; a macro it invokes, by its name and `!`, since
+    /// its expansion is not read; and, where an expression stands before a
+    /// call's parentheses, what [`called_by_an_expression`] reads.
+    ///
+    /// A path is read with any space between it and its parentheses, or its
+    /// `!` and its brackets: rustfmt writes none, but `#[rustfmt::skip]`
+    /// keeps what was written, and `core::ptr::read (p)` passed unread. So
+    /// is a method with any space after its `.`, where `p. read()` was the
+    /// half's own `read`, **but a range's `..`**, after which a name is
+    /// called as itself: read as a method, `..cast(p)` passed as the safe
+    /// `.cast`, under `use core::ptr::read as cast`.
+    ///
+    /// What is blanked in `code` (`crate::gates::blanked`) is read as no
+    /// call, so no comment and no string's contents are; nor is a keyword
+    /// before a parenthesis, such as `fn(`.
+    fn calls_in(code: &str) -> Vec<String> {
+        let chars: Vec<char> = code.chars().collect();
+        let mut calls = Vec::new();
+        let mut opened: Vec<(usize, String)> = Vec::new();
+        let mut at = 0;
+        while at < chars.len() {
+            if chars[at] == '(' {
+                if let Some((callee, read)) = called_by_an_expression(&chars, at, &opened) {
+                    opened.push((at, callee.clone()));
+                    if read {
+                        calls.push(callee);
+                    }
+                }
+                at += 1;
+                continue;
+            }
+            let starts = (chars[at].is_alphabetic() || chars[at] == '_')
+                && (at == 0 || !word_at(&chars, at - 1));
+            if !starts {
+                at += 1;
+                continue;
+            }
+            let before = (0..at).rev().find(|index| !chars[*index].is_whitespace());
+            let method =
+                before.is_some_and(|dot| chars[dot] == '.' && (dot == 0 || chars[dot - 1] != '.'));
+            let rooted =
+                before.is_some_and(|colon| colon > 0 && chars[colon - 1..=colon] == [':', ':']);
+            let (path, end) = path_at(&chars, at);
+            let path = match qualified_before(&chars, at) {
+                Some(qualified) => qualified + &path,
+                None if rooted => format!("::{path}"),
+                None => path,
+            };
+            let written_from =
+                |from: usize| (from..chars.len()).find(|index| !chars[*index].is_whitespace());
+            let next = written_from(end);
+            let bracket = next
+                .filter(|next| chars[*next] == '!')
+                .and_then(|bang| written_from(bang + 1))
+                .filter(|bracket| matches!(chars[*bracket], '(' | '[' | '{'));
+            let keyword = KEYWORDS.contains(&path.as_str());
+            if let (Some(opens), false) = (next.filter(|next| chars[*next] == '('), keyword) {
+                let call = if method { format!(".{path}") } else { path };
+                opened.push((opens, call.clone()));
+                calls.push(call);
+            } else if let (Some(bracket), false, false) = (bracket, method, keyword) {
+                let invoked = format!("{path}!");
+                opened.push((bracket, invoked.clone()));
+                calls.push(invoked);
+            }
+            at = end.max(at + 1);
+        }
+        calls
+    }
+
+    /// Each call `code` makes inside an `unsafe` block or the body of an
+    /// unsafe function, as [`calls_in`] reads it; `code` is blanked.
+    fn calls_in_unsafe(code: &str) -> Vec<String> {
+        let mut calls = Vec::new();
+        for (at, _) in code.match_indices("unsafe") {
+            let rest = &code[at + "unsafe".len()..];
+            let alone = !code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                && !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_');
+            let trimmed = rest.trim_start();
+            let opened = if trimmed.starts_with('{') {
+                Some(0)
+            } else if trimmed.starts_with("fn ") {
+                // A body, not a declaration that ends at its `;`.
+                trimmed
+                    .find(['{', ';'])
+                    .filter(|end| trimmed[*end..].starts_with('{'))
+            } else {
+                None
+            };
+            let (true, Some(opened)) = (alone, opened) else {
+                continue;
+            };
+            let body = &trimmed[opened..];
+            let mut depth = 0_usize;
+            let closed = body.char_indices().find_map(|(index, c)| {
+                match c {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => return None,
+                }
+                (depth == 0).then_some(index)
+            });
+            calls.extend(calls_in(&body[..=closed.unwrap_or(body.len() - 1)]));
+        }
+        calls
+    }
+
+    /// What each call of `name` in the half hands as its second argument:
+    /// the C string it is, `.as_ptr()` after it or not, or the argument as
+    /// written where it is none.
+    ///
+    /// Where each call and its arguments are is read off `blank`, the
+    /// half's `text` blanked, and what they are off `text`, at the same
+    /// characters; a `fn` of that name is its declaration, no call, and a
+    /// method or a path that ends with it is another function.
+    fn second_arguments(text: &str, blank: &str, name: &str) -> Vec<String> {
+        let source: Vec<char> = text.chars().collect();
+        let mut arguments = Vec::new();
+        for at in words_at(blank, name) {
+            let before = blank[..at].trim_end();
+            let after = blank[at + name.len()..].trim_start();
+            let declared =
+                before.ends_with('.') || before.ends_with("::") || last_word(before) == "fn";
+            let open = blank.len() - after.len();
+            let (false, Some(close)) = (
+                declared,
+                closer(blank, open).filter(|_| after.starts_with('(')),
+            ) else {
+                continue;
+            };
+            let Some(&(start, part)) = parts_of(&blank[open + 1..close]).get(1) else {
+                continue;
+            };
+            let from = blank[..open + 1 + start].chars().count();
+            let argument: String = source[from..from + part.chars().count()].iter().collect();
+            let argument = argument.split_whitespace().collect::<Vec<_>>().join(" ");
+            let literal = argument
+                .strip_prefix("c\"")
+                .and_then(|rest| rest.split_once('"'))
+                .filter(|(_, rest)| rest.is_empty() || *rest == ".as_ptr()");
+            arguments.push(literal.map_or(argument.clone(), |(content, _)| content.to_owned()));
+        }
+        arguments
+    }
+
+    /// `blank`, the half's blanked code, with each raw identifier read as
+    /// the name it binds, every offset unmoved.
+    ///
+    /// **`r#force` is `force`**: split at its `#`, `use core::ptr::read as
+    /// r#force` bound `r`, and `use r#core::ptr::read as force` stopped at
+    /// `r` before its alias, while every word inside a `use` is passed over
+    /// as a binding of its own. So the `r#` of each is spent, but a
+    /// keyword's, which only a raw identifier writes as a name: that keeps
+    /// its `r` and takes a `_` for its `#`, a word no keyword is, since
+    /// `r#match` spent so is read as the keyword `match`, before whose
+    /// parentheses no call is read.
+    fn unraw(blank: &str) -> String {
+        let chars: Vec<char> = blank.chars().collect();
+        let mut read = chars.clone();
+        for (at, c) in chars.iter().enumerate() {
+            let raw = *c == 'r'
+                && chars.get(at + 1) == Some(&'#')
+                && chars
+                    .get(at + 2)
+                    .is_some_and(|c| c.is_alphabetic() || *c == '_')
+                && (at == 0 || !is_word(chars[at - 1]));
+            if !raw {
+                continue;
+            }
+            let name: String = chars[at + 2..]
+                .iter()
+                .take_while(|c| is_word(**c))
+                .collect();
+            if KEYWORDS.contains(&name.as_str()) {
+                read[at + 1] = '_';
+            } else {
+                read[at] = ' ';
+                read[at + 1] = ' ';
+            }
+        }
+        read.into_iter().collect()
+    }
+
+    /// What `text`, the macOS half's source, writes `unsafe` for.
+    ///
+    /// Read with its comments taken out: every `unsafe extern "C"` block with
+    /// the library its `#[link]` names; the C string each call of `dlsym`
+    /// and of `send` hands as its second argument, or that argument as
+    /// written where it is no C string ([`second_arguments`]); and every
+    /// call inside an `unsafe` block or the body of an `unsafe fn`, as
+    /// [`calls_in`] reads it, each of [`STANDARD_UNSAFE`] said by its word,
+    /// and each that is none of what the half declares or defines, a
+    /// function pointer a `let` binds to what `transmute` made, a variant of
+    /// an enum it defines and [`SAFE_IN_UNSAFE`] said as unknown.
+    ///
+    /// A call is read by what is written before its parentheses, and a name,
+    /// a raw identifier's as the name it binds ([`unraw`]), by what the half
+    /// defines by it: a function — one an `extern` block declares only where
+    /// that block was read with its library — a `let` whose value is a call
+    /// of the standard library's `transmute`, written from its root
+    /// ([`the_standard_transmute`]), and nothing after it, or an enum, whose
+    /// path is read as a variant only where it ends with one of its
+    /// variants. So each name a call is read by, its path's first segment,
+    /// and the root each such `let` calls `transmute` from, is held to be
+    /// bound nowhere else in the half ([`bound_otherwise`]).
+    fn what_the_macos_half_writes_unsafe_for(text: &str) -> MacosUnsafe {
+        let code: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let mut found = MacosUnsafe::default();
+        let mut library: Option<String> = None;
+        let mut block: Option<(String, Vec<String>)> = None;
+        for line in &code {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("#[link(name = \"") {
+                library = rest.split('"').next().map(str::to_owned);
+            } else if line == "unsafe extern \"C\" {" {
+                let named = library
+                    .take()
+                    .expect("each `unsafe extern` block names its library");
+                block = Some((named, Vec::new()));
+            } else if line == "}" {
+                found.declared.extend(block.take());
+            } else if let (Some((_, functions)), Some(rest)) =
+                (block.as_mut(), line.strip_prefix("fn "))
+            {
+                functions.extend(
+                    rest.split('(')
+                        .next()
+                        .map(|name| unraw(name).trim().to_owned()),
+                );
+            }
+        }
+        let blank = unraw(&crate::gates::blanked(text));
+        found.found = second_arguments(text, &blank, "dlsym");
+        found.sent = second_arguments(text, &blank, "send").into_iter().collect();
+        let defined = defined_in(&blank, &found.declared);
+        let bindings = bindings_in(&blank);
+        let mut judged = std::collections::BTreeSet::new();
+        for call in calls_in_unsafe(&blank) {
+            let segments: Vec<&str> = call.split("::").collect();
+            let first = segments[0];
+            let standard = STANDARD_UNSAFE
+                .iter()
+                .find(|(entry, _)| called_as(&call, entry));
+            // The root each `let` bound by this name called `transmute` from.
+            let made: Vec<&str> = defined
+                .transmuted
+                .values()
+                .filter(|(bound, _)| *bound == call)
+                .map(|(_, root)| root.as_str())
+                .collect();
+            let own =
+                segments.len() == 1 && (defined.functions.contains(&call) || !made.is_empty());
+            let variant = segments.len() == 2
+                && defined
+                    .enums
+                    .get(first)
+                    .is_some_and(|variants| variants.contains(segments[1]));
+            let safe = SAFE_IN_UNSAFE.iter().any(|entry| called_as(&call, entry));
+            let named =
+                first.starts_with(is_word) && !["crate", "self", "Self", "super"].contains(&first);
+            if named && (standard.is_some() || own || variant || safe) {
+                judged.insert((first.to_owned(), segments.len() == 1));
+                // Written outside the `unsafe`, that call of `transmute` is
+                // read nowhere else, and a `mod core` of the half's would
+                // make it its own function.
+                judged.extend(
+                    made.iter()
+                        .filter(|root| root.starts_with(is_word))
+                        .map(|root| ((*root).to_owned(), false)),
+                );
+            }
+            if let Some((_, word)) = standard {
+                if !found.standard.contains(word) {
+                    found.standard.push(word);
+                }
+            } else if !own && !variant && !safe && !found.unknown.contains(&call) {
+                found.unknown.push(call);
+            }
+        }
+        for (name, called) in judged {
+            for line in bound_otherwise(&blank, &bindings, &defined, &name, called) {
+                found.bound_otherwise.push((name.clone(), line));
+            }
+        }
+        found
+            .bound_otherwise
+            .sort_by(|(one, at), (other, then)| at.cmp(then).then(one.cmp(other)));
+        found
+    }
+
+    /// What `blank`, the half's blanked code, defines by a name a call
+    /// inside its `unsafe` may be read by, its C functions those `declared`.
+    fn defined_in(blank: &str, declared: &[(String, Vec<String>)]) -> Defined {
+        let externs: Vec<(usize, usize)> = words_at(blank, "extern")
+            .filter_map(|at| {
+                let rest = blank[at + "extern".len()..].trim_start();
+                let rest = rest
+                    .strip_prefix('"')
+                    .and_then(|abi| abi.split_once('"'))
+                    .map_or(rest, |(_, rest)| rest.trim_start());
+                let open = blank.len() - rest.len();
+                closer(blank, open)
+                    .filter(|_| rest.starts_with('{'))
+                    .map(|close| (open, close))
+            })
+            .collect();
+        let declared: std::collections::BTreeSet<String> = declared
+            .iter()
+            .flat_map(|(_, functions)| functions.iter().cloned())
+            .collect();
+        let functions = words_at(blank, "fn")
+            .filter_map(|at| {
+                let named = blank[at + "fn".len()..].trim_start();
+                let name: String = named.chars().take_while(|c| is_word(*c)).collect();
+                let declaration = externs
+                    .iter()
+                    .any(|(start, end)| (*start..=*end).contains(&at));
+                (!name.is_empty() && (!declaration || declared.contains(&name))).then_some(name)
+            })
+            .collect();
+        // Each name a `let` binds to a call of the standard library's
+        // `transmute` and nothing after it, in an `unsafe` block or not, by
+        // the byte the name is at.
+        let transmuted = words_at(blank, "let")
+            .filter_map(|at| {
+                let bound = blank[at + "let".len()..].trim_start();
+                let bound = bound
+                    .strip_prefix("mut")
+                    .filter(|rest| rest.starts_with(char::is_whitespace))
+                    .map_or(bound, str::trim_start);
+                let named = blank.len() - bound.len();
+                let name: String = bound.chars().take_while(|c| is_word(*c)).collect();
+                let value = &bound[name.len()..];
+                let value = value[value.find(['=', ';'])?..].strip_prefix('=')?;
+                let value = value[..value.find(';').unwrap_or(value.len())].trim();
+                let value = value
+                    .strip_prefix("unsafe")
+                    .map(str::trim_start)
+                    .and_then(|block| block.strip_prefix('{'))
+                    .and_then(|block| block.trim_end().strip_suffix('}'))
+                    .map_or(value, str::trim);
+                let chars: Vec<char> = value.chars().collect();
+                let (path, end) = path_at(&chars, 0);
+                let past = value
+                    .char_indices()
+                    .nth(end)
+                    .map_or(value.len(), |(at, _)| at);
+                let open = value.len() - value[past..].trim_start().len();
+                let close = closer(value, open)?;
+                let whole = value[close + 1..].trim().is_empty();
+                let root = path.split("::").next().unwrap_or_default().to_owned();
+                (!name.is_empty() && whole && the_standard_transmute(&path))
+                    .then_some((named, (name, root)))
+            })
+            .collect();
+        Defined {
+            functions,
+            enums: enums_in(blank),
+            transmuted,
+            externs,
+            declared,
+        }
+    }
+
+    /// The prose of `lines`, each a comment's marker taken out, joined, in
+    /// lower case, with no backticks and no emphasis.
+    fn prose<'a>(lines: impl Iterator<Item = &'a str>) -> String {
+        lines
+            .map(|line| {
+                let line = line.trim();
+                ["//!", "///", "//"]
+                    .iter()
+                    .find_map(|marker| line.strip_prefix(marker))
+                    .unwrap_or(line)
+                    .trim()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace(['`', '*'], "")
+            .to_lowercase()
+    }
+
+    /// The lines of `text` from the first that starts with `from`, trimmed,
+    /// to the one before the next that starts with `to`, or that line alone
+    /// where `to` is empty.
+    fn lines_of<'a>(text: &'a str, named: &str, from: &str, to: &str) -> Vec<&'a str> {
+        let lines: Vec<&str> = text.lines().collect();
+        let start = lines
+            .iter()
+            .position(|line| line.trim().starts_with(from))
+            .unwrap_or_else(|| panic!("`{named}` holds a line starting `{from}`"));
+        if to.is_empty() {
+            return vec![lines[start]];
+        }
+        let end = lines[start + 1..]
+            .iter()
+            .position(|line| line.trim().starts_with(to))
+            .unwrap_or_else(|| panic!("`{named}` holds a line starting `{to}` after `{from}`"));
+        lines[start..=start + end].to_vec()
+    }
+
+    /// Every number `text` writes right before `objective-c messages` or
+    /// right after `the messages are`, as the prose writes one.
+    fn counts_of_messages(text: &str) -> Vec<usize> {
+        let words: Vec<&str> = text
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-'))
+            .collect();
+        let mut counts = Vec::new();
+        for (at, word) in words.iter().enumerate() {
+            let before = words.get(at + 1..at + 3) == Some(&["objective-c", "messages"][..]);
+            let after = at >= 3 && words[at - 3..at] == ["the", "messages", "are"];
+            if before || after {
+                counts.extend(crate::counts::written(word));
+            }
+        }
+        counts
+    }
+
+    /// Every text that says what the macOS half writes `unsafe` for names
+    /// all of it, as its code writes it.
+    ///
+    /// **Invariant 17, the security answer's row, the `windows-sys` row and
+    /// `nc-platform`'s root went on naming Carbon's hotkey calls and the
+    /// Objective-C runtime's messages alone**, and counting thirteen
+    /// messages, once the half sent fourteen and called `WebKit`'s
+    /// `WKPageForceRepaint` through the address `dlsym` — a C function it
+    /// declares itself — answers for it, handing that call a box its
+    /// completion takes back; while `macos.rs`'s own doc said so, and the
+    /// gate passed. So what the half writes `unsafe` for is read off its
+    /// code ([`what_the_macos_half_writes_unsafe_for`]), and each text —
+    /// invariant 17, the security answer's row and the `windows-sys` row of
+    /// `AGENTS.md`, `nc-platform`'s root doc and the comment and the reason
+    /// on its `mod macos`, [`WRITES_UNSAFE`]'s doc and `macos.rs`'s own —
+    /// names each library it declares functions of by its word
+    /// ([`MACOS_LIBRARIES`]) and each symbol it finds by `dlsym`, and every
+    /// count of its Objective-C messages one of them writes is the number of
+    /// selectors it sends, which invariant 17 and `macos.rs` each write.
+    /// **Invariant 17, which lists it**, also names each function the half
+    /// declares, or the count of a library's in words before `c functions`,
+    /// and each of [`STANDARD_UNSAFE`] it calls.
+    ///
+    /// **Its clause that lists the half is read, and nothing else of it**:
+    /// read whole, the invariant's own sentence about this test, which says
+    /// `dlsym` and `WKPageForceRepaint`, named them for a clause that left
+    /// both out. **And no call in the half's `unsafe` is left unread**: with
+    /// [`STANDARD_UNSAFE`] a closed list, a call of `CStr::from_ptr` planted
+    /// in it passed with the invariant naming none; so each call inside an
+    /// `unsafe` block or an `unsafe fn` is one the half declares or defines,
+    /// one it made by `transmute`, a variant of its own enum, or one of
+    /// [`STANDARD_UNSAFE`] or [`SAFE_IN_UNSAFE`]. **Each read by what is
+    /// written before its parentheses**: read by a path directly before them
+    /// alone, `(core::ptr::read::<u8>)(p)` passed, and so did
+    /// `<ManuallyDrop<u8>>::drop` and `ManuallyDrop::<u8>::drop`, read as the
+    /// half's own `drop`, and a macro whose expansion makes the call; so a
+    /// path is read whole, a path in parentheses as itself, a macro by its
+    /// name and `!`, and any other expression there as a callee no list
+    /// holds ([`calls_in`]). **And each name a call is read by is bound
+    /// nowhere else in the half**: read file-wide, a `force` one function
+    /// binds to `core::ptr::read` passed as the `force` another binds to what
+    /// `transmute` made, and `Message::read` under `use core::ptr as
+    /// Message` as a variant of the half's enum; so a name is read as what
+    /// the half defines by it only where nothing else in the half binds it
+    /// ([`bound_otherwise`]). **Written however Rust reads it the same**: a
+    /// `use` through a raw identifier, a space inside a path or after a
+    /// method's `.`, and a `transmute` of the half's own each passed the
+    /// reader of cecd8ba, which now reads a raw identifier as its name
+    /// ([`unraw`]), a path across a space ([`path_at`]), a method across one
+    /// ([`calls_in`]), and `transmute` from its root alone
+    /// ([`the_standard_transmute`]). **And whatever expression stands before
+    /// the parentheses**: a tuple's field, what a `?` answered and a block
+    /// standing as a value each passed the reader of 4f6d1a3, which now
+    /// reads a parenthesis as a call after all but what opens an expression
+    /// or a name, and a block by where its expression starts
+    /// ([`called_by_an_expression`]); and a block written first in a head,
+    /// and what a `.await` answered, each passed the reader of d301dd4, which
+    /// read the one back to its keyword and the other as no name's call but
+    /// a keyword's, and now reads both as callees no list holds.
+    #[test]
+    fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let half = std::fs::read_to_string(root.join("crates/nc-platform/src/macos.rs"))
+            .expect("the macOS half is readable");
+        let writes = what_the_macos_half_writes_unsafe_for(&half);
+        for (library, _) in &writes.declared {
+            assert!(
+                MACOS_LIBRARIES.iter().any(|(named, _)| named == library),
+                "the macOS half declares C functions of `{library}`, which no text is held to \
+                 name: another library is a decision (`AGENTS.md`, invariant 17), and its \
+                 word is written in `MACOS_LIBRARIES` with it"
+            );
+        }
+        assert!(
+            !writes.declared.is_empty() && !writes.sent.is_empty() && !writes.standard.is_empty(),
+            "nothing the macOS half writes `unsafe` for was read off it: {writes:?}"
+        );
+        assert!(
+            writes.unknown.is_empty(),
+            "the macOS half calls {:?} inside its `unsafe`, none of them a function it declares \
+             or defines, one it made by `transmute`, a variant of its own enum or a call \
+             `STANDARD_UNSAFE` or `SAFE_IN_UNSAFE` lists: an `unsafe` function of the standard \
+             library is written in `STANDARD_UNSAFE` and named in invariant 17 of `AGENTS.md`, \
+             a safe call or macro in `SAFE_IN_UNSAFE`, and a call through an expression that \
+             is no path, which no list can name, by the path of what it calls",
+            writes.unknown
+        );
+        assert!(
+            writes.bound_otherwise.is_empty(),
+            "the macOS half binds a name a call inside its `unsafe` is read by otherwise too, \
+             each by its line: {:?}; such a call is read as the function, the `transmute` \
+             binding, the enum or the standard library's item the half writes by that name only \
+             where nothing else in the half binds it, so the other binding takes another name \
+             (`AGENTS.md`, invariant 17)",
+            writes.bound_otherwise
+        );
+        let texts = texts_saying_what_the_macos_half_writes_unsafe_for(root, &half);
+        for (named, text) in &texts {
+            names_all_the_macos_half_writes_unsafe_for(named, text, &writes);
+        }
+        let (_, invariant) = &texts[0];
+        lists_all_the_macos_half_writes_unsafe_for(invariant, &writes);
+    }
+
+    /// The part of `text`, `named`, from `from` to the first `to` after it,
+    /// which `text` holds, in that order.
+    fn clause_of<'a>(text: &'a str, named: &str, (from, to): (&str, &str)) -> &'a str {
+        let start = text
+            .find(from)
+            .unwrap_or_else(|| panic!("{named} holds `{from}`: {text}"));
+        let end = text[start..]
+            .find(to)
+            .unwrap_or_else(|| panic!("{named} holds `{to}` after `{from}`: {text}"));
+        &text[start..start + end]
+    }
+
+    /// Each text that says what the macOS half writes `unsafe` for.
+    ///
+    /// Each by what it is, as [`prose`] reads it: invariant 17 of `AGENTS.md`
+    /// first — its clause that lists the half alone, from `whose macOS half`
+    /// to `a forbid cannot be lifted`, and not its sentences about this test,
+    /// which name what they hold the clause to — then the security answer's
+    /// row and the `windows-sys` row of the same file, the root doc of
+    /// `nc-platform`, the comment and the reason on its `mod macos`, the doc
+    /// of [`WRITES_UNSAFE`] and the doc of the macOS half, whose text is
+    /// the `half` handed in.
+    fn texts_saying_what_the_macos_half_writes_unsafe_for(
+        root: &std::path::Path,
+        half: &str,
+    ) -> Vec<(String, String)> {
+        let read = |named: &str| {
+            std::fs::read_to_string(root.join(named))
+                .unwrap_or_else(|error| panic!("`{named}` is readable: {error}"))
+        };
+        let manual = read("AGENTS.md");
+        let platform = read("crates/nc-platform/src/lib.rs");
+        let gates = read("xtask/src/gates.rs");
+        let doc = |text: &str| {
+            prose(
+                text.lines()
+                    .filter(|line| line.trim_start().starts_with("//!")),
+            )
+        };
+        let (comment, attribute): (Vec<&str>, Vec<&str>) =
+            lines_of(&platform, "lib.rs", "mod windows;", "mod macos;")
+                .into_iter()
+                .skip(1)
+                .partition(|line| line.trim_start().starts_with("//"));
+        let security = "| A sandbox escape through this repository's own code |";
+        let unsafe_files = "/// The two files of this tree that write `unsafe`";
+        let invariant =
+            prose(lines_of(&manual, "AGENTS.md", "17. **No `unsafe`", "18. ").into_iter());
+        let texts = [
+            (
+                "invariant 17 of `AGENTS.md`",
+                clause_of(
+                    &invariant,
+                    "invariant 17 of `AGENTS.md`",
+                    ("whose macos half", "a forbid cannot be lifted"),
+                )
+                .to_owned(),
+            ),
+            (
+                "the security answer's row of `AGENTS.md`",
+                prose(lines_of(&manual, "AGENTS.md", security, "").into_iter()),
+            ),
+            (
+                "the `windows-sys` row of `AGENTS.md`",
+                prose(lines_of(&manual, "AGENTS.md", "| `windows-sys` |", "").into_iter()),
+            ),
+            ("`nc-platform`'s root doc", doc(&platform)),
+            (
+                "the comment on `nc-platform`'s `mod macos`",
+                prose(comment.into_iter()),
+            ),
+            (
+                "the reason on `nc-platform`'s `mod macos`",
+                prose(attribute.into_iter()),
+            ),
+            (
+                "the doc of `WRITES_UNSAFE`",
+                prose(
+                    lines_of(&gates, "gates.rs", unsafe_files, "const WRITES_UNSAFE").into_iter(),
+                ),
+            ),
+            ("`macos.rs`'s own doc", doc(half)),
+        ];
+        texts
+            .into_iter()
+            .map(|(named, text)| (named.to_owned(), text))
+            .collect()
+    }
+
+    /// Holds `text`, `named`, to name all the macOS half writes `unsafe` for.
+    ///
+    /// Each library the half declares functions of by its word, and each
+    /// symbol it finds by `dlsym`; and every count of its Objective-C messages
+    /// the text writes is the number of selectors it sends — and invariant 17
+    /// and the doc of `macos.rs` write one.
+    fn names_all_the_macos_half_writes_unsafe_for(named: &str, text: &str, writes: &MacosUnsafe) {
+        for (library, _) in &writes.declared {
+            let (_, word) = MACOS_LIBRARIES
+                .iter()
+                .find(|(listed, _)| listed == library)
+                .expect("each library is listed");
+            assert!(
+                text.contains(word),
+                "{named} says what the macOS half writes `unsafe` for and leaves out what it \
+                 declares of `{library}`, which it names by `{word}`: {text}"
+            );
+        }
+        for symbol in &writes.found {
+            assert!(
+                text.contains(&symbol.to_lowercase()),
+                "{named} says what the macOS half writes `unsafe` for and leaves out \
+                 `{symbol}`, which it calls through the address `dlsym` finds: {text}"
+            );
+        }
+        let counts = counts_of_messages(text);
+        assert!(
+            counts.iter().all(|count| *count == writes.sent.len()),
+            "{named} counts the Objective-C messages the macOS half sends as {counts:?}, \
+             where it sends {}: {:?}",
+            writes.sent.len(),
+            writes.sent
+        );
+        if named.starts_with("invariant") || named.starts_with("`macos.rs`") {
+            assert!(
+                !counts.is_empty(),
+                "{named} no longer counts the Objective-C messages the macOS half sends, as \
+                 `the messages are …` or `… Objective-C messages`, so the count is held \
+                 nowhere: {text}"
+            );
+        }
+    }
+
+    /// `invariant`, invariant 17's text, names each function the macOS half
+    /// declares, or counts a library's in words before `c functions`, and
+    /// each of [`STANDARD_UNSAFE`] it calls.
+    fn lists_all_the_macos_half_writes_unsafe_for(invariant: &str, writes: &MacosUnsafe) {
+        let words: Vec<&str> = invariant
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-'))
+            .collect();
+        for (library, functions) in &writes.declared {
+            let counted = words.windows(3).any(|three| {
+                three[1..] == ["c", "functions"]
+                    && crate::counts::written(three[0]) == Some(functions.len())
+            });
+            for function in functions {
+                assert!(
+                    counted || invariant.contains(&function.to_lowercase()),
+                    "invariant 17 of `AGENTS.md` neither names `{function}`, which the macOS \
+                     half declares of `{library}`, nor counts the {} C functions it declares of \
+                     it: {invariant}",
+                    functions.len()
+                );
+            }
+        }
+        for word in &writes.standard {
+            assert!(
+                invariant.contains(word),
+                "invariant 17 of `AGENTS.md` leaves out `{word}`, which the macOS half calls: \
+                 {invariant}"
+            );
+        }
+    }
+
+    /// What the macOS half writes `unsafe` for is read off its code alone.
+    ///
+    /// A library, a function, a symbol and a selector each where the half
+    /// writes them, and none in a comment or in a declaration; and each call
+    /// inside its `unsafe` that is none of what it declares or defines, a
+    /// function pointer it made by `transmute`, a variant of its own enum,
+    /// [`STANDARD_UNSAFE`] and [`SAFE_IN_UNSAFE`] said as unknown, a method
+    /// among them, and none in a comment.
+    #[test]
+    fn what_the_macos_half_writes_unsafe_for_is_read_off_its_code() {
+        let text = [
+            "enum Message {\n",
+            "    RespondsTo(*mut c_void),\n",
+            "    TakesFloat(f64),\n",
+            "}\n",
+            "let d = unsafe { std::ffi::CStr::from_ptr(error.cast()) };\n",
+            "let e = unsafe { pointer.read() };\n",
+            "// let f = unsafe { Rc::from_raw(q) };\n",
+            "let force = unsafe { core::mem::transmute::<*mut c_void, Force>(found) };\n",
+            "unsafe { force(page, context, then) };\n",
+            "let then = unsafe { Box::from_raw(context.cast::<Then>()) };\n",
+            "let parts = unsafe { core::slice::from_raw_parts(start, length) };\n",
+            "// #[link(name = \"Nothing\", kind = \"dylib\")]\n",
+            "// send(view, c\"inAComment:\", Message::TakesNil)\n",
+            "#[link(name = \"objc\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn sel_registerName(name: *const c_char) -> *mut c_void;\n",
+            "    fn objc_msgSend();\n",
+            "}\n",
+            "#[link(name = \"System\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) -> Answer {\n",
+            "    let plain = core::mem::transmute::<Plain, Bool>(objc_msgSend);\n",
+            "}\n",
+            "let a = unsafe { send(view, c\"respondsToSelector:\", Message::RespondsTo(s)) };\n",
+            "let b = unsafe {\n",
+            "    send(\n",
+            "        window,\n",
+            "        c\"setAlphaValue:\",\n",
+            "        Message::TakesFloat(0.0),\n",
+            "    )\n",
+            "};\n",
+            "let c = unsafe { send(view, c\"respondsToSelector:\", Message::RespondsTo(t)) };\n",
+            "let found = unsafe { dlsym(EVERY_IMAGE, c\"WKPageForceRepaint\".as_ptr()) };\n",
+            "impl Drop for HotKey {\n",
+            "    fn drop(&mut self) {}\n",
+            "}\n",
+            "let g = unsafe { (core::ptr::read::<u8>)(pointer) };\n",
+            "let h = unsafe { ( core::ptr::read_volatile )(pointer) };\n",
+            "let i = unsafe { let r = { core::ptr::read::<u8> }(pointer); r };\n",
+            "let j = unsafe { [core::ptr::read::<u8>][0](pointer) };\n",
+            "let k = unsafe { (pressed.on_press)() };\n",
+            "let l = unsafe { <core::mem::ManuallyDrop<u8>>::drop(&mut slot) };\n",
+            "let m = unsafe { core::mem::ManuallyDrop::<u8>::drop(&mut slot) };\n",
+            "let n = unsafe { read_it!(pointer) };\n",
+            "let o = unsafe { (core::mem::transmute::<Plain, Bool>)(plain) };\n",
+            "let p = unsafe { core::mem::transmute::<Plain, Bool>(plain)(receiver, sending) };\n",
+            "let q = unsafe { core::mem::transmute::<Plain, Plain>(plain)(receiver)(sending) };\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&text);
+        assert_eq!(
+            writes.declared,
+            [
+                (
+                    "objc".to_owned(),
+                    vec!["sel_registerName".to_owned(), "objc_msgSend".to_owned()]
+                ),
+                ("System".to_owned(), vec!["dlsym".to_owned()]),
+            ]
+        );
+        assert_eq!(writes.found, ["WKPageForceRepaint"]);
+        assert_eq!(
+            writes.sent.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["respondsToSelector:", "setAlphaValue:"]
+        );
+        assert_eq!(writes.standard, ["transmute", "box::from_raw"]);
+        assert_eq!(
+            writes.unknown,
+            [
+                "std::ffi::CStr::from_ptr",
+                ".read",
+                "core::slice::from_raw_parts",
+                "core::ptr::read",
+                "core::ptr::read_volatile",
+                "{ core::ptr::read::<u8> }",
+                "[core::ptr::read::<u8>][0]",
+                "(pressed.on_press)",
+                "<core::mem::ManuallyDrop<u8>>::drop",
+                "core::mem::ManuallyDrop::drop",
+                "read_it!",
+                "core::mem::transmute(…)(…)",
+            ]
+        );
+        assert!(writes.bound_otherwise.is_empty(), "{writes:?}");
+        assert_eq!(
+            counts_of_messages("sends fourteen objective-c messages; the messages are thirteen,"),
+            [14, 13]
+        );
+        assert_eq!(
+            calls_in("let x = core::mem::transmute::<Plain, fn() -> i8>(p)(r, s); size_of::<T>();"),
+            ["core::mem::transmute", "size_of"]
+        );
+
+        assert_eq!(
+            calls_in("a != b; c!= d; e![1]; f! {2}; if (g)(h) { return (i)(j) } (k, l); { m }(n)"),
+            ["e!", "f!", "g", "i"]
+        );
+    }
+
+    /// A call no list holds is read as one however the macOS half writes
+    /// it, and a symbol or a selector that is no C string as its argument.
+    ///
+    /// Each passed the reader of bb8bd15 as what the half writes `unsafe`
+    /// for, or unread: a path or an index a space before its parentheses,
+    /// or a macro's before its `!` or its brackets, which rustfmt writes
+    /// against them and `#[rustfmt::skip]` keeps; a path of the half's enum
+    /// that ends with no variant of it, such as `GlobalAlloc`'s `realloc` on
+    /// an enum that implements it; a path that ends with `transmute` from no
+    /// root of the standard library; a `let` bound to what calling what
+    /// `transmute` made answered; and a function declared in an `extern`
+    /// block of the `"system"` ABI, a block not read with its library.
+    ///
+    /// **And each after `let a` passed the reader of cecd8ba**: a path with
+    /// a space beside a `::` of it, read as the half's own `drop` after it;
+    /// a method with a space after its `.`, read as the half's own `write`;
+    /// a name after a range's `..`, read as the safe method `.cast`; a raw
+    /// identifier of a keyword's name, read as the keyword and so as no
+    /// call; and a `let` bound to what the half's own `transmute` answered,
+    /// and a call of what that answered, each read as a pointer the
+    /// standard library's `transmute` made. A function its `extern "C"`
+    /// block declares by a raw identifier is the one called by it.
+    ///
+    /// **And each after `let m` passed the reader of 4f6d1a3**: a call
+    /// through a tuple's field, a space before its parentheses or none, and
+    /// through what a `?` answered, each read as no call, since a closing
+    /// bracket alone ended a callee; and a block, an `if` and its `else`, and
+    /// a `match`, each standing as a value a space before its parentheses,
+    /// read as a statement's end.
+    ///
+    /// **And each in `let both` passed the reader of d301dd4**: a block
+    /// written first in an `if`'s head, read back to its keyword at a
+    /// statement's start, and what a `.await` answered, its keyword passed
+    /// over, each read as no call.
+    #[test]
+    fn a_call_no_list_holds_is_read_as_one_however_it_is_written() {
+        let text = [
+            "enum Message {\n",
+            "    TakesFloat(f64),\n",
+            "}\n",
+            "#[link(name = \"System\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) {}\n",
+            "let r = unsafe { Message::realloc(&message, pointer, layout, 2) };\n",
+            "let s = unsafe { core::ptr::read_unaligned (pointer) };\n",
+            "let t = unsafe { [core::ptr::read_volatile::<u8>][1] (pointer) };\n",
+            "let u = unsafe { read_that ! (pointer) };\n",
+            "let v = unsafe { evil::transmute(pointer) };\n",
+            "let w = unsafe { core::mem::transmute::<Plain, Made>(plain)() };\n",
+            "let x = unsafe { w(pointer) };\n",
+            "unsafe extern \"system\" {\n",
+            "    fn read(descriptor: c_int) -> isize;\n",
+            "}\n",
+            "let y = unsafe { read(3) };\n",
+            "let z = unsafe { dlsym(EVERY_IMAGE, symbol.as_ptr()) };\n",
+            "let a = unsafe { send(view, named, Message::TakesFloat(1.0)) };\n",
+            "impl Drop for HotKey {\n",
+            "    fn drop(&mut self) {}\n",
+            "}\n",
+            "fn write() {}\n",
+            "fn transmute(_: u8) -> Read { core::ptr::read::<u8> }\n",
+            "let b = unsafe { core::mem::ManuallyDrop:: drop(&mut slot) };\n",
+            "let c = unsafe { <core::mem::ManuallyDrop<u8>> ::\n    drop(&mut slot) };\n",
+            "let d = unsafe { std::mem::ManuallyDrop::<u8> :: drop(&mut slot) };\n",
+            "let e = unsafe { pointer. write() };\n",
+            "let f = unsafe { ..cast(pointer) };\n",
+            "let g = unsafe { r#match(pointer) };\n",
+            "let h = transmute(0);\n",
+            "let i = unsafe { h(pointer) };\n",
+            "let j = unsafe { transmute(0)(pointer) };\n",
+            "let k = unsafe { ::core::ptr::read(pointer) };\n",
+            "let l = unsafe { ::core::ptr::null_mut::<u8>() };\n",
+            "#[link(name = \"objc\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn r#objc_msgSend();\n",
+            "}\n",
+            "let m = unsafe { r#objc_msgSend() };\n",
+            "let n = (core::ptr::read::<u8> as Read, core::ptr::read::<u8> as Read);\n",
+            "let o = unsafe { (n.0(pointer), n.1 (pointer), held?(pointer)) };\n",
+            "let p = unsafe { let read = { core::ptr::read::<u8> } (pointer); read };\n",
+            "let q = unsafe {\n",
+            "    let read = if null { core::ptr::read_volatile::<u8> }\n",
+            "        else { core::ptr::read::<u8> } (pointer);\n",
+            "    let again = match null { _ => core::ptr::read_unaligned::<u8> } (pointer);\n",
+            "    (read, again)\n",
+            "};\n",
+            "let both = async { unsafe { if { core::ptr::read::<bool> }(p) {} reader.await(p) } };\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&text);
+        assert_eq!(writes.found, ["symbol.as_ptr()"]);
+        assert_eq!(writes.sent.iter().collect::<Vec<_>>(), ["named"]);
+        assert_eq!(writes.standard, ["transmute"]);
+        assert_eq!(
+            writes.unknown,
+            [
+                "Message::realloc",
+                "core::ptr::read_unaligned",
+                "[core::ptr::read_volatile::<u8>][1]",
+                "read_that!",
+                "evil::transmute",
+                "w",
+                "read",
+                "core::mem::ManuallyDrop::drop",
+                "<core::mem::ManuallyDrop<u8>>::drop",
+                "std::mem::ManuallyDrop::drop",
+                ".write",
+                "cast",
+                "r_match",
+                "h",
+                "transmute(…)",
+                "::core::ptr::read",
+                "n.0",
+                "n.1",
+                "held?",
+                "{ core::ptr::read::<u8> }",
+                "if null { core::ptr::read_volatile::<u8> } else { core::ptr::read::<u8> }",
+                "match null { _ => core::ptr::read_unaligned::<u8> }",
+                "{ core::ptr::read::<bool> }",
+                "reader.await",
+            ]
+        );
+        assert_eq!(
+            calls_in("let (a, b) = (c)(d); &mut (e)(f); pub(crate) fn g() {} h (i); j\n(k);"),
+            ["c", "e", "g", "h", "j"]
+        );
+        assert_eq!(
+            calls_in("l ! [m]; [n] (o); x != y; if !(z) {}"),
+            ["l!", "[n]"]
+        );
+        assert_eq!(
+            calls_in("a:: b(); c . d(); <e> :: f(); ..g(); 0..=h(); i?. j(); match ::k::l() {}"),
+            ["a::b", ".d", "<e>::f", "g", "h", ".j", "::k::l"]
+        );
+    }
+
+    /// A parenthesis is a call by what is written before it, as Rust reads
+    /// it ([`called_by_an_expression`]).
+    ///
+    /// **A block is a call where it stands as a value**, an `else` chain and
+    /// a label read with it, and none where it starts a statement or a
+    /// `match` arm's body, a space before the parenthesis or none; where that
+    /// cannot be told, as after a block that may end an `if`'s head, or a
+    /// `return` a statement ends before, it is a call. **And so are a tuple's
+    /// field and what a `?` answered**, each of which the reader of 4f6d1a3
+    /// read as no call, since a closing bracket alone ended a callee there,
+    /// and a block a space before its parenthesis ended a statement wherever
+    /// it stood; after an operator, a bracket that opens or a separator,
+    /// none is.
+    ///
+    /// **So is a block written first in a head**, right after an `if`, an
+    /// `else if`, a `match` or a `while`, or after a `for`'s `in`, which the
+    /// reader of d301dd4 read back to its keyword, at a statement's start;
+    /// **and what a `.await` answered**, whose keyword it passed over, but
+    /// not a bare `await`, which a macro's tokens alone may hold. Each was
+    /// read as no call, and each, built by rustc 1.100.1, calls the value
+    /// written before its parenthesis.
+    #[test]
+    fn a_parenthesis_is_a_call_by_what_is_written_before_it() {
+        assert_eq!(
+            calls_in(
+                "let a = unsafe { b } (c); d = 'e: { break 'e f } (g); \
+                 h(if i { j } else if k { l } else { m } (n)); o = loop { break p }(q); \
+                 r = s.0(t).1(u); v = w? (x); y = z??(a); b = { c } (d); e = { f }.0(g); \
+                 _h(i); j = const { k } (l); S { m: { n } (o) }; if p == { q } (r) {}"
+            ),
+            [
+                "unsafe { b }",
+                "'e: { break 'e f }",
+                "h",
+                "if i { j } else if k { l } else { m }",
+                "loop { break p }",
+                "s.0",
+                "s.0(t).1",
+                "w?",
+                "z??",
+                "{ c }",
+                "{ f }.0",
+                "_h",
+                "const { k }",
+                "{ n }",
+                "{ q }",
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "{ z } (y, x); match m { (0, _) => { a() } (_, 1) => if b { c } else { d } \
+                 (_, 2) => e(), } if f { g } else if h { i } else { j } (k, l); \
+                 'm: loop { n() } (o, p); { unsafe { q() } (r, s); } while t { u() } (v, w); \
+                 for x in y { z() } (a, b); if c[0] { d } else { e } (f, g); \
+                 if h == I::<J> { k } else { l } (m, n); 'o: loop { break 'o; loop { p() } (q, r) }"
+            ),
+            ["a", "e", "n", "q", "u", "z", "p"]
+        );
+        assert_eq!(
+            calls_in(
+                "if a { b(); } return { c } (d); if e { return { f } (g) } \
+                 while h(return { i } (j)) {} if k[return { l } (m)] {} \
+                 match n { O { .. } if p => return { q } (r), _ => {} } \
+                 for s in || -> [u8; 1] { [7] } () { t(s); } if { u } { v } else { w } (x)"
+            ),
+            [
+                "b", "{ c }", "{ f }", "h", "{ i }", "{ l }", "{ q }", "{ [7] }", "t", "{ w }"
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "if { a }(b) {} if c {} else if { d } (e) {} while { f }(g) && h {} \
+                 match { i }(j) { _ => {} } for k in { l }(m) {} if { n } { o } else { p } \
+                 q.await(r); s.await (t); u(v).await(w); x\n    .await(y); z.await?(a); \
+                 b!(await (c));"
+            ),
+            [
+                "{ a }",
+                "{ d }",
+                "{ f }",
+                "{ i }",
+                "{ l }",
+                "q.await",
+                "s.await",
+                "u",
+                "u(v).await",
+                "x .await",
+                "z.await?",
+                "b!",
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "!(a); #(b); $(c); %(d); &(e); ((f)); *(g); +(h); ,(i); -(j); .(k); /(l); \
+                 :(m); ;(n); <(o); =(p); >(q); @(r); [(s)]; ^(t); {(u)}; |(v);"
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    /// A name a call inside the macOS half's `unsafe` is read by is read as
+    /// what the half defines by it only where nothing else in it binds that
+    /// name, wherever written ([`bound_otherwise`]).
+    ///
+    /// The half below binds each name it calls by once, or imports it from
+    /// the standard library by its own name; each binding after it, planted
+    /// alone on its line 15, binds one of them otherwise: the two the review
+    /// of bb8bd15 found passing — a `force` bound to `core::ptr::read` in
+    /// another function, and `use core::ptr as Message` — and every other
+    /// way a name is bound; and the five the review of cecd8ba found
+    /// passing, three a `use` through a raw identifier, two a `let` bound to
+    /// what a `transmute` of the half's own answered.
+    #[test]
+    fn a_name_is_read_as_what_the_half_binds_it_as_only_where_nothing_else_binds_it() {
+        let half = [
+            "use std::ptr::null_mut;\n",
+            "use std::rc::Rc;\n",
+            "enum Message {\n",
+            "    TakesNil,\n",
+            "    RespondsTo(*mut c_void),\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, message: Message) -> bool {\n",
+            "    unsafe { size_of::<u8>() == 0 }\n",
+            "}\n",
+            "fn repaint(found: *mut c_void, rc: Rc<u8>) {\n",
+            "    let force = unsafe { core::mem::transmute::<*mut c_void, Force>(found) };\n",
+            "    unsafe { force(null_mut(), Rc::as_ptr(&rc).cast_mut().cast()) };\n",
+            "    let a = unsafe { send(found, Message::RespondsTo(found)) };\n",
+            "}\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&half);
+        assert!(
+            writes.unknown.is_empty() && writes.bound_otherwise.is_empty(),
+            "{writes:?}"
+        );
+        let unsafe_read = "core::ptr::read::<u8> as unsafe fn(*const u8) -> u8";
+        for (planted, name) in [
+            (
+                format!("fn repainted(p: *const u8) {{ let force = {unsafe_read}; unsafe {{ force(p) }}; }}"),
+                "force",
+            ),
+            (
+                "fn repainted(p: *const u8) { use core::ptr as Message; unsafe { Message::read(p) }; }"
+                    .to_owned(),
+                "Message",
+            ),
+            (
+                format!("fn repainted(p: *const u8) {{ let send = {unsafe_read}; unsafe {{ send(p) }}; }}"),
+                "send",
+            ),
+            ("use core::ptr::read as null_mut;".to_owned(), "null_mut"),
+            ("use crate::other::send;".to_owned(), "send"),
+            ("use objc2::*;".to_owned(), "force"),
+            ("extern crate core as Message;".to_owned(), "Message"),
+            (
+                "fn repainted(p: *const u8) { let _ = |force: Read| unsafe { force(p) }; }".to_owned(),
+                "force",
+            ),
+            (
+                "fn repainted(maybe: Option<Read>) { if let Some(force) = maybe { unsafe { force(p) } } }"
+                    .to_owned(),
+                "force",
+            ),
+            ("fn repainted(m: Option<Read>) { match m { Some(send) => {} _ => {} } }".to_owned(), "send"),
+            ("fn repainted(size_of: Read) {}".to_owned(), "size_of"),
+            (format!("static force: Read = {unsafe_read};"), "force"),
+            ("bind!(force);".to_owned(), "force"),
+            ("declare!(Message);".to_owned(), "Message"),
+            (
+                "fn repainted<Message: core::alloc::GlobalAlloc>(m: &Message) {}".to_owned(),
+                "Message",
+            ),
+            ("type Message = core::mem::ManuallyDrop<u8>;".to_owned(), "Message"),
+            ("fn repainted() { enum Message { RespondsTo } }".to_owned(), "Message"),
+            ("mod core {}".to_owned(), "core"),
+            ("struct Rc;".to_owned(), "Rc"),
+            ("unsafe extern \"system\" { fn send(descriptor: i32) -> isize; }".to_owned(), "send"),
+            ("use core::ptr::read as r#force;".to_owned(), "force"),
+            ("use core::ptr::read as r#size_of;".to_owned(), "size_of"),
+            ("use r#core::ptr::read as force;".to_owned(), "force"),
+            (
+                "fn transmute(_: u8) -> Read { core::ptr::read::<u8> } \
+                 fn repainted(p: *const u8) { let force = transmute(0); unsafe { force(p) }; }"
+                    .to_owned(),
+                "force",
+            ),
+            (
+                format!(
+                    "fn repainted(p: *const u8) {{ let transmute = |_: u8| {unsafe_read}; \
+                     let force = transmute(0); unsafe {{ force(p) }}; }}"
+                ),
+                "force",
+            ),
+        ] {
+            let writes = what_the_macos_half_writes_unsafe_for(&format!("{half}{planted}\n"));
+            assert!(
+                writes.bound_otherwise.contains(&(name.to_owned(), 15)),
+                "`{planted}` binds `{name}` on line 15 and passed: {writes:?}"
+            );
+        }
+    }
+
+    /// The root a `let` calls `transmute` from is held to be bound nowhere
+    /// else in the half, as each name a call inside its `unsafe` is read by.
+    ///
+    /// **Written outside any `unsafe`, that call is read nowhere else**: the
+    /// `let` was read as bound to what the standard library's `transmute`
+    /// made by its path alone, and a `mod core` of the half's makes it a
+    /// function of its own, safe to call there.
+    #[test]
+    fn the_root_a_let_calls_transmute_from_is_bound_nowhere_else() {
+        let rooted = [
+            "mod core { pub mod mem { pub fn transmute(_: u8) -> Read { ::core::ptr::read::<u8> } } }\n",
+            "fn repainted(p: *const u8) {\n",
+            "    let made = core::mem::transmute(0);\n",
+            "    unsafe { made(p) };\n",
+            "}\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&rooted);
+        assert_eq!(
+            writes.bound_otherwise,
+            [("core".to_owned(), 1)],
+            "`mod core` binds the root `made` was transmuted from: {writes:?}"
+        );
+    }
+
+    /// A `use` binds each name its tree ends with, and a glob any name; a
+    /// raw identifier is read as the name it binds, and a keyword's as a
+    /// word no keyword is ([`unraw`]).
+    #[test]
+    fn a_use_binds_each_name_its_tree_ends_with() {
+        let bindings = bindings_in(&unraw(
+            "use a::{b as c, d::{self, e}, f::*};\nuse r#a::g as r#h;\nuse a::i as r#match;\n",
+        ));
+        let imported = |name: &str, renamed, line| Imported {
+            name: name.to_owned(),
+            root: "a".to_owned(),
+            renamed,
+            line,
+        };
+        assert_eq!(
+            bindings.imported,
+            [
+                imported("c", true, 1),
+                imported("d", false, 1),
+                imported("e", false, 1),
+                imported("h", true, 2),
+                imported("r_match", true, 3),
+            ]
+        );
+        assert_eq!(bindings.globs, [1]);
     }
 
     /// A block is explained by the comment block directly above its statement,

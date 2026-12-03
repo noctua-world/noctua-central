@@ -4,10 +4,12 @@
 //! **A theme is a mode and a palette**, the two halves of the colour
 //! system's compound selector (`[data-palette="…"][data-theme="…"]`), so both
 //! are always stamped on the document's root, together: the palette —
-//! `<accent>-<saturation>` (§8.4) — and the mode, light or dark. A person's
-//! choice of either is the appearance setting's, which this build does not
-//! hold yet (§12.15), so the design system's defaults are taken: its default
-//! palette, and the mode the system prefers ([`Theme::chosen`]).
+//! `<accent>-<saturation>` (§8.4) — and the mode, light or dark. **The mode
+//! is the appearance setting's** (§12.15), the system's preference until a
+//! person chooses — resolved to the one the system preferred when the window
+//! opened ([`Theme::chosen`]) — and stamped again on the root when the setting
+//! moves (`crate::host`); the palette is the design system's default until a
+//! setting of its own.
 //!
 //! **The system's mode is resolved here, and stamped as the one it resolved
 //! to**, never left to the stylesheet's `prefers-color-scheme`: the window

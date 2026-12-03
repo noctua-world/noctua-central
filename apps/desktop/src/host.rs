@@ -58,6 +58,18 @@
 //! is first shown and again each time the watch counts what the surfaces
 //! show moved ([`to_read`]), and a press of one of its controls is
 //! `surfaces.activate`, its refusal said on the info line as any command's.
+//! **A settings, a help or a dev page is drawn where a page shows it**
+//! ([`front_page`], [`crate::pages`]): the read it shows asked when it is
+//! first shown, and again once a command the window ran has ended, the keys
+//! were written or the interface's settings moved — the live log every
+//! [`crate::pages::FOLLOWS_EVERY`] from where its last answer ended — and what
+//! a person does on it run as the command it names on the page as drawn, its
+//! refusal said on the info line. **And the window follows the interface's
+//! settings** ([`locale_of`], [`mode_of`]): it speaks the language the setting
+//! says — the environment's, as the CLI reads it, where the person left it to
+//! the system — and is drawn in the mode it says, the system's as it preferred
+//! when the window opened where left to it, the window, the webview and the
+//! document's root told it when it moves.
 //! **What the system's own pointer is over is said, and every other seat
 //! drawn**
 //! ([`hover_said`], [`crate::seat`]): the system's own pointer as seat 1's
@@ -120,6 +132,13 @@
 //! — and closed, so an
 //! installer or a test can ask it of any machine with a display.
 //!
+//! **`--bench` is the interface measured** ([`bench()`], [`crate::bench`]):
+//! for a test's install alone, the page handed the benchmark's half of it,
+//! the first frame drawn after each show with the keyboard on the prompt
+//! said — a witness waiting for it, so
+//! its own work is never inside that frame — and the steps the standard input
+//! asks for taken by the page and each one said.
+//!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
 //! The webview's message channel carries a closed set of messages
@@ -165,6 +184,10 @@ pub const TITLE: &str = "Noctua";
 pub enum Said {
     /// `loaded`: the document and every sheet it links have loaded.
     Loaded,
+    /// `drew`: the page drew a frame while its window was drawn out of
+    /// sight, every face it asked for settled before it — said once, asked
+    /// by `window.noctua.unseen` ([`draws_unseen`]).
+    Drew,
     /// `scale <thousandths>`: how many device pixels one CSS pixel of the
     /// page is, in thousandths.
     Scale(u32),
@@ -229,6 +252,12 @@ pub enum Said {
     /// `action <word>`: the alert line's control was activated, the
     /// [`Offer`] its word names.
     Offer(Offer),
+    /// `choose <page list> <value>`, `active <page list> <value>`,
+    /// `action page:<place>:<press>` or `capture <name> [<chord>]`: a person
+    /// chose in a list of a settings, a help or a dev page, walked to an
+    /// entry of one, pressed one of its controls, or recorded a chord in one
+    /// of its key captures (`crate::pages`).
+    Page(crate::pages::Word),
     /// `activate <hook> <name>=<text>…`: a control of a plugin's surface was
     /// pressed — the surface and the pointer to its node its hook names
     /// ([`crate::surface::hook_of`]) — with the text each field of that
@@ -242,6 +271,9 @@ pub enum Said {
         /// Each field's input's name and its text.
         typed: Vec<(String, String)>,
     },
+    /// `framed …`, `step …` or `stepped …`: what the page's half of the
+    /// benchmark says, in a run with `--bench` alone ([`crate::bench`]).
+    Bench(crate::bench::Heard),
 }
 
 /// What a page says it shows when the window asks it (`window.noctua.witness`
@@ -287,14 +319,33 @@ pub struct Witnessed {
     /// about, and the middle of its control that confirms, in CSS pixels from
     /// the page's corner — which call it is, and where a test's own pointer
     /// presses it.
-    pub asked: Option<(u64, (u32, u32))>,
+    pub asked: Option<(u64, (i32, i32))>,
     /// Whether the question open bears the mark of a call that cannot be
     /// undone.
     pub marked: bool,
     /// Every control of a plugin's surface the page draws, by its hook
     /// ([`crate::surface::hook`]), and its middle in CSS pixels from the
     /// page's corner — where a test's own pointer presses it.
-    pub pressable: Vec<(String, (u32, u32))>,
+    pub pressable: Vec<(String, (i32, i32))>,
+    /// The document root's language and mode, as `<lang>/<mode>`: what the
+    /// language and the appearance settings made it (`NOCTUA.md §12.15`).
+    pub root: String,
+    /// Every settings, help or dev page drawn, as `<place>:<what>`: the
+    /// place's letter, `w` or `d`, and what the page says it shows
+    /// (`crate::pages`).
+    ///
+    /// After a page that draws an entry whole beside its list comes `:1`
+    /// where that column and its start stand wholly in view, `:0` where they
+    /// do not, and `:-` where the column is not drawn; and after a column
+    /// drawn, how far it is scrolled from its top and how far it can be, each
+    /// as `:<pixels>` in CSS pixels.
+    pub paged: Vec<String>,
+    /// Every control of those pages, by what it is found by — an option as
+    /// `<list>=<value>`, a `*` after it where it is the list's answer; a
+    /// button by its action; a key capture as `capture=<name>` — and its
+    /// middle in CSS pixels from the page's corner, below zero where a box
+    /// scrolled it above the page or left of it.
+    pub pageable: Vec<(String, (i32, i32))>,
     /// Every seat's state on the page, as `<seat>:<state>:<where>`: the
     /// seat's number, `hover`, `focus`, `active` or `drag`, and the target the
     /// element it is on names, or the part that element is in.
@@ -331,16 +382,29 @@ const KEYBOARDS: [&str; 10] = [
 const STATES: [&str; 5] = ["hover", "focus", "active", "drag", "option"];
 
 /// A middle in CSS pixels, written `<across>,<down>`.
-fn middle_of(written: &str) -> Option<(u32, u32)> {
+///
+/// **Each is below zero where it is left of the page's corner or above it**,
+/// as the middle of a control a box scrolled out of view is: a list walked
+/// down, its first options above the page's top.
+fn middle_of(written: &str) -> Option<(i32, i32)> {
     let (across, down) = written.split_once(',')?;
-    Some((number(across)?, number(down)?))
+    Some((signed(across)?, signed(down)?))
+}
+
+/// A whole number as [`number`] reads one, with a `-` before it where it is
+/// below zero.
+fn signed(word: &str) -> Option<i32> {
+    match word.strip_prefix('-') {
+        Some(digits) => number::<i32>(digits).map(|magnitude| -magnitude),
+        None => number(word),
+    }
 }
 
 /// The controls of the surfaces a witness says the page draws, written
 /// `<hook>@<across>,<down>` and joined by `;`, or `-` for none: each hook one
 /// [`crate::surface::hook_of`] reads, and no more of them than a tree holds
 /// nodes.
-fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
+fn pressable_of(written: &str) -> Option<Vec<(String, (i32, i32))>> {
     if written == "-" {
         return Some(Vec::new());
     }
@@ -353,6 +417,68 @@ fn pressable_of(written: &str) -> Option<Vec<(String, (u32, u32))>> {
         })
         .collect::<Option<Vec<_>>>()?;
     (u32::try_from(pressable.len()).ok()? <= nc_catalog::KERNEL.ui_tree_nodes).then_some(pressable)
+}
+
+/// The document root's language and mode, as a witness writes them, where
+/// they are a locale's tag and `light` or `dark`.
+fn root_of(written: &str) -> Option<String> {
+    let (lang, mode) = written.split_once('/')?;
+    (nc_catalog::Locale::ALL
+        .iter()
+        .any(|locale| locale.tag() == lang)
+        && ["light", "dark"].contains(&mode))
+    .then(|| written.to_owned())
+}
+
+/// Whether `word` is what a page's control is found by, as a witness writes
+/// it: letters, digits and `._:/=*+-`, of at most 160.
+fn is_pageable(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 160
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:/=*+-".contains(&byte))
+}
+
+/// The most controls of the pages a witness says the page draws.
+///
+/// It stands above what any list of the catalog's draws, as
+/// `a_witness_reads_every_control_a_list_of_the_catalogs_draws` holds of
+/// each.
+const PAGEABLE_MAX: usize = 1024;
+
+/// The pages a witness says the page draws, and the controls of them, each
+/// by what it is found by and its middle.
+type Paged = (Vec<String>, Vec<(String, (i32, i32))>);
+
+/// The pages a witness says the page draws, written `<place>:<what>` and
+/// joined by `,`, or `-` for none, and the controls of them, written
+/// `<found by>@<across>,<down>` and joined by `;`, or `-`.
+fn paged_of(paged: &str, pageable: &str) -> Option<Paged> {
+    let paged: Vec<String> = if paged == "-" {
+        Vec::new()
+    } else {
+        paged
+            .split(',')
+            .map(|one| {
+                let (place, what) = one.split_once(':')?;
+                (["w", "d"].contains(&place) && is_target(what)).then(|| one.to_owned())
+            })
+            .collect::<Option<Vec<_>>>()?
+    };
+    let pageable: Vec<(String, (i32, i32))> = if pageable == "-" {
+        Vec::new()
+    } else {
+        pageable
+            .split(';')
+            .map(|one| {
+                let (found, middle) = one.rsplit_once('@')?;
+                is_pageable(found).then_some(())?;
+                Some((found.to_owned(), middle_of(middle)?))
+            })
+            .collect::<Option<Vec<_>>>()?
+    };
+    (paged.len() <= 2 && pageable.len() <= PAGEABLE_MAX).then_some((paged, pageable))
 }
 
 /// What a witness's words say, where they are what one says: its size, four
@@ -372,11 +498,16 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
         shows,
         asked,
         pressable,
+        root,
+        paged,
+        pageable,
         seats @ ..,
     ] = words
     else {
         return None;
     };
+    let root = root_of(root)?;
+    let (paged, pageable) = paged_of(paged, pageable)?;
     let (asked, marked) = if *asked == "-" {
         (None, false)
     } else {
@@ -424,6 +555,9 @@ fn witnessed(words: &[&str]) -> Option<Witnessed> {
                 asked,
                 marked,
                 pressable,
+                root,
+                paged,
+                pageable,
                 seats,
             })
         })
@@ -475,19 +609,23 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         || "-".to_owned(),
         |(serial, (x, y))| format!("{serial}{mark}@{x},{y}"),
     );
-    let pressable = if seen.pressable.is_empty() {
-        "-".to_owned()
-    } else {
-        seen.pressable
-            .iter()
-            .map(|(hook, (x, y))| format!("{hook}@{x},{y}"))
-            .collect::<Vec<_>>()
-            .join(";")
+    let placed = |controls: &[(String, (i32, i32))]| {
+        if controls.is_empty() {
+            "-".to_owned()
+        } else {
+            controls
+                .iter()
+                .map(|(found, (x, y))| format!("{found}@{x},{y}"))
+                .collect::<Vec<_>>()
+                .join(";")
+        }
     };
+    let pressable = placed(&seen.pressable);
+    let pageable = placed(&seen.pageable);
     format!(
         "witnessed shown={} decorated={} attached={} here={} at={at} drawn={drawn:016x} \
          page={}x{} fits={} lines={} reachable={} styled={} keyboard={} shows={} asked={asked} \
-         pressable={pressable} seats={}",
+         pressable={pressable} root={} paged={} pageable={pageable} seats={}",
         bit(window.shown),
         bit(window.decorated),
         bit(window.attached),
@@ -500,6 +638,8 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         bit(seen.styled),
         seen.keyboard,
         listed(&seen.shows),
+        seen.root,
+        listed(&seen.paged),
         listed(&seen.seats),
     )
 }
@@ -519,6 +659,29 @@ fn value(rest: &str) -> Option<String> {
 fn option(rest: &str) -> Option<(List, String)> {
     let (list, rest) = rest.split_once(' ')?;
     Some((List::of(list)?, value(rest)?))
+}
+
+/// The list of a page `rest` names first — its place and its part — and the
+/// entry's value after one space.
+fn page_option(rest: &str) -> Option<(crate::mirror::Place, crate::pages::Part, String)> {
+    let (list, rest) = rest.split_once(' ')?;
+    let (place, part) = crate::pages::listed(list)?;
+    Some((place, part, value(rest)?))
+}
+
+/// What `capture`'s words after it, `rest`, say: the name of a key capture a
+/// setting's page drew, and the chord it recorded after one space — none, for
+/// one emptied; nothing for words of any other shape.
+fn captured(rest: &str) -> Option<Said> {
+    let (name, chord) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (place, path) = crate::pages::captured_of(name)?;
+    crate::pages::is_a_chord(chord).then(|| {
+        Said::Page(crate::pages::Word::Captured {
+            place,
+            path,
+            chord: chord.to_owned(),
+        })
+    })
 }
 
 /// A number written in ASCII digits alone, of at most ten.
@@ -623,10 +786,23 @@ pub fn said(message: &str) -> Option<Said> {
         return activated(rest);
     }
     if let Some(rest) = message.strip_prefix("choose ") {
+        if let Some((place, part, value)) = page_option(rest) {
+            return Some(Said::Page(crate::pages::Word::Picked {
+                place,
+                part,
+                value,
+            }));
+        }
         return option(rest).map(|(list, value)| Said::Choose(list, value));
     }
     if let Some(rest) = message.strip_prefix("active ") {
+        if let Some((_, _, value)) = page_option(rest) {
+            return Some(Said::Page(crate::pages::Word::Walked(value)));
+        }
         return option(rest).map(|(list, value)| Said::Active(list, value));
+    }
+    if let Some(rest) = message.strip_prefix("capture ") {
+        return captured(rest);
     }
     if let Some(rest) = message.strip_prefix("send ") {
         return value(rest).map(|value| Said::Send(Some(value)));
@@ -636,10 +812,15 @@ pub fn said(message: &str) -> Option<Said> {
         [action, command] if *action == crate::page::ACTION => Action::of(command)
             .map(Said::Action)
             .or_else(|| Control::of(command).map(Said::Control))
-            .or_else(|| crate::over::offer_of(command).map(Said::Offer)),
+            .or_else(|| crate::over::offer_of(command).map(Said::Offer))
+            .or_else(|| {
+                crate::pages::pressed_of(command)
+                    .map(|(place, press)| Said::Page(crate::pages::Word::Pressed { place, press }))
+            }),
         ["answer", serial, "confirm"] => number(serial).map(|serial| Said::Answer(serial, true)),
         ["answer", serial, "decline"] => number(serial).map(|serial| Said::Answer(serial, false)),
         [loaded] if *loaded == crate::page::LOADED => Some(Said::Loaded),
+        [drew] if *drew == crate::page::DREW => Some(Said::Drew),
         [scale, thousandths] if *scale == crate::page::SCALE => {
             number(thousandths).map(Said::Scale)
         }
@@ -685,6 +866,7 @@ pub fn said(message: &str) -> Option<Said> {
         ["hover"] => Some(Said::Hover(None)),
         ["hover", target] => is_target(target).then(|| Said::Hover(Some((*target).to_owned()))),
         ["seen", rest @ ..] => witnessed(rest).map(Said::Seen),
+        ["framed" | "step" | "stepped", ..] => crate::bench::heard(&words).map(Said::Bench),
         _ => None,
     }
 }
@@ -705,6 +887,10 @@ pub enum Arrived {
     Told(bool),
     /// The system's registration heard the Leader go down.
     Pressed,
+    /// `WebKit` painted the page of the window drawn out of sight whole and
+    /// presented that drawing, as it was asked once the page said it drew
+    /// there (`nc_platform::webview::repaint`).
+    Repainted,
     /// Asking the system for the Leader was refused, or the registration
     /// held stopped delivering, as the info line says it.
     Unheard(String),
@@ -720,6 +906,31 @@ pub enum Arrived {
     Settled(u64, bool),
     /// What `surfaces.read` came to for the surface it names.
     Surface(String, Surfaced),
+    /// What a read a settings or a dev page shows came to, for the page of
+    /// that identifier drawn in that place: answered, refused, or none where
+    /// no daemon answered.
+    Read {
+        /// Where the page is drawn.
+        place: crate::mirror::Place,
+        /// The page.
+        page: u64,
+        /// The read.
+        command: String,
+        /// What it came to.
+        read: Option<Result<nc_canon::Value, nc_ipc::Refusal>>,
+    },
+    /// A command the window ran has ended, whatever came of it: what a page
+    /// shows may have moved.
+    Ran {
+        /// The command.
+        command: String,
+        /// Its refusal, as the info line said it; none where it was not
+        /// refused.
+        refused: Option<String>,
+    },
+    /// A run with `--bench` was asked on its standard input to take steps
+    /// ([`crate::bench::Asked`]).
+    Bench(crate::bench::Asked),
 }
 
 /// What `surfaces.read` came to for one surface.
@@ -744,6 +955,9 @@ pub enum Unopened {
     Thread(std::io::Error),
     /// The folder a probe's webview keeps its own in was not made.
     Profile(std::io::Error),
+    /// A benchmark was asked of an install that is no test's
+    /// ([`bench()`]).
+    Unbenched,
 }
 
 impl core::fmt::Display for Unopened {
@@ -758,6 +972,10 @@ impl core::fmt::Display for Unopened {
             Self::Profile(error) => write!(
                 formatter,
                 "the folder a probe's webview keeps its own in was not made: {error}"
+            ),
+            Self::Unbenched => formatter.write_str(
+                "the benchmark measures a test's install alone, one relocated under a \
+                 namespace, and the install beside this executable is not one",
             ),
         }
     }
@@ -816,8 +1034,11 @@ pub struct Opened {
     /// What the webview keeps of its own (`nc_platform::webview::Kept`),
     /// held as long as the webview and dropped after it.
     kept: nc_platform::webview::Kept,
-    /// The theme it was opened in.
+    /// The theme it is drawn in.
     pub theme: Theme,
+    /// Whether the system preferred the dark mode when the window opened,
+    /// which a mode left to the system resolves to.
+    system_dark: bool,
     /// The least the window is, in logical pixels: the catalog's least,
     /// fitted to the page's scale once the page has said it ([`fitted`]).
     least: LogicalSize<f64>,
@@ -829,9 +1050,28 @@ pub struct Opened {
     asked: Option<LogicalSize<f64>>,
     /// What the page holds of the footer, and what brings it to the state.
     pub drawing: Drawing,
+    /// Whether its webview draws while its window is covered — `WebKit`'s
+    /// window occlusion detection turned off, on macOS alone
+    /// (`nc_platform::webview::unoccluded`) — so the window can be drawn out
+    /// of sight before its first show ([`draws_unseen`]).
+    unoccluded: bool,
+    /// The window drawn out of sight, and since when, until it is put away.
+    unseen: Option<(nc_platform::webview::Unseen, Instant)>,
+    /// Whether `WebKit` was asked to repaint the page of the window drawn
+    /// out of sight once its page said it drew there, and has not said yet
+    /// that it did (`nc_platform::webview::repaint`).
+    repainting: bool,
 }
 
 impl Opened {
+    /// Whether the window is shown to a person: ordered in by its system,
+    /// and not drawn out of sight ([`draws_unseen`]), which a person never
+    /// sees and the state never asked for.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.window.is_visible() && self.unseen.is_none()
+    }
+
     /// Runs each of `scripts` in the page, in order.
     pub fn send(&self, scripts: Vec<String>) {
         for script in scripts {
@@ -890,6 +1130,30 @@ impl Opened {
     pub fn place_at(&self, place: LogicalPosition<f64>) {
         self.window.set_outer_position(place);
     }
+
+    /// The window drawn in `mode`, the system's resolved to the mode the
+    /// system preferred when it opened: the window told it, and the webview
+    /// painting the page's colour in it — whether the theme moved, so the
+    /// caller stamps it on the document's root.
+    pub fn retheme(&mut self, mode: Mode) -> bool {
+        let theme = Theme::chosen(mode, self.theme.palette(), self.system_dark);
+        if theme == self.theme {
+            return false;
+        }
+        self.theme = theme;
+        self.window.set_theme(Some(if theme.is_dark() {
+            tao::window::Theme::Dark
+        } else {
+            tao::window::Theme::Light
+        }));
+        if let Some([red, green, blue]) = theme.backdrop() {
+            // A webview that cannot be painted keeps the colour it had.
+            let _ = self
+                .webview
+                .set_background_color((red, green, blue, u8::MAX));
+        }
+        true
+    }
 }
 
 /// What the interface's state asks of a window that the window has not
@@ -909,10 +1173,14 @@ impl core::fmt::Debug for Opened {
             .field("webview", &self.webview.id())
             .field("kept", &self.kept)
             .field("theme", &self.theme)
+            .field("system_dark", &self.system_dark)
             .field("least", &self.least)
             .field("thousandths", &self.thousandths)
             .field("asked", &self.asked)
             .field("drawing", &self.drawing)
+            .field("unoccluded", &self.unoccluded)
+            .field("unseen", &self.unseen)
+            .field("repainting", &self.repainting)
             .finish()
     }
 }
@@ -943,11 +1211,37 @@ const OBSERVES: &str = "(() => {\
         window.ipc.postMessage('viewport ' + window.innerWidth + ' ' + window.innerHeight));\
 })();";
 
+/// What every window's webview is built with but its pages: what it keeps,
+/// as `kept` says — nothing of its own — and **its page never slowed nor
+/// suspended while its window is hidden, on macOS 14 and later**: the
+/// scheduling `WKWebView` gives a page it does not show set to none. `wry`
+/// sets it there alone: an earlier macOS keeps `WKWebView`'s own scheduling
+/// of a hidden page, and `WebKitGTK` and `WebView2` have no such setting.
+///
+/// **Kept for a window hidden longer than any benchmark keeps one**: `wry`'s
+/// documentation of the setting says a webview slows a hidden page's timers
+/// and may suspend it, after about five minutes, until it is shown again, and
+/// the window the daemon keeps ready stays hidden until the Leader is pressed.
+/// **No effect of it is measured** (`NOCTUA.md §12.10`): on the hosted macOS
+/// runner a probe took three runs of five cold starts with the hidden page
+/// slowed and three without, and the first frame once shown came about half
+/// a second late in two of fifteen each way, the slowest of each run at 1.77
+/// to 2.22 s slowed and 1.56 to 2.25 s not. **What it costs**: a hidden
+/// window's page runs as a shown one does, its timers and its work at their
+/// full rate.
+fn attributes(kept: &mut nc_platform::webview::Kept) -> wry::WebViewAttributes<'_> {
+    let mut attributes = kept.attributes();
+    attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);
+    attributes
+}
+
 /// A window opened on `target`, hidden and undecorated, in the theme `mode`
 /// asks for — the system's resolved as the window reads it — its webview
 /// handed the document in `context`'s locale, its footer the first run's
 /// for `context`; what the document says reaches the loop through `proxy`,
-/// tagged `index`, and a probe's observer watches it when `observed`.
+/// tagged `index`, and `watcher` — a probe's observer (`OBSERVES`) or the
+/// benchmark's half of the page ([`crate::bench::SCRIPT`]) — runs in it
+/// before the document's own script, where one is given.
 ///
 /// **The webview keeps nothing of its own** (`NOCTUA.md §12.1`): its store is
 /// ephemeral, since what the page shows is the daemon's, and where a system's
@@ -965,7 +1259,7 @@ pub fn open(
     proxy: EventLoopProxy<Arrived>,
     (context, profile): (Context, &std::path::Path),
     mode: Mode,
-    (index, observed): (usize, bool),
+    (index, watcher): (usize, Option<&'static str>),
 ) -> Result<Opened, Unopened> {
     let window = WindowBuilder::new()
         .with_title(TITLE)
@@ -974,11 +1268,8 @@ pub fn open(
         .with_min_inner_size(least())
         .build(target)
         .map_err(Unopened::Window)?;
-    let theme = Theme::chosen(
-        mode,
-        noctua_design::model::Palette::DEFAULT,
-        window.theme() == tao::window::Theme::Dark,
-    );
+    let system_dark = window.theme() == tao::window::Theme::Dark;
+    let theme = Theme::chosen(mode, noctua_design::model::Palette::DEFAULT, system_dark);
     window.set_theme(Some(if theme.is_dark() {
         tao::window::Theme::Dark
     } else {
@@ -990,8 +1281,7 @@ pub fn open(
     let origin = crate::assets::origin();
     let allowed = origin.clone();
     let mut kept = nc_platform::webview::Kept::in_folder(profile);
-    let mut builder = kept
-        .builder()
+    let mut builder = wry::WebViewBuilder::new_with_attributes(attributes(&mut kept))
         .with_custom_protocol(crate::assets::SCHEME.to_owned(), move |_, request| {
             crate::assets::response(crate::assets::answer(
                 request.method().as_str(),
@@ -1015,19 +1305,24 @@ pub fn open(
     if let Some([red, green, blue]) = theme.backdrop() {
         builder = builder.with_background_color((red, green, blue, u8::MAX));
     }
-    if observed {
-        builder = builder.with_initialization_script(OBSERVES);
+    if let Some(watcher) = watcher {
+        builder = builder.with_initialization_script(watcher);
     }
     let webview = nc_platform::webview::into(builder, &window).map_err(Unopened::Webview)?;
+    let unoccluded = nc_platform::webview::unoccluded(&webview);
     Ok(Opened {
         window,
         webview,
         kept,
         theme,
+        system_dark,
         least: least(),
         thousandths: None,
         asked: None,
         drawing,
+        unoccluded,
+        unseen: None,
+        repainting: false,
     })
 }
 
@@ -1039,6 +1334,8 @@ pub struct Showing {
     wanted: bool,
     /// Whether its document said it loaded.
     loaded: bool,
+    /// Whether it was shown, or drawn out of sight, once.
+    drawn: bool,
 }
 
 impl Showing {
@@ -1050,6 +1347,12 @@ impl Showing {
     /// The window's document said it loaded.
     pub const fn loaded(&mut self) {
         self.loaded = true;
+    }
+
+    /// The window was shown, or drawn out of sight: it is never drawn out of
+    /// sight again ([`draws_unseen`]).
+    pub const fn drawn(&mut self) {
+        self.drawn = true;
     }
 
     /// Whether the window is to be shown now.
@@ -1065,15 +1368,90 @@ impl Showing {
     }
 }
 
-/// `window` shown or hidden as `showing` says, and focused when it is shown
-/// by this: whether this showed it.
-fn apply(window: &Window, showing: Showing) -> bool {
+/// The longest a window is drawn out of sight before it is put away, where
+/// its page never says it drew a frame there ([`Said::Drew`]), or `WebKit`
+/// never says it repainted the page then ([`Arrived::Repainted`]), and no
+/// show comes first: a bound, counted from the moment it was drawn out of
+/// sight, for a page or a `WebKit` that cannot say it.
+///
+/// **Put away by those two words, and by this only past them** (`NOCTUA.md
+/// §12.10`). Put away at a fixed 600 ms — what the probes on the hosted macOS
+/// runner drew it for — the window that ships, whose page asks for every face
+/// at once, was said ready before it had drawn: across the four CI runs that
+/// measured it, its first frame came 514 to 752 ms after it was drawn out of
+/// sight in 38 of the 73 reopenings after a crash shown while it was, and each
+/// of those shows waited for it, at 144 to 414 ms; the 7 shown once the 600 ms
+/// had passed took 35 to 43. Two seconds is more than twice the latest of
+/// those first frames.
+pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);
+
+/// Whether a window's page is asked what it shows, for a test's install.
+///
+/// Once its document has `loaded`, and never while its window is drawn out
+/// of sight (`unseen`) — **a window is said hidden and ready only once it
+/// was put away**, its page having said it drew there and `WebKit` having
+/// said it repainted the page then ([`away_at_its_word`]), or its bound
+/// having passed, so a press the witness lets through meets no window still
+/// drawn out of sight; a witness asked meanwhile is asked as it is put away.
+#[must_use]
+pub const fn asks_its_witness(loaded: bool, unseen: bool) -> bool {
+    loaded && !unseen
+}
+
+/// Whether a window drawn out of sight is put away at its page's word that
+/// it drew a frame there ([`Said::Drew`]): only where `WebKit` was not
+/// `asked` then to repaint the page and say when that drawing was presented
+/// (`nc_platform::webview::repaint`) — a `WebKit` without the call, on a
+/// Mac — and otherwise once it said so ([`Arrived::Repainted`]).
+///
+/// **The page's word alone does not tell a window drawn from one not drawn
+/// yet** (`NOCTUA.md §12.10`): on the hosted macOS runner it was said 36 to
+/// 96 ms after the window was drawn out of sight in 50 of 120 reopenings
+/// after a crash, before the page's first accelerated flush was done, and 42
+/// of those 50 shows waited 161 ms to 1.34 s for their first drawing. The
+/// repaint paints every layer again, so its flush waits for that one, and
+/// `WebKit` says it repainted only once the drawing after it was
+/// presented.
+#[must_use]
+pub const fn away_at_its_word(asked: bool) -> bool {
+    !asked
+}
+
+/// Whether a window kept hidden is to be drawn out of sight now
+/// (`NOCTUA.md §12.10`, `nc_platform::webview::Unseen`): one whose webview
+/// draws while its window is covered (`unoccluded`, macOS's alone), whose
+/// document has loaded, which the state wants hidden, and which was never
+/// shown nor drawn out of sight before — once, so its first drawing can be
+/// made before its first show rather than at it. A window the state wants
+/// shown is shown instead, and one shown once has been drawn.
+#[must_use]
+pub const fn draws_unseen(showing: Showing, unoccluded: bool) -> bool {
+    unoccluded && showing.loaded && !showing.wanted && !showing.drawn
+}
+
+/// What the event loop does next, `flow`, woken by `due` at the latest, where
+/// something is due then: a loop that ends still ends, and one that waits
+/// for an event waits no later than `due`.
+#[must_use]
+pub fn woken_by(flow: ControlFlow, due: Option<Instant>) -> ControlFlow {
+    match (flow, due) {
+        (ControlFlow::Wait, Some(due)) => ControlFlow::WaitUntil(due),
+        (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.min(due)),
+        (flow, _) => flow,
+    }
+}
+
+/// The window of `opened` shown or hidden as `showing` says, and focused
+/// when it is shown by this: whether this showed it. A window drawn out of
+/// sight is one that is not shown ([`Opened::shown`]), and is put away
+/// before it is shown.
+fn apply(opened: &Opened, showing: Showing) -> bool {
     let shows = showing.shows();
-    let changed = window.is_visible() != shows;
+    let changed = opened.shown() != shows;
     if changed {
-        window.set_visible(shows);
+        opened.window.set_visible(shows);
         if shows {
-            window.set_focus();
+            opened.window.set_focus();
         }
     }
     changed && shows
@@ -1621,10 +1999,16 @@ impl Watched {
             locale: nc_catalog::Locale::En,
             channel: nc_channel::Channel::Production,
         };
-        let opened = open(target, proxy, (context, profile), mode, (index, true))?;
+        let opened = open(
+            target,
+            proxy,
+            (context, profile),
+            mode,
+            (index, Some(OBSERVES)),
+        )?;
         let mut showing = Showing::default();
         showing.want(true);
-        apply(&opened.window, showing);
+        apply(&opened, showing);
         let seen = Seen {
             hidden_when_opened: !opened.window.is_visible(),
             undecorated: !opened.window.is_decorated(),
@@ -1653,7 +2037,7 @@ impl Watched {
             Said::Loaded => {
                 self.seen.hidden_when_loaded = Some(!self.opened.window.is_visible());
                 self.showing.loaded();
-                apply(&self.opened.window, self.showing);
+                apply(&self.opened, self.showing);
             }
             Said::Scale(thousandths) => self.opened.fit(thousandths),
             Said::FirstFrame(colour) => {
@@ -1735,7 +2119,10 @@ impl Watched {
             | Said::Escape
             | Said::Offer(_)
             | Said::Activate { .. }
-            | Said::Seen(_) => {}
+            | Said::Page(_)
+            | Said::Seen(_)
+            | Said::Drew
+            | Said::Bench(_) => {}
             Said::Answer(..) => self.answered = true,
         }
         false
@@ -1925,6 +2312,18 @@ pub enum Ask {
     /// `surfaces.read` for the surface of this identifier, which a page the
     /// window draws shows.
     Surface(String),
+    /// The read a settings or a dev page shows, for the page of that
+    /// identifier drawn in that place (`crate::pages::read_of`).
+    Read {
+        /// Where the page is drawn.
+        place: crate::mirror::Place,
+        /// The page.
+        page: u64,
+        /// The read.
+        command: String,
+        /// Its arguments.
+        arguments: nc_canon::Value,
+    },
 }
 
 impl Ask {
@@ -1937,7 +2336,7 @@ impl Ask {
             Self::Close(_) => Some("window.close"),
             Self::Held(_) => Some(HELD_READ),
             Self::Surface(_) => Some(SURFACE_READ),
-            Self::Dispatch { command, .. } => Some(command),
+            Self::Dispatch { command, .. } | Self::Read { command, .. } => Some(command),
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
             }
@@ -1961,7 +2360,9 @@ impl Ask {
                 "surface",
                 nc_canon::Value::text(surface.as_str()),
             )])),
-            Self::Dispatch { arguments, .. } => Some(arguments.clone()),
+            Self::Dispatch { arguments, .. } | Self::Read { arguments, .. } => {
+                Some(arguments.clone())
+            }
             Self::Note(_) | Self::Registry | Self::Attach | Self::Renew | Self::Settle { .. } => {
                 None
             }
@@ -2181,6 +2582,8 @@ enum Woke {
 /// runs: the queue the loop asks through, what was asked behind the command,
 /// and the commands let run on alone.
 struct Waiting<'held> {
+    /// What the loop is told a command ran through.
+    proxy: &'held EventLoopProxy<Arrived>,
     /// What the loop asks.
     asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
     /// What was asked behind a command and is still to be asked.
@@ -2210,8 +2613,11 @@ impl Waiting<'_> {
         let _ = asker.attached().await;
         let called = (command.clone(), arguments.to_canonical());
         let mut lent = Box::new(asker.lend());
+        let told = self.proxy.clone();
         let mut running = tokio::spawn(async move {
-            lent.run((&command, arguments), clear, locale).await;
+            let refused = lent.run((&command, arguments), clear, locale).await;
+            // A loop that has ended has no page to read again.
+            let _ = told.send_event(Arrived::Ran { command, refused });
             lent
         });
         loop {
@@ -2331,6 +2737,20 @@ async fn asks_in_turn(
                 };
                 let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
             }
+            Ask::Read {
+                place,
+                page,
+                command,
+                arguments,
+            } => {
+                let read = asker.dispatch(&command, arguments).await.ok();
+                let _ = proxy.send_event(Arrived::Read {
+                    place,
+                    page,
+                    command,
+                    read,
+                });
+            }
             Ask::Settle { pending, confirmed } => {
                 // A call no longer held was answered by its wait's end, which
                 // the state then says; an answer the daemon did not take is
@@ -2343,20 +2763,10 @@ async fn asks_in_turn(
                 // A loop that has ended has no use for the answer.
                 let _ = proxy.send_event(Arrived::Told(taken));
             }
-            Ask::Registry => {
-                let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
-                for locale in nc_catalog::Locale::ALL {
-                    match asker.registry(*locale).await {
-                        Ok(listed) => listings.push(listed),
-                        Err(_) => break,
-                    }
-                }
-                if listings.len() == nc_catalog::Locale::ALL.len() {
-                    let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
-                }
-            }
+            Ask::Registry => registry_asked(&mut asker, proxy).await,
             dispatch @ Ask::Dispatch { .. } => {
                 let mut waiting = Waiting {
+                    proxy,
                     asks: &mut asks,
                     next: &mut next,
                     aside: &mut aside,
@@ -2377,6 +2787,21 @@ async fn asks_in_turn(
             standing = asker.standing();
             let _ = proxy.send_event(Arrived::Standing(standing));
         }
+    }
+}
+
+/// The registry, asked of the daemon `asker` reaches in each locale, sent to
+/// the loop through `proxy` once every locale answered.
+async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
+    let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
+    for locale in nc_catalog::Locale::ALL {
+        match asker.registry(*locale).await {
+            Ok(listed) => listings.push(listed),
+            Err(_) => break,
+        }
+    }
+    if listings.len() == nc_catalog::Locale::ALL.len() {
+        let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
     }
 }
 
@@ -2407,6 +2832,25 @@ pub const fn asks(relocated: bool, listener: nc_ipc::leader::Listener) -> bool {
 #[must_use]
 pub const fn reads_the_keys_again(read: u64, said: u64) -> bool {
     read != said
+}
+
+/// The Leader `to` asked of the system where it is not the one held, `from`:
+/// **the new chord asked for first, and the old one let go only once it
+/// was**, so a press between the two is never unheard — the registration
+/// `held` holds replaced by what asking came to, `ask` — and what the info
+/// line is then to say of it; nothing, and nothing asked, where the Leader is
+/// the same (`NOCTUA.md §12.15`).
+pub fn rebind<H>(
+    held: &mut Option<H>,
+    (from, to): (nc_schema::keys::Leader, nc_schema::keys::Leader),
+    ask: impl FnOnce() -> (Option<H>, Option<String>),
+) -> Option<Option<String>> {
+    if from == to {
+        return None;
+    }
+    let (asked, unheard) = ask();
+    drop(core::mem::replace(held, asked));
+    Some(unheard)
 }
 
 /// What the info line says where a compositor's binding delivers the Leader:
@@ -2599,19 +3043,32 @@ pub fn picked(
 /// What the window asks once the prompt is sent with no option chosen,
 /// asking for `asking` and holding `draft`: the command it asks the
 /// parameters of, run with what the draft gives it and the prompt cleared
-/// once it ran; **and where the prompt asks for nothing, the info line saying
-/// so** (`NOCTUA.md §12.7`) — a text sent where nothing reads it, in the
-/// window's locale, the text kept for the person to change — since no list
-/// is focused before the pages and no AI exists; nothing while it asks for
-/// anything else, or for an empty text, which sends nothing.
+/// once it ran; where the prompt asks for nothing and its text filters a page
+/// drawn, what that page runs for it, `filtered` (`crate::pages::sent_on`) —
+/// the registries page's entry drawn whole, opened alone — the text kept;
+/// **and where the prompt asks for nothing and filters no page, the info
+/// line saying so** (`NOCTUA.md §12.7`) — a text sent where nothing reads
+/// it, in the window's locale, the text kept for the person to change —
+/// since no other list is filtered by it and no AI exists; nothing while it
+/// asks for anything else, or for an empty text, which sends nothing.
 #[must_use]
 pub fn sent_asks(
-    asking: Option<&crate::mirror::Asking>,
-    draft: &str,
+    (asking, draft): (Option<&crate::mirror::Asking>, &str),
+    filtered: Option<(String, nc_canon::Value)>,
     commands: &Commands,
     locale: nc_catalog::Locale,
 ) -> Option<Ask> {
     let Some(asking) = asking else {
+        if !typed_by(false, draft).trim().is_empty()
+            && let Some((command, arguments)) = filtered
+        {
+            return Some(Ask::Dispatch {
+                command,
+                arguments,
+                clear: false,
+                locale,
+            });
+        }
         return (!draft.trim().is_empty()).then(|| Ask::Dispatch {
             command: "info.say".to_owned(),
             arguments: say_on_the_info_line(&crate::text::said(
@@ -2658,6 +3115,18 @@ pub fn is_target(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:/".contains(&byte))
 }
 
+/// What the prompt filters a page's list by, its text `draft` as
+/// `crate::pages::filter_of` reads it — where it opens no list of its own —
+/// while it asks for nothing, and nothing while it is `asking` for something,
+/// a command's parameters, whose text is no filter (`NOCTUA.md §12.7`).
+fn typed_by(asking: bool, draft: &str) -> &str {
+    if asking {
+        ""
+    } else {
+        crate::pages::filter_of(draft)
+    }
+}
+
 /// What the window says once the page said the system's own pointer is over
 /// `target`, or over nothing that names one: that seat's pointer fact, where
 /// it differs from what `mirror` holds of it — as this window said it, or as
@@ -2700,6 +3169,61 @@ pub fn front_surface(shell: &Shell, window: u64) -> Option<String> {
         .and_then(|page| shell.pages.get(&page))
         .filter(|page| page.kind == crate::mirror::Kind::Surface)
         .and_then(|page| page.topic.clone())
+}
+
+/// The page in front of the workspace area of the window `window` of `shell`,
+/// where it is a settings, a help or a dev page (`crate::pages`).
+#[must_use]
+pub fn front_page(shell: &Shell, window: u64) -> Option<&crate::mirror::Page> {
+    shell
+        .windows
+        .iter()
+        .find(|held| held.id == window)
+        .and_then(|held| held.focused)
+        .and_then(|page| shell.pages.get(&page))
+        .filter(|page| {
+            matches!(
+                page.kind,
+                crate::mirror::Kind::Settings
+                    | crate::mirror::Kind::Help
+                    | crate::mirror::Kind::Dev
+            )
+        })
+}
+
+/// The slot a place's page is kept in: the workspace area's first, the
+/// drawer's second.
+const fn slot(place: crate::mirror::Place) -> usize {
+    match place {
+        crate::mirror::Place::Workspace => 0,
+        crate::mirror::Place::Drawer => 1,
+    }
+}
+
+/// The language the environment names, as the window resolves a language the
+/// person leaves to the system: of `LC_ALL`, `LC_MESSAGES` and `LANG`, in
+/// that order, the first set and not empty — Brazilian Portuguese where it
+/// opens with `pt`, English otherwise, as the CLI reads it.
+#[must_use]
+pub fn locale_of(variable: &dyn Fn(&str) -> Option<String>) -> nc_catalog::Locale {
+    match ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| variable(name))
+        .find(|value| !value.is_empty())
+    {
+        Some(value) if value.starts_with("pt") => nc_catalog::Locale::PtBR,
+        _ => nc_catalog::Locale::En,
+    }
+}
+
+/// The mode the appearance setting `appearance` asks for.
+#[must_use]
+pub const fn mode_of(appearance: crate::mirror::Appearance) -> Mode {
+    match appearance {
+        crate::mirror::Appearance::System => Mode::System,
+        crate::mirror::Appearance::Light => Mode::Light,
+        crate::mirror::Appearance::Dark => Mode::Dark,
+    }
 }
 
 /// The surfaces the window `window` of `shell` shows: the one the page in
@@ -2912,6 +3436,9 @@ struct Running<'said> {
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
+    /// What a run that says what the benchmark asks of it, `--bench`, waits
+    /// for of its page ([`crate::bench`]); none for any other run.
+    bench: Option<Framing>,
     /// What the asking connection is to its daemon.
     standing: Standing,
     /// The serial `confirmations.read` was last asked for.
@@ -2938,7 +3465,41 @@ struct Running<'said> {
     looked: Option<Instant>,
     /// What the alert line started, kept until it ended.
     restoring: Vec<nc_platform::process::Detached>,
+    /// The language the environment names, which a language the person
+    /// leaves to the system is.
+    system_locale: nc_catalog::Locale,
+    /// What the settings, help or dev page each place shows read: the
+    /// workspace area's, then the drawer's ([`slot`]).
+    pages: [crate::pages::Kept; 2],
+    /// What each place drew last of a settings, a help or a dev page, which a
+    /// word the page says of one is read against.
+    paged: [Option<crate::pages::View>; 2],
+    /// The workspace area's markup, beside what it was drawn from.
+    workspace_drawn: Option<(WorkspaceDrawn, String)>,
+    /// The drawer's markup, beside what it was drawn from.
+    drawer_drawn: Option<(crate::drawer::View, String)>,
 }
+
+/// What a run measured for the benchmark waits for of its page before it
+/// asks it for a witness (`crate::bench`), so the witness's own work is never
+/// inside the frame the benchmark times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Framing {
+    /// Nothing: a witness is asked as it comes.
+    Nothing,
+    /// The first frame drawn after a show, asked and not said yet.
+    Asked,
+    /// That frame, and a witness asked meanwhile, asked once it is said.
+    Owed,
+}
+
+/// What the workspace area is drawn from: the surface or the page in front of
+/// it, and the locale — so a page that did not move is not rendered again.
+type WorkspaceDrawn = (
+    Option<crate::surface::View>,
+    Option<crate::pages::View>,
+    nc_catalog::Locale,
+);
 
 impl Running<'_> {
     /// Sends `ask` to the asking thread, which outlives the loop.
@@ -3009,12 +3570,7 @@ impl Running<'_> {
         if self.sizing.own(size) {
             return;
         }
-        if let Some(fact) = size_said(
-            &self.mirror,
-            self.window(),
-            size,
-            opened.window.is_visible(),
-        ) {
+        if let Some(fact) = size_said(&self.mirror, self.window(), size, opened.shown()) {
             self.sized = Some(size);
             self.said(fact);
         }
@@ -3028,13 +3584,140 @@ impl Running<'_> {
         let corner = position.to_logical::<f64>(opened.window.scale_factor());
         let at = (rounded(corner.x), rounded(corner.y));
         if !self.placing.own(at)
-            && let Some(fact) =
-                place_said(&self.mirror, self.window(), at, opened.window.is_visible())
+            && let Some(fact) = place_said(&self.mirror, self.window(), at, opened.shown())
         {
             self.moved = Some(at);
             self.said(fact);
         }
         self.witness(opened);
+    }
+
+    /// The read each place's settings or dev page shows asked, where it is
+    /// first shown, stale, or a followed read is due ([`crate::pages::Kept`]),
+    /// and what a place no longer shows forgotten.
+    fn read_pages(&mut self) {
+        let now = Instant::now();
+        let window = self.window();
+        let shell = self.mirror.shell();
+        let shown = [
+            shell
+                .zip(window)
+                .and_then(|(shell, window)| front_page(shell, window)),
+            shell.and_then(crate::drawer::page_shown),
+        ];
+        let places = [
+            crate::mirror::Place::Workspace,
+            crate::mirror::Place::Drawer,
+        ];
+        let mut asked = Vec::new();
+        for (place, page) in places.into_iter().zip(shown) {
+            let wanted = page
+                .and_then(|page| crate::pages::topic_of(page, &self.commands))
+                .and_then(|topic| crate::pages::read_of(&topic, &self.commands));
+            let id = page.map(|page| page.id);
+            if let (Some(page), Some((command, arguments))) =
+                (id, self.pages[slot(place)].next(id, wanted, now))
+            {
+                asked.push(Ask::Read {
+                    place,
+                    page,
+                    command,
+                    arguments,
+                });
+            }
+        }
+        for ask in asked {
+            self.ask(ask);
+        }
+    }
+
+    /// What the read of `command` for the page drawn in `place` came to,
+    /// `read`: kept for it, its refusal said in the window's locale, and the
+    /// page drawn again where it is the read the page holds.
+    fn read_came(
+        &mut self,
+        (place, page): (crate::mirror::Place, u64),
+        command: &str,
+        read: Option<Result<nc_canon::Value, nc_ipc::Refusal>>,
+        opened: &mut Opened,
+    ) {
+        let locale = self.context.locale;
+        let answer = read.map(|read| match read {
+            Ok(value) => crate::pages::Answer::Answered(value),
+            Err(refusal) => crate::pages::Answer::Refused(refused_said(&refusal, locale)),
+        });
+        if self.pages[slot(place)].answered(page, command, answer) {
+            self.redraw(opened);
+            self.witness(opened);
+        }
+    }
+
+    /// A command the window ran, `command`, has ended — refused, as the info
+    /// line said, where `refused` holds what it said: every page's read is
+    /// stale, a key capture's chord the set refused stands on its capture
+    /// (`crate::pages::Kept::ran`), and each page shown is read again.
+    fn ran(&mut self, command: &str, refused: Option<&str>) {
+        for kept in &mut self.pages {
+            kept.ran(command, refused);
+        }
+        self.read_pages();
+    }
+
+    /// Whether a page shown follows its read, so the loop wakes for it.
+    fn follows(&self) -> bool {
+        self.paged
+            .iter()
+            .flatten()
+            .any(|view| matches!(view.shows, crate::pages::Shows::Read { follows: true, .. }))
+    }
+
+    /// What the page said a person did on a settings, a help or a dev page:
+    /// run as the command it names on the page drawn where it was said
+    /// (`crate::pages::runs`), and a walk said as seat 1's selection.
+    fn page_word(&mut self, word: &crate::pages::Word) {
+        use crate::pages::Word;
+        let place = match word {
+            Word::Walked(value) => {
+                if let Some(fact) = selection_said(value.clone()) {
+                    self.said(fact);
+                }
+                return;
+            }
+            Word::Picked { place, .. }
+            | Word::Pressed { place, .. }
+            | Word::Captured { place, .. } => *place,
+        };
+        let at = slot(place);
+        let ran = self.paged[at]
+            .as_ref()
+            .and_then(|view| crate::pages::runs(view, self.pages[at].answer(), word));
+        if let Some((command, arguments)) = ran {
+            if let Word::Captured { path, .. } = word {
+                self.pages[at].capturing(path, &command);
+            }
+            self.run(&command, arguments, false);
+        }
+    }
+
+    /// The window speaking the language and drawn in the mode the
+    /// interface's settings say (`NOCTUA.md §12.15`): a language left to the
+    /// system the environment's, and a mode left to it the one the system
+    /// preferred when the window opened — the document's root, the window and
+    /// the webview told a mode that changed, and the page its language.
+    fn follow_the_settings(&mut self, opened: &mut Opened) {
+        let Some(settings) = self.mirror.shell().map(|shell| shell.settings) else {
+            return;
+        };
+        let locale = settings.language.chosen().unwrap_or(self.system_locale);
+        let rethemed = opened.retheme(mode_of(settings.appearance));
+        if locale != self.context.locale || rethemed {
+            self.context.locale = locale;
+            opened.send(vec![format!(
+                "window.noctua.root('{}', '{}');",
+                locale.tag(),
+                opened.theme.mode().as_str()
+            )]);
+        }
     }
 
     /// Each surface a page of the window shows read by `surfaces.read` where
@@ -3085,10 +3768,44 @@ impl Running<'_> {
     }
 
     /// The page asked what it shows, for a test's install, once its document
-    /// has loaded.
-    fn witness(&self, opened: &Opened) {
-        if self.witness.is_some() && self.showing.is_loaded() {
+    /// has loaded and while its window is not drawn out of sight
+    /// ([`asks_its_witness`]) — and, while the first frame after a show is
+    /// still to be said for the benchmark, once it has been. **Held on macOS
+    /// alone**, the one system that draws a window out of sight: the
+    /// benchmark's suite holds each reopening after a crash's window put away
+    /// before the Leader was sent to it ([`crate::bench::ready_when_tapped`]).
+    fn witness(&mut self, opened: &Opened) {
+        if let Some(framing @ (Framing::Asked | Framing::Owed)) = self.bench.as_mut() {
+            *framing = Framing::Owed;
+        } else if self.witness.is_some()
+            && asks_its_witness(self.showing.is_loaded(), opened.unseen.is_some())
+        {
             opened.send(vec!["window.noctua.witness();".to_owned()]);
+        }
+    }
+
+    /// What the page's half of the benchmark said, `heard`, printed for a run
+    /// with `--bench`; a frame said ends the wait, and a witness owed meanwhile
+    /// is asked then.
+    fn bench_heard(&mut self, opened: &Opened, heard: crate::bench::Heard) {
+        let Some(framing) = self.bench else {
+            return;
+        };
+        if let Some(witness) = self.witness.as_mut() {
+            witness(&crate::bench::line(heard));
+        }
+        if matches!(heard, crate::bench::Heard::Framed { .. }) {
+            self.bench = Some(Framing::Nothing);
+            if framing == Framing::Owed {
+                self.witness(opened);
+            }
+        }
+    }
+
+    /// The steps `asked` handed to the page, for a run with `--bench`.
+    fn bench_asked(&self, opened: &Opened, asked: crate::bench::Asked) {
+        if self.bench.is_some() {
+            opened.send(vec![crate::bench::script(asked)]);
         }
     }
 
@@ -3098,7 +3815,7 @@ impl Running<'_> {
     fn witnessed(&mut self, opened: &Opened, seen: &Witnessed) {
         if let Some(witness) = self.witness.as_mut() {
             let window = Windowed {
-                shown: opened.window.is_visible(),
+                shown: opened.shown(),
                 decorated: opened.window.is_decorated(),
                 at: corner(&opened.window),
                 attached: self.standing == Standing::Attached,
@@ -3116,6 +3833,7 @@ impl Running<'_> {
     /// and seat 1's keyboard put where the state says.
     fn redraw(&mut self, opened: &mut Opened) {
         self.read_surfaces();
+        self.read_pages();
         let draft = self.mirror.draft().unwrap_or_default().to_owned();
         let selected = self
             .mirror
@@ -3137,19 +3855,66 @@ impl Running<'_> {
                 .zip(window)
                 .and_then(|(shell, window)| front_surface(shell, window)),
         );
+        let locale = self.context.locale;
+        let typed = typed_by(shell.is_some_and(|shell| shell.asking.is_some()), &draft);
+        let page_of = |place: crate::mirror::Place, page: Option<&crate::mirror::Page>| {
+            let page = page?;
+            let topic = crate::pages::topic_of(page, &self.commands)?;
+            let kept = &self.pages[slot(place)];
+            Some(crate::pages::view(
+                (page, &topic),
+                place,
+                &self.commands,
+                (kept.answer(), kept.refusal()),
+                (typed, selected.as_deref()),
+                locale,
+            ))
+        };
+        let paged = [
+            page_of(
+                crate::mirror::Place::Workspace,
+                shell
+                    .zip(window)
+                    .and_then(|(shell, window)| front_page(shell, window)),
+            ),
+            page_of(
+                crate::mirror::Place::Drawer,
+                shell.and_then(crate::drawer::page_shown),
+            ),
+        ];
+        drawer.page.clone_from(&paged[1]);
+        let workspace_key: WorkspaceDrawn = (workspace.cloned(), paged[0].clone(), locale);
+        let workspace_markup = match &self.workspace_drawn {
+            Some((key, markup)) if *key == workspace_key => markup.clone(),
+            _ => {
+                let markup = crate::surface::workspace_markup(
+                    workspace_key.0.as_ref().map(|view| (view, locale)),
+                    workspace_key.1.as_ref().map(|view| (view, locale)),
+                );
+                self.workspace_drawn = Some((workspace_key, markup.clone()));
+                markup
+            }
+        };
+        let drawer_markup = match &self.drawer_drawn {
+            Some((key, markup)) if *key == drawer => markup.clone(),
+            _ => {
+                let markup = crate::drawer::markup(&drawer);
+                self.drawer_drawn = Some((drawer.clone(), markup.clone()));
+                markup
+            }
+        };
+        self.paged = paged;
         let sidebar = crate::sidebar::view(shell, window, selected.as_deref(), self.context.locale);
         let footer = shell.map(|shell| {
             let mut footer = crate::footer::view(Some(shell), self.context);
             footer.controls = drawer.controls();
+            footer.page = self.paged[0].as_ref().and_then(crate::pages::identity);
             (crate::footer::markup(&footer), shell.draft.as_str())
         });
         let mut scripts = opened.drawing.parts(
             footer,
-            crate::drawer::markup(&drawer),
-            (
-                crate::sidebar::markup(&sidebar),
-                crate::surface::workspace_markup(workspace.map(|view| (view, self.context.locale))),
-            ),
+            drawer_markup,
+            (crate::sidebar::markup(&sidebar), workspace_markup),
         );
         let told = match (shell, window) {
             (Some(shell), Some(window)) => crate::seat::script(&crate::seat::told(shell, window)),
@@ -3208,23 +3973,141 @@ impl Running<'_> {
     /// Since when the question drawn has stood in the window shown, as it is
     /// now (`crate::over::stood`).
     fn stands(&mut self, opened: &Opened) {
-        self.stood = crate::over::stood(
-            self.stood,
-            self.question,
-            opened.window.is_visible(),
-            Instant::now(),
-        );
+        self.stood = crate::over::stood(self.stood, self.question, opened.shown(), Instant::now());
     }
 
     /// The window shown or hidden as the state and its document say; one
     /// shown by this tells its page, and a question in it stands from now —
     /// none takes an answer for having stood in a window nobody saw.
-    fn shows(&mut self, opened: &Opened) {
-        if apply(&opened.window, self.showing) {
+    fn shows(&mut self, opened: &mut Opened) {
+        if self.showing.shows() {
+            self.in_sight(opened);
+        }
+        if apply(opened, self.showing) {
+            self.showing.drawn();
             self.stood = None;
-            opened.send(vec!["window.noctua.shown();".to_owned()]);
+            let mut scripts = vec!["window.noctua.shown();".to_owned()];
+            if let Some(framing) = self.bench.as_mut() {
+                if *framing == Framing::Nothing {
+                    *framing = Framing::Asked;
+                }
+                scripts.push(crate::bench::FRAMED.to_owned());
+            }
+            opened.send(scripts);
+            self.came(crate::bench::Moment::Shown);
         }
         self.stands(opened);
+    }
+
+    /// The window drawn out of sight once, where it is to be now
+    /// ([`draws_unseen`]) — on macOS alone, whose webview it is drawn by
+    /// (`nc_platform::webview::Unseen`) — and its page asked to say when it
+    /// has drawn a frame there (`window.noctua.unseen`); put away once it
+    /// said so and `WebKit` then said it repainted the page
+    /// ([`Running::drew`], [`Running::repainted`]), at [`OUT_OF_SIGHT_FOR`]
+    /// at the latest, or as a show comes ([`Running::shows`]). A page never
+    /// asked never says it, which the benchmark's suite refuses on macOS
+    /// ([`crate::bench::ready_when_tapped`]).
+    fn out_of_sight(&mut self, opened: &mut Opened) {
+        if !draws_unseen(self.showing, opened.unoccluded) {
+            return;
+        }
+        self.showing.drawn();
+        if let Some(unseen) = nc_platform::webview::Unseen::drawn(&opened.window) {
+            opened.unseen = Some((unseen, Instant::now()));
+            self.came(crate::bench::Moment::Unseen);
+            opened.send(vec!["window.noctua.unseen();".to_owned()]);
+        }
+    }
+
+    /// The page said it drew a frame while its window was drawn out of sight
+    /// ([`Said::Drew`]): `WebKit` asked to repaint the page whole and say
+    /// when that drawing was presented (`nc_platform::webview::repaint`), and
+    /// the window put away once it said so ([`Running::repainted`]) — or now,
+    /// as it was, where `WebKit` was not asked ([`away_at_its_word`]) — and a
+    /// test's install told what it shows: **the window said hidden and ready
+    /// only then**. A word that comes once the window was put away — at
+    /// [`OUT_OF_SIGHT_FOR`], or by a show — or a second while the repaint is
+    /// owed changes nothing.
+    fn drew(&mut self, opened: &mut Opened) {
+        if opened.unseen.is_none() || opened.repainting {
+            return;
+        }
+        self.came(crate::bench::Moment::Drew);
+        let proxy = self.proxy.clone();
+        let asked = nc_platform::webview::repaint(
+            &opened.webview,
+            Box::new(move || {
+                // A loop that has ended has no use for the repaint.
+                let _ = proxy.send_event(Arrived::Repainted);
+            }),
+        );
+        if away_at_its_word(asked) {
+            self.in_sight(opened);
+            self.witness(opened);
+        } else {
+            opened.repainting = true;
+        }
+    }
+
+    /// `WebKit` said it repainted the page of the window drawn out of sight
+    /// and presented that drawing, as it was asked at the page's word
+    /// ([`Arrived::Repainted`]): the window put away, as it was, and a test's
+    /// install told what it shows — **the window said hidden and ready only
+    /// now**. Said once the window was put away — at [`OUT_OF_SIGHT_FOR`], or
+    /// by a show — it changes nothing.
+    fn repainted(&mut self, opened: &mut Opened) {
+        if opened.unseen.is_none() || !opened.repainting {
+            return;
+        }
+        self.came(crate::bench::Moment::Repainted);
+        self.in_sight(opened);
+        self.witness(opened);
+    }
+
+    /// The window drawn out of sight put away, as it was.
+    ///
+    /// No repaint of it is owed any longer, and a run with `--bench` says
+    /// where it was not put away as it was.
+    fn in_sight(&mut self, opened: &mut Opened) {
+        opened.repainting = false;
+        if let Some((unseen, _)) = opened.unseen.take() {
+            let exact = unseen.ended(&opened.window);
+            self.came(crate::bench::Moment::Seen);
+            if !exact && self.bench.is_some() {
+                self.say(crate::bench::UNRESTORED);
+            }
+        }
+    }
+
+    /// The window drawn out of sight put away once it has been for
+    /// [`OUT_OF_SIGHT_FOR`] — its page not having said it drew a frame, or
+    /// `WebKit` not having said it repainted the page then — and a test's
+    /// install told what it shows; when the loop is to wake for it, while it
+    /// is.
+    fn out_of_sight_until(&mut self, opened: &mut Opened) -> Option<Instant> {
+        let since = opened.unseen.as_ref().map(|(_, since)| *since)?;
+        if since.elapsed() >= OUT_OF_SIGHT_FOR {
+            self.in_sight(opened);
+            self.witness(opened);
+            return None;
+        }
+        Some(since + OUT_OF_SIGHT_FOR)
+    }
+
+    /// `line`, said where a test's install is told what the window shows.
+    fn say(&mut self, line: &str) {
+        if let Some(witness) = self.witness.as_mut() {
+            witness(line);
+        }
+    }
+
+    /// `moment` said as it comes, by a run with `--bench` alone
+    /// ([`crate::bench::Moment`]).
+    fn came(&mut self, moment: crate::bench::Moment) {
+        if self.bench.is_some() {
+            self.say(&crate::bench::at(moment, crate::bench::now()));
+        }
     }
 
     /// The alert line looked at, while the daemon is lost and
@@ -3367,7 +4250,13 @@ impl Running<'_> {
     fn sent(&self) {
         let asking = self.mirror.shell().and_then(|shell| shell.asking.as_ref());
         let draft = self.mirror.draft().unwrap_or_default();
-        if let Some(ask) = sent_asks(asking, draft, &self.commands, self.context.locale) {
+        let filtered = self.paged.iter().flatten().find_map(crate::pages::sent_on);
+        if let Some(ask) = sent_asks(
+            (asking, draft),
+            filtered,
+            &self.commands,
+            self.context.locale,
+        ) {
             self.ask(ask);
         }
     }
@@ -3573,6 +4462,7 @@ impl Running<'_> {
             }
             Said::Answer(serial, confirmed) => self.answer(opened, serial, confirmed),
             Said::Offer(offer) => self.offered(offer),
+            Said::Page(word) => self.page_word(&word),
             Said::Activate {
                 surface,
                 node,
@@ -3580,6 +4470,7 @@ impl Running<'_> {
             } => self.activate(&surface, &node, &typed),
             Said::Choose(List::Shortcuts, _)
             | Said::Loaded
+            | Said::Drew
             | Said::Scale(_)
             | Said::Action(_)
             | Said::Draft(_)
@@ -3587,7 +4478,8 @@ impl Running<'_> {
             | Said::Settled(_)
             | Said::Viewport(..)
             | Said::Exercised(_)
-            | Said::Seen(_) => {}
+            | Said::Seen(_)
+            | Said::Bench(_) => {}
         }
     }
 
@@ -3598,9 +4490,12 @@ impl Running<'_> {
     /// of asking said on the info line as it is when the window opens.
     fn rebound(&mut self, opened: &mut Opened) {
         let keymap = Keymap::of(&nc_channel::keys::effective(&self.found));
-        if keymap.part().leader != self.keymap.part().leader {
-            let (held, unheard) = listened(&self.found, &keymap, &self.proxy, self.context.locale);
-            drop(std::mem::replace(&mut self.held, held));
+        let (found, proxy, locale) = (&self.found, &self.proxy, self.context.locale);
+        if let Some(unheard) = rebind(
+            &mut self.held,
+            (self.keymap.part().leader, keymap.part().leader),
+            || listened(found, &keymap, proxy, locale),
+        ) {
             if let Some(said) = &unheard {
                 self.run("info.say", say_on_the_info_line(said), false);
             }
@@ -3617,12 +4512,19 @@ impl Running<'_> {
     /// a setting wrote them, and everything drawn from it drawn again. **A
     /// state this build does not read leaves the one held drawn.**
     fn changed(&mut self, opened: &mut Opened, changed: nc_ipc::client::Changed) {
+        let settings = self.mirror.shell().map(|shell| shell.settings);
         if self.mirror.watched(changed).is_err() {
             return;
         }
+        let moved = settings != self.mirror.shell().map(|shell| shell.settings);
         if reads_the_keys_again(self.keys_read, self.mirror.keys()) {
             self.keys_read = self.mirror.keys();
             self.rebound(opened);
+            self.pages.iter_mut().for_each(crate::pages::Kept::stale);
+        }
+        if moved {
+            self.pages.iter_mut().for_each(crate::pages::Kept::stale);
+            self.follow_the_settings(opened);
         }
         self.redraw(opened);
         self.over(opened);
@@ -3634,29 +4536,40 @@ impl Running<'_> {
         self.witness(opened);
     }
 
+    /// The window's document and every sheet it links have loaded: the page
+    /// brought to what the window holds and told the keys, the keyboard put
+    /// where the state says, the window shown where the state wants it — or,
+    /// kept hidden, drawn out of sight where it is to be ([`draws_unseen`]) —
+    /// and a test's install told what it shows.
+    fn loaded(&mut self, opened: &mut Opened) {
+        self.showing.loaded();
+        self.came(crate::bench::Moment::Loaded);
+        let mut scripts = opened.drawing.loaded();
+        scripts.push(format!(
+            "window.noctua.keys({});",
+            self.keymap.told().to_canonical()
+        ));
+        opened.send(scripts);
+        self.keyboard(opened);
+        self.shows(opened);
+        self.out_of_sight(opened);
+        self.witness(opened);
+    }
+
     /// Takes what reached the event loop: the page's words, the daemon's
     /// state, a press of the Leader, the registry, and the window's own
     /// events.
     fn on(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) {
         match event {
             Event::UserEvent(Arrived::Said { said, .. }) => match said {
-                Said::Loaded => {
-                    self.showing.loaded();
-                    let mut scripts = opened.drawing.loaded();
-                    scripts.push(format!(
-                        "window.noctua.keys({});",
-                        self.keymap.told().to_canonical()
-                    ));
-                    opened.send(scripts);
-                    self.keyboard(opened);
-                    self.shows(opened);
-                    self.witness(opened);
-                }
+                Said::Loaded => self.loaded(opened),
+                Said::Drew => self.drew(opened),
                 Said::Scale(thousandths) => {
                     opened.fit(thousandths);
                     self.witness(opened);
                 }
                 Said::Seen(seen) => self.witnessed(opened, &seen),
+                Said::Bench(heard) => self.bench_heard(opened, heard),
                 Said::Action(action) => self.ask(action_asks(action, self.context.locale)),
                 Said::Draft(text) => {
                     let (draft, scripts) = opened.drawing.typed(&text);
@@ -3673,6 +4586,16 @@ impl Running<'_> {
             Event::UserEvent(Arrived::Surface(surface, surfaced)) => {
                 self.surfaced(opened, surface, surfaced);
             }
+            Event::UserEvent(Arrived::Read {
+                place,
+                page,
+                command,
+                read,
+            }) => self.read_came((place, page), &command, read, opened),
+            Event::UserEvent(Arrived::Ran { command, refused }) => {
+                self.ran(&command, refused.as_deref());
+            }
+            Event::UserEvent(Arrived::Bench(asked)) => self.bench_asked(opened, asked),
             Event::UserEvent(Arrived::Told(taken)) => {
                 self.mirror.told(taken);
                 tell(&mut self.mirror, &self.asks);
@@ -3686,6 +4609,7 @@ impl Running<'_> {
             Event::UserEvent(Arrived::Heard(Heard::Changed(changed))) => {
                 self.changed(opened, changed);
             }
+            Event::UserEvent(Arrived::Repainted) => self.repainted(opened),
             Event::UserEvent(Arrived::Pressed) => {
                 let focused = self.focused && self.showing.shows();
                 let act = self.leader.pressed(focused);
@@ -3736,11 +4660,12 @@ pub const RETIRED: &str = "retired";
 /// What the event loop does next: it ends for a window that retired, wakes
 /// at the next look at the alert line while the daemon is `lost`, and waits
 /// for an event otherwise.
-fn flow_of(standing: Standing, lost: bool) -> ControlFlow {
-    match (standing, lost) {
-        (Standing::Retired, _) => ControlFlow::Exit,
-        (_, true) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
-        (_, false) => ControlFlow::Wait,
+fn flow_of(standing: Standing, lost: bool, follows: bool) -> ControlFlow {
+    match (standing, lost, follows) {
+        (Standing::Retired, ..) => ControlFlow::Exit,
+        (_, true, _) => ControlFlow::WaitUntil(Instant::now() + LOOKS_EVERY),
+        (_, false, true) => ControlFlow::WaitUntil(Instant::now() + crate::pages::FOLLOWS_EVERY),
+        (_, false, false) => ControlFlow::Wait,
     }
 }
 
@@ -3789,9 +4714,56 @@ fn reading_the_secret(
 ///
 /// [`Unopened`], as [`open`] refuses, and for a thread not started.
 pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
+    running(found, said, false)
+}
+
+/// Runs the interface for the daemon of `found`'s install as [`run`] does,
+/// and says what the benchmark asks of it (`NOCTUA.md §12.10`,
+/// [`crate::bench`]): the page handed the benchmark's half of it, the first
+/// frame drawn after each show said, and each line of the standard input
+/// that asks for steps handed to the page, each step it took said — every
+/// line through `said`, beside the witness a test's install is told.
+///
+/// **Its standard input holds what the benchmark asks, never a secret it
+/// reads**, so it attaches as nothing and answers no held call; and the first
+/// line it says is the process it is ([`crate::bench::began`]).
+///
+/// # Errors
+///
+/// [`Unopened::Unbenched`] for an install that is no test's — one not
+/// relocated under a namespace — and as [`run`] refuses.
+pub fn bench(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
+    if found.install.namespace.is_none() {
+        return Err(Unopened::Unbenched);
+    }
+    running(found, said, true)
+}
+
+/// Starts the thread that reads what the benchmark asks down this
+/// process's standard input and hands each ask to the loop through `proxy`.
+///
+/// **A thread of its own**, as the secret's reader is, since an input nobody
+/// closes never ends.
+fn reading_the_benchmark(proxy: EventLoopProxy<Arrived>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("noctua-bench".to_owned())
+        .spawn(move || {
+            crate::bench::reading(std::io::stdin().lock(), &mut |asked| {
+                // A loop that has ended has no use for what was asked.
+                proxy.send_event(Arrived::Bench(asked)).is_ok()
+            });
+        })
+        .map(drop)
+}
+
+/// The interface, as [`run`] and [`bench()`] run it: measured for the
+/// benchmark where `benched`.
+fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<(), Unopened> {
+    let start = crate::bench::now();
     let mut event_loop = EventLoopBuilder::<Arrived>::with_user_event().build();
+    let system_locale = locale_of(&|name| std::env::var(name).ok());
     let context = Context {
-        locale: nc_catalog::Locale::En,
+        locale: system_locale,
         channel: found.install.channel,
     };
     let keymap = Keymap::of(&nc_channel::keys::effective(&found));
@@ -3800,17 +4772,28 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         event_loop.create_proxy(),
         (context, &found.layout.webview),
         Mode::DEFAULT,
-        (0, false),
+        (0, benched.then_some(crate::bench::SCRIPT)),
     )?;
+    let made = crate::bench::now();
     // **Held on this thread**, the event loop's, as a registration must be
     // (`nc_platform::leader`), and given back when the loop has ended.
     let (held, unheard) = listened(&found, &keymap, &event_loop.create_proxy(), context.locale);
-    let witness = found.install.namespace.is_some().then_some(said);
+    let mut witness = found.install.namespace.is_some().then_some(said);
+    if benched && let Some(say) = witness.as_mut() {
+        say(&crate::bench::began());
+        say(&crate::bench::at(crate::bench::Moment::Start, start));
+        say(&crate::bench::at(crate::bench::Moment::Made, made));
+    }
     following(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
     let (handed, secrets) = std::sync::mpsc::channel();
     let asks =
         asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
-    reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
+    if benched {
+        drop(handed);
+        reading_the_benchmark(event_loop.create_proxy()).map_err(Unopened::Thread)?;
+    } else {
+        reading_the_secret(handed, asks.clone()).map_err(Unopened::Thread)?;
+    }
     let mut running = Running {
         found,
         standing: Standing::Plain,
@@ -3846,12 +4829,29 @@ pub fn run(found: Found, said: &mut dyn FnMut(&str)) -> Result<(), Unopened> {
         surfaces: std::collections::BTreeMap::new(),
         surfaces_read: std::collections::BTreeMap::new(),
         witness,
+        bench: benched.then_some(Framing::Nothing),
+        system_locale,
+        pages: Default::default(),
+        paged: [None, None],
+        workspace_drawn: None,
+        drawer_drawn: None,
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| {
         running.on(&mut opened, event);
         running.look(&mut opened);
-        *flow = flow_of(running.standing, running.absence.is_some());
+        if running.follows() {
+            running.read_pages();
+        }
+        let due = running.out_of_sight_until(&mut opened);
+        *flow = woken_by(
+            flow_of(
+                running.standing,
+                running.absence.is_some(),
+                running.follows(),
+            ),
+            due,
+        );
     });
     if running.standing == Standing::Retired
         && let Some(witness) = running.witness.as_mut()
@@ -3872,12 +4872,40 @@ pub(crate) mod tests {
     use nc_schema::keys::Key;
 
     use super::{
-        Ask, Said, Showing, Windowed, Witnessed, asked_anew, at_least, fitted, hover_said, least,
-        said, shown, this_window, within, witnessed_line,
+        Ask, OUT_OF_SIGHT_FOR, Said, Showing, Windowed, Witnessed, asked_anew, asks_its_witness,
+        at_least, away_at_its_word, draws_unseen, fitted, hover_said, least, said, shown,
+        this_window, within, witnessed_line, woken_by,
     };
     use crate::drawer::List;
     use crate::footer::Action;
     use crate::mirror::{Fact, Mirror, Region};
+
+    /// Every window's webview keeps nothing of its own and is built never to
+    /// be slowed nor suspended while its window is hidden, a setting
+    /// `WKWebView` takes on macOS 14 and later.
+    ///
+    /// **What that changes is not measured** (`NOCTUA.md §12.10`): on the
+    /// hosted macOS runner, a probe's cold starts drew their first frame once
+    /// shown about half a second late in two of fifteen with the hidden page
+    /// slowed and in two of fifteen without; it is kept for a window hidden
+    /// longer than the benchmark keeps one (`super::attributes`).
+    #[test]
+    fn a_page_is_never_slowed_while_its_window_is_hidden() {
+        let mut kept = nc_platform::webview::Kept::in_folder(std::path::Path::new("webview"));
+        let attributes = super::attributes(&mut kept);
+        assert!(
+            matches!(
+                attributes.background_throttling,
+                Some(wry::BackgroundThrottlingPolicy::Disabled)
+            ),
+            "a hidden window's page is slowed: {:?}",
+            attributes.background_throttling
+        );
+        assert!(
+            attributes.incognito,
+            "the webview keeps something of its own"
+        );
+    }
 
     /// A state as the kernel writes one, its windows shown as `shown` says.
     fn state(shown: &[bool]) -> Value {
@@ -3912,6 +4940,17 @@ pub(crate) mod tests {
             let shell = mirror.shell().expect("a state is held");
             assert_eq!(this_window(shell).map(|window| window.id), Some(1));
         }
+    }
+
+    /// A page's list is filtered by the prompt's text while the prompt asks
+    /// for nothing, and by nothing while it asks for a command's parameters
+    /// or opens a list of its own (`NOCTUA.md §12.7`).
+    #[test]
+    fn a_page_is_filtered_by_the_prompt_while_it_asks_for_nothing() {
+        assert_eq!(super::typed_by(false, "pump every"), "pump every");
+        assert_eq!(super::typed_by(true, "pump every"), "", "asking");
+        assert_eq!(super::typed_by(false, ";pump"), "", "the command list");
+        assert_eq!(super::typed_by(false, ""), "");
     }
 
     /// The keys in force are read again when the daemon's count of the
@@ -3949,6 +4988,98 @@ pub(crate) mod tests {
         assert!(!showing.shows(), "loaded, and not asked");
         showing.want(false);
         assert!(!showing.shows(), "loaded, and asked to hide");
+    }
+
+    /// A window is drawn out of sight once, before its first show: where its
+    /// webview draws while covered, its document has loaded and the state
+    /// wants it hidden — never before its document loaded, never where the
+    /// state wants it shown, never where its webview would not draw it, and
+    /// never again once it was shown or drawn out of sight.
+    #[test]
+    fn a_window_kept_hidden_is_drawn_out_of_sight_once_before_its_first_show() {
+        let mut showing = Showing::default();
+        assert!(!draws_unseen(showing, true), "its document not loaded");
+        showing.loaded();
+        assert!(draws_unseen(showing, true), "loaded, hidden, never drawn");
+        assert!(
+            !draws_unseen(showing, false),
+            "a webview that would not draw it"
+        );
+        showing.want(true);
+        assert!(!draws_unseen(showing, true), "wanted shown");
+        showing.want(false);
+        showing.drawn();
+        assert!(!draws_unseen(showing, true), "drawn once already");
+        let mut shown_first = Showing::default();
+        shown_first.want(true);
+        shown_first.loaded();
+        shown_first.drawn();
+        shown_first.want(false);
+        assert!(!draws_unseen(shown_first, true), "shown once, then hidden");
+    }
+
+    /// A window's page is asked what it shows once its document loaded and
+    /// never while its window is drawn out of sight, so a window is said
+    /// hidden and ready only once it was put away; and a window
+    /// whose page never says it drew is put away at a bound past the latest
+    /// first frame the hosted macOS runner drew out of sight, 752 ms.
+    #[test]
+    fn a_window_drawn_out_of_sight_is_said_ready_only_once_put_away() {
+        assert!(
+            asks_its_witness(true, false),
+            "loaded, not drawn out of sight"
+        );
+        assert!(!asks_its_witness(true, true), "drawn out of sight still");
+        assert!(!asks_its_witness(false, false), "its document not loaded");
+        assert!(!asks_its_witness(false, true), "neither");
+        assert!(
+            OUT_OF_SIGHT_FOR >= 2 * core::time::Duration::from_millis(752),
+            "{OUT_OF_SIGHT_FOR:?}"
+        );
+    }
+
+    /// A window drawn out of sight is put away at its page's word that it
+    /// drew only where `WebKit` was asked nothing then; where it was asked to
+    /// repaint the page, the window waits for it to say it did.
+    #[test]
+    fn a_window_drawn_out_of_sight_waits_for_the_repaint_it_asked_for() {
+        assert!(
+            !away_at_its_word(true),
+            "put away at its page's word alone, its repaint asked for"
+        );
+        assert!(away_at_its_word(false), "a `WebKit` asked nothing");
+    }
+
+    /// The loop is woken by what is due at the latest: a wait for an event
+    /// waits until then, a wait until a later moment waits until the sooner,
+    /// and a loop that ends ends; with nothing due, the loop does as it was
+    /// going to.
+    #[test]
+    fn the_loop_is_woken_by_what_is_due_at_the_latest() {
+        use tao::event_loop::ControlFlow;
+        let now = std::time::Instant::now();
+        let (sooner, later) = (
+            now + core::time::Duration::from_millis(10),
+            now + core::time::Duration::from_millis(20),
+        );
+        assert_eq!(
+            woken_by(ControlFlow::Wait, Some(sooner)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(later), Some(sooner)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(sooner), Some(later)),
+            ControlFlow::WaitUntil(sooner)
+        );
+        assert_eq!(woken_by(ControlFlow::Exit, Some(sooner)), ControlFlow::Exit);
+        assert_eq!(woken_by(ControlFlow::Wait, None), ControlFlow::Wait);
+        assert_eq!(
+            woken_by(ControlFlow::WaitUntil(later), None),
+            ControlFlow::WaitUntil(later)
+        );
     }
 
     /// What lets a command the window runs go on alone is the read that draws
@@ -4084,13 +5215,16 @@ pub(crate) mod tests {
         use crate::client::Standing;
         use tao::event_loop::ControlFlow;
         for lost in [false, true] {
-            assert_eq!(super::flow_of(Standing::Retired, lost), ControlFlow::Exit);
+            assert_eq!(
+                super::flow_of(Standing::Retired, lost, false),
+                ControlFlow::Exit
+            );
         }
         for standing in [Standing::Plain, Standing::Attached] {
-            assert_eq!(super::flow_of(standing, false), ControlFlow::Wait);
+            assert_eq!(super::flow_of(standing, false, false), ControlFlow::Wait);
             assert!(
                 matches!(
-                    super::flow_of(standing, true),
+                    super::flow_of(standing, true, false),
                     ControlFlow::WaitUntil(at)
                         if at > std::time::Instant::now()
                             && at <= std::time::Instant::now() + super::LOOKS_EVERY
@@ -4138,6 +5272,7 @@ pub(crate) mod tests {
     #[test]
     pub(crate) fn only_the_closed_set_is_read_from_the_webview() {
         assert_eq!(said(crate::page::LOADED), Some(Said::Loaded));
+        assert_eq!(said(crate::page::DREW), Some(Said::Drew));
         assert_eq!(
             said("first-frame 1 2 3 255"),
             Some(Said::FirstFrame([1, 2, 3, 255]))
@@ -4180,6 +5315,12 @@ pub(crate) mod tests {
             "ready",
             "loaded\n",
             "loaded loaded",
+            "Drew",
+            "drew ",
+            " drew",
+            "drew 1",
+            "drew\n",
+            "drawn",
             "first-frame 1 2 3",
             "first-frame 1 2 3 4 5",
             "first-frame 1 2 3 256",
@@ -4218,6 +5359,189 @@ pub(crate) mod tests {
         ] {
             assert_eq!(said(other), None, "{other:?}");
         }
+    }
+
+    /// What a person does on a settings, a help or a dev page is read in
+    /// one shape each (`crate::pages`): an entry chosen in, or walked to
+    /// in, a list a page draws, by the list's name; a press of a page's
+    /// control by its action; and a chord a key capture recorded, by its
+    /// name and the chord — none for one emptied — and nothing else is read
+    /// as any of them.
+    #[test]
+    pub(crate) fn a_word_of_a_page_is_read_in_one_shape() {
+        use crate::mirror::Place;
+        use crate::pages::{Part, Press, Word};
+        assert_eq!(
+            said("choose noctua-w-field-mode dark"),
+            Some(Said::Page(Word::Picked {
+                place: Place::Workspace,
+                part: Part::Field("mode".to_owned()),
+                value: "dark".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("choose noctua-d-categories noctua.settings"),
+            Some(Said::Page(Word::Picked {
+                place: Place::Drawer,
+                part: Part::Categories,
+                value: "noctua.settings".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("active noctua-w-pages errors"),
+            Some(Said::Page(Word::Walked("errors".to_owned())))
+        );
+        assert_eq!(
+            said("action page:d:next"),
+            Some(Said::Page(Word::Pressed {
+                place: Place::Drawer,
+                press: Press::Next
+            }))
+        );
+        assert_eq!(
+            said("capture w.leader Control+Alt+KeyK"),
+            Some(Said::Page(Word::Captured {
+                place: Place::Workspace,
+                path: "leader".to_owned(),
+                chord: "Control+Alt+KeyK".to_owned()
+            }))
+        );
+        assert_eq!(
+            said("capture d.keys.3.key"),
+            Some(Said::Page(Word::Captured {
+                place: Place::Drawer,
+                path: "keys.3.key".to_owned(),
+                chord: String::new()
+            }))
+        );
+        assert_eq!(
+            said("choose leader page.settings"),
+            Some(Said::Choose(List::Menu, "page.settings".to_owned()))
+        );
+        for other in [
+            "choose noctua-w-field-mode",
+            "choose noctua-x-pages errors",
+            "choose noctua-w-field-Mode dark",
+            "active noctua-w-pages ",
+            "action page:w:toggle:",
+            "action page:w:open:nowhere",
+            "capture",
+            "capture x.leader KeyK",
+            "capture w.leader Control Alt",
+            "capture w.leader Control+Alt+KeyK ",
+            "Capture w.leader KeyK",
+        ] {
+            assert_eq!(said(other), None, "{other:?}");
+        }
+    }
+
+    /// A language left to the system is the environment's, read as the CLI
+    /// reads it — the first of `LC_ALL`, `LC_MESSAGES` and `LANG` set and not
+    /// empty, Brazilian Portuguese where it opens with `pt` — so the window and
+    /// the CLI never speak two languages in one environment; and a mode is the
+    /// appearance setting's.
+    #[test]
+    pub(crate) fn the_systems_language_is_the_environments_as_the_cli_reads_it() {
+        for set in [
+            &[][..],
+            &[("LANG", "pt_BR.UTF-8")],
+            &[("LANG", "pt_PT")],
+            &[("LANG", "en_GB.UTF-8")],
+            &[("LC_ALL", ""), ("LANG", "pt_BR.UTF-8")],
+            &[("LC_ALL", "en_US.UTF-8"), ("LANG", "pt_BR.UTF-8")],
+            &[("LC_MESSAGES", "pt_BR"), ("LANG", "en_US")],
+            &[("LC_ALL", "C"), ("LC_MESSAGES", "pt_BR")],
+        ] {
+            let variable = |name: &str| {
+                set.iter()
+                    .find(|(named, _)| *named == name)
+                    .map(|(_, value)| (*value).to_owned())
+            };
+            assert_eq!(
+                super::locale_of(&variable),
+                nc_cli::render::Env::of(variable).locale(),
+                "{set:?}"
+            );
+        }
+        assert_eq!(
+            super::locale_of(&|name| (name == "LANG").then(|| "pt_BR.UTF-8".to_owned())),
+            nc_catalog::Locale::PtBR
+        );
+        for (appearance, mode) in [
+            (crate::mirror::Appearance::System, super::Mode::System),
+            (crate::mirror::Appearance::Light, super::Mode::Light),
+            (crate::mirror::Appearance::Dark, super::Mode::Dark),
+        ] {
+            assert_eq!(super::mode_of(appearance), mode);
+        }
+    }
+
+    /// A Leader that changed is asked of the system before the one held is
+    /// let go, the registration then the new one, and what asking said
+    /// handed back; one that did not is asked nothing (§12.15).
+    #[test]
+    pub(crate) fn a_changed_leader_is_asked_for_before_the_old_one_is_let_go() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        /// A registration that says when it is let go.
+        struct Noted(Rc<RefCell<Vec<String>>>, &'static str);
+        /// Says it was let go, by its name.
+        impl Drop for Noted {
+            /// Writes down that it was let go.
+            fn drop(&mut self) {
+                self.0.borrow_mut().push(format!("let go {}", self.1));
+            }
+        }
+        let leader = |chord: &str| {
+            nc_schema::keys::Leader::of(nc_schema::keys::Chord::parse(chord).expect("a chord"))
+                .expect("a Leader")
+        };
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let mut held = Some(Noted(Rc::clone(&said), "old"));
+        let asked = super::rebind(
+            &mut held,
+            (leader("Control+Alt+Space"), leader("Control+Alt+KeyK")),
+            || {
+                said.borrow_mut().push("asked new".to_owned());
+                (
+                    Some(Noted(Rc::clone(&said), "new")),
+                    Some("unheard".to_owned()),
+                )
+            },
+        );
+        assert_eq!(asked, Some(Some("unheard".to_owned())));
+        assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+        assert_eq!(held.as_ref().map(|noted| noted.1), Some("new"));
+        let same = super::rebind(
+            &mut held,
+            (leader("Control+Alt+KeyK"), leader("Control+Alt+KeyK")),
+            || {
+                said.borrow_mut().push("asked again".to_owned());
+                (None, None)
+            },
+        );
+        assert_eq!(same, None);
+        assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+    }
+
+    /// The loop wakes for a followed page as it wakes for the alert line:
+    /// at the next read of it, while no daemon is lost.
+    #[test]
+    fn the_loop_wakes_for_a_followed_page() {
+        use crate::client::Standing;
+        use tao::event_loop::ControlFlow;
+        assert!(matches!(
+            super::flow_of(Standing::Plain, false, true),
+            ControlFlow::WaitUntil(_)
+        ));
+        assert_eq!(
+            super::flow_of(Standing::Plain, false, false),
+            ControlFlow::Wait
+        );
+        assert_eq!(
+            super::flow_of(Standing::Retired, false, true),
+            ControlFlow::Exit
+        );
     }
 
     /// What a probe's exercise found is read as its ten bits, in their
@@ -4263,7 +5587,39 @@ pub(crate) mod tests {
     /// a number, a state and a target, and no more of them than the seats the
     /// kernel allows can be in.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of the shapes a witness is read in and refused in, each a row"
+    )]
     pub(crate) fn the_pointer_and_the_witness_are_read_in_one_shape() {
+        // What the benchmark's half of the page says is read by its own
+        // reader, and nothing it refuses is read as anything else.
+        assert_eq!(
+            said("framed 1 0"),
+            Some(Said::Bench(crate::bench::Heard::Framed {
+                prompt: true,
+                focused: false
+            }))
+        );
+        assert_eq!(
+            said("step filter 9000 4000"),
+            Some(Said::Bench(crate::bench::Heard::Step(
+                crate::bench::Step::Filter,
+                Some(crate::bench::Took {
+                    whole: 9000,
+                    frame: 4000
+                })
+            )))
+        );
+        assert_eq!(
+            said("stepped key"),
+            Some(Said::Bench(crate::bench::Heard::Stepped(
+                crate::bench::Step::Key
+            )))
+        );
+        for refused in ["framed", "step key 1.5 1", "step key 9000", "stepped"] {
+            assert_eq!(said(refused), None, "{refused}");
+        }
         assert_eq!(said("hover"), Some(Said::Hover(None)));
         assert_eq!(
             said("hover info.expand"),
@@ -4272,8 +5628,9 @@ pub(crate) mod tests {
         assert_eq!(said("hover 4"), Some(Said::Hover(Some("4".to_owned()))));
         let seen = said(
             "seen 320 240 1 0 0 1 question footer,drawer,sidebar 7!@12,34 \
-             surface-2#/children/1@40,50;surface-2#/@3,4 2:hover:info.expand \
-             2:focus:prompt 12:drag:a:b 3:option:page.help",
+             surface-2#/children/1@40,50;surface-2#/@3,4 pt-BR/dark w:read:refused,d:text:commands \
+             noctua-w-field-mode=dark*@10,20;page:w:next@3,4;capture=w.keys.0.key@5,6 \
+             2:hover:info.expand 2:focus:prompt 12:drag:a:b 3:option:page.help",
         );
         assert_eq!(
             seen,
@@ -4295,6 +5652,13 @@ pub(crate) mod tests {
                     ("surface-2#/children/1".to_owned(), (40, 50)),
                     ("surface-2#/".to_owned(), (3, 4)),
                 ],
+                root: "pt-BR/dark".to_owned(),
+                paged: vec!["w:read:refused".to_owned(), "d:text:commands".to_owned()],
+                pageable: vec![
+                    ("noctua-w-field-mode=dark*".to_owned(), (10, 20)),
+                    ("page:w:next".to_owned(), (3, 4)),
+                    ("capture=w.keys.0.key".to_owned(), (5, 6)),
+                ],
                 seats: vec![
                     "2:hover:info.expand".to_owned(),
                     "2:focus:prompt".to_owned(),
@@ -4304,7 +5668,7 @@ pub(crate) mod tests {
             }))
         );
         assert_eq!(
-            said("seen 800 600 0 1 1 0 - - - -"),
+            said("seen 800 600 0 1 1 0 - - - - en/light - -"),
             Some(Said::Seen(Witnessed {
                 page: (800, 600),
                 fits: false,
@@ -4316,12 +5680,21 @@ pub(crate) mod tests {
                 asked: None,
                 marked: false,
                 pressable: Vec::new(),
+                root: "en/light".to_owned(),
+                paged: Vec::new(),
+                pageable: Vec::new(),
                 seats: Vec::new(),
             }))
         );
         let most = usize::try_from(nc_catalog::KERNEL.shell_seats_max).expect("small") * 5;
         let seats = |count: usize| vec!["2:hover:x"; count].join(" ");
-        assert!(said(&format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most))).is_some());
+        assert!(
+            said(&format!(
+                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                seats(most)
+            ))
+            .is_some()
+        );
 
         for other in [
             "hover ".to_owned(),
@@ -4351,14 +5724,124 @@ pub(crate) mod tests {
             "seen 320 240 1 1 1 1 prompt footer 7!!@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer !7@12,34 -".to_owned(),
             "seen 320 240 1 1 1 1 prompt footer -".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:press:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - two:hover:x".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:hover".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - - 2:hover:a,b".to_owned(),
-            "seen -1 240 1 1 1 1 prompt footer - -".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer - - {}", seats(most + 1)),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:press:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - two:hover:x".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light - - 2:hover:a,b".to_owned(),
+            "seen -1 240 1 1 1 1 prompt footer - - en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - fr/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/system - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light x:read - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a,w:b,w:c -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b@1".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - - en/light w:a b<@1,2".to_owned(),
+            format!(
+                "seen 1 1 1 1 1 1 - footer - - en/light - - {}",
+                seats(most + 1)
+            ),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
+        }
+    }
+
+    /// A control a box scrolled out of view is read.
+    ///
+    /// Its middle is written below zero where it is left of the page's corner
+    /// or above it — a list walked down, its first options above the page's
+    /// top, or a surface taller than its area — so the line a test reads
+    /// stays whole; and a middle in any other shape is refused as before. A
+    /// page beside it says how far the column it draws an entry whole in is
+    /// scrolled and can be, which is read as written.
+    #[test]
+    fn a_control_scrolled_out_of_view_is_read_with_its_middle_below_zero() {
+        let seen = said(
+            "seen 800 600 1 1 1 1 workspace footer,workspace 3@-5,-6 surface-1#/@-7,8 en/light \
+             w:registries:960:limits/0:1:0:33 \
+             noctua-w-registries=capabilities/0@312,-1180;noctua-w-registries=limits/0@312,433",
+        );
+        let Some(Said::Seen(seen)) = seen else {
+            panic!("a witness with controls out of view was not read: {seen:?}");
+        };
+        assert_eq!(seen.asked, Some((3, (-5, -6))));
+        assert_eq!(seen.pressable, [("surface-1#/".to_owned(), (-7, 8))]);
+        assert_eq!(seen.paged, ["w:registries:960:limits/0:1:0:33"]);
+        assert_eq!(
+            seen.pageable,
+            [
+                (
+                    "noctua-w-registries=capabilities/0".to_owned(),
+                    (312, -1180)
+                ),
+                ("noctua-w-registries=limits/0".to_owned(), (312, 433)),
+            ]
+        );
+        for other in [
+            "--1,2",
+            "-,2",
+            "1,-",
+            "+1,2",
+            "1,-12345678901",
+            "1,2-",
+            "1,- 2",
+        ] {
+            let line = format!(
+                "seen 800 600 1 1 1 1 - footer - - en/light w:help:- page:w:back@{other} -"
+            );
+            assert_eq!(said(&line), None, "{line}");
+        }
+        assert_eq!(
+            super::signed("-2147483648"),
+            None,
+            "past what a middle holds"
+        );
+        assert_eq!(super::signed("-2147483647"), Some(-2_147_483_647));
+        assert_eq!(super::signed("-0"), Some(0));
+    }
+
+    /// A witness reads every control a list of the catalog's draws.
+    ///
+    /// The help list, the dev list, the settings list and the registries page
+    /// — which lists at most `crate::pages::LISTED_MAX` entries, however many
+    /// the catalog writes — each draws no more controls than the witness
+    /// reads, in either locale, so a catalog that outgrows the bound fails
+    /// here, naming the page, rather than leave a suite waiting for a line
+    /// the window could not print.
+    #[test]
+    fn a_witness_reads_every_control_a_list_of_the_catalogs_draws() {
+        let commands = crate::commands::Commands::from_catalog();
+        for (kind, topic) in [
+            (crate::mirror::Kind::Help, None),
+            (crate::mirror::Kind::Dev, None),
+            (crate::mirror::Kind::Settings, None),
+            (crate::mirror::Kind::Dev, Some(crate::pages::REGISTRIES)),
+        ] {
+            let page = crate::mirror::Page {
+                id: 1,
+                kind,
+                topic: topic.map(str::to_owned),
+                trail: Vec::new(),
+                scroll: 0,
+            };
+            let topic = crate::pages::topic_of(&page, &commands).expect("a list");
+            for locale in nc_catalog::Locale::ALL.iter().copied() {
+                let markup = crate::pages::markup(&crate::pages::view(
+                    (&page, &topic),
+                    crate::mirror::Place::Workspace,
+                    &commands,
+                    (None, None),
+                    ("", None),
+                    locale,
+                ));
+                let controls = markup.matches("role=\"option\"").count()
+                    + markup.matches("data-nd-action=\"page:").count();
+                assert!(
+                    controls > 0 && controls <= super::PAGEABLE_MAX,
+                    "the {kind:?} list on {topic:?} draws {controls} control(s) in {locale:?}, and \
+                     a witness reads at most {}: list fewer at once, or raise the bound",
+                    super::PAGEABLE_MAX
+                );
+            }
         }
     }
 
@@ -4369,18 +5852,24 @@ pub(crate) mod tests {
     fn the_controls_of_a_surface_are_read_in_the_witness_by_their_hook() {
         let nodes = usize::try_from(nc_catalog::KERNEL.ui_tree_nodes).expect("small");
         let pressable = |count: usize| vec!["surface-1#/@1,1"; count].join(";");
-        let seen = said(&format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes)));
+        let seen = said(&format!(
+            "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+            pressable(nodes)
+        ));
         assert!(
             matches!(&seen, Some(Said::Seen(seen)) if seen.pressable.len() == nodes),
             "{seen:?}"
         );
         for other in [
-            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2;".to_owned(),
-            "seen 320 240 1 1 1 1 prompt footer - surface-1#/".to_owned(),
-            format!("seen 1 1 1 1 1 1 - footer - {}", pressable(nodes + 1)),
+            "seen 320 240 1 1 1 1 prompt footer - sidebar.show@1,2 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/children@1,2 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1 en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/@1,2; en/light - -".to_owned(),
+            "seen 320 240 1 1 1 1 prompt footer - surface-1#/ en/light - -".to_owned(),
+            format!(
+                "seen 1 1 1 1 1 1 - footer - {} en/light - -",
+                pressable(nodes + 1)
+            ),
         ] {
             assert_eq!(said(&other), None, "{other:?}");
         }
@@ -4404,6 +5893,9 @@ pub(crate) mod tests {
                 ("surface-3#/children/0".to_owned(), (20, 30)),
                 ("surface-3#/".to_owned(), (5, 6)),
             ],
+            root: "pt-BR/dark".to_owned(),
+            paged: vec!["w:setting:answered".to_owned()],
+            pageable: vec![("noctua-w-field-mode=dark*".to_owned(), (7, 8))],
             seats: vec![
                 "2:hover:info.expand".to_owned(),
                 "2:focus:prompt".to_owned(),
@@ -4421,7 +5913,8 @@ pub(crate) mod tests {
             "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
              shows=footer,drawer asked=9!@440,253 \
-             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 \
+             pressable=surface-3#/children/0@20,30;surface-3#/@5,6 root=pt-BR/dark \
+             paged=w:setting:answered pageable=noctua-w-field-mode=dark*@7,8 \
              seats=2:hover:info.expand,2:focus:prompt"
         );
         let none = Witnessed {
@@ -4433,6 +5926,8 @@ pub(crate) mod tests {
             asked: None,
             marked: false,
             pressable: Vec::new(),
+            paged: Vec::new(),
+            pageable: Vec::new(),
             seats: Vec::new(),
             ..seen
         };
@@ -4448,7 +5943,7 @@ pub(crate) mod tests {
             "witnessed shown=0 decorated=1 attached=0 here=1 at=- drawn=ffffffffffffffff \
              page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
-             seats=-"
+             root=pt-BR/dark paged=- pageable=- seats=-"
         );
         assert_eq!(super::rounded(59.6), 60);
         assert_eq!(super::rounded(-4.4), -4);
@@ -5070,7 +6565,7 @@ pub(crate) mod tests {
         );
         assert_eq!(super::picked(None, "", "page.help", &commands), None);
         assert_eq!(
-            super::sent_asks(Some(&parameters), "kind=help", &commands, en),
+            super::sent_asks((Some(&parameters), "kind=help"), None, &commands, en),
             Some(Ask::Dispatch {
                 command: "page.open".to_owned(),
                 arguments: Value::object([("kind", Value::text("help"))]),
@@ -5079,7 +6574,7 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(
-            super::sent_asks(Some(&Asking::Commands), ";x", &commands, en),
+            super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, en),
             None
         );
         assert_eq!(super::escaped(true), "prompt.clear");
@@ -5112,7 +6607,7 @@ pub(crate) mod tests {
             ),
         ] {
             assert_eq!(
-                super::sent_asks(None, "what is this", &commands, locale),
+                super::sent_asks((None, "what is this"), None, &commands, locale),
                 Some(Ask::Dispatch {
                     command: "info.say".to_owned(),
                     arguments: Value::object([("text", Value::text(sentence))]),
@@ -5120,10 +6615,35 @@ pub(crate) mod tests {
                     locale,
                 })
             );
-            assert_eq!(super::sent_asks(None, "", &commands, locale), None);
-            assert_eq!(super::sent_asks(None, " \n", &commands, locale), None);
+            assert_eq!(super::sent_asks((None, ""), None, &commands, locale), None);
+            let opened = (
+                "page.into".to_owned(),
+                Value::object([
+                    ("page", Value::Integer(4)),
+                    ("topic", Value::text("limits/3")),
+                ]),
+            );
             assert_eq!(
-                super::sent_asks(Some(&Asking::Commands), ";x", &commands, locale),
+                super::sent_asks((None, "pump"), Some(opened.clone()), &commands, locale),
+                Some(Ask::Dispatch {
+                    command: opened.0.clone(),
+                    arguments: opened.1.clone(),
+                    clear: false,
+                    locale,
+                }),
+                "a send on a page the prompt filters opens what it draws whole"
+            );
+            assert_eq!(
+                super::sent_asks((None, "/pump"), Some(opened.clone()), &commands, locale),
+                super::sent_asks((None, "/pump"), None, &commands, locale),
+                "a text of `/`'s filters nothing, and is handled by nothing"
+            );
+            assert_eq!(
+                super::sent_asks((None, " \n"), None, &commands, locale),
+                None
+            );
+            assert_eq!(
+                super::sent_asks((Some(&Asking::Commands), ";x"), None, &commands, locale),
                 None
             );
         }
