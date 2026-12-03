@@ -6651,14 +6651,19 @@ mod the_unsafe_rule {
     /// The roots of the standard library's paths.
     const STANDARD_ROOTS: [&str; 3] = ["alloc", "core", "std"];
 
-    /// The keywords a parenthesis may follow, none of them a call: what
-    /// follows one is a parenthesis of its own, a pattern, or a tuple's or
-    /// a pointer's type.
+    /// The keywords a parenthesis may follow, none of them a call but the
+    /// one written after a `.`, `await`: what follows one is a parenthesis
+    /// of its own, a pattern, or a tuple's or a pointer's type.
     ///
     /// Every keyword Rust reserves but the four a path may start with
     /// (`crate`, `self`, `Self` and `super`): with a space between a path
     /// and its parentheses read as none, `let (a, b)` and `&mut (p)` would
     /// be calls.
+    ///
+    /// **And `await` after a `.` is no name but the end of an expression**,
+    /// whose answer a parenthesis after it calls, as rustc reads
+    /// `reader.await(p)`: read as a keyword alone, that passed as no call,
+    /// so [`called_by_an_expression`] reads it as a callee no list holds.
     const KEYWORDS: [&str; 48] = [
         "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do",
         "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl", "in",
@@ -6884,6 +6889,13 @@ mod the_unsafe_rule {
     /// head, its brackets whole, to a bracket opening around it or a `=>`;
     /// `open` where no such keyword stands there first.
     ///
+    /// **And `open` where the block is written straight after that keyword,
+    /// or after a `for`'s `in`**: no head ends there, but one starts, the
+    /// block its first operand and a value. Read back to the keyword, as the
+    /// reader of d301dd4 read it, `if { core::ptr::read::<bool> }(p) {}`,
+    /// whose block rustc calls, was an `if` that starts a statement, and its
+    /// parenthesis no call; and so were a `match`, a `while` and a `for`.
+    ///
     /// Nothing where a block or a return type's `->` stands in between: a
     /// block may end a head, as in `if { c } { f }`, or a statement before
     /// it, and a closure's body follows its return type, as the parenthesis
@@ -6902,6 +6914,11 @@ mod the_unsafe_rule {
                 '>' if arrow('=') => return Some(open),
                 '>' if arrow('-') => return None,
                 _ => match word_before(chars, before + 1) {
+                    Some((_, word))
+                        if at == open && (word == "in" || HEADED.contains(&word.as_str())) =>
+                    {
+                        return Some(open);
+                    }
                     Some((begins, word)) if HEADED.contains(&word.as_str()) => {
                         return Some(labelled(chars, begins));
                     }
@@ -6967,11 +6984,16 @@ mod the_unsafe_rule {
     /// **Every `(` is a call but after what opens an expression or a name**:
     /// after an operator, a bracket that opens or a separator ([`OPENS`]) it
     /// is none, and after a name [`calls_in`] reads the path, the method, the
-    /// macro or the keyword. Read after a closing bracket alone, a tuple's
-    /// field, `holder.0(p)`, and what a `?` answered, `held?(p)`, were read
-    /// as no call. **And a block is a call where it stands as a value**, and
-    /// none where it starts a statement or a `match` arm's body
-    /// ([`starts_a_statement`]), each read back to where its expression
+    /// macro or the keyword, **but after a `.await`**, which ends an
+    /// expression and whose answer is called, as rustc reads it: the reader
+    /// of d301dd4 passed over the keyword and read `reader.await(p)` as no
+    /// call. Read after a closing bracket alone, a tuple's field, as in the
+    /// call `holder.0(p)`, and what a `?` answered, as in `held?(p)`, were
+    /// read as no call. **And a block is a call where it stands as a
+    /// value**, one written right after an `if`, a `match`, a `while` or
+    /// a `for`'s `in` among them, the first operand of its head
+    /// ([`headed`]), and none where it starts a statement or a `match` arm's
+    /// body ([`starts_a_statement`]), each read back to where its expression
     /// starts ([`block_like_start`]), a space before the parenthesis or
     /// none: read by that space, `let r = { core::ptr::read::<u8> } (p)`
     /// and an `if` and its `else` written so were read as no call.
@@ -7002,7 +7024,18 @@ mod the_unsafe_rule {
             }
             c if OPENS.contains(&c) => return None,
             _ => {
-                let named = word_before(chars, before + 1).is_some_and(|(begins, _)| {
+                let word = word_before(chars, before + 1);
+                let awaited = word
+                    .as_ref()
+                    .filter(|(_, word)| word == "await")
+                    .and_then(|(begins, _)| written_before(chars, *begins))
+                    .filter(|dot| chars[*dot] == '.');
+                if let Some(dot) = awaited {
+                    let from = written_before(chars, dot)
+                        .map_or(dot, |end| expression_from(chars, end + 1));
+                    return Some((as_written(&chars[from..=before]), true));
+                }
+                let named = word.is_some_and(|(begins, _)| {
                     chars[begins].is_alphabetic() || chars[begins] == '_'
                 });
                 if named {
@@ -7519,7 +7552,10 @@ mod the_unsafe_rule {
     /// standing as a value each passed the reader of 4f6d1a3, which now
     /// reads a parenthesis as a call after all but what opens an expression
     /// or a name, and a block by where its expression starts
-    /// ([`called_by_an_expression`]).
+    /// ([`called_by_an_expression`]); and a block written first in a head,
+    /// and what a `.await` answered, each passed the reader of d301dd4, which
+    /// read the one back to its keyword and the other as no name's call but
+    /// a keyword's, and now reads both as callees no list holds.
     #[test]
     fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
@@ -7870,6 +7906,11 @@ mod the_unsafe_rule {
     /// bracket alone ended a callee; and a block, an `if` and its `else`, and
     /// a `match`, each standing as a value a space before its parentheses,
     /// read as a statement's end.
+    ///
+    /// **And each in `let both` passed the reader of d301dd4**: a block
+    /// written first in an `if`'s head, read back to its keyword at a
+    /// statement's start, and what a `.await` answered, its keyword passed
+    /// over, each read as no call.
     #[test]
     fn a_call_no_list_holds_is_read_as_one_however_it_is_written() {
         let text = [
@@ -7924,6 +7965,7 @@ mod the_unsafe_rule {
             "    let again = match null { _ => core::ptr::read_unaligned::<u8> } (pointer);\n",
             "    (read, again)\n",
             "};\n",
+            "let both = async { unsafe { if { core::ptr::read::<bool> }(p) {} reader.await(p) } };\n",
         ]
         .concat();
         let writes = what_the_macos_half_writes_unsafe_for(&text);
@@ -7955,6 +7997,8 @@ mod the_unsafe_rule {
                 "{ core::ptr::read::<u8> }",
                 "if null { core::ptr::read_volatile::<u8> } else { core::ptr::read::<u8> }",
                 "match null { _ => core::ptr::read_unaligned::<u8> }",
+                "{ core::ptr::read::<bool> }",
+                "reader.await",
             ]
         );
         assert_eq!(
@@ -7984,6 +8028,14 @@ mod the_unsafe_rule {
     /// and a block a space before its parenthesis ended a statement wherever
     /// it stood; after an operator, a bracket that opens or a separator,
     /// none is.
+    ///
+    /// **So is a block written first in a head**, right after an `if`, an
+    /// `else if`, a `match` or a `while`, or after a `for`'s `in`, which the
+    /// reader of d301dd4 read back to its keyword, at a statement's start;
+    /// **and what a `.await` answered**, whose keyword it passed over, but
+    /// not a bare `await`, which a macro's tokens alone may hold. Each was
+    /// read as no call, and each, built by rustc 1.100.1, calls the value
+    /// written before its parenthesis.
     #[test]
     fn a_parenthesis_is_a_call_by_what_is_written_before_it() {
         assert_eq!(
@@ -8030,6 +8082,28 @@ mod the_unsafe_rule {
             ),
             [
                 "b", "{ c }", "{ f }", "h", "{ i }", "{ l }", "{ q }", "{ [7] }", "t", "{ w }"
+            ]
+        );
+        assert_eq!(
+            calls_in(
+                "if { a }(b) {} if c {} else if { d } (e) {} while { f }(g) && h {} \
+                 match { i }(j) { _ => {} } for k in { l }(m) {} if { n } { o } else { p } \
+                 q.await(r); s.await (t); u(v).await(w); x\n    .await(y); z.await?(a); \
+                 b!(await (c));"
+            ),
+            [
+                "{ a }",
+                "{ d }",
+                "{ f }",
+                "{ i }",
+                "{ l }",
+                "q.await",
+                "s.await",
+                "u",
+                "u(v).await",
+                "x .await",
+                "z.await?",
+                "b!",
             ]
         );
         assert_eq!(
