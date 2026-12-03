@@ -2497,7 +2497,12 @@ mod tests {
         // describe a moved tree, and what a gate reading only backticks cannot see.
         let found = fenced("├── catalog/                        HAND-WRITTEN — the registries");
         assert!(found.contains("catalog/"), "{found:?}");
-        let found = fenced("├── rust-toolchain.toml             the toolchain, pinned here");
+        // The map's column, a run written as a literal of its own.
+        let found = fenced(concat!(
+            "├── rust-toolchain.toml",
+            "             ",
+            "the toolchain, pinned here"
+        ));
         assert!(found.contains("rust-toolchain.toml"), "{found:?}");
     }
 

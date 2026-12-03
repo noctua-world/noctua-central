@@ -11609,7 +11609,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             !raised.contains(&"Planted".to_owned()),
-            "an import that names a variant was read as producing it ({raised:?}), so              every `use nc_catalog::ErrorCode::X;` in the tree declares itself the              producer of `X` and the two halves of this scan judge different text"
+            "an import that names a variant was read as producing it ({raised:?}), so \
+             every `use nc_catalog::ErrorCode::X;` in the tree declares itself the \
+             producer of `X` and the two halves of this scan judge different text"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11621,7 +11623,8 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed by a qualified path in a function body was read as              produced by nothing ({raised:?}), so the repair above has emptied the finder"
+            "a code constructed by a qualified path in a function body was read as \
+             produced by nothing ({raised:?}), so the repair above has emptied the finder"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11632,7 +11635,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed bare under an import was read as produced by nothing              ({raised:?}): the import is the only thing that spells the type, and              dropping the `use` lines must not drop the variant with them"
+            "a code constructed bare under an import was read as produced by nothing \
+             ({raised:?}): the import is the only thing that spells the type, and \
+             dropping the `use` lines must not drop the variant with them"
         );
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -15628,10 +15633,11 @@ mod tests {
             super::blanked("let a = 1; // {\nlet b = 2;"),
             "let a = 1;     \nlet b = 2;"
         );
-        // A block comment, which nests.
+        // A block comment, which nests — each of its characters, and the
+        // spaces around it, a space: a run written as a literal of its own.
         assert_eq!(
             super::blanked("a /* { /* } */ { */ b"),
-            "a                   b"
+            concat!("a", "                   ", "b")
         );
         // A string, a raw string with hashes, and a char literal.
         assert_eq!(super::blanked("let a = \"{\";"), "let a = \" \";");

@@ -37913,22 +37913,25 @@ mod the_meta_gate {
     /// this repository's commands are written in, answers `false`.
     #[test]
     fn the_help_reader_reads_both_layouts() {
-        let clap = "\
-Options:
-      --no-run                   Compile, but don't run tests
-      --message-format <FMT>     Error format [possible values: human, short, json,
-                                 json-diagnostic-short]
-  -q, --quiet                    Display one character per test instead of one line
-  -v, --verbose...               Use verbose output (-vv very verbose/build.rs output)
-      --color <WHEN>             Coloring [possible values: auto, always, never]
-      --config <KEY=VALUE|PATH>  Override a configuration value
-  -Z <FLAG>                      Unstable (nightly-only) flags to Cargo
-  -p, --package [<SPEC>]  Package to run tests for
-      --workspace         Test all packages in the workspace
-  -F, --features <FEATURES>  Space or comma separated list of features to activate
-  -j, --jobs <N>                Number of parallel jobs, defaults to # of CPUs.
-  -m, --manifest-path <PATH>  Path to Cargo.toml
-";
+        // Verbatim, a line to a literal ending in an escape: the runs of spaces
+        // are the layouts' own columns, and `no_diagnostic_carries_a_run_of_spaces`
+        // reads this module as well.
+        let clap = concat!(
+            "Options:\n",
+            "      --no-run                   Compile, but don't run tests\n",
+            "      --message-format <FMT>     Error format [possible values: human, short, json,\n",
+            "                                 json-diagnostic-short]\n",
+            "  -q, --quiet                    Display one character per test instead of one line\n",
+            "  -v, --verbose...               Use verbose output (-vv very verbose/build.rs output)\n",
+            "      --color <WHEN>             Coloring [possible values: auto, always, never]\n",
+            "      --config <KEY=VALUE|PATH>  Override a configuration value\n",
+            "  -Z <FLAG>                      Unstable (nightly-only) flags to Cargo\n",
+            "  -p, --package [<SPEC>]  Package to run tests for\n",
+            "      --workspace         Test all packages in the workspace\n",
+            "  -F, --features <FEATURES>  Space or comma separated list of features to activate\n",
+            "  -j, --jobs <N>                Number of parallel jobs, defaults to # of CPUs.\n",
+            "  -m, --manifest-path <PATH>  Path to Cargo.toml\n",
+        );
         let mut read: Vec<String> = options_that_take_a_value(clap).into_iter().collect();
         read.sort();
         assert_eq!(
@@ -37949,26 +37952,26 @@ Options:
             ],
             "cargo's layout is not read as cargo writes it"
         );
-        let getopts = "\
-Options:
-        --include-ignored 
-                        Run ignored and not ignored tests
-        --list          List all tests and benchmarks
-    -h, --help          Display this message
-        --logfile PATH  Write logs to the specified file (deprecated)
-        --no-capture    don't capture stdout/stderr of each task, allow
-                        printing directly
-        --test-threads n_threads
-                        Number of threads used for running tests in parallel
-        --skip FILTER   Skip tests whose names contain FILTER (this flag can
-                        be used multiple times)
-    -q, --quiet         Display one character per test instead of one line.
-        --color auto|always|never
-                        Configure coloring of output:
-        --format pretty|terse|json|junit
-                        Configure formatting of output:
-    -Z unstable-options Enable nightly-only flags:
-";
+        let getopts = concat!(
+            "Options:\n",
+            "        --include-ignored \n",
+            "                        Run ignored and not ignored tests\n",
+            "        --list          List all tests and benchmarks\n",
+            "    -h, --help          Display this message\n",
+            "        --logfile PATH  Write logs to the specified file (deprecated)\n",
+            "        --no-capture    don't capture stdout/stderr of each task, allow\n",
+            "                        printing directly\n",
+            "        --test-threads n_threads\n",
+            "                        Number of threads used for running tests in parallel\n",
+            "        --skip FILTER   Skip tests whose names contain FILTER (this flag can\n",
+            "                        be used multiple times)\n",
+            "    -q, --quiet         Display one character per test instead of one line.\n",
+            "        --color auto|always|never\n",
+            "                        Configure coloring of output:\n",
+            "        --format pretty|terse|json|junit\n",
+            "                        Configure formatting of output:\n",
+            "    -Z unstable-options Enable nightly-only flags:\n",
+        );
         let mut read: Vec<String> = options_that_take_a_value(getopts).into_iter().collect();
         read.sort();
         assert_eq!(
@@ -59539,7 +59542,8 @@ impl<T: Shown> Shown for Option<T> {
         let sources = the_block_called(&python, "SOURCES = {");
         assert!(
             sources.len() > 1,
-            "`SOURCES` read as {} entry(ies): the runner exists to reach a judgement that              lives in more than one file, so this scan read the wrong block",
+            "`SOURCES` read as {} entry(ies): the runner exists to reach a judgement that \
+             lives in more than one file, so this scan read the wrong block",
             sources.len()
         );
         // **A multiset, not a set.** The runner's paths collapse to fewer

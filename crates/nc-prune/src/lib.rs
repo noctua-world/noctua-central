@@ -1045,7 +1045,8 @@ mod tests {
         assert_eq!(
             named.code(),
             Some(unbounded),
-            "a refusal was reported under a code its own sentence does not name, so one              fault reaches a log under two identities"
+            "a refusal was reported under a code its own sentence does not name, so one \
+             fault reaches a log under two identities"
         );
 
         // A sentence naming no code at all falls back — and the fallback is the
