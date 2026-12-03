@@ -6457,6 +6457,7 @@ rather than anything decided for the project, and each is a maintainer's to reop
   is said as expired within a minute of the waking, asked nothing. Held by
   `a_grant_that_lapses_draws_its_page_again_and_reads_nothing`,
   `a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next`,
+  `either_clock_reaching_a_lapse_draws_its_page`,
   `the_thread_that_wakes_the_loop_is_told_each_moment_once`,
   `the_loop_is_woken_at_the_moment_it_asked_for` and
   `a_grant_at_or_past_its_time_is_drawn_as_expired`, and in a real window by

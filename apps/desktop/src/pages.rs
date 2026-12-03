@@ -7130,6 +7130,28 @@ pub(crate) mod tests {
             .replace(LIVE, "2999-01-01T00:00:00.000Z")
     }
 
+    /// The reads of the window's two places, answered at once.
+    ///
+    /// Each asked at `now`: the workspace area's page lists a grant
+    /// live until [`FIRST`] and one until [`LAST`], the drawer's one
+    /// until [`LAST`].
+    fn both_places(now: Instant) -> [Kept; 2] {
+        let held = |page: u64, text: &str| {
+            let mut kept = Kept::default();
+            let wanted = Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new()),
+            ));
+            assert!(kept.next(Some(page), wanted, now).is_some());
+            assert!(kept.answered(page, "agents.list", Some(answered(text))));
+            kept
+        };
+        [
+            held(4, &two_live()),
+            held(5, &TWO_AGENTS.replace(LIVE, "2999-12-31T00:00:00.000Z")),
+        ]
+    }
+
     /// The page of the person's agents lists every agent `agents.list`
     /// answered, a table naming each agent's label, its identifier, its
     /// budget and what it is granted, each row ending in the control that
@@ -7342,33 +7364,10 @@ pub(crate) mod tests {
     /// places lapsing at one turn, both asked — one skipped once the other
     /// lapsed would hold a moment already drawn, and wake the loop at once
     /// for it, turn after turn — and nothing woken for once no grant is live.
-    /// **And a machine that slept through a grant's time**, its monotonic
-    /// clock short of the moment and the wall clock past it, draws the page
-    /// at its first turn after it woke, the next moment held from the wall
-    /// clock — on the monotonic clock alone it was drawn as live once the
-    /// machine woke, for up to what was left of its time as it went to sleep.
     #[test]
     fn a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next() {
         let now = Instant::now();
-        let held = |page: u64, text: &str| {
-            let mut kept = Kept::default();
-            let wanted = Some((
-                "agents.list".to_owned(),
-                Value::object(Vec::<(&str, Value)>::new()),
-            ));
-            assert!(kept.next(Some(page), wanted, now).is_some());
-            assert!(kept.answered(page, "agents.list", Some(answered(text))));
-            kept
-        };
-        // The workspace area's page lists a grant live until `FIRST` and one
-        // until `LAST`; the drawer's one until `LAST`.
-        let both = || {
-            [
-                held(4, &two_live()),
-                held(5, &TWO_AGENTS.replace(LIVE, "2999-12-31T00:00:00.000Z")),
-            ]
-        };
-        let mut pages = both();
+        let mut pages = both_places(now);
         let first = pages[0]
             .lapses()
             .expect("the workspace area's grant is live");
@@ -7427,11 +7426,29 @@ pub(crate) mod tests {
             },
             "no grant live, nothing drawn nor woken for"
         );
+    }
+
+    /// Either clock reaching a lapse draws its page.
+    ///
+    /// **The moment a grant lapses is held on both clocks** ([`Kept::lapsed`],
+    /// over the window's two places by `super::lapsed_in`). **A machine that
+    /// slept through a grant's time**, its monotonic clock short of the moment
+    /// and the wall clock past it, draws the page at its first turn after it
+    /// woke, the next moment held from the wall clock — on the monotonic clock
+    /// alone it was drawn as live once the machine woke, for up to what was
+    /// left of its time as it went to sleep. **And a wall clock set back**,
+    /// the monotonic clock at the moment and the wall clock short of it, draws
+    /// the page as it stands and holds the moment anew from the wall clock, so
+    /// the loop is not woken at once for it — on the wall clock alone the
+    /// moment already past stayed held, and woke the loop at once for it, turn
+    /// after turn, until the wall clock reached the grant's time.
+    #[test]
+    fn either_clock_reaching_a_lapse_draws_its_page() {
         // The machine slept through the first grant's time: its wall clock
         // is past it and its monotonic clock, stopped while it slept, short of
         // it. Its first turn draws the page, and holds the next moment from
         // the wall clock.
-        let mut pages = both();
+        let mut pages = both_places(Instant::now());
         let first = pages[0]
             .lapses()
             .expect("the workspace area's grant is live");
@@ -7453,6 +7470,39 @@ pub(crate) mod tests {
         assert!(
             !super::lapsed_in(&mut pages, FIRST, woke).draws,
             "drawn once for it"
+        );
+        // The wall clock was set back an hour: the monotonic clock reaches
+        // the first grant's moment with the wall clock short of it. That turn
+        // draws the page as it stands, and holds the moment anew from the
+        // wall clock, an hour on, so the loop is not woken at once for it.
+        let mut pages = both_places(Instant::now());
+        let first = pages[0]
+            .lapses()
+            .expect("the workspace area's grant is live");
+        let set_back = FIRST - 3_600_000;
+        let lapsed = super::lapsed_in(&mut pages, set_back, first);
+        assert_eq!(
+            lapsed,
+            super::Lapsed {
+                draws: true,
+                due: Some(first + super::LAPSES_LOOKED_EVERY)
+            },
+            "a moment the monotonic clock reached is drawn, the wall clock set back, \
+             and the loop not woken at once for it"
+        );
+        assert_eq!(
+            pages[0].lapses(),
+            Some(first + Duration::from_millis(FIRST - set_back)),
+            "the moment held anew from the wall clock"
+        );
+        let next = first + Duration::from_millis(5);
+        assert_eq!(
+            super::lapsed_in(&mut pages, set_back + 5, next),
+            super::Lapsed {
+                draws: false,
+                due: Some(next + super::LAPSES_LOOKED_EVERY)
+            },
+            "drawn once for it, and the loop not woken at once"
         );
     }
 
