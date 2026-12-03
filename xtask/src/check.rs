@@ -20373,14 +20373,14 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 103, 5),
-        ("desktop/host.rs", 291, 15),
+        ("desktop/host.rs", 296, 15),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
         ("desktop/mirror.rs", 125, 23),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 27, 1),
-        ("desktop/pages.rs", 241, 4),
+        ("desktop/pages.rs", 244, 4),
         ("desktop/seat.rs", 12, 1),
         ("desktop/sheet.rs", 1, 0),
         ("desktop/sidebar.rs", 17, 2),
@@ -20388,7 +20388,7 @@ mod the_frozen_path_rule {
         ("desktop/text.rs", 4, 1),
         ("desktop/the_window_answers_in_time.rs", 68, 8),
         ("desktop/the_window_answers_what_waits.rs", 46, 3),
-        ("desktop/the_window_draws_its_pages.rs", 68, 3),
+        ("desktop/the_window_draws_its_pages.rs", 75, 3),
         ("desktop/the_window_follows_its_daemon.rs", 22, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 27982;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28004;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9717;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9744;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3344;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3352;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [591, 67, 110, 114, 135];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [598, 66, 110, 114, 136];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37229;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37289;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1319;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1326;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1319 of 37,229 are accepted by the first-line
-    /// rule alone, and 1017 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1326 of 37,289 are accepted by the first-line
+    /// rule alone, and 1024 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **591 ascending sorts, 67 descending, 110
-    /// swaps, 114 rotations and 135 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **598 ascending sorts, 66 descending, 110
+    /// swaps, 114 rotations and 136 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26733,7 +26733,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3344 of
+    /// this tree offers, **3352 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39355,7 +39355,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4185] = [
+    static OPERATORS: [(&str, &str, &str); 4192] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54590,6 +54590,22 @@ mod the_meta_gate {
         ),
         (
             "desktop_host",
+            "to_tell",
+            "a moment sooner than the one told is told",
+        ),
+        (
+            "desktop_host",
+            "to_tell",
+            "the next moment is told once the one told has come",
+        ),
+        ("desktop_host", "woken_at", "a moment met is met once"),
+        (
+            "desktop_host",
+            "woken_at",
+            "the last moment told stands for one told before it",
+        ),
+        (
+            "desktop_host",
             "asks_its_witness",
             "a window drawn out of sight is said ready only once put away",
         ),
@@ -57442,6 +57458,21 @@ mod the_meta_gate {
             "desktop_pages",
             "agents_of",
             "a grant at its time is drawn as expired",
+        ),
+        (
+            "desktop_pages",
+            "lapsed_in",
+            "every page is asked, none skipped once one lapsed",
+        ),
+        (
+            "desktop_pages",
+            "lapsed_in",
+            "the loop is woken at the earliest lapse",
+        ),
+        (
+            "desktop_pages",
+            "shown_as",
+            "the agents page counts the grants it draws as expired",
         ),
         (
             "desktop_pages",

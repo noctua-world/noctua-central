@@ -1096,6 +1096,37 @@ impl Kept {
     }
 }
 
+/// What the clock alone moved of the reads the window holds for its pages
+/// ([`lapsed_in`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lapsed {
+    /// Whether the window draws its pages again now: a grant one of them
+    /// lists passed its `valid_until` since it was last drawn.
+    pub draws: bool,
+    /// When the event loop is to wake next, at the latest, for a grant one of
+    /// them lists still live: none where none is.
+    pub due: Option<std::time::Instant>,
+}
+
+/// What the clock alone moved of `pages`, the reads each place's page holds,
+/// at `now`, which the wall clock reads as `now_ms` — **the window's step of
+/// its loop for a grant passing its time** (`crate::host`): whether it draws
+/// its pages again, one of them having lapsed ([`Kept::lapsed`]) — every page
+/// asked, none skipped once one lapsed, so each holds its own next moment —
+/// and when the loop is woken next for one ([`Kept::lapses`]), the earliest
+/// among them. Nothing is read for either.
+#[must_use]
+pub fn lapsed_in(pages: &mut [Kept], now_ms: u64, now: std::time::Instant) -> Lapsed {
+    let mut draws = false;
+    for kept in pages.iter_mut() {
+        draws |= kept.lapsed(now_ms, now);
+    }
+    Lapsed {
+        draws,
+        due: pages.iter().filter_map(Kept::lapses).min(),
+    }
+}
+
 /// The earliest moment after `now_ms` that `answer` names a grant live until
 /// — every `valid_until` it holds, at any depth, read as `nc_authz::datetime`
 /// writes one ([`moment_ms`]) — in milliseconds since the Unix epoch; none
@@ -3934,8 +3965,10 @@ fn InFlow(place: Place, locale: Locale, flowing: Flowing) -> Element {
 /// What a page says it shows, on its section, for a test's witness to read:
 /// its kind, and how its read stands or the page it draws — **the page of the
 /// person's steps how many it lists, and the page of their agents how many it
-/// lists or the flow it stands in**, so a step or an agent made elsewhere is
-/// seen reaching the page.
+/// lists and how many grants it draws as expired, or the flow it stands in**,
+/// so a step or an agent made elsewhere is seen reaching the page, and a grant
+/// passing its time seen drawn as expired by the window alone
+/// ([`Kept::lapsed`]).
 fn shown_as(shows: &Shows) -> String {
     let read = |answered: bool, refused: bool| {
         if refused {
@@ -3990,7 +4023,15 @@ fn shown_as(shows: &Shows) -> String {
                     flowing.task()
                 ),
                 None => match listed {
-                    Some(Ok(agents)) => format!("agents:{read}:{}", agents.len()),
+                    Some(Ok(agents)) => format!(
+                        "agents:{read}:{}:{}",
+                        agents.len(),
+                        agents
+                            .iter()
+                            .flat_map(|agent| &agent.granted)
+                            .filter(|granted| granted.expired)
+                            .count()
+                    ),
                     _ => format!("agents:{read}"),
                 },
             }
@@ -7089,7 +7130,7 @@ pub(crate) mod tests {
             let drawn = shown(&list, Some(&answer), locale);
             let written = markup(&drawn);
             assert!(
-                written.contains("data-noctua-page=\"agents:answered:2\""),
+                written.contains("data-noctua-page=\"agents:answered:2:0\""),
                 "{written}"
             );
             for said in [
@@ -7256,6 +7297,83 @@ pub(crate) mod tests {
         );
     }
 
+    /// A lapse draws the window's pages again and wakes its loop at the next.
+    ///
+    /// **The window's step of its loop for a grant passing its time**
+    /// (`super::lapsed_in`), over the reads of its two places: nothing drawn
+    /// before the earliest grant either lists lapses, and the loop woken then;
+    /// drawn at it, each place's next moment held and the loop woken at the
+    /// earlier of the two; drawn once for it; and, both places lapsing at one
+    /// turn, both asked — one skipped once the other lapsed would hold a
+    /// moment already drawn, and wake the loop at once for it, turn after turn
+    /// — and nothing woken for once no grant is live.
+    #[test]
+    fn a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next() {
+        let now = Instant::now();
+        let held = |page: u64, text: &str| {
+            let mut kept = Kept::default();
+            let wanted = Some((
+                "agents.list".to_owned(),
+                Value::object(Vec::<(&str, Value)>::new()),
+            ));
+            assert!(kept.next(Some(page), wanted, now).is_some());
+            assert!(kept.answered(page, "agents.list", Some(answered(text))));
+            kept
+        };
+        // The workspace area's page lists a grant live until `FIRST` and one
+        // until `LAST`; the drawer's one until `LAST`.
+        let mut pages = [
+            held(4, &two_live()),
+            held(5, &TWO_AGENTS.replace(LIVE, "2999-12-31T00:00:00.000Z")),
+        ];
+        let first = pages[0]
+            .lapses()
+            .expect("the workspace area's grant is live");
+        let drawers = pages[1].lapses().expect("the drawer's grant is live");
+        assert!(first < drawers);
+        assert_eq!(
+            super::lapsed_in(&mut pages, crate::host::now_ms(), now),
+            super::Lapsed {
+                draws: false,
+                due: Some(first)
+            },
+            "nothing lapsed yet, and the loop woken at the earliest grant"
+        );
+        let lapsed = super::lapsed_in(&mut pages, FIRST, first);
+        let second = first + Duration::from_millis(LAST - FIRST);
+        assert_eq!(pages[0].lapses(), Some(second));
+        assert_eq!(pages[1].lapses(), Some(drawers));
+        assert_eq!(
+            lapsed,
+            super::Lapsed {
+                draws: true,
+                due: Some(second.min(drawers))
+            },
+            "the first grant lapsed: drawn again, and woken at the next"
+        );
+        assert!(
+            !super::lapsed_in(&mut pages, FIRST, first).draws,
+            "drawn once for it"
+        );
+        assert_eq!(
+            super::lapsed_in(&mut pages, LAST, second.max(drawers)),
+            super::Lapsed {
+                draws: true,
+                due: None
+            },
+            "both places lapsed at one turn, each asked: {:?}",
+            pages.iter().map(Kept::lapses).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            super::lapsed_in(&mut pages, LAST, second.max(drawers) + FOLLOWS_EVERY),
+            super::Lapsed {
+                draws: false,
+                due: None
+            },
+            "no grant live, nothing drawn nor woken for"
+        );
+    }
+
     /// A moment is read as a grant's is written.
     ///
     /// **As `nc_authz::datetime` writes one**, RFC 3339 in UTC to the
@@ -7299,7 +7417,8 @@ pub(crate) mod tests {
     /// **The page of the person's agents draws what `agents.list` answers
     /// against the wall clock**: a grant whose `valid_until` is at or before
     /// now said as expired, in both locales, and one still live by its
-    /// feature alone.
+    /// feature alone — and the page says how many it draws as expired, which
+    /// a test's witness reads (`super::shown_as`).
     #[test]
     fn a_grant_at_or_past_its_time_is_drawn_as_expired() {
         let Answer::Answered(value) = answered(&two_live()) else {
@@ -7336,9 +7455,17 @@ pub(crate) mod tests {
                 locale,
             ));
             assert!(written.contains(expired), "{expired}: {written}");
+            assert!(
+                written.contains("data-noctua-page=\"agents:answered:2:1\""),
+                "{written}"
+            );
             let written = markup(&shown(&list, Some(&answered(TWO_AGENTS)), locale));
             assert!(written.contains(">interface<"), "{written}");
             assert!(!written.contains(expired), "{written}");
+            assert!(
+                written.contains("data-noctua-page=\"agents:answered:2:0\""),
+                "{written}"
+            );
         }
     }
 

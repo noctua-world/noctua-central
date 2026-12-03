@@ -6439,10 +6439,22 @@ rather than anything decided for the project, and each is a maintainer's to reop
   or not, and no unit closes as one expires, so a read asked then answers what is held,
   and one asked for a moment already past was asked again each time it answered, once a
   second for as long as the page was in front. The window draws the page again at that
-  moment instead, the grant then said as expired (`Kept::lapsed`, `agents_of`, the
-  `valid_until` read back by `moment_ms`), and only a moment still ahead comes due
-  (`holds_until`) — held by `a_grant_that_lapses_draws_its_page_again_and_reads_nothing` and
-  `a_grant_at_or_past_its_time_is_drawn_as_expired`. The live log is this machine's own ring, read again from where its last answer
+  moment instead, the grant then said as expired (`pages::lapsed_in`, `Kept::lapsed`,
+  `agents_of`, the `valid_until` read back by `moment_ms`), and only a moment still ahead
+  comes due (`holds_until`) — **woken at it by a thread of its own** (`host::woken_at`, told
+  each moment once by `to_tell`), since on Linux `tao`'s loop meets no moment it asks for by
+  itself: it blocks in GTK's main loop until a source of GTK's own is ready, so a grant on a
+  page left in front of a window asked nothing was not drawn as expired within two minutes
+  of its time, measured; the moments the loop asks for to look at its alert line and to ask
+  a followed read again are met by the same thread. Held by
+  `a_grant_that_lapses_draws_its_page_again_and_reads_nothing`,
+  `a_lapse_draws_the_pages_again_and_wakes_the_loop_at_the_next`,
+  `the_thread_that_wakes_the_loop_is_told_each_moment_once`,
+  `the_loop_is_woken_at_the_moment_it_asked_for` and
+  `a_grant_at_or_past_its_time_is_drawn_as_expired`, and in a real window by
+  `the_window_draws_its_pages.rs`, which waits a grant of a minute out with the page in
+  front and nothing asked of the window — the draw, the moment and the thread's telling each
+  taken out of `turned` fails it there, as each was planted and measured. The live log is this machine's own ring, read again from where its last answer
   ended every `FOLLOWS_EVERY` while its page shows, and from there too once a command the
   window ran makes it stale — never from its start again while it holds lines, which drew
   each line once more — each read journaled; the central log

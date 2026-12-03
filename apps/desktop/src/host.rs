@@ -1112,6 +1112,9 @@ pub enum Arrived {
     /// A run with `--bench` was asked on its standard input to take steps
     /// ([`crate::bench::Asked`]).
     Bench(crate::bench::Asked),
+    /// The moment the loop asked to be woken at has come ([`woken_at`]):
+    /// nothing to take — the turn it starts does what the moment is for.
+    Woken,
 }
 
 /// What `surfaces.read` came to for one surface.
@@ -1636,6 +1639,73 @@ pub fn woken_by(flow: ControlFlow, due: Option<Instant>) -> ControlFlow {
         (ControlFlow::WaitUntil(at), Some(due)) => ControlFlow::WaitUntil(at.min(due)),
         (flow, _) => flow,
     }
+}
+
+/// The moment to tell the thread that wakes the event loop ([`woken_at`]),
+/// after a turn whose loop does `flow`, where the moment told it last is
+/// `told`, at `now`: the moment `flow` waits until, where it is earlier than
+/// the one told or the one told has come; and none otherwise — a later
+/// moment is met at the earlier one told, by the turn that wakes then and
+/// asks again, so a loop that asks for a moment at each turn, as one woken
+/// every [`LOOKS_EVERY`] does, tells the thread no more than once a moment.
+#[must_use]
+pub fn to_tell(flow: ControlFlow, told: Option<Instant>, now: Instant) -> Option<Instant> {
+    match flow {
+        ControlFlow::WaitUntil(at) if told.is_none_or(|told| at < told || told <= now) => Some(at),
+        _ => None,
+    }
+}
+
+/// Wakes the event loop, by `wake`, at the last moment `moments` told it
+/// ([`to_tell`]) — or at once, for one already come — and waits for the next
+/// moment once it woke it, until `wake` answers that the loop has ended or
+/// nothing can tell it a moment any longer.
+///
+/// **On Linux the loop waits for an event, whatever moment it asked to be
+/// woken at**: `tao` 0.34 runs it in GTK's main loop, blocked until a source
+/// of GTK's own is ready, and adds none for `ControlFlow::WaitUntil` — so a
+/// moment that comes while nothing else happens is met only when something
+/// does. Measured: a grant the page of the person's agents listed, in a
+/// window asked nothing, was not drawn as expired within two minutes of its
+/// `valid_until`. An event sent through the loop's proxy wakes it on every
+/// system ([`Arrived::Woken`]).
+pub fn woken_at(moments: &std::sync::mpsc::Receiver<Instant>, wake: &mut dyn FnMut() -> bool) {
+    let mut at: Option<Instant> = None;
+    loop {
+        let told = match at {
+            None => moments.recv().ok(),
+            Some(due) => {
+                match moments.recv_timeout(due.saturating_duration_since(Instant::now())) {
+                    Ok(moment) => Some(moment),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if !wake() {
+                            return;
+                        }
+                        at = None;
+                        continue;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+                }
+            }
+        };
+        match told {
+            Some(moment) => at = Some(moment),
+            None => return,
+        }
+    }
+}
+
+/// Starts the thread that wakes the event loop at the moments its turns ask
+/// for ([`woken_at`]), and answers where each is told.
+fn waking(proxy: EventLoopProxy<Arrived>) -> std::io::Result<std::sync::mpsc::Sender<Instant>> {
+    let (told, moments) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("noctua-waking".to_owned())
+        .spawn(move || {
+            // A loop that has ended has no use for a moment.
+            woken_at(&moments, &mut || proxy.send_event(Arrived::Woken).is_ok());
+        })
+        .map(|_| told)
 }
 
 /// The window of `opened` shown or hidden as `showing` says, and focused
@@ -3971,6 +4041,9 @@ struct Running<'said> {
     /// What a press of the Leader, and a registration lost, reach the loop
     /// through.
     proxy: EventLoopProxy<Arrived>,
+    /// Where the thread that wakes the loop at the moment it asks for is told
+    /// each moment ([`woken_at`]), and the moment told it last ([`to_tell`]).
+    waking: (std::sync::mpsc::Sender<Instant>, Option<Instant>),
     /// The Leader this window asked the system for, held on this thread, the
     /// event loop's, until the loop has ended or a setting changed it.
     held: Option<nc_platform::leader::Held>,
@@ -4734,40 +4807,39 @@ impl Running<'_> {
     /// `event` taken, the alert line looked at, the pages read where the
     /// window follows its daemon, and the window drawn again, reading
     /// nothing, where a grant a page lists has passed its `valid_until`
-    /// (`crate::pages::Kept::lapsed`); the loop then does as its standing
+    /// (`crate::pages::lapsed_in`); the loop then does as its standing
     /// says, woken at the latest when a window drawn out of sight is to be
     /// put away ([`Running::out_of_sight_until`]) or a grant a page lists
-    /// lapses.
+    /// lapses — by the thread that wakes it, told that moment
+    /// ([`woken_at`]), since on Linux nothing else would.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
         self.look(opened);
         if self.follows() {
             self.read_pages();
         }
-        let (wall, now) = (now_ms(), Instant::now());
-        // Every page asked, none skipped once one lapsed.
-        let mut drawn_anew = false;
-        for kept in &mut self.pages {
-            drawn_anew |= kept.lapsed(wall, now);
-        }
-        if drawn_anew {
+        let lapsed = crate::pages::lapsed_in(&mut self.pages, now_ms(), Instant::now());
+        if lapsed.draws {
             self.redraw(opened);
             self.witness(opened);
         }
-        let next_lapse = self
-            .pages
-            .iter()
-            .filter_map(crate::pages::Kept::lapses)
-            .min();
         let due = self
             .out_of_sight_until(opened)
             .into_iter()
-            .chain(next_lapse)
+            .chain(lapsed.due)
             .min();
-        woken_by(
+        let flow = woken_by(
             flow_of(self.standing, self.absence.is_some(), self.follows()),
             due,
-        )
+        );
+        let (waking, told) = &mut self.waking;
+        // A thread gone wakes nothing, and the loop waits as `tao` has it.
+        if let Some(at) = to_tell(flow, *told, Instant::now())
+            && waking.send(at).is_ok()
+        {
+            *told = Some(at);
+        }
+        flow
     }
 
     /// `line`, said where a test's install is told what the window shows.
@@ -5532,6 +5604,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     let asks =
         asking(found.clone(), event_loop.create_proxy(), secrets).map_err(Unopened::Thread)?;
     let pictures = picturing(found.clone(), event_loop.create_proxy()).map_err(Unopened::Thread)?;
+    let waking = waking(event_loop.create_proxy()).map_err(Unopened::Thread)?;
     if benched {
         drop(handed);
         reading_the_benchmark(event_loop.create_proxy()).map_err(Unopened::Thread)?;
@@ -5562,6 +5635,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         placed: None,
         unheard,
         proxy: event_loop.create_proxy(),
+        waking: (waking, None),
         held,
         keys_read: 0,
         labelled_for: Vec::new(),
@@ -6549,6 +6623,89 @@ pub(crate) mod tests {
             woken_by(ControlFlow::WaitUntil(later), None),
             ControlFlow::WaitUntil(later)
         );
+    }
+
+    /// The thread that wakes the loop is told each moment the loop waits
+    /// until once: a first one, and one sooner than the one told, at once;
+    /// one no sooner, while the one told has not come, never — the turn
+    /// woken then asks again — and the next once the one told has come;
+    /// and nothing for a loop that waits for an event or ends.
+    #[test]
+    fn the_thread_that_wakes_the_loop_is_told_each_moment_once() {
+        use tao::event_loop::ControlFlow;
+        let now = std::time::Instant::now();
+        let (past, sooner, later) = (
+            now.checked_sub(core::time::Duration::from_millis(5))
+                .expect("a moment before now"),
+            now + core::time::Duration::from_millis(10),
+            now + core::time::Duration::from_millis(20),
+        );
+        let told = |flow, told| super::to_tell(flow, told, now);
+        assert_eq!(told(ControlFlow::WaitUntil(sooner), None), Some(sooner));
+        assert_eq!(told(ControlFlow::WaitUntil(sooner), Some(sooner)), None);
+        assert_eq!(told(ControlFlow::WaitUntil(later), Some(sooner)), None);
+        assert_eq!(
+            told(ControlFlow::WaitUntil(sooner), Some(later)),
+            Some(sooner)
+        );
+        assert_eq!(told(ControlFlow::WaitUntil(later), Some(past)), Some(later));
+        assert_eq!(told(ControlFlow::WaitUntil(later), Some(now)), Some(later));
+        assert_eq!(told(ControlFlow::Wait, None), None);
+        assert_eq!(told(ControlFlow::Wait, Some(past)), None);
+        assert_eq!(told(ControlFlow::Exit, None), None);
+    }
+
+    /// The loop is woken at the moment it asked for, by an event of its own.
+    ///
+    /// **`tao`'s loop on Linux meets no moment of its own** (`super::woken_at`):
+    /// a moment told is met by the thread, never before it comes, once; the
+    /// last told stands for one told before it and not yet come; one already
+    /// come is met at once; and the thread ends once the loop has, or once
+    /// nothing can tell it a moment.
+    #[test]
+    fn the_loop_is_woken_at_the_moment_it_asked_for() {
+        let (tell, moments) = std::sync::mpsc::channel();
+        let (woke, woken) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            super::woken_at(&moments, &mut || {
+                woke.send(std::time::Instant::now()).is_ok()
+            });
+        });
+        let patience = core::time::Duration::from_secs(10);
+        let quiet = core::time::Duration::from_millis(150);
+        let at = std::time::Instant::now() + core::time::Duration::from_millis(40);
+        tell.send(at).expect("the thread runs");
+        let met = woken
+            .recv_timeout(patience)
+            .expect("woken at the moment told");
+        assert!(met >= at, "woken {:?} before the moment", at - met);
+        assert!(
+            woken.recv_timeout(quiet).is_err(),
+            "woken twice for one moment"
+        );
+        let later = std::time::Instant::now() + core::time::Duration::from_secs(3_600);
+        let sooner = std::time::Instant::now() + core::time::Duration::from_millis(40);
+        tell.send(later).expect("the thread runs");
+        tell.send(sooner).expect("the thread runs");
+        let met = woken
+            .recv_timeout(patience)
+            .expect("woken at the last moment told");
+        assert!(met >= sooner);
+        assert!(woken.recv_timeout(quiet).is_err(), "woken twice");
+        let come = std::time::Instant::now();
+        tell.send(come).expect("the thread runs");
+        woken
+            .recv_timeout(patience)
+            .expect("woken at once for a moment come");
+        drop(tell);
+        thread
+            .join()
+            .expect("the thread ends once nothing tells it");
+        let (tell, moments) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || super::woken_at(&moments, &mut || false));
+        tell.send(std::time::Instant::now())
+            .expect("the thread runs");
+        thread.join().expect("the thread ends once the loop has");
     }
 
     /// What lets a command the window runs go on alone is the read that draws

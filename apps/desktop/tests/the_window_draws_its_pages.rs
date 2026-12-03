@@ -17,7 +17,9 @@
 //! keys type into the prompt, Enter opening the row the prompt walks; a step
 //! and an agent made outside the window reaching the page of her steps and
 //! the page of her agents; an agent made by keys alone, the keyboard on
-//! each task's heading as the flow moves; and a
+//! each task's heading as the flow moves; a grant passing its time drawn as
+//! expired by the window alone, asked nothing — which waits out the minute a
+//! grant is made for at the least; and a
 //! page scrolled by the keyboard said to the state, a window started again
 //! scrolling it where it was (`NOCTUA.md §12.1`, §12.7, §12.8, §12.9,
 //! §12.15, §12.16; acceptance criteria 2, 10 and 11).
@@ -183,6 +185,16 @@ const READ_EVERY: Duration = Duration::from_millis(50);
 /// a few hundred milliseconds.
 const STANDS: Duration = Duration::from_millis(1_500);
 
+/// How long before a grant's `valid_until` the suite stops driving the window
+/// to wait for it, in milliseconds: room for the window to settle first, a
+/// few hundred milliseconds measured, on a machine under load.
+const LEAD_MS: u64 = 10_000;
+
+/// How long after a grant's `valid_until` the window has to draw it as
+/// expired, in milliseconds: well past the dozen it took, measured under
+/// `Xvfb`, on a machine under load.
+const LATE_MS: u64 = 5_000;
+
 /// The desktop's binary running for the install, what it prints read line
 /// by line on a thread of its own; killed and waited for however the suite
 /// leaves.
@@ -258,7 +270,14 @@ impl Desktop {
     /// holds of, within [`PATIENCE`]; the suite fails naming `what`, with
     /// everything it printed, otherwise.
     fn until(&mut self, what: &str, wanted: impl Fn(&str) -> bool) -> String {
-        let deadline = Instant::now() + PATIENCE;
+        self.within(PATIENCE, what, wanted)
+    }
+
+    /// The first line it prints from now on of what it shows that `wanted`
+    /// holds of, within `patience`; the suite fails naming `what`, with
+    /// everything it printed, otherwise.
+    fn within(&mut self, patience: Duration, what: &str, wanted: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + patience;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.lines.recv_timeout(left) {
@@ -271,7 +290,7 @@ impl Desktop {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
                     panic!(
-                        "the window never showed {what} within {PATIENCE:?}; it printed:\n{}",
+                        "the window never showed {what} within {patience:?}; it printed:\n{}",
                         self.heard.join("\n")
                     )
                 }
@@ -290,14 +309,33 @@ fn word<'a>(line: &'a str, name: &str) -> &'a str {
 
 /// How many rows the workspace area's page lists, where the witnessed line
 /// `line` says it draws a page that shows `what` and lists that many, as
-/// `w:<what>:<count>` — the page of her steps and the page of her agents.
+/// `w:<what>:<count>` — the page of her steps and the page of her agents,
+/// which says after it how many grants it draws as expired ([`expired`]).
 fn counted(line: &str, what: &str) -> Option<usize> {
+    listed_as(line, what)?.first().copied()
+}
+
+/// How many grants the page of her agents drawn in the workspace area draws
+/// as expired, where the witnessed line `line` says it draws one listing her
+/// agents, as `w:agents:answered:<agents>:<expired>`.
+fn expired(line: &str) -> Option<usize> {
+    match listed_as(line, "agents:answered")?.as_slice() {
+        [_, expired] => Some(*expired),
+        _ => None,
+    }
+}
+
+/// The numbers the witnessed line `line` says the workspace area's page that
+/// shows `what` counts, in their order; nothing where it draws none, or says
+/// anything but numbers after it.
+fn listed_as(line: &str, what: &str) -> Option<Vec<usize>> {
     word(line, "paged").split(',').find_map(|one| {
         one.strip_prefix("w:")?
             .strip_prefix(what)?
             .strip_prefix(':')?
-            .parse()
-            .ok()
+            .split(':')
+            .map(|number| number.parse().ok())
+            .collect()
     })
 }
 
@@ -462,7 +500,8 @@ fn chosen(line: &str, found: &str) -> bool {
         .any(|one| one.starts_with(&format!("{found}*@")))
 }
 
-/// Waits for the window to stop moving what its pages draw.
+/// Waits for the window to stop moving what its pages draw, and answers the
+/// last line it printed of what it shows.
 ///
 /// A drawer asked to slide open moves them over frames, so a message is said
 /// again and again, the window drawing again and saying where its pages'
@@ -471,7 +510,7 @@ fn chosen(line: &str, found: &str) -> bool {
 fn settled(
     window: &mut Desktop,
     ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
-) {
+) -> String {
     let deadline = Instant::now() + PATIENCE;
     let mut earlier = None;
     let mut said = 0_u32;
@@ -488,7 +527,7 @@ fn settled(
             word(&line, "pageable").to_owned(),
         );
         if earlier.as_ref() == Some(&now) {
-            return;
+            return line;
         }
         assert!(
             Instant::now() < deadline,
@@ -612,6 +651,40 @@ fn agents_in(read: &Value) -> Vec<(String, String, i64, usize)> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// When the grant on `feature` that `agents.list` answered, `read`, says the
+/// agent `agent` holds is live until, in milliseconds since the Unix epoch,
+/// read as the window reads it (`nc_desktop::pages::moment_ms`).
+fn until_of(read: &Value, agent: &str, feature: &str) -> Option<u64> {
+    let Some(Value::Array(ref agents)) = field_of(read, "agents") else {
+        return None;
+    };
+    let held = agents
+        .iter()
+        .find(|one| field_of(one, "agent") == Some(Value::text(agent)))?;
+    let Some(Value::Array(ref grants)) = field_of(held, "grants") else {
+        return None;
+    };
+    grants.iter().find_map(|grant| {
+        if field_of(grant, "feature") != Some(Value::text(feature)) {
+            return None;
+        }
+        match field_of(grant, "valid_until") {
+            Some(Value::Text(ref until)) => nc_desktop::pages::moment_ms(until),
+            _ => None,
+        }
+    })
+}
+
+/// The time now on the wall clock, in milliseconds since the Unix epoch, as
+/// the window reads it against a grant's `valid_until`.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .expect("a clock past the epoch")
 }
 
 /// What the info line says, as `shell.read` answers it in `read`.
@@ -1783,7 +1856,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         ("settings", Some("chords"), "setting:answered"),
         ("dev", Some("limits"), "read:answered"),
         ("dev", Some("journal"), "read:refused"),
-        ("settings", Some("agents"), "agents:answered:0"),
+        ("settings", Some("agents"), "agents:answered:0:0"),
     ] {
         let mut opening = vec![
             ("kind", Value::text(kind)),
@@ -2200,6 +2273,40 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         std::thread::sleep(READ_EVERY);
     };
     assert_eq!((made.1.as_str(), made.2), ("an", 5), "{made:?}");
+    // **And an agent granted the interface for a minute**, the least a grant
+    // is made for, listed after hers: the steps below take most of that
+    // minute, and the window then waits out the rest of it (below).
+    let lapsing = nc_daemon::testing::the_agent_made(
+        &ask(
+            "agents.create",
+            Value::object([
+                ("label", Value::text("lapsing")),
+                ("budget", Value::Integer(1)),
+            ]),
+        )
+        .expect("an agent made to hold a grant that lapses"),
+    )
+    .to_crockford();
+    let granted_for_a_minute =
+        |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>, feature: &str| {
+            ask(
+                "agents.grant",
+                Value::object([
+                    ("agent", Value::text(lapsing.as_str())),
+                    ("feature", Value::text(feature)),
+                    ("minutes", Value::Integer(1)),
+                    ("reason", Value::text("lapses")),
+                ]),
+            )
+            .expect("a grant for a minute");
+            until_of(
+                &ask("agents.list", none()).expect("her agents read"),
+                &lapsing,
+                feature,
+            )
+            .expect("the grant made, live until a minute on")
+        };
+    let mut lapses_at = granted_for_a_minute(&mut ask, "interface");
     let listed = window.until("the page of her agents listing it", |line| {
         counted(line, "agents:answered").is_some()
             && control_at(line, &format!("page:w:grant:{}", made.0)).is_some()
@@ -2358,4 +2465,29 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     window.until("the agent made by the keyboard alone, listed", |line| {
         counted(line, "agents:answered") == Some(made_so_far + 2)
     });
+
+    // **A grant passing its time is drawn as expired by the window alone**
+    // (`nc_desktop::pages::lapsed_in`): `agents.list` answers a grant until
+    // it is ended, its time up or not, and no unit of work closes as one
+    // passes it, so nothing the daemon says moves the page then — the
+    // window, asked nothing, is woken at the grant's `valid_until` by a
+    // thread of its own (`nc_desktop::host::woken_at`), since on Linux its
+    // loop meets no moment by itself, and draws the page again, the grant
+    // said as expired. The minute granted above, too near its end by now, is
+    // granted again on another feature and waited out whole.
+    if lapses_at <= wall_ms() + LEAD_MS {
+        lapses_at = granted_for_a_minute(&mut ask, "naming");
+    }
+    let still = crate::settled(&mut window, &mut ask);
+    let left = lapses_at.saturating_sub(wall_ms());
+    assert!(
+        left > 0,
+        "the window settled past the grant's time, so what it drew says nothing of it: {still}"
+    );
+    let before = expired(&still).expect("the page of her agents listing them");
+    window.within(
+        Duration::from_millis(left + LATE_MS),
+        &format!("the grant live until {lapses_at} drawn as expired, the window asked nothing"),
+        |line| expired(line) == Some(before + 1),
+    );
 }
