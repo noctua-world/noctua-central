@@ -3448,6 +3448,12 @@ WEAKENINGS = [
     ("schema", "unseen", "a reader sees nothing of a default-ignorable point",
      "    shows_nothing(character)\n        || BLANK_RANGES\n",
      "    shows_nothing(character)\n        || false && BLANK_RANGES\n"),
+    # Answered before either table is walked, ASCII is printable ASCII alone:
+    # taken in whole, a control reads as seen, and the sweep of every point
+    # names each of them.
+    ("schema", "unseen", "printable ASCII is answered before either table is walked",
+     "    if character == ' ' || character.is_ascii_graphic() {",
+     "    if character.is_ascii() {"),
 
     # -- selector: what a command acts on ------------------------------------
     ("selector", "resolved", "a selected argument is required",
