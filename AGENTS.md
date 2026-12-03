@@ -1026,11 +1026,19 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     defines, one it made by `transmute`, a variant of its own enum or one `STANDARD_UNSAFE`
     or `SAFE_IN_UNSAFE` lists, so that an `unsafe` call of the standard library no list
     holds fails it, by a path, by a method or through any other callee: each call is read
-    by what is written before its parentheses — a path whole, read on past a turbofish
-    and with the type it is qualified by, a path in parentheses as that path, a macro by
-    its name and `!`, its expansion unread, and any other expression as a callee no list
-    holds — and a name as the function the half defines by it, so a local the half binds
-    to a function under such a name is not told from that function.
+    by what is written before its parentheses, a space between them or none — a path
+    whole, read on past a turbofish and with the type it is qualified by, a path in
+    parentheses as that path, a macro by its name and `!`, its expansion unread, and any
+    other expression as a callee no list holds — and a name as what the half binds it to
+    only where nothing else in the half binds that name: a function it defines, or
+    declares in an `extern` block read with its library, a `let` whose value is a call of
+    `transmute` and nothing more, an enum, whose path is read as a variant only where it
+    ends with one, or, by a path's end, an item of the standard library only from `core`,
+    `std` or `alloc`. So an item, a generic, a macro handed it, a glob, or a `use` or an
+    `extern crate` that binds such a name anywhere in the half fails it — but one of the
+    standard library's own item under its own name, where the half defines nothing by
+    that name — and so does a `let`, a parameter or a pattern, where a call is by that
+    name alone.
 
 18. **The local database's schema is `local-migrations/` and nothing else.** Every object
     those files build is listed in `crates/nc-local/src/schema.rs` with the BLAKE3 of its

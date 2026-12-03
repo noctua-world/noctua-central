@@ -6200,17 +6200,455 @@ mod the_unsafe_rule {
         /// invokes, and a call through an expression that is no path, among
         /// them.
         unknown: Vec<String>,
+        /// Each name a call inside its `unsafe` is read by that it also
+        /// binds otherwise, with the line it does so on ([`bound_otherwise`]).
+        bound_otherwise: Vec<(String, usize)>,
     }
 
-    /// Whether `call`, a path as [`calls_in`] writes it, ends with `entry`: a path's
-    /// last segments, `.` and a method's name, or a macro's name and `!`.
-    fn called_as(call: &str, entry: &str) -> bool {
-        call == entry || (!entry.starts_with('.') && call.ends_with(&format!("::{entry}")))
+    /// Whether `c` is a character of a word.
+    fn is_word(c: char) -> bool {
+        c.is_alphanumeric() || c == '_'
     }
+
+    /// Each byte at which `blank` writes `word` as a word of its own.
+    fn words_at<'a>(blank: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
+        blank
+            .match_indices(word)
+            .map(|(at, _)| at)
+            .filter(move |at| {
+                !blank[..*at].ends_with(is_word) && !blank[at + word.len()..].starts_with(is_word)
+            })
+    }
+
+    /// The word `text` ends with, or nothing where it ends with none.
+    fn last_word(text: &str) -> &str {
+        &text[text.trim_end_matches(is_word).len()..]
+    }
+
+    /// The line of `text` its byte `at` is on.
+    fn line_at(text: &str, at: usize) -> usize {
+        text[..at].matches('\n').count() + 1
+    }
+
+    /// Where the bracket `blank` opens at byte `open` is closed; nothing
+    /// where no `(`, `[` or `{` is there, or it is never closed.
+    fn closer(blank: &str, open: usize) -> Option<usize> {
+        let (opens, closes) = match blank[open..].chars().next()? {
+            '(' => ('(', ')'),
+            '[' => ('[', ']'),
+            '{' => ('{', '}'),
+            _ => return None,
+        };
+        let mut depth = 0_usize;
+        blank[open..].char_indices().find_map(|(index, c)| {
+            if c == opens {
+                depth += 1;
+            } else if c == closes {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + index);
+                }
+            }
+            None
+        })
+    }
+
+    /// The parts of `list` its commas outside any bracket part, each with
+    /// the byte it starts at.
+    fn parts_of(list: &str) -> Vec<(usize, &str)> {
+        let mut parts = Vec::new();
+        let (mut depth, mut start) = (0_isize, 0);
+        for (index, c) in list.char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    parts.push((start, &list[start..index]));
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push((start, &list[start..]));
+        parts
+    }
+
+    /// Each enum `blank` defines, by its name, with the names of its
+    /// variants.
+    fn enums_in(
+        blank: &str,
+    ) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        let mut enums =
+            std::collections::BTreeMap::<String, std::collections::BTreeSet<String>>::new();
+        for at in words_at(blank, "enum") {
+            let named = blank[at + "enum".len()..].trim_start();
+            let name: String = named.chars().take_while(|c| is_word(*c)).collect();
+            let Some(open) = named.find('{').map(|open| blank.len() - named.len() + open) else {
+                continue;
+            };
+            let (false, Some(close)) = (name.is_empty(), closer(blank, open)) else {
+                continue;
+            };
+            let variants = enums.entry(name).or_default();
+            for (_, variant) in parts_of(&blank[open + 1..close]) {
+                let mut variant = variant.trim();
+                while let Some(attribute) = variant.strip_prefix('#') {
+                    let attribute = attribute.trim_start();
+                    let past = closer(attribute, 0).map_or(attribute.len(), |close| close + 1);
+                    variant = attribute[past..].trim_start();
+                }
+                let name: String = variant.chars().take_while(|c| is_word(*c)).collect();
+                if !name.is_empty() {
+                    variants.insert(name);
+                }
+            }
+        }
+        enums
+    }
+
+    /// A name a `use` or an `extern crate` of the half binds.
+    #[derive(Debug, PartialEq)]
+    struct Imported {
+        /// The name bound.
+        name: String,
+        /// The first segment of the path it is bound to.
+        root: String,
+        /// Whether it is bound by `as` under a name the path does not end
+        /// with.
+        renamed: bool,
+        /// The line it is bound on.
+        line: usize,
+    }
+
+    /// The tokens of a `use` tree: its words, `::`, and each other
+    /// character that is not whitespace.
+    fn tokens_of(tree: &str) -> Vec<&str> {
+        let mut tokens = Vec::new();
+        let mut rest = tree.trim_start();
+        while let Some(c) = rest.chars().next() {
+            let length = if is_word(c) {
+                rest.find(|c: char| !is_word(c)).unwrap_or(rest.len())
+            } else if rest.starts_with("::") {
+                2
+            } else {
+                c.len_utf8()
+            };
+            tokens.push(&rest[..length]);
+            rest = rest[length..].trim_start();
+        }
+        tokens
+    }
+
+    /// Each name the `use` tree `tokens` binds from `at`, the path to it
+    /// after `prefix`, onto `bound`, bound on `line`; whether it holds a glob.
+    fn use_tree<'a>(
+        tokens: &[&'a str],
+        at: &mut usize,
+        prefix: &[&'a str],
+        line: usize,
+        bound: &mut Vec<Imported>,
+    ) -> bool {
+        let mut path = prefix.to_vec();
+        let mut glob = false;
+        while let Some(token) = tokens.get(*at).copied() {
+            *at += 1;
+            match token {
+                "::" => {}
+                "*" => return true,
+                "{" => {
+                    while tokens.get(*at).is_some_and(|token| *token != "}") {
+                        let from = *at;
+                        glob |= use_tree(tokens, at, &path, line, bound);
+                        if tokens.get(*at) == Some(&",") || *at == from {
+                            *at += 1;
+                        }
+                    }
+                    *at += 1;
+                    return glob;
+                }
+                word if word.starts_with(is_word) => {
+                    if tokens.get(*at) == Some(&"::") {
+                        path.push(word);
+                        continue;
+                    }
+                    let last = if word == "self" {
+                        path.last().copied().unwrap_or(word)
+                    } else {
+                        path.push(word);
+                        word
+                    };
+                    let (name, renamed) = if tokens.get(*at) == Some(&"as") {
+                        let alias = tokens.get(*at + 1).copied().unwrap_or_default();
+                        *at += 2;
+                        (alias, alias != last)
+                    } else {
+                        (last, false)
+                    };
+                    bound.push(Imported {
+                        name: name.to_owned(),
+                        root: path.first().copied().unwrap_or(name).to_owned(),
+                        renamed,
+                        line,
+                    });
+                    return glob;
+                }
+                _ => return glob,
+            }
+        }
+        glob
+    }
+
+    /// How the half's code binds names other than by defining them, read
+    /// off it once for [`bound_otherwise`].
+    #[derive(Debug, Default)]
+    struct Bindings {
+        /// Each name a `use` or an `extern crate` binds.
+        imported: Vec<Imported>,
+        /// The line of each glob a `use` imports.
+        globs: Vec<usize>,
+        /// The bytes each `use` and `extern crate` spans, to its `;`.
+        imports: Vec<(usize, usize)>,
+        /// Each name a list of generic parameters binds, with its line: one
+        /// right after `impl`, or after the name an item defines.
+        generic: Vec<(String, usize)>,
+        /// The bytes the brackets of each macro invocation span.
+        invoked: Vec<(usize, usize)>,
+    }
+
+    /// How `blank`, the half's blanked code, binds names other than by
+    /// defining them.
+    fn bindings_in(blank: &str) -> Bindings {
+        let mut bindings = Bindings::default();
+        for at in words_at(blank, "use") {
+            let rest = &blank[at + "use".len()..];
+            // `use<…>` is a bound's precise capture, and imports nothing.
+            let (false, Some(end)) = (rest.trim_start().starts_with('<'), rest.find(';')) else {
+                continue;
+            };
+            bindings.imports.push((at, at + "use".len() + end));
+            let tokens = tokens_of(&rest[..end]);
+            let line = line_at(blank, at);
+            if use_tree(&tokens, &mut 0, &[], line, &mut bindings.imported) {
+                bindings.globs.push(line);
+            }
+        }
+        for at in words_at(blank, "extern") {
+            let rest = &blank[at + "extern".len()..];
+            let named = rest
+                .trim_start()
+                .strip_prefix("crate")
+                .filter(|named| named.starts_with(char::is_whitespace));
+            let (Some(named), Some(end)) = (named, rest.find(';')) else {
+                continue;
+            };
+            bindings.imports.push((at, at + "extern".len() + end));
+            let tokens = tokens_of(&named[..named.find(';').unwrap_or(named.len())]);
+            let root = tokens.first().copied().unwrap_or_default();
+            let name = match tokens.as_slice() {
+                [_, "as", alias] => alias,
+                _ => root,
+            };
+            bindings.imported.push(Imported {
+                name: name.to_owned(),
+                root: root.to_owned(),
+                renamed: name != root,
+                line: line_at(blank, at),
+            });
+        }
+        for (open, _) in blank.match_indices('<') {
+            let before = blank[..open].trim_end();
+            let named = last_word(before);
+            let defining = last_word(before[..before.len() - named.len()].trim_end());
+            let lists = named == "impl"
+                || (!named.is_empty()
+                    && ["fn", "struct", "enum", "union", "type", "trait"].contains(&defining));
+            if !lists {
+                continue;
+            }
+            let mut depth = 0_usize;
+            let list = blank[open + 1..]
+                .char_indices()
+                .find_map(|(index, c)| {
+                    match c {
+                        '<' | '(' | '[' => depth += 1,
+                        '>' if blank[..open + 1 + index].ends_with('-') => {}
+                        '>' | ')' | ']' if depth == 0 => {
+                            return Some(&blank[open + 1..open + 1 + index]);
+                        }
+                        '>' | ')' | ']' => depth -= 1,
+                        _ => {}
+                    }
+                    None
+                })
+                .unwrap_or_default();
+            for (start, parameter) in parts_of(list) {
+                let parameter = parameter.trim_start();
+                let parameter = parameter
+                    .strip_prefix("const ")
+                    .unwrap_or(parameter)
+                    .trim_start();
+                let name: String = parameter.chars().take_while(|c| is_word(*c)).collect();
+                if !name.is_empty() {
+                    bindings
+                        .generic
+                        .push((name, line_at(blank, open + 1 + start)));
+                }
+            }
+        }
+        for (bang, _) in blank.match_indices('!') {
+            let named = last_word(blank[..bang].trim_end());
+            let after = &blank[bang + 1..];
+            let open = bang + 1 + (after.len() - after.trim_start().len());
+            if let (false, false, Some(close)) = (
+                named.is_empty(),
+                KEYWORDS.contains(&named),
+                closer(blank, open),
+            ) {
+                bindings.invoked.push((open, close));
+            }
+        }
+        bindings
+    }
+
+    /// What the half defines by a name a call inside its `unsafe` may be
+    /// read by.
+    #[derive(Debug, Default)]
+    struct Defined {
+        /// Each function it defines, or declares in an `extern` block read
+        /// as one with its library.
+        functions: std::collections::BTreeSet<String>,
+        /// Each enum it defines, with the names of its variants.
+        enums: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+        /// Each name a `let` binds to what `transmute` made, by the byte it
+        /// is written at.
+        transmuted: std::collections::BTreeMap<usize, String>,
+        /// The bytes each `extern` block spans.
+        externs: Vec<(usize, usize)>,
+        /// Each C function an `extern` block read with its library
+        /// declares.
+        declared: std::collections::BTreeSet<String>,
+    }
+
+    /// The item keywords a name a type or a module is bound by follows.
+    const ITEMS: [&str; 6] = ["enum", "mod", "struct", "trait", "type", "union"];
+
+    /// The lines at which `blank`, the half's blanked code, binds `name`
+    /// otherwise than as what a call inside its `unsafe` is read as by that
+    /// name: by itself, as a value, where `called`, and as the first segment
+    /// of a path otherwise.
+    ///
+    /// **Any binding of it, anywhere in the half, but the one it is read
+    /// as**: read file-wide, a name is the binding in scope where it is
+    /// called, and `let force = core::ptr::read::<u8> as …` in one function
+    /// passed as the `force` another binds to what `transmute` made, and
+    /// `use core::ptr as Message` as the half's enum. So it is bound by a
+    /// `use` or an `extern crate` — but the standard library's own item under
+    /// its own name, where the half defines nothing by it — by a glob, which
+    /// may bind any name, by a generic parameter, and by an item: a `struct`,
+    /// a second `enum`, a `union`, a `type`, a `trait` or a `mod`. A value is
+    /// bound, too, wherever else it is written but as the `fn` the half
+    /// defines — not one an `extern` block declares where that block was not
+    /// read with its library — the `let` that binds what `transmute` made to
+    /// it, and a call or a path from it: by a `let`, a parameter, a
+    /// closure's, a pattern, a `static` or a `const`; and a path's first
+    /// segment, wherever a macro is handed it but as a path.
+    fn bound_otherwise(
+        blank: &str,
+        bindings: &Bindings,
+        defined: &Defined,
+        name: &str,
+        called: bool,
+    ) -> Vec<usize> {
+        let function = defined.functions.contains(name);
+        let enumerated = defined.enums.contains_key(name);
+        let transmuted = defined.transmuted.values().any(|bound| bound == name);
+        let own = function || enumerated || transmuted;
+        let mut lines: Vec<usize> = bindings
+            .imported
+            .iter()
+            .filter(|imported| {
+                imported.name == name
+                    && (own
+                        || imported.renamed
+                        || !STANDARD_ROOTS.contains(&imported.root.as_str()))
+            })
+            .map(|imported| imported.line)
+            .collect();
+        lines.extend(&bindings.globs);
+        lines.extend(
+            bindings
+                .generic
+                .iter()
+                .filter(|(bound, _)| bound == name)
+                .map(|(_, line)| *line),
+        );
+        let within = |spans: &[(usize, usize)], at: usize| {
+            spans
+                .iter()
+                .any(|(start, end)| (*start..=*end).contains(&at))
+        };
+        let mut first = true;
+        for at in words_at(blank, name) {
+            let before = blank[..at].trim_end();
+            if within(&bindings.imports, at) || before.ends_with('.') || before.ends_with("::") {
+                continue;
+            }
+            let after = blank[at + name.len()..].trim_start();
+            let previous = last_word(before);
+            let item = ITEMS.contains(&previous);
+            let bound = if called {
+                let declaration = within(&defined.externs, at) && !defined.declared.contains(name);
+                let definition = (function && previous == "fn" && !declaration)
+                    || defined.transmuted.contains_key(&at);
+                let used = after.starts_with('(') || after.starts_with("::");
+                !definition && (previous == "fn" || item || !used)
+            } else {
+                let definition = enumerated && previous == "enum" && std::mem::take(&mut first);
+                (item && !definition) || (within(&bindings.invoked, at) && !after.starts_with("::"))
+            };
+            if bound {
+                lines.push(line_at(blank, at));
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// Whether `call`, a path as [`calls_in`] writes it, is `entry`: a path's
+    /// last segments, `.` and a method's name, or a macro's name and `!`.
+    ///
+    /// **Written as it is, or as the end of a path from the standard
+    /// library's root**, `core`, `std` or `alloc`: by its end alone,
+    /// `evil::transmute`, a module of the half's that names `core::ptr::read`
+    /// so, was read as `transmute`.
+    fn called_as(call: &str, entry: &str) -> bool {
+        call == entry
+            || (!entry.starts_with('.')
+                && call.ends_with(&format!("::{entry}"))
+                && STANDARD_ROOTS
+                    .iter()
+                    .any(|root| call.starts_with(&format!("{root}::"))))
+    }
+
+    /// The roots of the standard library's paths.
+    const STANDARD_ROOTS: [&str; 3] = ["alloc", "core", "std"];
 
     /// The keywords a parenthesis may follow, none of them a call: what
-    /// follows one is a parenthesis of its own, or a pointer's type.
-    const KEYWORDS: [&str; 7] = ["break", "fn", "if", "in", "match", "return", "while"];
+    /// follows one is a parenthesis of its own, a pattern, or a tuple's or
+    /// a pointer's type.
+    ///
+    /// Every keyword Rust reserves but the four a path may start with
+    /// (`crate`, `self`, `Self` and `super`): with a space between a path
+    /// and its parentheses read as none, `let (a, b)` and `&mut (p)` would
+    /// be calls.
+    const KEYWORDS: [&str; 48] = [
+        "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do",
+        "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl", "in",
+        "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
+        "return", "static", "struct", "trait", "true", "try", "type", "typeof", "unsafe",
+        "unsized", "use", "virtual", "where", "while", "yield",
+    ];
 
     /// Whether `chars` holds a word's character at `at`.
     fn word_at(chars: &[char], at: usize) -> bool {
@@ -6368,9 +6806,10 @@ mod the_unsafe_rule {
         opened: &[(usize, String)],
     ) -> Option<(String, bool)> {
         let before = (0..at).rev().find(|index| !chars[*index].is_whitespace())?;
-        // A block or a bracket a space before a parenthesis ends a statement,
-        // and rustfmt writes a call's own right against it.
-        if chars[before] != ')' && before + 1 != at {
+        // A block a space before a parenthesis ends a statement, and rustfmt
+        // writes a call's own right against it; a parenthesis or a bracket
+        // ends no statement, so what follows it is its call.
+        if !matches!(chars[before], ')' | ']') && before + 1 != at {
             return None;
         }
         let start = opener_of(chars, before)?;
@@ -6415,6 +6854,10 @@ mod the_unsafe_rule {
     /// `!`, since its expansion is not read; and, where an expression stands
     /// before a call's parentheses, what [`called_by_an_expression`] reads.
     ///
+    /// A path is read with any space between it and its parentheses, or its
+    /// `!` and its brackets: rustfmt writes none, but `#[rustfmt::skip]`
+    /// keeps what was written, and `core::ptr::read (p)` passed unread.
+    ///
     /// What is blanked in `code` (`crate::gates::blanked`) is read as no
     /// call, so no comment and no string's contents are; nor is a keyword
     /// before a parenthesis, such as `fn(`.
@@ -6443,18 +6886,19 @@ mod the_unsafe_rule {
             let method = at > 0 && chars[at - 1] == '.';
             let (path, end) = path_at(&chars, at);
             let path = qualified_before(&chars, at).unwrap_or_default() + &path;
-            let bracket = chars
-                .get(end + 1..)
-                .unwrap_or_default()
-                .iter()
-                .position(|c| !c.is_whitespace())
-                .map(|skip| end + 1 + skip)
+            let written_from =
+                |from: usize| (from..chars.len()).find(|index| !chars[*index].is_whitespace());
+            let next = written_from(end);
+            let bracket = next
+                .filter(|next| chars[*next] == '!')
+                .and_then(|bang| written_from(bang + 1))
                 .filter(|bracket| matches!(chars[*bracket], '(' | '[' | '{'));
-            if chars.get(end) == Some(&'(') && !KEYWORDS.contains(&path.as_str()) {
+            let keyword = KEYWORDS.contains(&path.as_str());
+            if let (Some(opens), false) = (next.filter(|next| chars[*next] == '('), keyword) {
                 let call = if method { format!(".{path}") } else { path };
-                opened.push((end, call.clone()));
+                opened.push((opens, call.clone()));
                 calls.push(call);
-            } else if let (Some('!'), Some(bracket), false) = (chars.get(end), bracket, method) {
+            } else if let (Some(bracket), false, false) = (bracket, method, keyword) {
                 let invoked = format!("{path}!");
                 opened.push((bracket, invoked.clone()));
                 calls.push(invoked);
@@ -6501,20 +6945,64 @@ mod the_unsafe_rule {
         calls
     }
 
+    /// What each call of `name` in the half hands as its second argument:
+    /// the C string it is, `.as_ptr()` after it or not, or the argument as
+    /// written where it is none.
+    ///
+    /// Where each call and its arguments are is read off `blank`, the
+    /// half's `text` blanked, and what they are off `text`, at the same
+    /// characters; a `fn` of that name is its declaration, no call, and a
+    /// method or a path that ends with it is another function.
+    fn second_arguments(text: &str, blank: &str, name: &str) -> Vec<String> {
+        let source: Vec<char> = text.chars().collect();
+        let mut arguments = Vec::new();
+        for at in words_at(blank, name) {
+            let before = blank[..at].trim_end();
+            let after = blank[at + name.len()..].trim_start();
+            let declared =
+                before.ends_with('.') || before.ends_with("::") || last_word(before) == "fn";
+            let open = blank.len() - after.len();
+            let (false, Some(close)) = (
+                declared,
+                closer(blank, open).filter(|_| after.starts_with('(')),
+            ) else {
+                continue;
+            };
+            let Some(&(start, part)) = parts_of(&blank[open + 1..close]).get(1) else {
+                continue;
+            };
+            let from = blank[..open + 1 + start].chars().count();
+            let argument: String = source[from..from + part.chars().count()].iter().collect();
+            let argument = argument.split_whitespace().collect::<Vec<_>>().join(" ");
+            let literal = argument
+                .strip_prefix("c\"")
+                .and_then(|rest| rest.split_once('"'))
+                .filter(|(_, rest)| rest.is_empty() || *rest == ".as_ptr()");
+            arguments.push(literal.map_or(argument.clone(), |(content, _)| content.to_owned()));
+        }
+        arguments
+    }
+
     /// What `text`, the macOS half's source, writes `unsafe` for.
     ///
     /// Read with its comments taken out: every `unsafe extern "C"` block with
-    /// the library its `#[link]` names, the C string that is the first
-    /// argument after each `dlsym(` and each `send(` that is not its own
-    /// declaration; and every call inside an `unsafe` block or the body of an
-    /// `unsafe fn`, as [`calls_in`] reads it, each of [`STANDARD_UNSAFE`]
-    /// said by its word, and each that is none of what the half declares or
-    /// defines, a function pointer a `let` binds to what `transmute` made, a
-    /// variant of an enum it defines and [`SAFE_IN_UNSAFE`] said as unknown.
+    /// the library its `#[link]` names; the C string each call of `dlsym`
+    /// and of `send` hands as its second argument, or that argument as
+    /// written where it is no C string ([`second_arguments`]); and every
+    /// call inside an `unsafe` block or the body of an `unsafe fn`, as
+    /// [`calls_in`] reads it, each of [`STANDARD_UNSAFE`] said by its word,
+    /// and each that is none of what the half declares or defines, a
+    /// function pointer a `let` binds to what `transmute` made, a variant of
+    /// an enum it defines and [`SAFE_IN_UNSAFE`] said as unknown.
     ///
-    /// A call is read by what is written before its parentheses, and a
-    /// name by the function the half defines by it: a local the half binds
-    /// to a function under such a name is not told from that function.
+    /// A call is read by what is written before its parentheses, and a name
+    /// by what the half defines by it: a function — one an `extern` block
+    /// declares only where that block was read with its library — a `let`
+    /// whose value is a call of `transmute` and nothing after it, or an
+    /// enum, whose path is read as a variant only where it ends with one of
+    /// its variants. So each name a call is read by, its path's first
+    /// segment, is held to be bound nowhere else in the half
+    /// ([`bound_otherwise`]).
     fn what_the_macos_half_writes_unsafe_for(text: &str) -> MacosUnsafe {
         let code: Vec<&str> = text
             .lines()
@@ -6540,77 +7028,121 @@ mod the_unsafe_rule {
                 functions.extend(rest.split('(').next().map(str::to_owned));
             }
         }
-        let code = code.join("\n");
-        let first_string_after = |call: &str| -> Vec<String> {
-            code.match_indices(call)
-                .filter(|(at, _)| !code[..*at].ends_with("fn "))
-                .filter_map(|(at, _)| {
-                    let rest = &code[at + call.len()..];
-                    let opened = rest.find("c\"")? + 2;
-                    let closed = rest[opened..].find('"')?;
-                    Some(rest[opened..opened + closed].to_owned())
-                })
-                .collect()
-        };
-        found.found = first_string_after("dlsym(");
-        found.sent = first_string_after("send(").into_iter().collect();
         let blank = crate::gates::blanked(text);
-        let after = |keyword: &str| -> std::collections::BTreeSet<String> {
-            blank
-                .match_indices(keyword)
-                .filter(|(at, _)| {
-                    !blank[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
-                })
-                .filter_map(|(at, _)| {
-                    let rest = &blank[at + keyword.len()..];
-                    let named: String = rest
-                        .chars()
-                        .take_while(|c| c.is_alphanumeric() || *c == '_')
-                        .collect();
-                    (!named.is_empty()).then_some(named)
-                })
-                .collect()
-        };
-        let (own, enums) = (after("fn "), after("enum "));
-        // Each name a `let` binds to what `transmute` made, in an `unsafe`
-        // block or not: its value's first call is one.
-        let transmuted: std::collections::BTreeSet<String> = blank
-            .match_indices("let ")
-            .filter(|(at, _)| !blank[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
-            .filter_map(|(at, _)| {
-                let bound = &blank[at + "let ".len()..];
-                let bound = bound.strip_prefix("mut ").unwrap_or(bound);
-                let name: String = bound
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                let value = &bound[name.len()..];
-                let value = value[value.find(['=', ';'])?..].strip_prefix('=')?;
-                let value = &value[..value.find(';').unwrap_or(value.len())];
-                let first = calls_in(value).into_iter().next()?;
-                called_as(&first, "transmute").then_some(name)
-            })
-            .collect();
+        found.found = second_arguments(text, &blank, "dlsym");
+        found.sent = second_arguments(text, &blank, "send").into_iter().collect();
+        let defined = defined_in(&blank, &found.declared);
+        let bindings = bindings_in(&blank);
+        let mut judged = std::collections::BTreeSet::new();
         for call in calls_in_unsafe(&blank) {
             let segments: Vec<&str> = call.split("::").collect();
+            let first = segments[0];
             let standard = STANDARD_UNSAFE
                 .iter()
                 .find(|(entry, _)| called_as(&call, entry));
+            let own = segments.len() == 1
+                && (defined.functions.contains(&call)
+                    || defined.transmuted.values().any(|bound| *bound == call));
+            let variant = segments.len() == 2
+                && defined
+                    .enums
+                    .get(first)
+                    .is_some_and(|variants| variants.contains(segments[1]));
+            let safe = SAFE_IN_UNSAFE.iter().any(|entry| called_as(&call, entry));
+            let named =
+                first.starts_with(is_word) && !["crate", "self", "Self", "super"].contains(&first);
+            if named && (standard.is_some() || own || variant || safe) {
+                judged.insert((first.to_owned(), segments.len() == 1));
+            }
             if let Some((_, word)) = standard {
                 if !found.standard.contains(word) {
                     found.standard.push(word);
                 }
-                continue;
-            }
-            let known = (segments.len() == 1
-                && (own.contains(&call) || transmuted.contains(&call)))
-                || (segments.len() == 2 && enums.contains(segments[0]))
-                || SAFE_IN_UNSAFE.iter().any(|entry| called_as(&call, entry));
-            if !known && !found.unknown.contains(&call) {
+            } else if !own && !variant && !safe && !found.unknown.contains(&call) {
                 found.unknown.push(call);
             }
         }
+        for (name, called) in judged {
+            for line in bound_otherwise(&blank, &bindings, &defined, &name, called) {
+                found.bound_otherwise.push((name.clone(), line));
+            }
+        }
         found
+            .bound_otherwise
+            .sort_by(|(one, at), (other, then)| at.cmp(then).then(one.cmp(other)));
+        found
+    }
+
+    /// What `blank`, the half's blanked code, defines by a name a call
+    /// inside its `unsafe` may be read by, its C functions those `declared`.
+    fn defined_in(blank: &str, declared: &[(String, Vec<String>)]) -> Defined {
+        let externs: Vec<(usize, usize)> = words_at(blank, "extern")
+            .filter_map(|at| {
+                let rest = blank[at + "extern".len()..].trim_start();
+                let rest = rest
+                    .strip_prefix('"')
+                    .and_then(|abi| abi.split_once('"'))
+                    .map_or(rest, |(_, rest)| rest.trim_start());
+                let open = blank.len() - rest.len();
+                closer(blank, open)
+                    .filter(|_| rest.starts_with('{'))
+                    .map(|close| (open, close))
+            })
+            .collect();
+        let declared: std::collections::BTreeSet<String> = declared
+            .iter()
+            .flat_map(|(_, functions)| functions.iter().cloned())
+            .collect();
+        let functions = words_at(blank, "fn")
+            .filter_map(|at| {
+                let named = blank[at + "fn".len()..].trim_start();
+                let name: String = named.chars().take_while(|c| is_word(*c)).collect();
+                let declaration = externs
+                    .iter()
+                    .any(|(start, end)| (*start..=*end).contains(&at));
+                (!name.is_empty() && (!declaration || declared.contains(&name))).then_some(name)
+            })
+            .collect();
+        // Each name a `let` binds to a call of `transmute` and nothing after
+        // it, in an `unsafe` block or not, by the byte the name is at.
+        let transmuted = words_at(blank, "let")
+            .filter_map(|at| {
+                let bound = blank[at + "let".len()..].trim_start();
+                let bound = bound
+                    .strip_prefix("mut")
+                    .filter(|rest| rest.starts_with(char::is_whitespace))
+                    .map_or(bound, str::trim_start);
+                let named = blank.len() - bound.len();
+                let name: String = bound.chars().take_while(|c| is_word(*c)).collect();
+                let value = &bound[name.len()..];
+                let value = value[value.find(['=', ';'])?..].strip_prefix('=')?;
+                let value = value[..value.find(';').unwrap_or(value.len())].trim();
+                let value = value
+                    .strip_prefix("unsafe")
+                    .map(str::trim_start)
+                    .and_then(|block| block.strip_prefix('{'))
+                    .and_then(|block| block.trim_end().strip_suffix('}'))
+                    .map_or(value, str::trim);
+                let chars: Vec<char> = value.chars().collect();
+                let (path, end) = path_at(&chars, 0);
+                let past = value
+                    .char_indices()
+                    .nth(end)
+                    .map_or(value.len(), |(at, _)| at);
+                let open = value.len() - value[past..].trim_start().len();
+                let close = closer(value, open)?;
+                let whole = value[close + 1..].trim().is_empty();
+                (!name.is_empty() && whole && called_as(&path, "transmute"))
+                    .then_some((named, name))
+            })
+            .collect();
+        Defined {
+            functions,
+            enums: enums_in(blank),
+            transmuted,
+            externs,
+            declared,
+        }
     }
 
     /// The prose of `lines`, each a comment's marker taken out, joined, in
@@ -6706,7 +7238,13 @@ mod the_unsafe_rule {
     /// half's own `drop`, and a macro whose expansion makes the call; so a
     /// path is read whole, a path in parentheses as itself, a macro by its
     /// name and `!`, and any other expression there as a callee no list
-    /// holds ([`calls_in`]).
+    /// holds ([`calls_in`]). **And each name a call is read by is bound
+    /// nowhere else in the half**: read file-wide, a `force` one function
+    /// binds to `core::ptr::read` passed as the `force` another binds to what
+    /// `transmute` made, and `Message::read` under `use core::ptr as
+    /// Message` as a variant of the half's enum; so a name is read as what
+    /// the half defines by it only where nothing else in the half binds it
+    /// ([`bound_otherwise`]).
     #[test]
     fn the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it() {
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
@@ -6734,6 +7272,15 @@ mod the_unsafe_rule {
              a safe call or macro in `SAFE_IN_UNSAFE`, and a call through an expression that \
              is no path, which no list can name, by the path of what it calls",
             writes.unknown
+        );
+        assert!(
+            writes.bound_otherwise.is_empty(),
+            "the macOS half binds a name a call inside its `unsafe` is read by otherwise too, \
+             each by its line: {:?}; such a call is read as the function, the `transmute` \
+             binding, the enum or the standard library's item the half writes by that name only \
+             where nothing else in the half binds it, so the other binding takes another name \
+             (`AGENTS.md`, invariant 17)",
+            writes.bound_otherwise
         );
         let texts = texts_saying_what_the_macos_half_writes_unsafe_for(root, &half);
         for (named, text) in &texts {
@@ -6920,6 +7467,7 @@ mod the_unsafe_rule {
         let text = [
             "enum Message {\n",
             "    RespondsTo(*mut c_void),\n",
+            "    TakesFloat(f64),\n",
             "}\n",
             "let d = unsafe { std::ffi::CStr::from_ptr(error.cast()) };\n",
             "let e = unsafe { pointer.read() };\n",
@@ -7002,6 +7550,7 @@ mod the_unsafe_rule {
                 "core::mem::transmute(…)(…)",
             ]
         );
+        assert!(writes.bound_otherwise.is_empty(), "{writes:?}");
         assert_eq!(
             counts_of_messages("sends fourteen objective-c messages; the messages are thirteen,"),
             [14, 13]
@@ -7010,10 +7559,176 @@ mod the_unsafe_rule {
             calls_in("let x = core::mem::transmute::<Plain, fn() -> i8>(p)(r, s); size_of::<T>();"),
             ["core::mem::transmute", "size_of"]
         );
+
         assert_eq!(
             calls_in("a != b; c!= d; e![1]; f! {2}; if (g)(h) { return (i)(j) } (k, l); { m }(n)"),
             ["e!", "f!", "g", "i", "{ m }"]
         );
+    }
+
+    /// A call no list holds is read as one however the macOS half writes
+    /// it, and a symbol or a selector that is no C string as its argument.
+    ///
+    /// Each passed the reader of bb8bd15 as what the half writes `unsafe`
+    /// for, or unread: a path or an index a space before its parentheses,
+    /// or a macro's before its `!` or its brackets, which rustfmt writes
+    /// against them and `#[rustfmt::skip]` keeps; a path of the half's enum
+    /// that ends with no variant of it, such as `GlobalAlloc`'s `realloc` on
+    /// an enum that implements it; a path that ends with `transmute` from no
+    /// root of the standard library; a `let` bound to what calling what
+    /// `transmute` made answered; and a function declared in an `extern`
+    /// block of the `"system"` ABI, a block not read with its library.
+    #[test]
+    fn a_call_no_list_holds_is_read_as_one_however_it_is_written() {
+        let text = [
+            "enum Message {\n",
+            "    TakesFloat(f64),\n",
+            "}\n",
+            "#[link(name = \"System\", kind = \"dylib\")]\n",
+            "unsafe extern \"C\" {\n",
+            "    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, name: &CStr, message: Message) {}\n",
+            "let r = unsafe { Message::realloc(&message, pointer, layout, 2) };\n",
+            "let s = unsafe { core::ptr::read_unaligned (pointer) };\n",
+            "let t = unsafe { [core::ptr::read_volatile::<u8>][1] (pointer) };\n",
+            "let u = unsafe { read_that ! (pointer) };\n",
+            "let v = unsafe { evil::transmute(pointer) };\n",
+            "let w = unsafe { core::mem::transmute::<Plain, Made>(plain)() };\n",
+            "let x = unsafe { w(pointer) };\n",
+            "unsafe extern \"system\" {\n",
+            "    fn read(descriptor: c_int) -> isize;\n",
+            "}\n",
+            "let y = unsafe { read(3) };\n",
+            "let z = unsafe { dlsym(EVERY_IMAGE, symbol.as_ptr()) };\n",
+            "let a = unsafe { send(view, named, Message::TakesFloat(1.0)) };\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&text);
+        assert_eq!(writes.found, ["symbol.as_ptr()"]);
+        assert_eq!(writes.sent.iter().collect::<Vec<_>>(), ["named"]);
+        assert_eq!(writes.standard, ["transmute"]);
+        assert_eq!(
+            writes.unknown,
+            [
+                "Message::realloc",
+                "core::ptr::read_unaligned",
+                "[core::ptr::read_volatile::<u8>][1]",
+                "read_that!",
+                "evil::transmute",
+                "w",
+                "read",
+            ]
+        );
+        assert_eq!(
+            calls_in("let (a, b) = (c)(d); &mut (e)(f); pub(crate) fn g() {} h (i); j\n(k);"),
+            ["c", "e", "g", "h", "j"]
+        );
+        assert_eq!(
+            calls_in("l ! [m]; [n] (o); x != y; if !(z) {}"),
+            ["l!", "[n]"]
+        );
+    }
+
+    /// A name a call inside the macOS half's `unsafe` is read by is read as
+    /// what the half defines by it only where nothing else in it binds that
+    /// name, wherever written ([`bound_otherwise`]).
+    ///
+    /// The half below binds each name it calls by once, or imports it from
+    /// the standard library by its own name; each binding after it, planted
+    /// alone on its line 15, binds one of them otherwise: the two the review
+    /// of bb8bd15 found passing — a `force` bound to `core::ptr::read` in
+    /// another function, and `use core::ptr as Message` — and every other
+    /// way a name is bound.
+    #[test]
+    fn a_name_is_read_as_what_the_half_binds_it_as_only_where_nothing_else_binds_it() {
+        let half = [
+            "use std::ptr::null_mut;\n",
+            "use std::rc::Rc;\n",
+            "enum Message {\n",
+            "    TakesNil,\n",
+            "    RespondsTo(*mut c_void),\n",
+            "}\n",
+            "unsafe fn send(receiver: *mut c_void, message: Message) -> bool {\n",
+            "    unsafe { size_of::<u8>() == 0 }\n",
+            "}\n",
+            "fn repaint(found: *mut c_void, rc: Rc<u8>) {\n",
+            "    let force = unsafe { core::mem::transmute::<*mut c_void, Force>(found) };\n",
+            "    unsafe { force(null_mut(), Rc::as_ptr(&rc).cast_mut().cast()) };\n",
+            "    let a = unsafe { send(found, Message::RespondsTo(found)) };\n",
+            "}\n",
+        ]
+        .concat();
+        let writes = what_the_macos_half_writes_unsafe_for(&half);
+        assert!(
+            writes.unknown.is_empty() && writes.bound_otherwise.is_empty(),
+            "{writes:?}"
+        );
+        let unsafe_read = "core::ptr::read::<u8> as unsafe fn(*const u8) -> u8";
+        for (planted, name) in [
+            (
+                format!("fn repainted(p: *const u8) {{ let force = {unsafe_read}; unsafe {{ force(p) }}; }}"),
+                "force",
+            ),
+            (
+                "fn repainted(p: *const u8) { use core::ptr as Message; unsafe { Message::read(p) }; }"
+                    .to_owned(),
+                "Message",
+            ),
+            (
+                format!("fn repainted(p: *const u8) {{ let send = {unsafe_read}; unsafe {{ send(p) }}; }}"),
+                "send",
+            ),
+            ("use core::ptr::read as null_mut;".to_owned(), "null_mut"),
+            ("use crate::other::send;".to_owned(), "send"),
+            ("use objc2::*;".to_owned(), "force"),
+            ("extern crate core as Message;".to_owned(), "Message"),
+            (
+                "fn repainted(p: *const u8) { let _ = |force: Read| unsafe { force(p) }; }".to_owned(),
+                "force",
+            ),
+            (
+                "fn repainted(maybe: Option<Read>) { if let Some(force) = maybe { unsafe { force(p) } } }"
+                    .to_owned(),
+                "force",
+            ),
+            ("fn repainted(m: Option<Read>) { match m { Some(send) => {} _ => {} } }".to_owned(), "send"),
+            ("fn repainted(size_of: Read) {}".to_owned(), "size_of"),
+            (format!("static force: Read = {unsafe_read};"), "force"),
+            ("bind!(force);".to_owned(), "force"),
+            ("declare!(Message);".to_owned(), "Message"),
+            (
+                "fn repainted<Message: core::alloc::GlobalAlloc>(m: &Message) {}".to_owned(),
+                "Message",
+            ),
+            ("type Message = core::mem::ManuallyDrop<u8>;".to_owned(), "Message"),
+            ("fn repainted() { enum Message { RespondsTo } }".to_owned(), "Message"),
+            ("mod core {}".to_owned(), "core"),
+            ("struct Rc;".to_owned(), "Rc"),
+            ("unsafe extern \"system\" { fn send(descriptor: i32) -> isize; }".to_owned(), "send"),
+        ] {
+            let writes = what_the_macos_half_writes_unsafe_for(&format!("{half}{planted}\n"));
+            assert!(
+                writes.bound_otherwise.contains(&(name.to_owned(), 15)),
+                "`{planted}` binds `{name}` on line 15 and passed: {writes:?}"
+            );
+        }
+        let bindings = bindings_in("use a::{b as c, d::{self, e}, f::*};\n");
+        let imported = |name: &str, renamed| Imported {
+            name: name.to_owned(),
+            root: "a".to_owned(),
+            renamed,
+            line: 1,
+        };
+        assert_eq!(
+            bindings.imported,
+            [
+                imported("c", true),
+                imported("d", false),
+                imported("e", false)
+            ]
+        );
+        assert_eq!(bindings.globs, [1]);
     }
 
     /// A block is explained by the comment block directly above its statement,
