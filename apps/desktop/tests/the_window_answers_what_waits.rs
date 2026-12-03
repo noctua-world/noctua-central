@@ -473,6 +473,26 @@ fn page_of(line: &str) -> (i64, i64) {
     )
 }
 
+/// Whether the page the witnessed line `line` says is the one a window
+/// of `width` × `height` of the screen's pixels holds, at the line's scale.
+///
+/// Each way nearer that size than `half` of the screen's pixels: the engine
+/// says a page in whole CSS pixels, a pixel short of what the scale gives
+/// (594 wide for 620 at 1.042), so a closer match fails it; and a `half`
+/// that is half what a drag moves the size by at a step tells its last
+/// step's page from every other step's. Nothing where the line says no
+/// scale.
+fn sized_as(line: &str, (width, height): (u16, u16), half: u16) -> bool {
+    let Ok(scale) = word(line, "scale").parse::<i64>() else {
+        return false;
+    };
+    let (across, down) = page_of(line);
+    let near = |page: i64, screen: u16| {
+        (page * scale - i64::from(screen) * 1_000).abs() < i64::from(half) * 1_000
+    };
+    near(across, width) && near(down, height)
+}
+
 /// The CLI run with `line`, in English, against the daemon of `found`, on a
 /// thread of its own, since a call held waits for the person: how it ended.
 fn cli(
@@ -1341,49 +1361,74 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
 
     // **A drag's many steps end with the state at the last of them**, and
     // the window stays where the last left it: nothing it said comes back
-    // to move it.
-    for step in 1..=12_u16 {
+    // to move it. **Settled only once the window draws the last step's size
+    // as well as its place**, and the state holds both: the window says the
+    // two apart, and under load the last step's place came first, its page
+    // still the size before the drag for seven lines — a state on the way,
+    // which the window then left as the size arrived.
+    let steps = 12_u16;
+    let arranged_at = |step: u16| {
         let along = i16::try_from(step).expect("small");
+        ((50 + along * 5, 70), (500 + step * 10, 400))
+    };
+    for step in 1..=steps {
+        let (at, size) = arranged_at(step);
         display
-            .arrange(window, (50 + along * 5, 70), (500 + step * 10, 400))
+            .arrange(window, at, size)
             .expect("the window is dragged");
     }
+    let ((left, top), ending) = arranged_at(steps);
+    let (_, before_last) = arranged_at(steps - 1);
+    let half = (ending.0 - before_last.0) / 2;
+    let place = format!("{left},{top}");
     let dragged = printed.until("its window where the drag left it", |line| {
-        word(line, "at") == "110,70"
+        word(line, "at") == place
     });
     let deadline = Instant::now() + PATIENCE;
-    let mut settled_page = page_of(&dragged);
+    let mut drawn = dragged;
     loop {
         let lines = printed.since();
         assert!(
-            lines.iter().all(|line| word(line, "at") == "110,70"),
+            lines.iter().all(|line| word(line, "at") == place),
             "the window moved back from where the drag left it: {lines:?}"
         );
         if let Some(latest) = lines.iter().rev().find(|line| says(line, "shown=1")) {
-            settled_page = page_of(latest);
+            drawn.clone_from(latest);
         }
         let held_now = window_of(&run("shell.read", none()));
-        if held_now == (true, Some(settled_page), Some((110, 70))) {
+        if sized_as(&drawn, ending, half)
+            && held_now
+                == (
+                    true,
+                    Some(page_of(&drawn)),
+                    Some((i64::from(left), i64::from(top))),
+                )
+        {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "the drag did not settle at its last step: the state holds {held_now:?}, the window \
-             drew {settled_page:?}"
+            "the drag did not settle at its last step, {place} at {ending:?}: the state holds \
+             {held_now:?}, the window drew {drawn}"
         );
         std::thread::sleep(READ_EVERY);
     }
+    let settled_page = page_of(&drawn);
     std::thread::sleep(QUIET);
     let lines = printed.since();
     assert!(
         lines
             .iter()
-            .all(|line| word(line, "at") == "110,70" && page_of(line) == settled_page),
+            .all(|line| word(line, "at") == place && page_of(line) == settled_page),
         "the window moved once the drag had settled: {lines:?}"
     );
     assert_eq!(
         window_of(&run("shell.read", none())),
-        (true, Some(settled_page), Some((110, 70))),
+        (
+            true,
+            Some(settled_page),
+            Some((i64::from(left), i64::from(top)))
+        ),
         "the state moved once the drag had settled"
     );
 
