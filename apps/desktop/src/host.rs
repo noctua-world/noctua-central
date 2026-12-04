@@ -3095,6 +3095,41 @@ pub fn pictured(
     }
 }
 
+/// Lets go of every picture in `kept` that none of the surfaces the window
+/// draws, `drawn`, shows.
+///
+/// **A picture is kept only while a surface drawn shows it**, so none is
+/// answered from what the window keeps once nothing it draws shows it — a
+/// picture the daemon's `surfaces.image.read` refuses by then — and what a
+/// surface showed is let go as soon as nothing draws it, never only once
+/// another surface is read.
+pub fn unpictured(
+    drawn: &std::collections::BTreeMap<String, crate::surface::View>,
+    kept: &mut std::collections::BTreeMap<String, crate::assets::Picture>,
+) {
+    kept.retain(|blob, _| drawn.values().any(|view| view.pictures(blob)));
+}
+
+/// Forgets what the window holds of every surface no page of it shows any
+/// longer, `shown` being the ones a page does.
+///
+/// What each was read as goes from `surfaces`, and the count it was read at
+/// from `read`, so one shown again is read anew; and every picture kept in
+/// `kept` that no surface left shows goes with them ([`unpictured`]). **The
+/// last page showing a surface closed, nothing is read**, so a picture it
+/// showed let go only when a surface is read again stayed kept, and
+/// answered, for as long as no other was.
+pub fn forget_unshown(
+    shown: &[String],
+    surfaces: &mut std::collections::BTreeMap<String, crate::surface::View>,
+    read: &mut std::collections::BTreeMap<String, Option<u64>>,
+    kept: &mut std::collections::BTreeMap<String, crate::assets::Picture>,
+) {
+    surfaces.retain(|surface, _| shown.contains(surface));
+    read.retain(|surface, _| shown.contains(surface));
+    unpictured(surfaces, kept);
+}
+
 /// Where the loop sends the blobs whose pictures the page asked for: the
 /// picturing thread, which outlives it.
 pub type Pictures = tokio::sync::mpsc::UnboundedSender<String>;
@@ -4451,15 +4486,19 @@ impl Running<'_> {
 
     /// Each surface a page of the window shows read by `surfaces.read` where
     /// the window has not read it since what the surfaces show last moved
-    /// ([`to_read`]), and every one no page shows any longer forgotten.
+    /// ([`to_read`]), and every one no page shows any longer forgotten, with
+    /// every picture only those showed ([`forget_unshown`]).
     fn read_surfaces(&mut self) {
         let shown = match (self.mirror.shell(), self.window()) {
             (Some(shell), Some(window)) => surfaces_shown(shell, window),
             _ => Vec::new(),
         };
-        self.surfaces.retain(|surface, _| shown.contains(surface));
-        self.surfaces_read
-            .retain(|surface, _| shown.contains(surface));
+        forget_unshown(
+            &shown,
+            &mut self.surfaces,
+            &mut self.surfaces_read,
+            &mut self.pictured,
+        );
         let count = self.mirror.surfaces();
         for surface in to_read(&shown, &self.surfaces_read, count) {
             self.surfaces_read.insert(surface.clone(), count);
@@ -4492,9 +4531,7 @@ impl Running<'_> {
                 return;
             }
         }
-        let drawn = &self.surfaces;
-        self.pictured
-            .retain(|blob, _| drawn.values().any(|view| view.pictures(blob)));
+        unpictured(&self.surfaces, &mut self.pictured);
         self.redraw(opened);
         self.witness(opened);
     }
@@ -6477,6 +6514,66 @@ pub(crate) mod tests {
         super::pictured(&mut kept, (hash.clone(), picture(3)), true);
         assert_eq!(kept.get(&hash), Some(&picture(3)), "kept anew");
         assert_eq!(kept.len(), super::PICTURES_KEPT);
+    }
+
+    /// A picture kept is let go once no surface the window draws shows it.
+    ///
+    /// **The page showing its surface closed, the window reads nothing**,
+    /// and what it forgets of the surface there — what it was read as and the
+    /// count it was read at — goes with every picture it alone showed, so
+    /// none is answered from what the window keeps; a picture a surface still
+    /// shown shows is kept, and once no page shows any, nothing is.
+    #[test]
+    fn a_picture_is_let_go_once_no_surface_shown_shows_it() {
+        let (first, second) = ("ab".repeat(32), "cd".repeat(32));
+        let showing = |surface: &str, hash: &str| {
+            crate::surface::View::read(
+                surface,
+                "Photos",
+                Some(
+                    &nc_canon::parse(&format!(
+                        r#"{{"node":"column","children":[{{"node":"image","blob":"{hash}","alt":"a"}}]}}"#
+                    ))
+                    .expect("a tree"),
+                ),
+            )
+            .expect("a surface read")
+        };
+        let picture = crate::assets::Picture {
+            kind: crate::assets::PICTURES[0],
+            bytes: vec![1],
+        };
+        let mut surfaces = std::collections::BTreeMap::from([
+            ("surface-2".to_owned(), showing("surface-2", &first)),
+            ("surface-3".to_owned(), showing("surface-3", &second)),
+        ]);
+        let mut read = std::collections::BTreeMap::from([
+            ("surface-2".to_owned(), Some(4)),
+            ("surface-3".to_owned(), Some(4)),
+        ]);
+        let mut kept = std::collections::BTreeMap::from([
+            (first.clone(), picture.clone()),
+            (second.clone(), picture.clone()),
+        ]);
+        let shown = |surfaces: &std::collections::BTreeMap<String, _>| -> Vec<String> {
+            surfaces.keys().cloned().collect()
+        };
+        super::forget_unshown(
+            &["surface-3".to_owned()],
+            &mut surfaces,
+            &mut read,
+            &mut kept,
+        );
+        assert_eq!(shown(&surfaces), ["surface-3"], "the surface no page shows");
+        assert_eq!(read.keys().collect::<Vec<_>>(), ["surface-3"]);
+        assert_eq!(
+            kept.keys().collect::<Vec<_>>(),
+            [&second],
+            "a picture only a surface no page shows showed is kept"
+        );
+        super::forget_unshown(&[], &mut surfaces, &mut read, &mut kept);
+        assert!(surfaces.is_empty() && read.is_empty());
+        assert!(kept.is_empty(), "a picture kept with no surface shown");
     }
 
     /// Every page's read is asked again when the daemon's count of the units

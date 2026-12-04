@@ -6584,7 +6584,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   `the_window_answers_what_waits.rs` — and answers every one with the picture as one of a
   closed set of types — never sniffed, and kept by no cache of the webview's — or 404; a
   picture answered is kept by the window while a surface it draws shows it, at most
-  `PICTURES_KEPT` (`pictured`), so it is read once while shown; a request nothing answers
+  `PICTURES_KEPT` (`pictured`), so it is read once while shown, and let go as soon as none
+  does — the last page showing its surface closed, when nothing is read
+  (`forget_unshown`, `unpictured`) — so none is answered from what the window keeps after
+  the daemon would refuse it; a request nothing answers
   is answered 404 as it is dropped (`Imaging`), so none hangs. The kernel reads a
   blob only where a kept tree's `image` shows it (`crates/nc-kernel/src/ui.rs`, `image`),
   pinned by a committed unit, of a kind read off its first bytes — PNG, JPEG, GIF, WebP,

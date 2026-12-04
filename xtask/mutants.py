@@ -11839,6 +11839,15 @@ WEAKENINGS = [
     ("desktop_assets", "status", "a path not found is 404",
      "            Self::NotFound => 404,",
      "            Self::NotFound => 200,"),
+    # **A picture is kept only while a surface the window draws shows it**:
+    # let go once the last page showing its surface closes, when nothing is
+    # read, and not only when another surface is.
+    ("desktop_host", "forget_unshown", "a picture kept is let go once no surface shown shows it",
+     "    read.retain(|surface, _| shown.contains(surface));\n    unpictured(surfaces, kept);",
+     "    read.retain(|surface, _| shown.contains(surface));\n    let _ = kept;"),
+    ("desktop_host", "unpictured", "a picture is kept only while a surface drawn shows it",
+     "    kept.retain(|blob, _| drawn.values().any(|view| view.pictures(blob)));",
+     "    kept.retain(|_, _| !drawn.is_empty());"),
     ("desktop_host", "attributes", "a hidden window's page is never slowed",
      "    attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);",
      "    attributes.background_throttling = None;"),
