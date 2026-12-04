@@ -138,8 +138,10 @@ pub(crate) const KEY: &str = "shell.state";
 /// **A change of what a saved state holds is a new shape**, so a state an
 /// earlier build kept is set aside as that build's, logged with the shape it
 /// named, and never as one of this build's that breaks a rule: shape 1 held
-/// no settings of how the interface is shown, and shape 2 holds the three.
-pub(crate) const SHAPE: i64 = 2;
+/// no settings of how the interface is shown, shape 2 holds the three, and
+/// shape 3 holds a page's flow of small tasks as well — a field a page writes
+/// only while it holds one, which a build of shape 2 reads as none it knows.
+pub(crate) const SHAPE: i64 = 3;
 
 /// The settings page's topic the page of the person's agents is opened on:
 /// known wherever the registry holds `agents.list`, the list it shows
@@ -5729,6 +5731,38 @@ mod tests {
         );
     }
 
+    /// A state kept before a page held a flow of small tasks is set aside as
+    /// an earlier build's.
+    ///
+    /// **A field a page writes only while it holds one is still what the
+    /// state holds**: the build before `page.flow` kept its pages without
+    /// one, under shape 2, and reads a page holding one as no page it knows
+    /// — so this build names the state it writes by a shape of its own, and
+    /// a state of shape 2 is logged as that build's, never as one of this
+    /// build's own that breaks a rule; nor does a build of shape 2 log one
+    /// this build kept, holding a flow, as its own.
+    #[test]
+    fn a_state_kept_before_a_pages_flow_is_set_aside_as_an_earlier_builds() {
+        let mut earlier: serde_json::Value =
+            serde_json::from_str(&snapshot(&varied())).expect("the snapshot is JSON");
+        let pages = earlier["shell"]["pages"]
+            .as_array_mut()
+            .expect("the state holds its pages");
+        let flows = pages
+            .iter_mut()
+            .filter_map(|page| page.as_object_mut()?.remove("flow"))
+            .count();
+        assert_eq!(flows, 1, "the varied state's one page holding a flow");
+        earlier["shape"] = json!(2);
+        let found = unkept(&earlier.to_string()).expect_err("an earlier build's state");
+        assert_eq!(found, 2, "the shape it named");
+        assert_ne!(
+            i64::try_from(found).ok(),
+            Some(SHAPE),
+            "a state without a page's flow named this build's own shape"
+        );
+    }
+
     /// A kept state of another shape, or not one this module writes, is set
     /// aside and never read as one.
     ///
@@ -5782,11 +5816,14 @@ mod tests {
                 items.push(first);
             }
             assert_ne!(twice.to_canonical(), shell, "{written}: one written twice");
+            // Named by this build's own shape, so it is the reading that
+            // refuses it, never the shape.
             assert_eq!(
                 unkept(
-                    &Value::object([("shape", Value::Integer(1)), ("shell", twice)]).to_canonical()
+                    &Value::object([("shape", Value::Integer(SHAPE)), ("shell", twice)])
+                        .to_canonical()
                 ),
-                Err(1),
+                Err(own),
                 "{written}: one written twice"
             );
         }

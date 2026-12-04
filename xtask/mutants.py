@@ -6241,6 +6241,22 @@ WEAKENINGS = [
     ("kernel_shell", "done", "a field beside what is read is refused",
      "        (self.taken == self.held.len()).then_some(())",
      "        Some(())"),
+    # **A state a page's flow is kept in is named by a shape of its own**:
+    # under the shape before it, a build that reads no flow sets this build's
+    # state aside as its own shape's, and this build reads an earlier one's as
+    # its own.
+    ("kernel_shell", "SHAPE", "a state holding a page's flow is named by a shape of its own",
+     "pub(crate) const SHAPE: i64 = 3;",
+     "pub(crate) const SHAPE: i64 = 2;"),
+    # **And a page or a seat written twice is refused by the reading**, which
+    # keys each by the identifier it writes: the second, read over the first,
+    # would leave a state that holds to every rule.
+    ("kernel_shell", "from_value", "a page written twice is refused by the reading",
+     "        (state.pages.len() == unique && state.seats.len() == seat_count && state.holds())",
+     "        (state.seats.len() == seat_count && state.holds())"),
+    ("kernel_shell", "from_value", "a seat written twice is refused by the reading",
+     "        (state.pages.len() == unique && state.seats.len() == seat_count && state.holds())",
+     "        (state.pages.len() == unique && state.holds())"),
     ("kernel_shell", "window_rules", "a window's size is held to the smallest",
      "                        (i64::from(KERNEL.shell_window_min_width)..=WINDOW_MAX).contains(&width)",
      "                        (0..=WINDOW_MAX).contains(&width)"),

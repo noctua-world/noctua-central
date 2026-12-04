@@ -2628,7 +2628,12 @@ hover, selection and drag.
   store refuses is logged as `kernel.shell_unkept` and made at the next pump. A saved state
   of another shape, or one that breaks any rule a command keeps it to (`State::rules`), is
   set aside whole, logged as `kernel.shell_discarded`, and the kernel begins from the first
-  run's state, which shows nothing but the footer.
+  run's state, which shows nothing but the footer. **What a saved state can hold is its
+  shape's** (`SHAPE`): a field a state gains — even one written only while there is
+  something to write, as a page's flow is — is a new shape, so a build of the shape before
+  logs this one's state as another shape's and never as one of its own that breaks a
+  rule, and this build sets the earlier one's aside as that build's
+  (`a_state_kept_before_a_pages_flow_is_set_aside_as_an_earlier_builds`).
 - **A Leader tap follows `NOCTUA.md §12.8`'s three rules in order**: with the leader menu
   open in the drawer of the seat's window, shown, it sends the next page to the other
   place and puts the seat's keyboard on the menu, with the seat's keyboard on the prompt
