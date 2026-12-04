@@ -472,6 +472,28 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     });
     drop(second);
 
+    // **The system's focus given back to the first window**, which the
+    // second took as it was shown. On Windows a window whose process ends
+    // hands the focus to no other, and `WebView2` says no focus event in a
+    // window that does not hold it: the design system's list the keyboard is
+    // put on below would take no option, so the first window would say no
+    // selection, while the window started again after its kill, which takes
+    // the focus as it is shown, says one. In both CI runs of b7e7346 on
+    // Windows the window started again drew the markup a Linux run's first
+    // window draws once it said that selection, and the first drew another.
+    // Hidden and shown again by the Leader, the first takes the focus as any
+    // window the Leader shows does (`host::apply`).
+    run("window.hide", none());
+    window.until("itself hidden, the second window gone", |seen| {
+        seen.get("shown") == "0"
+    });
+    run("leader.tap", none());
+    window.until("itself shown again, drawing what it drew", |seen| {
+        seen.get("shown") == "1"
+            && seen.get("keyboard") == "prompt"
+            && seen.get("drawn") == opened.get("drawn")
+    });
+
     // **The journal's page whole in the smallest window** (§12.16, §12.19):
     // a page of the journal, which its guardian reads, laid out inside the
     // window at its least, every control reached; then closed, and the

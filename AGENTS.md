@@ -6283,7 +6283,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   help and dev page whole there, the page of a person's agents and its flow among them
   (`the_window_draws_its_pages.rs`), the journal's answered by the suite whose person is a
   guardian (`the_window_follows_its_daemon.rs`), which starts a second desktop on the same
-  daemon and holds both to the same markup.
+  daemon and holds both to the same markup, then hides the first and shows it again by the
+  Leader, so that it holds the system's focus the second took: on Windows no window gets
+  that focus back when the second ends, and `WebView2` says no focus event in a window that
+  does not hold it, so a list such a window puts the keyboard on takes no option, and the
+  window says no selection for seat 1 until it holds the focus.
 - **The desktop's footer, where the probe does not reach.** `--probe` exercises the footer
   in the system's own webview with events a script dispatches — typing, a control
   activated, a draw that keeps the focus, a draft written — which an engine marks
