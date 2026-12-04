@@ -59,6 +59,7 @@ const LIMIT: TableLimit = TableLimit {
     strategy: Strategy::OldestFirst,
     order_by: "at",
     max_rows: Some(6),
+    per: None,
     prune_batch: Some(4),
 };
 
@@ -179,6 +180,7 @@ async fn a_declared_cascade_takes_the_children_of_what_went() {
         name: "parents",
         order_by: "at",
         max_rows: Some(4),
+        per: None,
         prune_batch: Some(4),
         ..LIMIT
     };
@@ -229,6 +231,7 @@ async fn a_row_another_table_holds_is_left_and_the_next_oldest_go() {
         name: "parents",
         order_by: "at",
         max_rows: Some(4),
+        per: None,
         prune_batch: Some(4),
         ..LIMIT
     };
@@ -244,6 +247,7 @@ async fn a_row_another_table_holds_is_left_and_the_next_oldest_go() {
     assert_eq!(done[0].removed, 0, "at the bound, nothing more: {done:?}");
     let parents = TableLimit {
         max_rows: Some(2),
+        per: None,
         prune_batch: Some(2),
         ..parents
     };
@@ -334,6 +338,7 @@ async fn a_table_a_delete_could_reach_past_is_refused() {
 const PARENTS: TableLimit = TableLimit {
     name: "parents",
     max_rows: Some(4),
+    per: None,
     prune_batch: Some(4),
     ..LIMIT
 };
@@ -535,6 +540,71 @@ async fn a_dense_table_is_counted_from_the_end_of_its_key_in_one_step() {
         );
     }
     assert_eq!(surviving(&pool, "rows_over_time").await.len(), 11);
+}
+
+/// The owner holding the most rows of a table is found by the columns that
+/// name an owner, with how many it holds.
+///
+/// **The largest owner, never the whole table and never the first met**: of
+/// three owners holding one, three and two rows, the one holding three is
+/// answered, by two columns read together and as text whatever their type;
+/// two holding as many are told apart by their columns' order; a table that
+/// holds no row has no owner; and no column, a name that is no plain
+/// identifier, and a column the table does not hold are refused and never
+/// answered as no owner.
+#[tokio::test]
+async fn the_owner_holding_the_most_rows_is_found_by_its_columns() {
+    let scratch = Scratch::new("largest");
+    let pool = pool(&scratch, 1).await;
+    let target = Sqlite::new(pool.clone());
+    run(
+        &pool,
+        "CREATE TABLE owned (realm TEXT NOT NULL, owner INTEGER NOT NULL, item TEXT NOT NULL, \
+         PRIMARY KEY (realm, owner, item))",
+    )
+    .await;
+    assert_eq!(target.largest("owned", &["realm", "owner"]).await, Ok(None));
+    run(
+        &pool,
+        "INSERT INTO owned VALUES ('a', 1, 'x'), ('b', 2, 'x'), ('b', 2, 'y'), ('b', 2, 'z'), \
+         ('a', 3, 'x'), ('a', 3, 'y')",
+    )
+    .await;
+    assert_eq!(
+        target.largest("owned", &["realm", "owner"]).await,
+        Ok(Some((vec!["b".to_owned(), "2".to_owned()], 3)))
+    );
+    assert_eq!(
+        target.largest("owned", &["realm"]).await,
+        Ok(Some((vec!["a".to_owned()], 3))),
+        "an owner named by one column holds every row it names"
+    );
+    run(&pool, "INSERT INTO owned VALUES ('a', 3, 'z')").await;
+    assert_eq!(
+        target.largest("owned", &["realm", "owner"]).await,
+        Ok(Some((vec!["a".to_owned(), "3".to_owned()], 3))),
+        "two owners holding as many are answered in their columns' order"
+    );
+    for (columns, why) in [
+        (&[][..], "by no column"),
+        (&["owner; DROP TABLE owned"][..], "not a plain identifier"),
+        (&["no_such_column"][..], "could not count"),
+    ] {
+        let refused = target.largest("owned", columns).await;
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|refused| refused.why.contains(why)),
+            "{columns:?}: {refused:?}"
+        );
+    }
+    let refused = target.largest("no_such_table", &["owner"]).await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|refused| refused.why.contains("could not count")),
+        "{refused:?}"
+    );
 }
 
 /// A table's rows are counted for a reader whatever a delete from it would

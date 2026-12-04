@@ -143,6 +143,16 @@ pub const DRAFT: &str = "draft";
 /// in force, that its window was shown or drawn out of sight and the seats
 /// that are not the system's own, and ask it what it shows.
 ///
+/// **The keyboard layout's own labels are said as the engine says a
+/// layout's** (`NOCTUA.md §12.9`): the keys the window tells the page carry
+/// the label each key that prints a character is drawn with
+/// (`crate::keys::Keymap::told`), and the page answers
+/// `navigator.keyboard.getLayoutMap()` with them — the call by which the
+/// design system's key capture relabels a key cap for the layout in use, and
+/// which `WebKitGTK` and `WKWebView` do not have — and has the captures
+/// drawn relabelled each time it is told them, so a capture draws the labels
+/// the leader menu draws, on every system's webview.
+///
 /// **Its size is said whenever it changes**, once it has loaded and at each
 /// resize: `viewport` and its width and height in CSS pixels, which the
 /// window says to the state as the size its system gave it where nothing of
@@ -205,8 +215,10 @@ pub const DRAFT: &str = "draft";
 /// group, `*` after it where it is on, and a key
 /// capture by its name and the chord in force, then `/` and the
 /// chord it draws instead where it draws the one it recorded, and `=refused`
-/// while a refusal stands on it; and every seat's state, by the element it is
-/// on.
+/// while a refusal stands on it — then the prompt's send control as `send`,
+/// and the alert line's control as `alert=`, the word of what the line says
+/// (`data-noctua-alert`), its offer and whether it counts down, each by the
+/// middle of it; and every seat's state, by the element it is on.
 ///
 /// **What a person does on a settings, a help or a dev page is said as what
 /// it chose** (`crate::pages`): an option of a page's list as any list's is,
@@ -215,7 +227,12 @@ pub const DRAFT: &str = "draft";
 /// design system's `Switch` — by the group it is named, which is that action;
 /// and a chord a key capture
 /// recorded — the design system's `nd-key-capture-change` — as `capture`, the
-/// capture's name and the chord, or the name alone for one emptied. **And a
+/// capture's name and the chord, or the name alone for one emptied; and what a
+/// person does in a flow of small tasks — the design system's `TaskFlow`,
+/// whose script says each change and makes none — as `flow`, the flow's name,
+/// then `draft` or `finish` and each control's name and text written as
+/// `encodeURIComponent` writes them, `<name>=<text>`, or `go` and the task gone
+/// back to (`crate::host`'s `flowed`). **And a
 /// key capture listening hears every key that reaches the page**: while one
 /// listens, the window's own hearing below takes no key, so every key but
 /// Escape is recorded — a key of the menu's table among them — **and Escape
@@ -320,6 +337,20 @@ pub const DRAFT: &str = "draft";
 /// control as drawn, and one that takes the line away whole puts it in that
 /// place too.
 ///
+/// **A flow of small tasks says each step once, by the focus** (the design
+/// system's `TaskFlow`, `NOCTUA.md §10.10`): a draw that brings a flow into
+/// the part the keyboard is in, on anything of it but the part's own root —
+/// the control that began it gone with what the flow replaced — or that
+/// changes the task a flow stands on while the keyboard is in it, or was lost
+/// with the task that went, puts the keyboard on the new task's heading,
+/// which a screen reader reads with the progress that describes it, **before
+/// the part's root takes it** — the keyboard put back on its part, or a
+/// `focus` of the workspace area, would otherwise leave it on the area's root,
+/// and the design system's script, which looks once the draw is done, would
+/// find it neither in the flow nor lost and move nothing. A change made while
+/// the keyboard is elsewhere — on the prompt, or on the part's root — moves
+/// nothing.
+///
 /// **A draw leaves nothing pointing at an option that is gone**: once a part
 /// is brought to its markup and enhanced again, an `aria-activedescendant`
 /// naming no element of the page is taken off whatever holds it — the prompt
@@ -346,6 +377,26 @@ pub const DRAFT: &str = "draft";
 /// not keep. **Kept while the faces are not served**: once they are, this
 /// would fetch every one of them, the subsets of three CJK families among
 /// them.
+///
+/// **How far a page is scrolled is said once a scroll settles, and drawn as
+/// the state holds it** (`NOCTUA.md §12.1`): a box that says which page it
+/// scrolls (`data-noctua-scrolls` — the workspace area, the drawer's
+/// content, the registries page's list) says `scroll`, the page and its
+/// whole pixels from the top, once no scroll of it has come for 150 ms — a
+/// scroll of its own doing, to where it was put, says nothing — and
+/// `scrolled` puts every such box where the window says its page is, after
+/// each draw and at each resize: a box given another page goes to that
+/// page's place, what a person's scroll of it had yet to settle forgotten,
+/// one whose place moved goes to it, and one too short to reach it yet is
+/// put there again at the next draw or resize, until a person scrolls it.
+/// A box is never moved while a person's scroll of its page has not
+/// settled; the place it settles at is said, and wins. And no engine moves
+/// a box of its own accord to keep what it showed in view as the layout
+/// around it changes: each box put has its scroll anchoring off
+/// (`overflow-anchor`), which `WebView2` keeps on by default, and which
+/// moved a help page put at 120 pixels to 202 as the sidebar shown beside it
+/// narrowed it, said then as a person's scroll, on the hosted Windows
+/// runner; so a page's place is the state's on every engine.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
@@ -453,12 +504,55 @@ pub const SCRIPT: &str = r"(() => {
     const { name, value } = event.detail;
     if (typeof name === 'string' && typeof value === 'string') say(value ? 'capture ' + name + ' ' + value : 'capture ' + name);
   });
+  const flowSaid = (act) => (event) => {
+    const { name, draft } = event.detail;
+    if (typeof name !== 'string' || !Array.isArray(draft)) return;
+    say(['flow', name, act, ...draft.map(([control, text]) => encodeURIComponent(control) + '=' + encodeURIComponent(text))].join(' '));
+  };
+  document.addEventListener('nd-task-flow-draft', flowSaid('draft'));
+  document.addEventListener('nd-task-flow-finish', flowSaid('finish'));
+  document.addEventListener('nd-task-flow-go', (event) => {
+    const { name, task } = event.detail;
+    if (typeof name === 'string' && Number.isInteger(task)) say('flow ' + name + ' go ' + task);
+  });
   document.addEventListener('nd-option-choose', (event) => {
     if (event.detail.value !== null) say('choose ' + event.detail.name + ' ' + event.detail.value);
   });
   document.addEventListener('nd-option-active', (event) => {
     if (event.detail.value !== null) say('active ' + event.detail.name + ' ' + event.detail.value);
   });
+  const PAGE_BOXES = '[data-noctua-scrolls]';
+  const SETTLES = 150;
+  const placed = new WeakMap();
+  const settling = new WeakMap();
+  let scrolls = {};
+  const topOf = (element) => Math.max(0, Math.round(element.scrollTop));
+  const putBox = (element) => {
+    element.style.overflowAnchor = 'none';
+    const page = element.getAttribute('data-noctua-scrolls');
+    const to = scrolls[page] || 0;
+    const held = placed.get(element);
+    if (held && held.page === page && (held.moving || (held.to === to && held.at === to))) return;
+    if (held && held.page !== page) clearTimeout(settling.get(element));
+    element.scrollTop = to;
+    placed.set(element, { page, to, at: topOf(element), moving: false });
+  };
+  document.addEventListener('scroll', (event) => {
+    const element = event.target instanceof Element && event.target.matches(PAGE_BOXES) ? event.target : null;
+    if (!element) return;
+    const held = placed.get(element);
+    if (held && !held.moving && held.page === element.getAttribute('data-noctua-scrolls') && held.at === topOf(element)) return;
+    placed.set(element, { ...(held || { page: null, to: null, at: null }), moving: true });
+    clearTimeout(settling.get(element));
+    settling.set(element, setTimeout(() => {
+      const page = element.getAttribute('data-noctua-scrolls');
+      if (page === null) return;
+      const at = topOf(element);
+      placed.set(element, { page, to: at, at, moving: false });
+      say('scroll ' + page + ' ' + at);
+    }, SETTLES));
+  }, true);
+  window.addEventListener('resize', () => { for (const element of document.querySelectorAll(PAGE_BOXES)) putBox(element); }, true);
   const regionOf = (element) => element.closest('#noctua-drawer') ? 'drawer'
     : element.closest('#noctua-sidebar') ? 'sidebar'
       : element.closest('footer .nd-footer-line[data-nd-kind=prompt]') ? 'prompt'
@@ -467,6 +561,8 @@ pub const SCRIPT: &str = r"(() => {
             : element.closest('#noctua-workspace') ? 'workspace' : null;
   let drawing = false;
   let wanted = null;
+  const FLOWS = '[data-nd-task-flow]';
+  const TASK = 'data-nd-current';
   document.addEventListener('focusin', (event) => {
     const region = event.target instanceof Element ? regionOf(event.target) : null;
     if (region) {
@@ -555,6 +651,13 @@ pub const SCRIPT: &str = r"(() => {
   const NATIVE = { hover: ':hover', focus: ':focus-within', active: ':active', drag: null, option: '[data-nd-active=true]' };
   const LOOKS = ['background-color', 'color', 'outline-style', 'outline-color', 'outline-width', 'box-shadow', 'border-top-color', 'border-left-color', 'border-right-color', 'text-decoration-line', 'opacity'];
   let keys = null;
+  let labels = new Map();
+  try {
+    Object.defineProperty(navigator, 'keyboard', {
+      configurable: true,
+      value: Object.freeze({ getLayoutMap: () => Promise.resolve(new Map(labels)) }),
+    });
+  } catch (_) {}
   let held = false;
   let downs = [false, false, false, false];
   const SUPER = ['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'];
@@ -583,7 +686,7 @@ pub const SCRIPT: &str = r"(() => {
     const target = event.target instanceof Element ? event.target : null;
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
     if (!plain || !target) return;
-    if (event.code === 'Escape' && (target.closest('#noctua-drawer') || target.hasAttribute('aria-controls'))) {
+    if (event.code === 'Escape' && (target.closest('#noctua-drawer') || target.getAttribute('aria-controls') === 'commands')) {
       event.preventDefault();
       say('escape');
     } else if (keys.menu.includes(event.code) && target.closest('[data-nd-option-list=leader]')) {
@@ -601,7 +704,8 @@ pub const SCRIPT: &str = r"(() => {
   const drawn = new Map();
   const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
-  const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName;
+  const alike = (one, other) => one.nodeType === other.nodeType && one.nodeName === other.nodeName
+    && (one.nodeName !== 'INPUT' || one.getAttribute('name') === other.getAttribute('name'));
   const bring = (live, was, next) => {
     for (const { name, value } of Array.from(next.attributes)) {
       if (was.getAttribute(name) !== value) live.setAttribute(name, value);
@@ -645,6 +749,9 @@ pub const SCRIPT: &str = r"(() => {
       const held = inside ? regionOf(before) : null;
       const lined = inside && key === 'noctua-over' && !before.closest('dialog');
       const asking = key === 'noctua-over' && region.querySelector('dialog[open]') !== null;
+      const tasks = inside && before !== region
+        ? new Map(Array.from(region.querySelectorAll(FLOWS)).map((flow) => [flow.getAttribute('data-nd-task-flow'), flow.getAttribute(TASK)]))
+        : null;
       drawing = true;
       if (window.noctua.release) window.noctua.release(region);
       bring(region, drawn.get(key), next);
@@ -655,6 +762,19 @@ pub const SCRIPT: &str = r"(() => {
       }
       drawing = false;
       if (key === 'noctua-over') since = performance.now();
+      if (tasks) {
+        for (const flow of region.querySelectorAll(FLOWS)) {
+          const was = tasks.get(flow.getAttribute('data-nd-task-flow'));
+          if (was === flow.getAttribute(TASK)) continue;
+          const active = document.activeElement;
+          const lost = !active || active === document.body || !keeps(active);
+          const heading = flow.querySelector(':scope > .nd-task-flow-body > .nd-task-flow-task > .nd-task-flow-heading');
+          if ((was === undefined || lost || flow.contains(active)) && keeps(heading)) {
+            heading.focus();
+            break;
+          }
+        }
+      }
       const after = document.activeElement;
       if (held && (!after || !keeps(after))) {
         const part = partOf(held);
@@ -678,7 +798,11 @@ pub const SCRIPT: &str = r"(() => {
       if (!area || area.value === text || area.closest('[data-nd-composing]')) return;
       area.value = text;
     },
-    keys(told) { keys = told; },
+    keys(told) {
+      keys = told;
+      labels = new Map(Object.entries((told && told.labels) || {}));
+      if (window.noctua.relabel) window.noctua.relabel();
+    },
     held() {
       if (!keys) return;
       if (holds()) held = true;
@@ -688,6 +812,10 @@ pub const SCRIPT: &str = r"(() => {
       wanted = where;
       if (document.querySelector('#noctua-over dialog[open]')) return;
       place(where);
+    },
+    scrolled(told) {
+      scrolls = told;
+      for (const element of document.querySelectorAll(PAGE_BOXES)) putBox(element);
     },
     seats(told) {
       const seat = window.noctua.seat;
@@ -850,7 +978,7 @@ pub const SCRIPT: &str = r"(() => {
         return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
           + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '');
       };
-      const pageable = Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
+      const pageable = [...Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
         .filter(rendered).map((one) => {
           const list = one.closest('[role=listbox]');
           const capture = one.closest('[data-nd-key-capture]');
@@ -860,11 +988,36 @@ pub const SCRIPT: &str = r"(() => {
               : one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + (one.getAttribute('aria-checked') === 'true' ? '*' : '')
                 : one.getAttribute('data-nd-action');
           return found + '@' + middleOf(one);
-        });
+        }),
+        ...Array.from(root.querySelectorAll(PAGES + ' .nd-task-flow-heading')).filter(rendered).map((one) => {
+          const flow = one.closest(FLOWS);
+          return 'task=' + (flow ? flow.getAttribute('data-nd-task-flow') + ':' + flow.getAttribute(TASK) : '-')
+            + (one === document.activeElement ? '*' : '') + '@' + middleOf(one);
+        }),
+        ...[document.activeElement].filter((one) => one instanceof Element && one.closest(PAGES) && one.matches('[data-nd-action^=\x22page:\x22]') && rendered(one))
+          .map((one) => 'focus=' + one.getAttribute('data-nd-action') + '@' + middleOf(one)),
+        ...Array.from(root.querySelectorAll('footer .nd-prompt-send')).filter(rendered).map((one) => 'send@' + middleOf(one)),
+        ...Array.from(root.querySelectorAll('#noctua-over[data-noctua-alert] .nd-message-bar [data-nd-action]')).filter(rendered)
+          .map((one) => 'alert=' + one.closest('#noctua-over').getAttribute('data-noctua-alert') + ':' + one.getAttribute('data-nd-action')
+            + ':' + (one.closest('.nd-message-bar').hasAttribute('data-nd-deadline') ? '1' : '0') + '@' + middleOf(one))];
+      const hex = (text) => Array.from(text).map((one) => one.codePointAt(0).toString(16)).join('.');
+      const labelled = [
+        ...Array.from(root.querySelectorAll('[data-nd-option-list=leader] [role=option][data-nd-value]')).filter(rendered)
+          .map((one) => { const cap = one.querySelector('.nd-option-item-shortcut'); return 'menu:' + one.getAttribute('data-nd-value') + '=' + hex(cap ? cap.textContent : ''); }),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-nd-key-capture]')).filter(rendered)
+          .map((one) => 'capture:' + one.getAttribute('data-nd-key-capture') + '=' + Array.from(one.querySelectorAll('kbd[data-nd-code]'))
+            .filter((cap) => !cap.closest('.nd-key-capture-taken')).map((cap) => hex(cap.textContent)).join('+')),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-noctua-warned]')).filter(rendered)
+          .map((one) => 'warned:' + one.getAttribute('data-noctua-warned') + '=' + one.querySelectorAll('.nd-message-bar').length),
+        ...Array.from(root.querySelectorAll(PAGES + ' [data-noctua-labels]')).filter(rendered).map(() => 'labels:page=us'),
+      ];
       const rooted = document.documentElement.getAttribute('lang') + '/' + document.documentElement.getAttribute('data-theme');
+      const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)
+        .map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));
       say(['seen', window.innerWidth, window.innerHeight, bit(fits), bit(lines), bit(reachable), bit(styled), keyboard,
         shows.length ? shows.join(',') : '-', question, pressable.length ? pressable.join(';') : '-', rooted,
-        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-', ...seen].join(' '));
+        paged.length ? paged.join(',') : '-', pageable.length ? pageable.join(';') : '-',
+        boxes.length ? boxes.join(',') : '-', labelled.length ? labelled.join(';') : '-', ...seen].join(' '));
     },
   };
 })();";
@@ -882,10 +1035,17 @@ pub const SCRIPT: &str = r"(() => {
 /// shown, puts the keyboard on declining and says how it closed, and to
 /// `message-bar.js`, which counts the alert line down to its deadline — both
 /// taken back before a draw, so an element a draw turns from the line into a
-/// question, or back, is handed to the script of what it became.
+/// question, or back, is handed to the script of what it became; and a flow
+/// of small tasks to `task-flow.js`, which says every change a person makes in
+/// it, and moves the keyboard to its current task's heading when that task is
+/// pressed in its list — **the heading a draw that changes the task moves the
+/// keyboard to is the window's own draw's** ([`SCRIPT`]), since the window
+/// draws the new task and puts the keyboard back before the script would look.
 ///
 /// A drawer's behaviour is never taken back, so where the focus came into it
-/// from is still known when a draw collapses it.
+/// from is still known when a draw collapses it — nor a flow's, so what it
+/// learned of the controls that hold a secret is kept when a draw changes its
+/// task.
 pub const ENHANCES: &str = r#"
 import { enhancePrompts } from "./dist/prompt.js";
 enhancePrompts();
@@ -899,7 +1059,10 @@ import { enhanceDialogs, releaseDialogs } from "./dist/dialog.js";
 import { enhanceMessageBars, releaseMessageBars } from "./dist/message-bar.js";
 import { enhanceKeyCaptures, releaseKeyCaptures } from "./dist/key-capture.js";
 enhanceKeyCaptures();
-window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); };
+import { enhanceTaskFlows } from "./dist/task-flow.js";
+enhanceTaskFlows();
+window.noctua.relabel = () => enhanceKeyCaptures();
+window.noctua.enhance = (root) => { enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); enhanceDialogs(root); enhanceKeyCaptures(root); enhanceTaskFlows(root); };
 window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };
 window.noctua.seat = { hover: seatHover, focus: seatFocus, drag: seatDrag, option: seatOption, clear: clearSeat };"#;
 
@@ -1108,6 +1271,7 @@ pub(crate) mod tests {
                     "./dist/dialog.js",
                     "./dist/message-bar.js",
                     "./dist/key-capture.js",
+                    "./dist/task-flow.js",
                 ],
                 "{written}"
             );
@@ -1254,7 +1418,19 @@ pub(crate) mod tests {
             "document.documentElement.setAttribute('data-theme', mode);",
             "shows.length ? shows.join(',') : '-', question, pressable.length ? \
              pressable.join(';') : '-', rooted,\n        paged.length ? paged.join(',') : '-', \
-             pageable.length ? pageable.join(';') : '-', ...seen].join(' '));",
+             pageable.length ? pageable.join(';') : '-',\n        boxes.length ? \
+             boxes.join(',') : '-', labelled.length ? labelled.join(';') : '-', \
+             ...seen].join(' '));",
+            // Every key drawn by its label, and every warning drawn, said as
+            // the witness reads them.
+            "return 'menu:' + one.getAttribute('data-nd-value') + '=' + hex(cap ? \
+             cap.textContent : '');",
+            ".filter((cap) => !cap.closest('.nd-key-capture-taken')).map((cap) => \
+             hex(cap.textContent)).join('+')),",
+            ".map((one) => 'warned:' + one.getAttribute('data-noctua-warned') + '=' + \
+             one.querySelectorAll('.nd-message-bar').length),",
+            // Every box that scrolls a page, by the page and how far it is.
+            ".map((one) => one.getAttribute('data-noctua-scrolls') + '@' + topOf(one));",
             // A page's switch, pressed by its group and drawn by its state.
             "const TOGGLE = '[role=switch][data-nd-group^=\\x22page:\\x22]';",
             "if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));",
@@ -1300,6 +1476,79 @@ pub(crate) mod tests {
         );
         assert!(SCRIPT.contains(&asked), "{asked} is not in {SCRIPT}");
         assert_eq!(DREW, "drew");
+    }
+
+    /// The script says how far a page settled, and scrolls a box to its page.
+    ///
+    /// A box marked with the page it scrolls says `scroll`, its page and its
+    /// whole pixels from the top, once its scroll settled and only for a
+    /// scroll that is no doing of its own; `scrolled` puts each such box where
+    /// the window says its page is, again at a resize, never under a person's
+    /// scroll that has not settled, and again where the box could not reach it
+    /// yet (`NOCTUA.md §12.1`), each with the engine's scroll anchoring off, so
+    /// a layout changing around a box never moves it of the engine's own
+    /// accord; and Esc on the prompt is said only while it walks the command
+    /// list, since a list the prompt's text filters is no list of the
+    /// prompt's that Esc closes.
+    #[test]
+    pub(crate) fn the_script_says_how_far_a_page_settled_and_scrolls_it_where_the_state_holds_it() {
+        for said in [
+            "const PAGE_BOXES = '[data-noctua-scrolls]';",
+            // The witness's own name for the overflow that scrolls is
+            // another, so neither hides the other.
+            "const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)",
+            "const SETTLES = 150;",
+            "const topOf = (element) => Math.max(0, Math.round(element.scrollTop));",
+            "const putBox = (element) => {\n    element.style.overflowAnchor = 'none';\n    \
+             const page = element.getAttribute('data-noctua-scrolls');",
+            "if (held && held.page === page && (held.moving || (held.to === to && held.at === \
+             to))) return;\n    if (held && held.page !== page) \
+             clearTimeout(settling.get(element));\n    element.scrollTop = to;\n    \
+             placed.set(element, { page, to, at: topOf(element), moving: false });",
+            "document.addEventListener('scroll', (event) => {",
+            "if (held && !held.moving && held.page === \
+             element.getAttribute('data-noctua-scrolls') && held.at === topOf(element)) return;",
+            "clearTimeout(settling.get(element));",
+            "say('scroll ' + page + ' ' + at);\n    }, SETTLES));\n  }, true);",
+            "window.addEventListener('resize', () => { for (const element of \
+             document.querySelectorAll(PAGE_BOXES)) putBox(element); }, true);",
+            "scrolled(told) {\n      scrolls = told;\n      for (const element of \
+             document.querySelectorAll(PAGE_BOXES)) putBox(element);\n    },",
+            "if (event.code === 'Escape' && (target.closest('#noctua-drawer') || \
+             target.getAttribute('aria-controls') === 'commands')) {",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
+        assert!(
+            !SCRIPT.contains("target.hasAttribute('aria-controls')"),
+            "Esc on a prompt filtering a page's list would run the drawer's back"
+        );
+        assert_eq!(
+            SCRIPT.matches("'scroll ' +").count(),
+            1,
+            "said in one place alone"
+        );
+    }
+
+    /// The script says what a person does in a flow of small tasks as the
+    /// design system's `task-flow.js` says it: each change and each task
+    /// finished as `flow`, the flow's name, the act and every control's name
+    /// and text written as `encodeURIComponent` writes them, and a task gone
+    /// back to by its number — and a control whose name changed is drawn as
+    /// another element, so what a person typed into one task's control is
+    /// never left in the next's.
+    #[test]
+    fn the_script_says_what_a_person_does_in_a_flow() {
+        for said in [
+            "say(['flow', name, act, ...draft.map(([control, text]) => \
+             encodeURIComponent(control) + '=' + encodeURIComponent(text))].join(' '));",
+            "document.addEventListener('nd-task-flow-draft', flowSaid('draft'));",
+            "document.addEventListener('nd-task-flow-finish', flowSaid('finish'));",
+            "say('flow ' + name + ' go ' + task);",
+            "&& (one.nodeName !== 'INPUT' || one.getAttribute('name') === other.getAttribute('name'));",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
     }
 
     /// The script says the words the window reads — the scale, that the
@@ -1376,7 +1625,8 @@ pub(crate) mod tests {
             "enhanceOptionLists();",
             "enhancePrompts(root); enhanceOptionLists(root); enhanceDrawers(root); \
              enhanceTabs(root); enhanceRoving(root); enhanceMessageBars(root); \
-             enhanceDialogs(root); enhanceKeyCaptures(root); };",
+             enhanceDialogs(root); enhanceKeyCaptures(root); enhanceTaskFlows(root); };",
+            "enhanceTaskFlows();",
             "window.noctua.release = (root) => { releaseOptionLists(root); releaseTabs(root); \
              releaseDialogs(root); releaseMessageBars(root); releaseKeyCaptures(root); };",
             "enhanceKeyCaptures();",
@@ -1387,6 +1637,7 @@ pub(crate) mod tests {
             ("drawer.js", "export function enhanceDrawers("),
             ("key-capture.js", "export function enhanceKeyCaptures("),
             ("key-capture.js", "export function releaseKeyCaptures("),
+            ("task-flow.js", "export function enhanceTaskFlows("),
             ("tabs.js", "export function enhanceTabs("),
             ("tabs.js", "export function releaseTabs("),
             ("roving.js", "export function enhanceRoving("),

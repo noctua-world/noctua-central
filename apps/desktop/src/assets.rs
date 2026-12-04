@@ -13,6 +13,7 @@
 //! | `/enhances.js` | the module that hands the page to the design system's scripts ([`crate::page::ENHANCES`]) |
 //! | `/dist/<file>` | each file the design system ships, by the name `noctua-design-dist` gives it — its stylesheets, its behaviour modules, its palettes |
 //! | `/dioxus/interpreter.js` | Dioxus's interpreter, the module that applies a virtual DOM's edits |
+//! | `/blob/<hash>` | a picture a surface shows, by its blob's BLAKE3 hash ([`blob_of`]): answered by `surfaces.image.read` asked of the daemon as the person, never from a disk ([`Imaging`]) |
 //!
 //! A path is the address's path exactly as the webview sends it — nothing
 //! decoded, nothing joined, nothing normalized — matched whole against the
@@ -21,6 +22,13 @@
 //! read from its name's extension.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
+//!
+//! **A picture is the daemon's to answer, and only one a surface shows**: the
+//! path names a hash and nothing else, the window asks the daemon for it as
+//! the person — which reads the blob only where a plugin's tree it keeps
+//! shows it, of a closed set of kinds and no larger than `ui_image_bytes` —
+//! and serves it only as one of those kinds ([`PICTURES`]), so a page that
+//! asks for any other blob of the machine is answered **404**.
 //!
 //! A page, a link or a script asking for a file of the person's, or of this
 //! build's install, through the protocol: **no path reaches the file system**,
@@ -54,6 +62,141 @@ pub const SCRIPT: &str = "noctua.js";
 
 /// Where the module that enhances the page is, under the root.
 pub const ENHANCES: &str = "enhances.js";
+
+/// Where a picture a surface shows is asked for, under the root, by its
+/// blob's hash.
+pub const BLOB: &str = "blob/";
+
+/// The command a picture is asked of the daemon by.
+pub const IMAGE_READ: &str = "surfaces.image.read";
+
+/// Every type a picture is served as: the kinds the kernel reads a picture
+/// as, and no other — none that runs a script.
+pub const PICTURES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// The blob's hash `path` asks a picture of: `/blob/` and sixty-four
+/// lower-case hexadecimal digits, exactly as the webview sent it, and nothing
+/// else.
+#[must_use]
+pub fn blob_of(path: &str) -> Option<&str> {
+    let hash = path.strip_prefix('/')?.strip_prefix(BLOB)?;
+    let shaped = hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    shaped.then_some(hash)
+}
+
+/// A picture the daemon answered, as it is served.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Its type: one of [`PICTURES`].
+    pub kind: &'static str,
+    /// Its bytes.
+    pub bytes: Vec<u8>,
+}
+
+/// The picture `surfaces.image.read` answered, `answered`: its type, where it
+/// is one of [`PICTURES`], and its bytes read back from hex, as many as it
+/// says and no more than `ui_image_bytes`; none for an answer of any other
+/// shape.
+#[must_use]
+pub fn picture_of(answered: &nc_canon::Value) -> Option<Picture> {
+    let nc_canon::Value::Object(fields) = answered else {
+        return None;
+    };
+    let kind = match fields.get("type") {
+        Some(nc_canon::Value::Text(kind)) => PICTURES.iter().copied().find(|one| one == kind)?,
+        _ => return None,
+    };
+    let bytes = match fields.get("bytes") {
+        Some(nc_canon::Value::Text(hex)) => nc_canon::from_hex(hex).ok()?,
+        _ => return None,
+    };
+    let size = match fields.get("size") {
+        Some(nc_canon::Value::Integer(size)) => u64::try_from(*size).ok()?,
+        _ => return None,
+    };
+    let held = u64::try_from(bytes.len()).ok()?;
+    (held == size && held <= nc_catalog::KERNEL.ui_image_bytes).then_some(Picture { kind, bytes })
+}
+
+/// `picture` as the response the webview is handed: its bytes as its type,
+/// which the page may not sniff past, and kept by no cache; **404** where
+/// there is none.
+#[must_use]
+pub fn pictured(picture: Option<&Picture>) -> wry::http::Response<Cow<'static, [u8]>> {
+    let Some(picture) = picture else {
+        return response(Answered::NotFound);
+    };
+    let mut sent = response(Answered::Found {
+        kind: picture.kind,
+        body: Cow::Owned(picture.bytes.clone()),
+    });
+    for (name, value) in [
+        (wry::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (wry::http::header::CACHE_CONTROL, "no-store"),
+    ] {
+        sent.headers_mut()
+            .insert(name, wry::http::HeaderValue::from_static(value));
+    }
+    sent
+}
+
+/// What answers the webview's request for a picture: called once, with what
+/// the daemon came to.
+type Respond = Box<dyn FnOnce(wry::http::Response<Cow<'static, [u8]>>) + Send>;
+
+/// The webview's request for the picture of one blob, waiting for the
+/// daemon's answer.
+///
+/// **Answered once, whatever comes of it**: by [`Imaging::served`], or, where
+/// nothing answers it — the loop ended, the request dropped on its way — by
+/// **404** as it is dropped, so no request the page made is left hanging.
+pub struct Imaging {
+    /// The blob's hash.
+    pub hash: String,
+    /// What answers the request, until it is answered.
+    respond: Option<Respond>,
+}
+
+impl Imaging {
+    /// The request for `hash`'s picture, answered through `respond`.
+    pub fn new(
+        hash: &str,
+        respond: impl FnOnce(wry::http::Response<Cow<'static, [u8]>>) + Send + 'static,
+    ) -> Self {
+        Self {
+            hash: hash.to_owned(),
+            respond: Some(Box::new(respond)),
+        }
+    }
+
+    /// Answers the request with `picture`, or **404** where there is none.
+    pub fn served(mut self, picture: Option<&Picture>) {
+        if let Some(respond) = self.respond.take() {
+            respond(pictured(picture));
+        }
+    }
+}
+
+impl Drop for Imaging {
+    fn drop(&mut self) {
+        if let Some(respond) = self.respond.take() {
+            respond(pictured(None));
+        }
+    }
+}
+
+impl core::fmt::Debug for Imaging {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("Imaging")
+            .field("hash", &self.hash)
+            .field("answered", &self.respond.is_none())
+            .finish()
+    }
+}
 
 /// The address of the root the protocol serves, as this system's webview
 /// loads it, ending in `/`.
@@ -186,7 +329,10 @@ pub fn response(answered: Answered) -> wry::http::Response<Cow<'static, [u8]>> {
 mod tests {
     use std::borrow::Cow;
 
-    use super::{Answered, DIST, ENHANCES, INTERPRETER, SCRIPT, SHEET, answer, response, type_of};
+    use super::{
+        Answered, DIST, ENHANCES, INTERPRETER, Imaging, PICTURES, Picture, SCRIPT, SHEET, answer,
+        blob_of, picture_of, pictured, response, type_of,
+    };
 
     const DOCUMENT: &str = "<!doctype html><html></html>";
 
@@ -328,6 +474,134 @@ mod tests {
                 "{path:?}"
             );
         }
+    }
+
+    /// A picture is asked for by `/blob/` and a blob's hash exactly — sixty-four
+    /// lower-case hexadecimal digits, nothing decoded or joined — and its path
+    /// is never one the embedded files answer, so only the daemon answers it.
+    #[test]
+    fn a_picture_is_asked_for_by_its_blobs_hash_and_nothing_else() {
+        let hash = "0123456789abcdef".repeat(4);
+        assert_eq!(blob_of(&format!("/blob/{hash}")), Some(hash.as_str()));
+        for path in [
+            format!("/blob/{}", hash.to_uppercase()),
+            format!("/blob/{}", &hash[1..]),
+            format!("/blob/{hash}0"),
+            format!("/blob/{hash}/"),
+            format!("/blob//{hash}"),
+            format!("/blob/../{hash}"),
+            format!("blob/{hash}"),
+            format!("/BLOB/{hash}"),
+            format!("/dist/blob/{hash}"),
+            format!("/blob/{}g", &hash[1..]),
+            "/blob/".to_owned(),
+        ] {
+            assert_eq!(blob_of(&path), None, "{path}");
+        }
+        assert_eq!(
+            answer("GET", &format!("/blob/{hash}"), DOCUMENT),
+            Answered::NotFound,
+            "no embedded file answers a picture"
+        );
+    }
+
+    /// The daemon's answer is a picture only of a type the window serves, its
+    /// bytes read back from hex, as many as it says and within the bound —
+    /// any other answer none.
+    #[test]
+    fn a_picture_is_read_from_the_daemons_answer_and_nothing_else_is() {
+        let answered = |kind: &str, hex: &str, size: i64| {
+            nc_canon::Value::object([
+                ("bytes", nc_canon::Value::text(hex)),
+                ("size", nc_canon::Value::Integer(size)),
+                ("type", nc_canon::Value::text(kind)),
+            ])
+        };
+        for kind in PICTURES {
+            assert_eq!(
+                picture_of(&answered(kind, "89ff00", 3)),
+                Some(Picture {
+                    kind,
+                    bytes: vec![0x89, 0xff, 0x00]
+                })
+            );
+        }
+        let largest = usize::try_from(nc_catalog::KERNEL.ui_image_bytes).expect("fits");
+        for refused in [
+            answered("image/svg+xml", "3c73", 2),
+            answered("text/html", "3c", 1),
+            answered("image/png", "8G", 1),
+            answered("image/png", "89ff", 3),
+            answered("image/png", "89ff", -2),
+            answered(
+                "image/png",
+                &"00".repeat(largest + 1),
+                i64::try_from(largest + 1).expect("fits"),
+            ),
+            nc_canon::Value::Null,
+            nc_canon::Value::object([("type", nc_canon::Value::text("image/png"))]),
+        ] {
+            assert_eq!(picture_of(&refused), None, "{refused:?}");
+        }
+    }
+
+    /// A picture is served as its type, sniffed past by nothing and kept by
+    /// no cache; none is **404**.
+    #[test]
+    fn a_picture_is_served_as_its_type_and_none_is_not_found() {
+        let header = |sent: &wry::http::Response<Cow<'static, [u8]>>, name| {
+            sent.headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        let picture = Picture {
+            kind: "image/gif",
+            bytes: b"GIF89a".to_vec(),
+        };
+        let sent = pictured(Some(&picture));
+        assert_eq!(sent.status().as_u16(), 200);
+        assert_eq!(sent.body().as_ref(), b"GIF89a");
+        assert_eq!(
+            (
+                header(&sent, wry::http::header::CONTENT_TYPE),
+                header(&sent, wry::http::header::X_CONTENT_TYPE_OPTIONS),
+                header(&sent, wry::http::header::CACHE_CONTROL),
+            ),
+            (
+                Some("image/gif".to_owned()),
+                Some("nosniff".to_owned()),
+                Some("no-store".to_owned())
+            )
+        );
+        let none = pictured(None);
+        assert_eq!(none.status().as_u16(), 404);
+        assert!(none.body().is_empty());
+    }
+
+    /// A request for a picture is answered once: by what the daemon came
+    /// to, or by **404** where it is dropped unanswered — never twice, and
+    /// never left hanging.
+    #[test]
+    fn a_request_for_a_picture_is_answered_once_whatever_comes_of_it() {
+        let answered = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let waiting = |hash: &str| {
+            let answered = std::sync::Arc::clone(&answered);
+            Imaging::new(hash, move |sent| {
+                answered
+                    .lock()
+                    .expect("not poisoned")
+                    .push(sent.status().as_u16());
+            })
+        };
+        let picture = Picture {
+            kind: "image/png",
+            bytes: vec![0x89],
+        };
+        waiting("a").served(Some(&picture));
+        waiting("b").served(None);
+        drop(waiting("c"));
+        assert_eq!(*answered.lock().expect("not poisoned"), [200, 404, 404]);
     }
 
     /// Only `GET` is answered with bytes; any other method is not allowed,

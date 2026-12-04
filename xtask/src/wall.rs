@@ -7108,12 +7108,16 @@ mod tests {
             "log.line(",  // allow-logging: this gate's own fixture
             "Log::line(", // allow-logging: this gate's own fixture
         ] {
+            // The call laid out a line to an escape, and the run inside it a
+            // literal of its own, since `no_diagnostic_carries_a_run_of_spaces`
+            // reads this file's tests as well.
             let renamed = format!(
-                "        {spelling}
-            &log,
-            &E {{ u:                  Snowflake::from_crockford(&t)? }},
-        );
-"
+                "        {spelling}\n            &log,\n{}\n        );\n",
+                concat!(
+                    "            &E { u:",
+                    "                  ",
+                    "Snowflake::from_crockford(&t)? },"
+                ),
             );
             let (findings, calls) = no_formatting_at_a_logging_call("src/x.rs", &renamed, false);
             assert_eq!(calls, 1, "`{spelling}` opened no window");

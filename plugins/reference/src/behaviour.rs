@@ -462,9 +462,11 @@ const RELAYED: &str = r#"{"type":"object","properties":{"note":{"type":"string",
 /// The arguments of a note written before the command stops as `abuse` says.
 const A_NOTE_THEN_ABUSE: &str = r#"{"type":"object","properties":{"note":{"type":"string","x-entity":"Content","maxLength":128},"text":{"type":"string","maxLength":4096},"abuse":{"type":"string","enum":["burn","grow","spin","trap"]}},"required":["note","text","abuse"],"additionalProperties":false}"#;
 
-/// The arguments of a blob made of `text` written `times` over, which then
-/// asks where it is when `located`, and refuses or stops as `then` says.
-const A_BLOB_PUT: &str = r#"{"type":"object","properties":{"note":{"type":"string","x-entity":"Content","maxLength":128},"text":{"type":"string","maxLength":4096},"times":{"type":"integer","minimum":0,"maximum":1000000},"located":{"type":"boolean"},"then":{"type":"string","enum":["burn","fail","grow","spin","trap"]}},"required":["note","text"],"additionalProperties":false}"#;
+/// The arguments of a blob made of `text` written `times` over — or of the
+/// bytes `hex` writes, two lower-case hexadecimal digits a byte, in its place,
+/// so a suite can make a blob no text spells: a picture — which then asks
+/// where it is when `located`, and refuses or stops as `then` says.
+const A_BLOB_PUT: &str = r#"{"type":"object","properties":{"note":{"type":"string","x-entity":"Content","maxLength":128},"text":{"type":"string","maxLength":4096},"hex":{"type":"string","maxLength":8192},"times":{"type":"integer","minimum":0,"maximum":1000000},"located":{"type":"boolean"},"then":{"type":"string","enum":["burn","fail","grow","spin","trap"]}},"required":["note","text"],"additionalProperties":false}"#;
 
 /// The arguments of a blob asked about by its hash — any text, so a suite can
 /// hand the kernel one that is not a hash — and how much each read asks for.
@@ -1967,7 +1969,12 @@ fn blob_put(name: &str, args: &str, imports: &mut impl Imports) -> Result<String
         })?)),
     };
     let located = arguments.flag("located");
-    let hash = imports.put_blob(text.as_bytes(), times)?;
+    let piece = match arguments.maybe_text("hex") {
+        None => text.into_bytes(),
+        Some(hex) => nc_canon::from_hex(&hex)
+            .map_err(|error| Refused::Invalid(format!("`hex` is no bytes: {error}")))?,
+    };
+    let hash = imports.put_blob(&piece, times)?;
     match then {
         None if located => Ok(answer([
             (
@@ -2742,6 +2749,32 @@ mod tests {
         assert!(
             world.store.contains_key("note/photo"),
             "it trapped before it wrote"
+        );
+    }
+
+    /// A blob is made of the bytes `hex` writes, in place of its text, as
+    /// often as told — bytes no text spells, as a picture's — and `hex` that
+    /// is no bytes is refused.
+    #[test]
+    fn a_blob_is_made_of_the_bytes_its_hex_writes() {
+        let mut world = Scripted::answering(|_| Outcome::Answered);
+        assert_eq!(
+            execute(
+                "reference.blob.put",
+                r#"{"hex":"89ff00","note":"photo","text":"not this","times":2}"#,
+                &mut world
+            ),
+            Ok(r#"{"hash":"blob0"}"#.to_owned()),
+        );
+        assert_eq!(world.blobs["blob0"], [0x89, 0xff, 0x00, 0x89, 0xff, 0x00]);
+        let refused = execute(
+            "reference.blob.put",
+            r#"{"hex":"8G","note":"photo","text":""}"#,
+            &mut world,
+        );
+        assert!(
+            matches!(&refused, Err(Refused::Invalid(said)) if said.contains("`hex`")),
+            "{refused:?}"
         );
     }
 

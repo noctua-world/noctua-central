@@ -1008,6 +1008,29 @@ message = "error.kernel.not-activatable"
 severity = "warning"
 retryable = false
 
+[[error]]
+# `surfaces.image.read` answers the bytes of a blob an `image` node of a tree
+# the kernel keeps names, and no other: a hash no surface shows is one the
+# person's window has no picture of to draw, and a window that asks for one is
+# asking the machine for a blob, which the read is not. Not NC-KERN-0036, whose
+# description names a surface or a node the caller named.
+code = "NC-KERN-0038"
+description = "A picture was asked for that no surface open now shows"
+message = "error.kernel.image-not-shown"
+severity = "warning"
+retryable = false
+
+[[error]]
+# A picture is drawn only of a closed set of kinds — PNG, JPEG, GIF and WebP,
+# read off its first bytes and never off a name — and no larger than
+# `ui_image_bytes`, so its answer stays inside one payload and nothing the
+# window draws runs a script: SVG, which may, is not among them.
+code = "NC-KERN-0039"
+description = "A picture a surface shows is larger than a window draws, or of a kind it does not draw"
+message = "error.kernel.image-not-drawn"
+severity = "warning"
+retryable = false
+
 # --- The plugin host (§11.3) ---
 #
 # What a plugin is told when the host refuses it, kills it or cannot answer

@@ -226,6 +226,9 @@ pub struct Question {
 pub struct Alert {
     /// What it says.
     pub said: String,
+    /// The word what it says is named by: `nc_ipc::alert::Said::word`,
+    /// written on the region for a test's witness to read.
+    pub word: &'static str,
     /// The words on its control.
     pub offer: String,
     /// The word its control is found by: [`Offer::word`].
@@ -295,6 +298,7 @@ pub fn line(line: Line, locale: Locale) -> Alert {
     };
     Alert {
         said: said(said_of, locale),
+        word: line.said.word(),
         offer: said(offered, locale),
         action: line.offer.word().to_owned(),
         deadline: line.deadline_ms.map(|deadline| deadline.to_string()),
@@ -468,8 +472,13 @@ pub fn TheOver(view: View) -> Element {
     // The one bound a press is held to, written for the page's own script,
     // which holds a press to it as the window does (`crate::page::SCRIPT`).
     let answer_after = ANSWER_AFTER.as_millis().to_string();
+    let alerting = alert.as_ref().map(|alert| alert.word);
     rsx! {
-        div { id: ID, class: "contents", "data-noctua-answer-after": answer_after,
+        div {
+            id: ID,
+            class: "contents",
+            "data-noctua-answer-after": answer_after,
+            "data-noctua-alert": alerting,
             if let Some(alert) = alert {
                 MessageBar {
                     tone: "danger",

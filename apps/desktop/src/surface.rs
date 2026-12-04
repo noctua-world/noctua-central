@@ -22,7 +22,7 @@
 //! | `toggle` | `Switch`, on where the node is checked |
 //! | `input` | `Input`, or `NumberInput` for an integer and `Textarea` for several lines, with its value and its bound |
 //! | `list` | `List`, an item for each of its nodes — or, holding none, its `empty` text, quieter |
-//! | `image` | its `alt` text, quieter |
+//! | `image` | `Image`, its picture asked for by its blob's hash through the window's own protocol (`crate::assets::blob_of`) and its `alt` the words that stand in for it |
 //! | `divider` | `Divider` |
 //!
 //! **Every text is the plugin's, and is drawn as text** (§11.6): what a
@@ -65,8 +65,13 @@
 //! — never the command it runs — so a refusal, the one for a tree an agent
 //! rendered among them, is said on the info line as any command's is.
 //!
-//! **Not drawn yet**, and why: an image's picture, since no blob reaches the
-//! webview, so its `alt` stands in for it.
+//! **A picture is asked for, never handed over**: an `image` is the design
+//! system's `Image` whose source is `blob/<hash>` under the document's root,
+//! which the window answers by `surfaces.image.read` asked of the daemon as
+//! the person — a blob only a tree the kernel keeps shows, of a closed set of
+//! kinds and bounded — so the page names no address and no file, and a
+//! picture refused or not on this machine is a broken picture its `alt`
+//! stands in for (`crate::assets::Imaging`).
 
 use std::collections::BTreeMap;
 
@@ -416,6 +421,29 @@ impl View {
             tree,
         })
     }
+
+    /// Whether its tree shows the picture of the blob `hash`: an `image`
+    /// node naming it, at any depth.
+    #[must_use]
+    pub fn pictures(&self, hash: &str) -> bool {
+        /// Whether `node`, or a node it holds, is an `image` of `hash`.
+        fn holds(node: &Node, hash: &str) -> bool {
+            match node {
+                Node::Image { blob, .. } => blob == hash,
+                Node::Column { children, .. } | Node::Row { children, .. } => {
+                    children.iter().any(|child| holds(child, hash))
+                }
+                Node::List { items, .. } => items.iter().any(|item| holds(item, hash)),
+                Node::Text { .. }
+                | Node::Heading { .. }
+                | Node::Button { .. }
+                | Node::Toggle { .. }
+                | Node::Input { .. }
+                | Node::Divider => false,
+            }
+        }
+        self.tree.as_ref().is_some_and(|tree| holds(tree, hash))
+    }
 }
 
 /// The pointer to the node `at` of the list `key` of the node `parent`.
@@ -566,16 +594,18 @@ pub const WORKSPACE: &str = "noctua-workspace";
 /// The workspace area's markup, holding the surface of `shown` where the page
 /// in front of the window's workspace area is a surface the window read, or
 /// `page` where it is a settings, a help or a dev page, and named in its
-/// locale: its region, whole.
+/// locale, the page in front `front`: its region, whole.
 #[must_use]
 pub fn workspace_markup(
     shown: Option<(&View, Locale)>,
     page: Option<(&crate::pages::View, Locale)>,
+    front: Option<u64>,
 ) -> String {
     dioxus_ssr::render_element(rsx! {
         TheWorkspace {
             shown: shown.map(|(view, locale)| (view.clone(), locale)),
             page: page.map(|(view, locale)| (view.clone(), locale)),
+            front,
         }
     })
 }
@@ -593,10 +623,16 @@ pub fn workspace_markup(
 /// expanded info line's box and the drawer's content; an area that holds
 /// nothing is no stop and no region, and the keyboard given up to it is on
 /// nothing in the page.
+///
+/// **And it says which page it scrolls** (`data-noctua-scrolls`), the page in
+/// front, `front`, while it holds one, so the page's script says how far it
+/// settled and scrolls it where the state holds it (`crate::page::SCRIPT`,
+/// as `NOCTUA.md §12.1` says).
 #[component]
 pub fn TheWorkspace(
     shown: Option<(View, Locale)>,
     page: Option<(crate::pages::View, Locale)>,
+    #[props(default)] front: Option<u64>,
 ) -> Element {
     let locale = shown
         .as_ref()
@@ -609,9 +645,12 @@ pub fn TheWorkspace(
             Some(crate::text::said(Text::PartWorkspace, locale)),
         )
     });
+    let scrolls = front
+        .filter(|_| locale.is_some())
+        .map(|front| front.to_string());
     rsx! {
         div { id: WORKSPACE, class: "flex-1 overflow-y-auto", tabindex: stop, role: region,
-            "aria-label": named,
+            "aria-label": named, "data-noctua-scrolls": scrolls,
             if let Some((view, _)) = shown {
                 TheSurface { view }
             } else if let Some((view, _)) = page {
@@ -1037,8 +1076,13 @@ fn Drawn(node: Node, surface: String) -> Element {
                 }
             }
         }
-        Node::Image { alt, .. } => rsx! {
-            Paragraph { tone: ParagraphTone::Muted, "{alt}" }
+        Node::Image { blob, alt } => rsx! {
+            noctua_design::Image {
+                src: format!("{}{blob}", crate::assets::BLOB),
+                alt,
+                fit: noctua_design::ImageFit::Contain,
+                loading: noctua_design::ImageLoading::Eager,
+            }
         },
         Node::Divider => rsx! {
             Divider {}
@@ -1317,7 +1361,8 @@ pub(crate) mod tests {
             ("<button class=\"nd-button\"", 1),
             ("<button class=\"nd-switch\"", 1),
             (">Nothing yet</p>", 1),
-            (">A picture</p>", 1),
+            ("<img class=\"nd-image nd-image-media\"", 1),
+            ("alt=\"A picture\"", 1),
         ] {
             assert_eq!(written.matches(root).count(), count, "{root} in {written}");
         }
@@ -1330,7 +1375,14 @@ pub(crate) mod tests {
             !written.contains("<ul"),
             "an empty list draws its text: {written}"
         );
-        assert!(!written.contains("<img"), "no picture is loaded: {written}");
+        assert!(
+            written.contains(&format!(
+                "src=\"{}{}\"",
+                crate::assets::BLOB,
+                "0".repeat(64)
+            )),
+            "the picture is asked of the window by its blob's hash: {written}"
+        );
     }
 
     /// Each tree a window does not read, where it is refused, and what the
@@ -1806,22 +1858,24 @@ pub(crate) mod tests {
     /// The workspace area holds the surface the page in front of it shows,
     /// and is then a stop of the keyboard, since it scrolls what is taller
     /// than it — a region named by the interface's own text for it, in the
-    /// window's locale; holding nothing, it is no stop and no region.
+    /// window's locale, saying which page it scrolls; holding nothing, it is
+    /// no stop and no region, and scrolls no page.
     #[test]
     pub(crate) fn the_workspace_area_holds_its_surface_and_is_then_a_stop() {
         assert_eq!(
-            super::workspace_markup(None, None),
+            super::workspace_markup(None, None, Some(3)),
             "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\"></div>"
         );
         let view = shown(SHOWN);
         for locale in nc_catalog::Locale::ALL.iter().copied() {
             let named = crate::text::said(nc_catalog::interface::Text::PartWorkspace, locale);
             assert!(!named.is_empty() && !named.starts_with("part."), "{named}");
-            let written = super::workspace_markup(Some((&view, locale)), None);
+            let written = super::workspace_markup(Some((&view, locale)), None, Some(3));
             assert!(
                 written.starts_with(&format!(
                     "<div id=\"noctua-workspace\" class=\"flex-1 overflow-y-auto\" \
-                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\">"
+                     tabindex=\"0\" role=\"region\" aria-label=\"{named}\" \
+                     data-noctua-scrolls=\"3\">"
                 )),
                 "{written}"
             );
@@ -1850,9 +1904,14 @@ pub(crate) mod tests {
         )
         .expect("read");
         let written = markup(&view);
-        for element in ["<script", "<img", "<b>", "onerror=\""] {
+        for element in ["<script", "<img src=x", "<b>", "onerror=\""] {
             assert!(!written.contains(element), "{element} in {written}");
         }
+        assert_eq!(
+            written.matches("<img").count(),
+            1,
+            "the image's own picture, and no element of the plugin's: {written}"
+        );
         assert!(
             written
                 .matches("&#60;script&#62;alert(1)&#60;/script&#62;")
@@ -1864,6 +1923,37 @@ pub(crate) mod tests {
             written.contains("aria-label=\"&#60;b&#62;&#34;Notes&#34;&#60;/b&#62;\""),
             "{written}"
         );
+    }
+
+    /// An image is the design system's picture, asked for by its blob's hash
+    /// under the document's root — the path the window answers
+    /// (`crate::assets::blob_of`) — with its `alt` the words that stand in
+    /// for it, and no address of anywhere else.
+    #[test]
+    fn an_image_is_the_picture_its_blob_holds_asked_of_the_window() {
+        let hash = "ab".repeat(32);
+        let tree = format!(r#"{{"node":"image","blob":"{hash}","alt":"A dot"}}"#);
+        let view = View::read(
+            "surface-1",
+            "Notes",
+            Some(&nc_canon::parse(&tree).expect("a tree")),
+        )
+        .expect("read");
+        let written = markup(&view);
+        let source = format!("{}{hash}", crate::assets::BLOB);
+        assert!(
+            written.contains(&format!("src=\"{source}\"")) && written.contains("alt=\"A dot\""),
+            "{written}"
+        );
+        assert_eq!(
+            crate::assets::blob_of(&format!("/{source}")),
+            Some(hash.as_str())
+        );
+        assert!(
+            written.contains("nd-image"),
+            "the design system's Image: {written}"
+        );
+        assert!(!written.contains("://"), "no address: {written}");
     }
 
     /// A text keeps every line break it holds, and is drawn in its tone:

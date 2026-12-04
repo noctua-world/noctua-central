@@ -7510,3 +7510,77 @@ fn a_label_that_is_markdown_is_escaped_in_a_cell() {
         );
     }
 }
+
+/// An address written bare in a person's words is shown as its own
+/// characters by the one reader of Markdown and by GitHub's alike: in a code
+/// span where its word holds a character a cell escapes — which GitHub would
+/// link with the backslash in it, and the one reader refuses inside an
+/// address (`nc_markdown::Rule::Address`) — and bare where it holds none, so
+/// GitHub still links it.
+///
+/// **Short of a bar**, which a table reads before the cell, and past the
+/// address as the rest of the words are; a fence longer than a run of
+/// backticks the address holds, with a space inside each end where one ends
+/// it.
+#[test]
+fn an_address_in_a_persons_words_is_set_in_a_code_span_where_it_holds_a_mark() {
+    use nc_markdown::Inline::{Code, Text};
+    let text = |said: &str| Text(said.to_owned());
+    let code = |said: &str| Code(said.to_owned());
+    for (label, written, read) in [
+        (
+            "See https://example.com/a_b?x=1&y=2 now",
+            "See `https://example.com/a_b?x=1&y=2` now",
+            vec![
+                text("See "),
+                code("https://example.com/a_b?x=1&y=2"),
+                text(" now"),
+            ],
+        ),
+        (
+            "Veja https://example.com/*rascunho*.",
+            "Veja `https://example.com/*rascunho`\\*.",
+            vec![
+                text("Veja "),
+                code("https://example.com/*rascunho"),
+                text("*."),
+            ],
+        ),
+        (
+            "www.example.com/a|b_c and http://example.com/~a",
+            "`www.example.com/a`\\|b\\_c and `http://example.com/~a`",
+            vec![
+                code("www.example.com/a"),
+                text("|b_c and "),
+                code("http://example.com/~a"),
+            ],
+        ),
+        (
+            "ftp://example.com/a`b` or http://example.com/a<b>, then [www.example.com/$x]",
+            "`` ftp://example.com/a`b` `` or `http://example.com/a<b>`, then \\[`www.example.com/$x`\\]",
+            vec![
+                code("ftp://example.com/a`b`"),
+                text(" or "),
+                code("http://example.com/a<b>"),
+                text(", then ["),
+                code("www.example.com/$x"),
+                text("]"),
+            ],
+        ),
+        (
+            "Open https://example.com/plain/path, as it stands",
+            "Open https://example.com/plain/path, as it stands",
+            vec![text("Open https://example.com/plain/path, as it stands")],
+        ),
+    ] {
+        let cell = nc_catalog_compiler::words_for_tests(label);
+        assert_eq!(cell, written, "{label}");
+        let row = format!("| key |\n|---|\n| {cell} |");
+        let parsed = nc_markdown::parse(&row)
+            .unwrap_or_else(|refused| panic!("`{label}` is outside the subset: {refused}"));
+        let nc_markdown::Block::Table { rows, .. } = &parsed.blocks[0] else {
+            panic!("{parsed:?}");
+        };
+        assert_eq!(rows[0][0], read, "{label}");
+    }
+}

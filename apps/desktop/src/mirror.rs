@@ -227,6 +227,71 @@ pub struct Page {
     pub trail: Vec<String>,
     /// How far it is scrolled.
     pub scroll: u32,
+    /// Where a flow of small tasks it holds a person in stands, once one
+    /// began on the sub-page it is on (`page.flow`).
+    pub flow: Option<Flow>,
+}
+
+/// A flow of small tasks a page holds a person in, as the daemon holds it
+/// (`NOCTUA.md §10.10`): what brings it back where it was after a reload or a
+/// restart.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Flow {
+    /// The task it is on, counted from 1.
+    pub task: u32,
+    /// The tasks done, by their numbers.
+    pub done: Vec<u32>,
+    /// What each of its controls holds, by the control's name.
+    pub draft: Vec<(String, String)>,
+}
+
+impl Flow {
+    /// What the control `name` holds; nothing where the draft holds none.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> Option<&str> {
+        self.draft
+            .iter()
+            .find(|(named, _)| named == name)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// The flow `value` writes.
+    fn written(value: &Value) -> Result<Self, Unread> {
+        let mut fields = Fields::of("a page's flow", value)?;
+        let task = fields.count("task")?;
+        let done = fields
+            .list("done")?
+            .iter()
+            .map(|one| match one {
+                Value::Integer(one) => u32::try_from(*one).map_err(|_| {
+                    Unread("a page's flow's `done` holds what is no task's number".to_owned())
+                }),
+                _ => Err(Unread(
+                    "a page's flow's `done` holds what is no task's number".to_owned(),
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let draft = fields
+            .list("draft")?
+            .iter()
+            .map(|one| {
+                let control = || {
+                    let mut control = Fields::of("a control of a page's flow", one)?;
+                    let name = control.text("name")?;
+                    let text = control.text("text")?;
+                    control.done()?;
+                    Ok::<_, Unread>((name, text))
+                };
+                control().map_err(|Unread(why)| {
+                    Unread(format!(
+                        "a page's flow's `draft` holds a control not read: {why}"
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, Unread>>()?;
+        fields.done()?;
+        Ok(Self { task, done, draft })
+    }
 }
 
 /// The drawer, as the daemon holds it.
@@ -623,6 +688,10 @@ impl Page {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let scroll = fields.count("scroll")?;
+        let flow = match fields.optional("flow") {
+            None => None,
+            Some(flow) => Some(Flow::written(flow)?),
+        };
         fields.done()?;
         Ok(Self {
             id,
@@ -630,6 +699,7 @@ impl Page {
             topic,
             trail,
             scroll,
+            flow,
         })
     }
 }
@@ -786,9 +856,10 @@ impl Shell {
 /// held, or refused with a code and a sentence; `keys`, how many times a
 /// shortcut setting wrote the keybinding configuration, a whole number above
 /// zero read by [`watched_keys`]; `confirmations`, the serials of the calls
-/// the kernel holds for the person's confirmation, read by [`held_in`]; and
+/// the kernel holds for the person's confirmation, read by [`held_in`];
 /// `surfaces`, how many times what the surfaces show has moved, read by
-/// [`surfaces_in`] — and no other field.
+/// [`surfaces_in`]; and `steps`, how many units of work have closed, read by
+/// [`steps_in`] — and no other field.
 ///
 /// # Errors
 ///
@@ -800,7 +871,10 @@ pub fn watched_shell(value: &Value) -> Result<Option<Shell>, Unread> {
         serials(held)?;
     }
     if let Some(count) = top.optional("surfaces") {
-        moves_counted(count)?;
+        moves_counted(count, SURFACES_MOVED)?;
+    }
+    if let Some(count) = top.optional("steps") {
+        moves_counted(count, UNITS_CLOSED)?;
     }
     if let Some(display) = top.optional("display") {
         let Value::Object(variables) = display else {
@@ -907,17 +981,44 @@ pub fn held_in(value: &Value) -> Result<Vec<u64>, Unread> {
     }
 }
 
-/// The count `count` is: a whole number above zero — a daemon writes none
-/// until something a surface shows has moved.
-fn moves_counted(count: &Value) -> Result<u64, Unread> {
+/// What a watch counts the moves of what the surfaces show as, in what it
+/// refuses.
+const SURFACES_MOVED: &str = "how many times the surfaces moved";
+
+/// What a watch counts the units of work closed as, in what it refuses.
+const UNITS_CLOSED: &str = "how many units closed";
+
+/// The count `count` is, of `what` — [`SURFACES_MOVED`] or [`UNITS_CLOSED`]:
+/// a whole number above zero, since a daemon writes none until something a
+/// surface shows has moved, or a unit has closed.
+fn moves_counted(count: &Value, what: &str) -> Result<u64, Unread> {
     match count {
-        Value::Integer(count) if *count > 0 => u64::try_from(*count)
-            .map_err(|_| Unread("how many times the surfaces moved is not a count".to_owned())),
-        _ => Err(Unread(
-            "how many times the surfaces moved, as a watch answered it, is not a whole number \
-             above zero"
-                .to_owned(),
-        )),
+        Value::Integer(count) if *count > 0 => {
+            u64::try_from(*count).map_err(|_| Unread(format!("{what} is not a count")))
+        }
+        _ => Err(Unread(format!(
+            "{what}, as a watch answered it, is not a whole number above zero"
+        ))),
+    }
+}
+
+/// How many units of work have closed, as the object a watch is answered with
+/// counts it under `steps`; none where it holds no such field, which a daemon
+/// writes only once one closed. **Compared only for being another count**, as
+/// [`surfaces_in`]'s is: a window showing a person's steps or agents reads
+/// them again when it moves, since a step made anywhere — the CLI, an agent's
+/// session, a plugin's timer — may have moved what they show.
+///
+/// # Errors
+///
+/// [`Unread`] for a count of another shape.
+pub fn steps_in(value: &Value) -> Result<Option<u64>, Unread> {
+    match value {
+        Value::Object(fields) => fields
+            .get("steps")
+            .map(|count| moves_counted(count, UNITS_CLOSED))
+            .transpose(),
+        _ => Ok(None),
     }
 }
 
@@ -932,7 +1033,10 @@ fn moves_counted(count: &Value) -> Result<u64, Unread> {
 /// [`Unread`] for a count of another shape.
 pub fn surfaces_in(value: &Value) -> Result<Option<u64>, Unread> {
     match value {
-        Value::Object(fields) => fields.get("surfaces").map(moves_counted).transpose(),
+        Value::Object(fields) => fields
+            .get("surfaces")
+            .map(|count| moves_counted(count, SURFACES_MOVED))
+            .transpose(),
         _ => Ok(None),
     }
 }
@@ -971,6 +1075,14 @@ pub enum Fact {
         /// How far.
         to: u32,
     },
+    /// Where a page's flow of small tasks stands as a person types in it:
+    /// `page.flow`.
+    Flow {
+        /// The page.
+        page: u64,
+        /// Where it stands.
+        flow: Flow,
+    },
     /// The size a window's page is, in CSS pixels, as its system's own
     /// gesture left it: `window.resize`.
     Size {
@@ -1000,6 +1112,8 @@ enum About {
     Hover(u64, Hand),
     /// A page's scroll.
     Scroll(u64),
+    /// A page's flow.
+    Flow(u64),
     /// A window's size.
     Size(u64),
     /// A window's place.
@@ -1025,6 +1139,7 @@ impl Fact {
             Self::Focus { .. } => "focus",
             Self::Hover { .. } => "hover",
             Self::Scroll { .. } => "scroll",
+            Self::Flow { .. } => "flow",
             Self::Size { .. } => "size",
             Self::Place { .. } => "place",
         }
@@ -1051,6 +1166,33 @@ impl Fact {
             Self::Scroll { page, to } => {
                 Value::object([("page", id(*page)), ("to", Value::Integer(i64::from(*to)))])
             }
+            Self::Flow { page, flow } => Value::object([
+                ("page", id(*page)),
+                ("task", Value::Integer(i64::from(flow.task))),
+                (
+                    "done",
+                    Value::Array(
+                        flow.done
+                            .iter()
+                            .map(|one| Value::Integer(i64::from(*one)))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "draft",
+                    Value::Array(
+                        flow.draft
+                            .iter()
+                            .map(|(name, text)| {
+                                Value::object([
+                                    ("name", Value::text(name.as_str())),
+                                    ("text", Value::text(text.as_str())),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
+            ]),
             Self::Size {
                 window,
                 size: (width, height),
@@ -1080,6 +1222,7 @@ impl Fact {
                 },
             ),
             Self::Scroll { page, .. } => About::Scroll(*page),
+            Self::Flow { page, .. } => About::Flow(*page),
             Self::Size { window, .. } => About::Size(*window),
             Self::Place { window, .. } => About::Place(*window),
         }
@@ -1120,6 +1263,8 @@ pub struct Mirror {
     /// How many times what the surfaces show had moved at that revision,
     /// once one had.
     surfaces: Option<u64>,
+    /// How many units of work had closed at that revision, once one had.
+    steps: Option<u64>,
     /// The facts said, each by what it is about, with where it is.
     said: BTreeMap<About, (Fact, Stage)>,
     /// How many times the daemon said the keybinding configuration was
@@ -1174,6 +1319,15 @@ impl Mirror {
         self.surfaces
     }
 
+    /// How many units of work had closed, as the last watch answered it;
+    /// none before one closed, or since a daemon was reached anew. A window
+    /// reads the pages it shows again whenever this is another count
+    /// ([`steps_in`]).
+    #[must_use]
+    pub const fn steps(&self) -> Option<u64> {
+        self.steps
+    }
+
     /// Takes what a watch answered.
     ///
     /// An answer holding a state replaces the one held — once it is read, as
@@ -1193,6 +1347,7 @@ impl Mirror {
         let shell = watched_shell(&state)?;
         self.held = held_in(&state)?;
         self.surfaces = surfaces_in(&state)?;
+        self.steps = steps_in(&state)?;
         self.keys = watched_keys(&state);
         self.revision = Some(changed.revision);
         if let Some(shell) = shell {
@@ -1273,6 +1428,7 @@ impl Mirror {
         self.revision = None;
         self.held.clear();
         self.surfaces = None;
+        self.steps = None;
         self.said.clear();
         self.flying = false;
     }
@@ -1297,6 +1453,20 @@ impl Mirror {
                 .as_ref()
                 .and_then(|shell| shell.pages.get(&page))
                 .map(|page| page.scroll),
+        }
+    }
+
+    /// Where `page`'s flow of small tasks stands: as this window said, or as
+    /// the state holds it; nothing where neither holds one.
+    #[must_use]
+    pub fn flow(&self, page: u64) -> Option<&Flow> {
+        match self.said.get(&About::Flow(page)) {
+            Some((Fact::Flow { flow, .. }, _)) => Some(flow),
+            _ => self
+                .shell
+                .as_ref()
+                .and_then(|shell| shell.pages.get(&page))
+                .and_then(|page| page.flow.as_ref()),
         }
     }
 
@@ -1414,6 +1584,33 @@ pub(crate) mod tests {
         ])])
     }
 
+    /// A flow of small tasks on its second task, its first done, its draft
+    /// one control's text.
+    fn a_flow() -> Value {
+        Value::object([
+            ("task", Value::Integer(2)),
+            ("done", Value::Array(vec![Value::Integer(1)])),
+            (
+                "draft",
+                Value::Array(vec![Value::object([
+                    ("name", Value::text("label")),
+                    ("text", Value::text("Ana")),
+                ])]),
+            ),
+        ])
+    }
+
+    /// A page of `kind` numbered `id`, on no topic, scrolled nowhere and
+    /// holding no flow.
+    fn a_bare_page(id: i64, kind: &str) -> Value {
+        Value::object([
+            ("id", Value::Integer(id)),
+            ("kind", Value::text(kind)),
+            ("trail", Value::Array(Vec::new())),
+            ("scroll", Value::Integer(0)),
+        ])
+    }
+
     /// A state holding every field the kernel writes, each at a value the
     /// first run's state does not hold, so a field read wrongly cannot pass
     /// for its default.
@@ -1449,19 +1646,10 @@ pub(crate) mod tests {
                         ("topic", Value::text("mcp")),
                         ("trail", Value::Array(vec![Value::text("on")])),
                         ("scroll", Value::Integer(120)),
+                        ("flow", a_flow()),
                     ]),
-                    Value::object([
-                        ("id", Value::Integer(4)),
-                        ("kind", Value::text("home")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
-                    Value::object([
-                        ("id", Value::Integer(5)),
-                        ("kind", Value::text("leader")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
+                    a_bare_page(4, "home"),
+                    a_bare_page(5, "leader"),
                 ]),
             ),
             (
@@ -1610,6 +1798,22 @@ pub(crate) mod tests {
         assert_eq!(settings.topic.as_deref(), Some("mcp"));
         assert_eq!(settings.trail, vec!["on".to_owned()]);
         assert_eq!(settings.scroll, 120);
+        assert_eq!(
+            settings.flow,
+            Some(super::Flow {
+                task: 2,
+                done: vec![1],
+                draft: vec![("label".to_owned(), "Ana".to_owned())],
+            })
+        );
+        assert_eq!(
+            shell.pages[&3]
+                .flow
+                .as_ref()
+                .and_then(|flow| flow.holds("label")),
+            Some("Ana")
+        );
+        assert_eq!(shell.pages[&4].flow, None);
         assert_eq!(
             (shell.pages[&4].kind, shell.pages[&5].kind),
             (Kind::Home, Kind::Leader)
@@ -1793,6 +1997,17 @@ pub(crate) mod tests {
             (&["pages", "0"], "kind", Value::text("terminal")),
             (&["pages", "0"], "scroll", Value::Integer(-1)),
             (&["pages", "0"], "scroll", Value::Integer(1 << 32)),
+            (&["pages", "0", "flow"], "task", Value::Integer(-1)),
+            (
+                &["pages", "0", "flow"],
+                "done",
+                Value::Array(vec![Value::text("1")]),
+            ),
+            (
+                &["pages", "0", "flow"],
+                "draft",
+                Value::Array(vec![Value::object([("name", Value::text("a"))])]),
+            ),
             (
                 &["pages", "0"],
                 "trail",
@@ -1918,8 +2133,9 @@ pub(crate) mod tests {
     /// The object a watch is answered with holds the interface's state as
     /// its `shell`, beside the graphical environment a connection announced,
     /// what came of asking for the Leader, the count of the keybinding
-    /// configuration's writes, the calls held and the count of what the
-    /// surfaces show moved, each read strictly and optional; an object holding
+    /// configuration's writes, the calls held, the count of what the
+    /// surfaces show moved and the count of the units closed, each read
+    /// strictly and optional; an object holding
     /// no state keeps the one held, and one holding anything else is refused
     /// whole — as the daemon writes it (`Watched::state` in
     /// `apps/daemon/src/server.rs`).
@@ -1951,6 +2167,7 @@ pub(crate) mod tests {
                     Value::Array(vec![Value::Integer(3), Value::Integer(5)]),
                 ),
                 ("surfaces", Value::Integer(4)),
+                ("steps", Value::Integer(6)),
             ]);
             assert_eq!(
                 super::watched_shell(&answered),
@@ -1960,9 +2177,10 @@ pub(crate) mod tests {
                 (
                     super::watched_keys(&answered),
                     super::held_in(&answered),
-                    super::surfaces_in(&answered)
+                    super::surfaces_in(&answered),
+                    super::steps_in(&answered)
                 ),
-                (2, Ok(vec![3, 5]), Ok(Some(4)))
+                (2, Ok(vec![3, 5]), Ok(Some(4)), Ok(Some(6)))
             );
         }
         assert_eq!(
@@ -2161,6 +2379,18 @@ pub(crate) mod tests {
                 r#"{"page":7,"to":900}"#,
             ),
             (
+                Fact::Flow {
+                    page: 7,
+                    flow: super::Flow {
+                        task: 2,
+                        done: vec![1],
+                        draft: vec![("label".to_owned(), "Ana".to_owned())],
+                    },
+                },
+                "flow",
+                r#"{"done":[1],"draft":[{"name":"label","text":"Ana"}],"page":7,"task":2}"#,
+            ),
+            (
                 Fact::Size {
                     window: 2,
                     size: (640, 480),
@@ -2296,6 +2526,52 @@ pub(crate) mod tests {
         );
         mirror.reconnected();
         assert_eq!(mirror.surfaces(), None, "another daemon counts its own");
+    }
+
+    /// How many units of work have closed is read beside the state, a whole
+    /// number above zero and nothing else, and forgotten with a daemon.
+    #[test]
+    fn the_units_closed_are_counted_beside_the_state() {
+        let counted = |count: Value| Value::object([("shell", first_run()), ("steps", count)]);
+        assert_eq!(super::steps_in(&counted(Value::Integer(3))), Ok(Some(3)));
+        assert_eq!(
+            super::steps_in(&Value::object([("shell", first_run())])),
+            Ok(None)
+        );
+        assert_eq!(
+            super::watched_shell(&counted(Value::Integer(3))),
+            Ok(Some(read(&first_run())))
+        );
+        for refused in [
+            Value::Integer(0),
+            Value::Integer(-1),
+            Value::text("3"),
+            Value::Null,
+        ] {
+            let answered = counted(refused);
+            assert!(super::steps_in(&answered).is_err(), "{answered:?}");
+            assert!(super::watched_shell(&answered).is_err(), "{answered:?}");
+        }
+        let mut mirror = Mirror::new();
+        assert_eq!(mirror.steps(), None);
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(counted(Value::Integer(4))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(4));
+        mirror.watched(changed(1, None)).expect("unchanged");
+        assert_eq!(mirror.steps(), Some(4), "a wait that moved nothing");
+        mirror
+            .watched(Changed {
+                revision: 2,
+                state: Some(counted(Value::Integer(1))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(1), "another count, not a larger one");
+        mirror.reconnected();
+        assert_eq!(mirror.steps(), None, "another daemon counts its own");
     }
 
     /// One note tells one fact of each name, and none is told while a note

@@ -95,6 +95,27 @@ accept	see ftp://example.org/a now	p["see ftp://example.org/a now"]
 accept	see www.example.org now	p["see www.example.org now"]
 accept	write to a@example.org now	p["write to a@example.org now"]
 accept	a :smile: b and 10:30:45	p["a :smile: b and 10:30:45"]
+# What GitHub's Markdown takes into a bare address is its characters as
+# written, so a mark this reader reads inside one is refused (the rows refused
+# by `address` below). Around one, a mark is read alike: an address gives back
+# a `?`, `!`, `.`, `,`, `:`, `*`, `_` or `~` at its end, and a `)` no `(`
+# opened; a space ends it, a line's end among them, and so does a `]` it holds
+# no `(` before; and none is read inside a code span or a link's target.
+accept	see *https://example.com/draft*	p["see " em["https://example.com/draft"]]
+accept	(see https://example.com/a)	p["(see https://example.com/a)"]
+accept	**https://example.com/a**, and more	p[strong["https://example.com/a"] ", and more"]
+accept	see https://example.com/a?b=1&c=2 now	p["see https://example.com/a?b=1&c=2 now"]
+accept	`https://example.com/*draft*` and `b`	p[code"https://example.com/*draft*" " and " code"b"]
+accept	[https://example.com/docs](https://example.com/docs)	p[link:web"https://example.com/docs"["https://example.com/docs"]]
+accept	[the draft](https://example.com/*draft*) and *more*	p[link:web"https://example.com/*draft*"["the draft"] " and " em["more"]]
+accept	see https://example.com/a\nand *more*	p["see https://example.com/a and " em["more"]]
+accept	*https://example.com/a*?	p[em["https://example.com/a"] "?"]
+accept	*https://example.com/a*!	p[em["https://example.com/a"] "!"]
+accept	*https://example.com/a*.	p[em["https://example.com/a"] "."]
+accept	*https://example.com/a*,	p[em["https://example.com/a"] ","]
+accept	*https://example.com/a*:	p[em["https://example.com/a"] ":"]
+accept	*https://example.com/a*_	p[em["https://example.com/a"] "_"]
+accept	\\* https://example.com/a and *b*	p["* https://example.com/a and " em["b"]]
 accept	\\* \\_ \\[ \\] \\` \\\\ \\< \\# \\&	p["* _ [ ] ` \\ < # &"]
 accept	&lt;b&gt; &amp; AT&T a & b &nope	p["<b> & AT&T a & b &nope"]
 accept	2 < 3 and 3 > 2 and a <- b	p["2 < 3 and 3 > 2 and a <- b"]
@@ -273,6 +294,36 @@ refuse	--	1:1	break
 refuse	|\n|---|	1:1	table
 refuse	*a * b*	1:4	nested
 refuse	a * b*	1:3	star
+# A mark inside a bare address: GitHub's Markdown reads it as a character of
+# the address it links, and this reader as markup, so the words would differ.
+refuse	See https://example.com/*draft*	1:25	address
+refuse	Read https://example.com/?a=1&amp;b=2	1:30	address
+refuse	Open https://example.com/a\\_b now	1:27	address
+refuse	)(b*aa+)https://e.x*a	1:20	address
+refuse	see https://example.com/`code` now	1:25	address
+refuse	see https://example.com/[a](AGENTS.md) now	1:25	address
+refuse	[https://example.com/(a](AGENTS.md)	1:24	address
+refuse	[see https://example.com/*a*](AGENTS.md)	1:26	address
+refuse	see http://example.com/*a*	1:24	address
+refuse	see ftp://example.com/*a*	1:23	address
+refuse	see www.example.com/*a*	1:21	address
+refuse	see https://example.com/a\u{a0}*b*	1:27	address
+refuse	see https://example.com/a!<*b*	1:28	address
+refuse	see https://example.com/a)*b*	1:27	address
+refuse	# See https://example.com/*a*	1:27	address
+refuse	| a |\n|---|\n| https://example.com/*a* |	3:23	address
+refuse	\\` https://example.com/*a* `b`	1:24	address
+# Before math: a block's text is read for its addresses, then for math.
+refuse	$x$ and https://example.com/*a*	1:29	address
+# Read as an address here, though `pandoc -f gfm` links none of the four: an
+# address in capitals or after a digit, since a reader that matches a scheme in
+# any case or reads one after anything but a letter links both, and one ending
+# in a quotation mark or an entity, since the specification gives back
+# neither.
+refuse	see HTTPS://example.com/*a*	1:25	address
+refuse	1https://example.com/*a*	1:22	address
+refuse	"*https://example.com*"	1:22	address
+refuse	see https://example.com/a&amp;	1:26	address
 
 # A source outside the subset in two places is refused at the first the
 # reader meets, which is not always the first in the source: every line's

@@ -131,6 +131,75 @@ impl Sqlite {
         .map_err(|error| said("could not count", &error))?;
         Ok(last.map_or(0, |last| u64::try_from(last).unwrap_or(0).saturating_add(1)))
     }
+
+    /// The owner holding the most rows of `table`, where an owner is the
+    /// value of the columns `by` together, and how many it holds: the values
+    /// as text, in the order `by` names them, beside the count — the first
+    /// owner in the columns' order among those holding as many — or nothing
+    /// for a table that holds no row.
+    ///
+    /// **What a bound counted for each owner is read against** (a plugin's
+    /// keys in a realm, a unit's images or notes, `catalog/limits.toml`'s
+    /// `per`): the whole table's count is every owner's together, and is not
+    /// what the writer refuses at. Like [`Self::rows`] it reads every row,
+    /// grouped as the columns' own order holds them where they open the
+    /// table's key, and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the table was not counted: a name or a column that is not
+    /// a plain identifier, no column at all, a table or a column the database
+    /// does not hold, or a database that did not answer.
+    pub async fn largest(
+        &self,
+        table: &str,
+        by: &[&str],
+    ) -> Result<Option<(Vec<String>, u64)>, crate::Failure> {
+        let quoted = identifier(table)?;
+        let columns = by
+            .iter()
+            .map(|column| identifier(column))
+            .collect::<Result<Vec<_>, _>>()?;
+        if columns.is_empty() {
+            return Err(crate::Failure::from(format!(
+                "`{table}` was asked for its largest owner by no column"
+            )));
+        }
+        // Each column is named through the table, never bare: SQLite reads a
+        // bare name in double quotes that names no column as a string, so a
+        // column the table does not hold would be one owner of every row.
+        let named: Vec<String> = columns
+            .iter()
+            .map(|column| format!("owned.{column}"))
+            .collect();
+        let owners = named
+            .iter()
+            .map(|column| format!("CAST({column} AS TEXT)"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let grouped = named.join(", ");
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {owners}, count(*) AS held FROM main.{quoted} AS owned \
+             GROUP BY {grouped} ORDER BY held DESC, {grouped} LIMIT 1"
+        )))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| said("could not count each owner's rows", &error))?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let mut owner = Vec::with_capacity(columns.len());
+        for at in 0..columns.len() {
+            let value: Option<String> = row
+                .try_get(at)
+                .map_err(|error| said("could not read an owner", &error))?;
+            owner.push(value.unwrap_or_default());
+        }
+        let held: i64 = row
+            .try_get(columns.len())
+            .map_err(|error| said("could not read an owner's count", &error))?;
+        Ok(Some((owner, u64::try_from(held).unwrap_or(0))))
+    }
 }
 
 /// A name safe to write into a statement, quoted — or why it is not one.

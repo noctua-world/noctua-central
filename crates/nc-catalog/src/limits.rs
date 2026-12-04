@@ -28,6 +28,15 @@ pub enum Database {
     LocalFile,
 }
 
+/// Whose rows a table's `max_rows` counts, where it is not the whole table's: `per`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// Each plugin's rows in each realm: `per = "plugin"`.
+    Plugin,
+    /// Each unit's rows: `per = "unit"`.
+    Unit,
+}
+
 /// What bounds one table, in either database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TableLimit {
@@ -41,6 +50,8 @@ pub struct TableLimit {
     pub order_by: &'static str,
     /// The row count above which pruning runs, or, under `RefuseAtLimit`, at which a new row is refused.
     pub max_rows: Option<u64>,
+    /// Whose rows `max_rows` counts, where it is not the whole table's.
+    pub per: Option<Owner>,
     /// How many rows one pruning run removes.
     pub prune_batch: Option<u64>,
 }
@@ -53,6 +64,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::OldestFirst,
         order_by: "recorded",
         max_rows: Some(500_000),
+        per: None,
         prune_batch: Some(50_000),
     },
     TableLimit {
@@ -61,6 +73,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "grant_id",
         max_rows: Some(65_536),
+        per: None,
         prune_batch: None,
     },
     TableLimit {
@@ -69,6 +82,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "agent",
         max_rows: Some(256),
+        per: None,
         prune_batch: None,
     },
     TableLimit {
@@ -77,6 +91,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "created_unit",
         max_rows: Some(1_000_000),
+        per: None,
         prune_batch: None,
     },
     TableLimit {
@@ -85,6 +100,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::PolicyPack,
         order_by: "sequence",
         max_rows: None,
+        per: None,
         prune_batch: None,
     },
     TableLimit {
@@ -93,6 +109,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::PolicyPack,
         order_by: "sequence",
         max_rows: None,
+        per: None,
         prune_batch: None,
     },
     TableLimit {
@@ -101,6 +118,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "rev_unit",
         max_rows: Some(100_000),
+        per: Some(Owner::Plugin),
         prune_batch: None,
     },
     TableLimit {
@@ -109,6 +127,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "unit",
         max_rows: Some(10_000),
+        per: Some(Owner::Unit),
         prune_batch: None,
     },
     TableLimit {
@@ -117,6 +136,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::OldestFirst,
         order_by: "unit",
         max_rows: Some(100_000),
+        per: None,
         prune_batch: Some(10_000),
     },
     TableLimit {
@@ -125,6 +145,7 @@ pub const TABLES: &[TableLimit] = &[
         strategy: Strategy::RefuseAtLimit,
         order_by: "unit",
         max_rows: Some(10_000),
+        per: Some(Owner::Unit),
         prune_batch: None,
     },
 ];
@@ -426,6 +447,8 @@ pub struct KernelLimits {
     pub ui_tree_depth: u32,
     /// How long one text in a rendered tree may be, in bytes.
     pub ui_text_bytes: u64,
+    /// How large a picture a rendered tree's image is drawn with, in bytes.
+    pub ui_image_bytes: u64,
     /// How many lines of its own log the kernel keeps for one plugin.
     pub log_ring_lines: u32,
     /// How long one line of a plugin's log may be, in bytes.
@@ -458,6 +481,10 @@ pub struct KernelLimits {
     pub shell_window_min_height: u32,
     /// How much of the height the drawer shares with the workspace area it may take, in percent.
     pub shell_drawer_share_max: u32,
+    /// How many tasks one flow of small tasks a page holds may have.
+    pub shell_flow_tasks_max: u32,
+    /// How much text one flow's draft may hold, its controls' names and texts together, in bytes.
+    pub shell_flow_bytes: u64,
     /// How many rows one page of what the dev pages read may hold.
     pub dev_page_max: u32,
 }
@@ -505,6 +532,7 @@ pub const KERNEL: KernelLimits = KernelLimits {
     ui_tree_nodes: 2_000,
     ui_tree_depth: 32,
     ui_text_bytes: 4_096,
+    ui_image_bytes: 262_144,
     log_ring_lines: 256,
     log_line_bytes: 1_024,
     undo_history: 100,
@@ -521,6 +549,8 @@ pub const KERNEL: KernelLimits = KernelLimits {
     shell_window_min_width: 320,
     shell_window_min_height: 240,
     shell_drawer_share_max: 40,
+    shell_flow_tasks_max: 16,
+    shell_flow_bytes: 1_024,
     dev_page_max: 256,
 };
 

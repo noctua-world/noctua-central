@@ -4578,18 +4578,24 @@ pub(crate) const ASSERTED_STATEMENTS: [Asserted; 9] = [
     // through `identifier` too, and `key` again. The count a reader is shown
     // (`rows`) names `quoted` alone, and the end of a dense table's key
     // (`rows_to_the_end`) `quoted` and `column`, the key's name put through
-    // `identifier` as well, both from the catalog.
+    // `identifier` as well, both from the catalog. The owner holding the most
+    // rows (`largest`) names `quoted`, and `owners` and `grouped`, each the
+    // owner's columns put through `identifier` and named through the table's
+    // alias — the columns a `&'static` list of the kernel's names.
     Asserted {
         file: "crates/nc-prune/src/sqlite.rs",
-        calls: 4,
-        from: &["column", "key", "ordered", "quoted", "unheld"],
+        calls: 5,
+        from: &[
+            "column", "grouped", "key", "ordered", "owners", "quoted", "unheld",
+        ],
     },
     // The decision point's schemas, one per test, each named from a literal,
     // the process id and the test's own word, dropped and created in one loop
-    // over the two statements.
+    // over the two statements; and what the limits' test plants in the local
+    // database, each statement written out by the test itself.
     Asserted {
         file: "crates/nc-kernel/tests/the_decision_point.rs",
-        calls: 1,
+        calls: 2,
         from: &["statement"],
     },
     // The local journal's PostgreSQL leg, the same shape: one schema per
@@ -6026,11 +6032,12 @@ mod the_unsafe_rule {
     /// 2026-11-02): who the token says this process is, an access list built
     /// and read, a file and a directory created with one. **And so are the
     /// macOS half's**, each a C function it declares itself — Carbon's hotkey
-    /// calls, for the Leader (`NOCTUA.md §12.8`), and the Objective-C
-    /// runtime's messages and the dynamic linker's `dlsym`, for a window drawn
-    /// out of sight whose page is repainted through `WebKit`'s
-    /// `WKPageForceRepaint`, which `dlsym` finds (`NOCTUA.md §12.10`) — each
-    /// decided for Stage 16. Their
+    /// calls, for the Leader (`NOCTUA.md §12.8`); Carbon's and Core
+    /// Foundation's reads of the keyboard layout, for its labels (`NOCTUA.md
+    /// §12.9`); and the Objective-C runtime's messages and the dynamic
+    /// linker's `dlsym`, for a window drawn out of sight whose page is
+    /// repainted through `WebKit`'s `WKPageForceRepaint`, which `dlsym` finds
+    /// (`NOCTUA.md §12.10`) — each decided for Stage 16. Their
     /// crate takes `unsafe_code = "deny"` where the workspace takes `forbid`,
     /// which nothing under it could lift, and allows it on these two modules
     /// alone, each by one attribute on its `mod` line; and each use of the
@@ -6145,9 +6152,13 @@ mod the_unsafe_rule {
     /// text saying what that half writes `unsafe` for names it by.
     ///
     /// A library not here fails [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
-    /// a fourth is a decision, and its word is written here with it.
-    const MACOS_LIBRARIES: [(&str, &str); 3] = [
+    /// a fifth is a decision, and its word is written here with it. Core
+    /// Foundation's is the keyboard layout's read: the bytes of the layout's
+    /// table, and the release of the source they were read from (decided for
+    /// Stage 16, `NOCTUA.md §12.9`).
+    const MACOS_LIBRARIES: [(&str, &str); 4] = [
         ("Carbon", "carbon"),
+        ("CoreFoundation", "core foundation"),
         ("objc", "objective-c"),
         ("System", "dlsym"),
     ];
@@ -7495,6 +7506,93 @@ mod the_unsafe_rule {
             }
         }
         counts
+    }
+
+    /// Each function the Windows half calls of the keyboard and of the
+    /// windows — the modules of `windows-sys`'s two `Win32_UI_*` features —
+    /// is named in the note on those features in `nc-platform`'s manifest and
+    /// in the `windows-sys` row of `AGENTS.md`.
+    ///
+    /// **The manifest named the Leader's hotkey's calls alone** once the half
+    /// read the keyboard layout's labels through five more, while the row
+    /// named them. So the calls are read off the half's code
+    /// ([`brought_in_from`]) and each text that says what those features are
+    /// turned on for is held to name every one, as its code writes it.
+    #[test]
+    fn the_texts_naming_the_windows_halfs_calls_of_the_keyboard_and_the_windows_name_each() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let read = |named: &str| {
+            std::fs::read_to_string(root.join(named))
+                .unwrap_or_else(|error| panic!("`{named}` is readable: {error}"))
+        };
+        let called = brought_in_from(
+            &read("crates/nc-platform/src/windows.rs"),
+            "windows_sys::Win32::UI::",
+        );
+        assert!(
+            called.len() > 1,
+            "no call the Windows half makes of the keyboard or the windows was read: {called:?}"
+        );
+        let manifest = read("crates/nc-platform/Cargo.toml");
+        let lines: Vec<&str> = manifest.lines().map(str::trim).collect();
+        let feature = lines
+            .iter()
+            .position(|line| *line == "\"Win32_UI_Input_KeyboardAndMouse\",")
+            .expect("`nc-platform`'s manifest turns the keyboard's feature on");
+        let mut note: Vec<&str> = lines[..feature]
+            .iter()
+            .rev()
+            .map_while(|line| line.strip_prefix('#').map(str::trim))
+            .collect();
+        note.reverse();
+        let note = note.join(" ");
+        let manual = read("AGENTS.md");
+        let row = lines_of(&manual, "AGENTS.md", "| `windows-sys` |", "").concat();
+        for function in &called {
+            let written = format!("`{function}`");
+            assert!(
+                note.contains(&written),
+                "the note on `windows-sys`'s `Win32_UI_*` features in `nc-platform`'s manifest \
+                 leaves out {written}, which the Windows half calls: {note}"
+            );
+            assert!(
+                row.contains(&written),
+                "the `windows-sys` row of `AGENTS.md` leaves out {written}, which the Windows \
+                 half calls"
+            );
+        }
+    }
+
+    /// The functions `code` brings in from under the path `under`: each name
+    /// a `use` of a path there brings in, or a path there ends in, holding a
+    /// lower-case letter — since Win32 writes its constants and its
+    /// structures in capitals, and its functions never.
+    fn brought_in_from(code: &str, under: &str) -> std::collections::BTreeSet<String> {
+        let mut brought = std::collections::BTreeSet::new();
+        for (at, _) in code.match_indices(under) {
+            let mut rest = &code[at + under.len()..];
+            loop {
+                let end = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(rest.len());
+                let Some(after) = rest[end..].strip_prefix("::") else {
+                    brought.insert(rest[..end].to_owned());
+                    break;
+                };
+                rest = after;
+                if let Some(list) = rest.strip_prefix('{') {
+                    let close = list.find('}').unwrap_or(list.len());
+                    for name in list[..close].split(',') {
+                        if let Some(name) = name.split_whitespace().next() {
+                            brought.insert(name.to_owned());
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        brought.retain(|name| name.chars().any(|c| c.is_ascii_lowercase()));
+        brought
     }
 
     /// Every text that says what the macOS half writes `unsafe` for names
@@ -11598,7 +11696,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             !raised.contains(&"Planted".to_owned()),
-            "an import that names a variant was read as producing it ({raised:?}), so              every `use nc_catalog::ErrorCode::X;` in the tree declares itself the              producer of `X` and the two halves of this scan judge different text"
+            "an import that names a variant was read as producing it ({raised:?}), so \
+             every `use nc_catalog::ErrorCode::X;` in the tree declares itself the \
+             producer of `X` and the two halves of this scan judge different text"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11610,7 +11710,8 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed by a qualified path in a function body was read as              produced by nothing ({raised:?}), so the repair above has emptied the finder"
+            "a code constructed by a qualified path in a function body was read as \
+             produced by nothing ({raised:?}), so the repair above has emptied the finder"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11621,7 +11722,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed bare under an import was read as produced by nothing              ({raised:?}): the import is the only thing that spells the type, and              dropping the `use` lines must not drop the variant with them"
+            "a code constructed bare under an import was read as produced by nothing \
+             ({raised:?}): the import is the only thing that spells the type, and \
+             dropping the `use` lines must not drop the variant with them"
         );
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -15617,10 +15720,11 @@ mod tests {
             super::blanked("let a = 1; // {\nlet b = 2;"),
             "let a = 1;     \nlet b = 2;"
         );
-        // A block comment, which nests.
+        // A block comment, which nests — each of its characters, and the
+        // spaces around it, a space: a run written as a literal of its own.
         assert_eq!(
             super::blanked("a /* { /* } */ { */ b"),
-            "a                   b"
+            concat!("a", "                   ", "b")
         );
         // A string, a raw string with hashes, and a char literal.
         assert_eq!(super::blanked("let a = \"{\";"), "let a = \" \";");

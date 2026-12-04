@@ -1555,6 +1555,7 @@ pub(crate) async fn close<E: Environment>(
             )
         }
     };
+    closed_a_unit(shared);
     Err(not_run(
         Refusal::new(RefusalKind::Unavailable, error.code(), sentence),
         &ambient,
@@ -1590,9 +1591,18 @@ async fn closed_in_the_journal<E: Environment>(
     closed.unwrap_or_else(|unanswered| Some((unanswered.clone(), Err(unanswered))))
 }
 
-/// Releases what the unit `ambient` held until it was kept ([`Later::released`]).
+/// Releases what the unit `ambient` held until it was kept ([`Later::released`]),
+/// and tells that a unit closed ([`closed_a_unit`]).
 fn kept<E: Environment>(shared: &Shared<E>, ambient: &mut Ambient) {
     core::mem::take(&mut ambient.later).released(shared);
+    closed_a_unit(shared);
+}
+
+/// Tells whoever shows a person's steps or agents that a unit closed: kept,
+/// or reverted by a journal that did not take its close
+/// (`crate::Kernel::step_moves`).
+fn closed_a_unit<E: Environment>(shared: &Shared<E>) {
+    crate::ui::moved(&shared.step_moves);
 }
 
 /// Lets go of what `unit` holds from the pruner (`nc_local::LocalStore::

@@ -190,7 +190,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Show limits in use | Mostrar limites em uso |
 | Line description | Show how full each bounded table and count on this machine is. | Mostrar o quanto cada tabela e contagem limitada desta máquina está cheia. |
-| Paragraph | Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing. | Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada. |
+| Paragraph | Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown with the plugin or the unit holding the most rows, and how many, beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing. | Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece com o plugin ou a unidade que guarda mais linhas, e quantas, ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada. |
 | Tags | limits, bounds, usage, tables, rows, dev, capacity | limites, uso, tabelas, linhas, dev, capacidade, ocupação |
 
 ```json
@@ -555,7 +555,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Show the next undo | Mostrar o próximo desfazer |
 | Line description | Name the step your next undo takes back, and whether an agent took it. | Dizer qual passo o seu próximo desfazer desfaz, e se um agente o deu. |
-| Paragraph | Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It changes nothing. | Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Não altera nada. |
+| Paragraph | Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It also lists every step an undo can reach, newest first, each with who took it, whether it was undone, and whether the activity history records it as done, since undo refuses a step it does not. It changes nothing. | Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Também lista cada passo que um desfazer alcança, do mais novo ao mais antigo, cada um com quem o deu, se foi desfeito e se o histórico de atividades o registra como feito, já que o desfazer recusa um passo que ele não registra. Não altera nada. |
 | Tags | history, undo, next step, agent, steps | histórico, desfazer, próximo passo, agente, passos |
 
 ```json
@@ -774,6 +774,26 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 
 ```json
 {"type":"object","properties":{},"additionalProperties":false}
+```
+
+## `page.flow`
+
+| | |
+|---|---|
+| Action | `Write` |
+| Resource selector | `feature:interface` |
+| Mutating | no |
+| Can it be undone | nothing to undo — it makes no step, so undo passes over it (§11.5) |
+
+| | en | pt-BR |
+|---|---|---|
+| Display name | Keep a page's flow | Guardar o fluxo de uma página |
+| Line description | Set where a page's flow of small tasks stands, so it resumes where it was. | Guardar onde está o fluxo de tarefas de uma página, para retomá-lo. |
+| Paragraph | Sets where a flow of small tasks on a page stands — the page in focus, unless you name another: the task it is on, the tasks done and the text each of its controls holds — so every window shows it there and it resumes after a reload or a restart. Going into a sub-page of the page, or back from one, ends the flow. | Define onde está um fluxo de pequenas tarefas numa página — a página em foco, a menos que você indique outra: a tarefa em que está, as tarefas concluídas e o texto de cada um de seus controles — para que todas as janelas o mostrem ali e ele retome depois de recarregar ou reiniciar. Entrar numa subpágina da página, ou voltar de uma, encerra o fluxo. |
+| Tags | flow, tasks, draft, resume, interface | fluxo, tarefas, rascunho, retomar, interface |
+
+```json
+{"type":"object","properties":{"page":{"type":"integer","minimum":1},"in":{"type":"string","enum":["workspace","drawer"]},"window":{"type":"integer","minimum":1},"task":{"type":"integer","minimum":1,"maximum":16},"done":{"type":"array","maxItems":16,"items":{"type":"integer","minimum":1,"maximum":16}},"draft":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"text":{"type":"string","maxLength":1024}},"required":["name","text"],"additionalProperties":false}}},"required":["task"],"additionalProperties":false}
 ```
 
 ## `page.focus`
@@ -1080,7 +1100,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the added key | Ver a tecla acrescentada |
 | Line description | Show the key held with the Leader for more shortcuts. | Mostrar a tecla pressionada com o Leader para mais atalhos. |
-| Paragraph | Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. It changes nothing. | Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Não muda nada. |
+| Paragraph | Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. Beside it, under warnings, it names each key of that second set that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the added key takes the key alone, never these warnings. It changes nothing. | Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Ao lado dela, na lista de avisos (warnings), nomeia cada tecla desse segundo conjunto que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar a tecla acrescentada recebe só a tecla, nunca esses avisos. Não muda nada. |
 | Tags | chord, added key, modifier, shift, shortcut, keyboard, settings | tecla acrescentada, modificador, shift, atalho, teclado, configurações |
 
 ```json
@@ -1124,7 +1144,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the chords | Ver as combinações |
 | Line description | Show each key pressed with the Leader held and what it runs. | Mostrar cada tecla pressionada com o Leader e o que ela executa. |
-| Paragraph | Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. It changes nothing. | Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Não muda nada. |
+| Paragraph | Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. Beside them, under warnings, it names each of those keys that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the chords takes the keys alone, never these warnings. It changes nothing. | Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Ao lado delas, na lista de avisos (warnings), nomeia cada uma dessas teclas que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar as combinações recebe só as teclas, nunca esses avisos. Não muda nada. |
 | Tags | chords, held, shortcuts, keys, keyboard, settings | combinações, pressionado, atalhos, teclas, teclado, configurações |
 
 ```json
@@ -1256,7 +1276,7 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 |---|---|---|
 | Display name | Read the Leader | Ver o Leader |
 | Line description | Show the keys that reach Noctua from anywhere. | Mostrar as teclas que chamam o Noctua de qualquer lugar. |
-| Paragraph | Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. It changes nothing. | Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Não muda nada. |
+| Paragraph | Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. Beside them, under warnings, it names each shortcut a system keeps for itself that the Leader, or a key pressed with it held, would take, and each key that cannot be pressed while the Leader is held. Changing the Leader takes the Leader alone, never these warnings. It changes nothing. | Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Ao lado delas, na lista de avisos (warnings), nomeia cada atalho que um sistema guarda para si e que o Leader, ou uma tecla pressionada com ele, tomaria, e cada tecla que não pode ser pressionada enquanto o Leader está pressionado. Mudar o Leader recebe só o Leader, nunca esses avisos. Não muda nada. |
 | Tags | leader, shortcut, keys, keyboard, settings, hotkey | leader, atalho, teclas, teclado, configurações, tecla de atalho |
 
 ```json
@@ -1532,6 +1552,26 @@ Every command the catalog declares — the kernel's own — with what a dispatch
 
 ```json
 {"type":"object","properties":{"surface":{"type":"string","minLength":1,"maxLength":64},"node":{"type":"string","maxLength":512},"inputs":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":64},"value":{"type":"string","maxLength":4096}},"required":["name","value"],"additionalProperties":false},"maxItems":2000}},"required":["surface","node"],"additionalProperties":false}
+```
+
+## `surfaces.image.read`
+
+| | |
+|---|---|
+| Action | `Read` |
+| Resource selector | `feature:interface` |
+| Mutating | no |
+| Can it be undone | nothing to undo — it makes no step, so undo passes over it (§11.5) |
+
+| | en | pt-BR |
+|---|---|---|
+| Display name | Read a picture a surface shows | Ler uma imagem de uma superfície |
+| Line description | Read the picture a surface open now shows, by the hash of its file. | Ler a imagem que uma superfície aberta mostra, pelo hash do seu arquivo. |
+| Paragraph | Reads the file a picture on a surface open now is drawn from, named by its hash, with the kind of picture it is: PNG, JPEG, GIF or WebP. A hash no surface shows is refused, so it reads no other file on this computer, and so is a picture too large to draw or of another kind. It changes nothing. | Lê o arquivo de que uma imagem numa superfície aberta agora é desenhada, indicado pelo seu hash, com o tipo de imagem que ele é: PNG, JPEG, GIF ou WebP. Um hash que nenhuma superfície mostra é recusado, então ela não lê nenhum outro arquivo deste computador, e o mesmo vale para uma imagem grande demais para desenhar ou de outro tipo. Não altera nada. |
+| Tags | image, picture, surface, blob, read, plugin | imagem, figura, superfície, arquivo, ler, plugin |
+
+```json
+{"type":"object","properties":{"blob":{"type":"string","minLength":64,"maxLength":64}},"required":["blob"],"additionalProperties":false}
 ```
 
 ## `surfaces.list`

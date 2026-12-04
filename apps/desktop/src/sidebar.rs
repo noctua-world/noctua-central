@@ -31,11 +31,18 @@
 //! number, which the info line shows as it was said until pages declare their
 //! titles.
 //!
-//! **Not drawn yet**, and why: the prompt line filtering the list while the
-//! sidebar has focus, which arrives with the pages that are lists (§12.7),
-//! and with it the sentence the list says where nothing matches, which the
-//! design system asks of a list a prompt filters; more than one workspace,
-//! and groups (Stage 17).
+//! **The prompt line filters the list while the sidebar is shown** (§12.4,
+//! §12.14), as it filters every list a page shows: by the one fuzzy core over
+//! each page's name in every language, each word marking the characters it
+//! matched on the name drawn, and the other language's name drawn after it,
+//! marked, where a word matched there (`crate::commands::marked`); the list
+//! then says that nothing matches where nothing does, and a send of the prompt
+//! focuses the row it walks (`crate::host::walked`). Shown, since a hidden
+//! sidebar is inert and filtering it would draw it again at every key for no
+//! one to see.
+//!
+//! **Not drawn yet**, and why: more than one workspace, and groups (Stage
+//! 17).
 
 use dioxus::prelude::*;
 use nc_canon::Value;
@@ -63,6 +70,13 @@ pub struct Entry {
     pub front: bool,
     /// Whether the keyboard is on it.
     pub active: bool,
+    /// The characters of its name each word of the prompt's text matched,
+    /// in `MatchText`'s grammar; nothing while the text filters nothing.
+    pub hits: Option<String>,
+    /// Its other language's name, where a word matched there.
+    pub detail: Option<String>,
+    /// The characters of that name each word matched.
+    pub detail_hits: Option<String>,
 }
 
 /// What the sidebar shows.
@@ -79,6 +93,9 @@ pub struct View {
     pub list: String,
     /// The workspaces, each its number and its pages.
     pub workspaces: Vec<(u32, Vec<Entry>)>,
+    /// What the list says where the prompt's text finds nothing in it: that
+    /// nothing matches, while the text filters it.
+    pub empty: Option<String>,
 }
 
 impl View {
@@ -91,44 +108,109 @@ impl View {
             label: String::new(),
             list: String::new(),
             workspaces: Vec::new(),
+            empty: None,
+        }
+    }
+
+    /// Its list, while it is shown.
+    ///
+    /// By its name and the values of its rows in their order: what the
+    /// prompt's text filters, and a send may open a row of
+    /// (`crate::host::walked`).
+    #[must_use]
+    pub fn listed(&self) -> Option<(String, Vec<String>)> {
+        (self.drawn && self.shown).then(|| {
+            (
+                List::Sidebar.name().to_owned(),
+                self.workspaces
+                    .iter()
+                    .flat_map(|(_, entries)| entries.iter().map(|entry| entry.page.to_string()))
+                    .collect(),
+            )
+        })
+    }
+
+    /// The row `value` marked as the one the keyboard is on, and no other.
+    pub fn walk(&mut self, value: &str) {
+        for (_, entries) in &mut self.workspaces {
+            for entry in entries {
+                entry.active = entry.page.to_string() == value;
+            }
         }
     }
 }
 
 /// What the sidebar shows of `shell`, for the window numbered `window`, with
-/// seat 1's keyboard on `selected`, in `locale`.
+/// seat 1's keyboard on `selected`, in `locale` — its list, while it is
+/// shown, what the prompt's text `typed` finds of it (`crate::pages::filter_of`):
+/// best first, each page found by its name in every language and marked with
+/// why it is listed (`crate::commands::marked`).
 #[must_use]
 pub fn view(
     shell: Option<&Shell>,
     window: Option<u64>,
     selected: Option<&str>,
-    locale: Locale,
+    (typed, locale): (&str, Locale),
 ) -> View {
     let Some(shell) = shell else {
         return View::hidden();
     };
+    let typed = if shell.sidebar { typed } else { "" };
     let held = window.and_then(|id| shell.windows.iter().find(|held| held.id == id));
-    let entries: Vec<Entry> = held
+    let pages: Vec<&crate::mirror::Page> = held
         .map(|held| {
             held.pages
                 .iter()
                 .filter_map(|id| shell.pages.get(id))
-                .map(|page| Entry {
-                    page: page.id,
-                    label: page_title(page, locale),
-                    glyph: glyph_of(page.kind),
-                    front: held.focused == Some(page.id),
-                    active: selected.and_then(identifier) == Some(page.id),
-                })
                 .collect()
         })
         .unwrap_or_default();
+    let names: Vec<Vec<String>> = pages
+        .iter()
+        .map(|page| {
+            Locale::ALL
+                .iter()
+                .map(|one| page_title(page, *one))
+                .collect()
+        })
+        .collect();
+    let items: Vec<nc_fuzzy::Item> = names
+        .iter()
+        .map(|names| {
+            nc_fuzzy::Item::new(
+                names
+                    .iter()
+                    .map(|name| (nc_fuzzy::Role::Name, name.as_str())),
+            )
+        })
+        .collect();
+    let entries: Vec<Entry> = crate::commands::found_among(typed, &items)
+        .into_iter()
+        .filter_map(|(at, matched)| {
+            let page = pages.get(at)?;
+            let label = page_title(page, locale);
+            let fields: Vec<&str> = names.get(at)?.iter().map(String::as_str).collect();
+            let marked = crate::commands::marked(matched.as_ref(), &fields, (&label, None));
+            Some(Entry {
+                page: page.id,
+                label,
+                glyph: glyph_of(page.kind),
+                front: held.and_then(|held| held.focused) == Some(page.id),
+                active: selected.and_then(identifier) == Some(page.id),
+                hits: marked.hits,
+                detail: marked.detail,
+                detail_hits: marked.detail_hits,
+            })
+        })
+        .collect();
     View {
         drawn: true,
         shown: shell.sidebar,
         label: crate::text::said(Text::PartSidebar, locale),
         list: title_of(List::Sidebar.named_by(), locale),
         workspaces: vec![(1, entries)],
+        empty: crate::pages::filters(typed)
+            .then(|| crate::text::said(Text::ListNothingMatches, locale)),
     }
 }
 
@@ -173,18 +255,22 @@ pub fn TheSidebar(view: View) -> Element {
         label,
         list,
         workspaces,
+        empty,
     } = view;
     rsx! {
         div { id: ID, class: "contents",
             if drawn {
                 Drawer { name: ID, label, side: DrawerSide::Start, collapsed: !shown,
-                    OptionList { name: List::Sidebar.name(), label: list,
+                    OptionList { name: List::Sidebar.name(), label: list, empty_label: empty,
                         for (number, entries) in workspaces {
                             OptionGroup { label: number.to_string(),
                                 for entry in entries {
                                     OptionItem {
                                         value: entry.page.to_string(),
                                         label: entry.label,
+                                        hits: entry.hits,
+                                        detail: entry.detail,
+                                        detail_hits: entry.detail_hits,
                                         icon: entry.glyph,
                                         selected: entry.front,
                                         active: entry.active,
@@ -218,13 +304,14 @@ pub(crate) mod tests {
             topic: topic.map(str::to_owned),
             trail: Vec::new(),
             scroll: 0,
+            flow: None,
         }
     }
 
     /// A state whose window 1 holds settings, help on a topic and dev in its
     /// workspace area, help in front, the sidebar shown where `shown`, and
     /// the drawer holding the leader menu.
-    fn with_pages(shown: bool) -> Shell {
+    pub(crate) fn with_pages(shown: bool) -> Shell {
         let mut pages = BTreeMap::new();
         for held in [
             page(2, Kind::Settings, None),
@@ -274,7 +361,7 @@ pub(crate) mod tests {
     pub(crate) fn the_sidebar_lists_the_workspace_and_its_pages() {
         for locale in Locale::ALL {
             let shell = with_pages(true);
-            let shown = view(Some(&shell), Some(1), Some("4"), *locale);
+            let shown = view(Some(&shell), Some(1), Some("4"), ("", *locale));
             assert!(shown.drawn && shown.shown);
             assert_eq!(shown.list, title_of("sidebar.show", *locale));
             assert_eq!(
@@ -338,21 +425,116 @@ pub(crate) mod tests {
     /// own.
     #[test]
     pub(crate) fn a_hidden_sidebar_is_collapsed_and_none_is_drawn_before_the_state() {
-        let hidden = view(Some(&with_pages(false)), Some(1), None, Locale::En);
+        let hidden = view(Some(&with_pages(false)), Some(1), None, ("", Locale::En));
         assert!(hidden.drawn && !hidden.shown);
         let written = markup(&hidden);
         assert!(written.contains("data-nd-collapsed=\"true\""), "{written}");
-        let none = view(None, Some(1), None, Locale::En);
+        let none = view(None, Some(1), None, ("", Locale::En));
         assert_eq!(none, View::hidden());
         assert_eq!(
             markup(&none),
             "<div id=\"noctua-sidebar\" class=\"contents\"></div>"
         );
-        let elsewhere = view(Some(&with_pages(true)), Some(9), None, Locale::En);
+        let elsewhere = view(Some(&with_pages(true)), Some(9), None, ("", Locale::En));
         assert_eq!(
             elsewhere.workspaces,
             [(1, Vec::new())],
             "a window the state does not hold lists nothing"
+        );
+    }
+
+    /// The prompt line filters the list while the sidebar is shown
+    /// (§12.14, §12.4), and choosing an entry focuses it: each page found by
+    /// its name in every language, best first, each word marking the
+    /// characters it matched on the name drawn and the other language's name
+    /// drawn after it, marked, where a word matched there; nothing matching
+    /// said as such; a hidden sidebar filtered by nothing; the list's rows
+    /// what a send may open, and the row walked the one marked.
+    #[test]
+    pub(crate) fn the_prompt_filters_the_list_while_the_sidebar_is_shown() {
+        let shell = with_pages(true);
+        let entries = |typed: &str, shell: &Shell| {
+            let shown = view(Some(shell), Some(1), None, (typed, Locale::En));
+            shown.workspaces[0].1.clone()
+        };
+        let other = entries("ajuda", &shell);
+        assert_eq!(
+            other
+                .iter()
+                .map(|entry| (
+                    entry.page,
+                    entry.hits.as_deref(),
+                    entry.detail.as_deref(),
+                    entry.detail_hits.as_deref()
+                ))
+                .collect::<Vec<_>>(),
+            [(3, Some(""), Some("Abrir a ajuda keys"), Some("8-12"))],
+            "a word of the other language's name lists the page and shows that name, marked"
+        );
+        let written = markup(&view(Some(&shell), Some(1), None, ("ajuda", Locale::En)));
+        assert!(
+            written.contains(">Open help keys</span>")
+                && written.contains("data-nd-word=\"1\">ajuda</mark>"),
+            "{written}"
+        );
+        assert_eq!(
+            entries("dev", &shell)
+                .iter()
+                .map(|entry| (entry.page, entry.hits.as_deref(), entry.detail.as_deref()))
+                .collect::<Vec<_>>(),
+            [(4, Some("9-11"), None)],
+            "a word of the name drawn marks it"
+        );
+        let nothing = view(Some(&shell), Some(1), None, ("qqqq", Locale::PtBR));
+        assert_eq!(nothing.workspaces[0].1, Vec::new());
+        assert!(
+            markup(&nothing)
+                .contains("<span class=\"nd-option-list-empty\">Nada corresponde</span>"),
+            "{}",
+            markup(&nothing)
+        );
+        assert_eq!(
+            entries("", &shell)
+                .iter()
+                .map(|entry| entry.page)
+                .collect::<Vec<_>>(),
+            [2, 3, 4],
+            "an empty text lists every page, in its order"
+        );
+        let hidden = view(
+            Some(&with_pages(false)),
+            Some(1),
+            None,
+            ("ajuda", Locale::En),
+        );
+        assert_eq!(
+            (hidden.workspaces[0].1.len(), hidden.empty.clone()),
+            (3, None),
+            "a hidden sidebar is filtered by nothing"
+        );
+        assert_eq!(hidden.listed(), None, "nor offers a row to a send");
+        let mut shown = view(Some(&shell), Some(1), Some("2"), ("", Locale::En));
+        assert_eq!(
+            shown.listed(),
+            Some((
+                "sidebar".to_owned(),
+                vec!["2".to_owned(), "3".to_owned(), "4".to_owned()]
+            ))
+        );
+        shown.walk("4");
+        assert_eq!(
+            shown.workspaces[0]
+                .1
+                .iter()
+                .map(|entry| entry.active)
+                .collect::<Vec<_>>(),
+            [false, false, true],
+            "the row walked, and no other"
+        );
+        assert_eq!(
+            chosen(&shell, 1, "3").map(|page| chosen_run(page, 1).0),
+            Some("page.focus".to_owned()),
+            "choosing an entry focuses it"
         );
     }
 

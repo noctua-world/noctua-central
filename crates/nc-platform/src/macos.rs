@@ -5,7 +5,10 @@
 //! `NOCTUA.md §12.10`): `WebKit`'s window occlusion detection turned off on a
 //! `WKWebView`, an `NSWindow` drawn once out of sight and put away again as it
 //! was, and `WebKit` asked to repaint the view's page whole and say when that
-//! drawing was presented (`WKPageForceRepaint`).
+//! drawing was presented (`WKPageForceRepaint`); **and the keyboard layout's
+//! labels** ([`crate::keyboard`], `NOCTUA.md §12.9`), read by `UCKeyTranslate`
+//! over the current layout's own table ([`layout_texts`]), which Core
+//! Foundation answers the bytes of.
 //!
 //! **`RegisterEventHotKey` with a handler on the application's event
 //! target.** The system sends a `kEventHotKeyPressed` event to the
@@ -138,6 +141,125 @@ unsafe extern "C" {
         actual_size: *mut c_ulong,
         data: *mut c_void,
     ) -> OsStatus;
+}
+
+// SAFETY: these are the system's own declarations, layout for layout — Text
+// Input Sources' (`TextInputSources.h`), the keyboard type's
+// (`LowMem.h`) and the key's translation by a layout's table
+// (`UnicodeUtilities.h`), which Carbon's umbrella exports: a
+// `TISInputSourceRef`, a `CFStringRef` and a `CFDataRef` are pointers to
+// objects only the system reads, `UCKeyboardLayout` a table the call reads,
+// `UInt16`, `UInt32` and `OptionBits` integers of 16 and 32 bits, `UniChar` 16
+// bits, `UniCharCount` an `unsigned long`, and the keyboard's type a byte.
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    #[link_name = "kTISPropertyUnicodeKeyLayoutData"]
+    static UNICODE_KEY_LAYOUT_DATA: *const c_void;
+    fn TISCopyCurrentKeyboardLayoutInputSource() -> *mut c_void;
+    fn TISGetInputSourceProperty(source: *mut c_void, key: *const c_void) -> *mut c_void;
+    fn LMGetKbdType() -> u8;
+    fn UCKeyTranslate(
+        layout: *const c_void,
+        code: u16,
+        action: u16,
+        modifiers: u32,
+        keyboard: u32,
+        options: u32,
+        dead: *mut u32,
+        most: c_ulong,
+        length: *mut c_ulong,
+        text: *mut u16,
+    ) -> OsStatus;
+}
+
+// SAFETY: Core Foundation's own declarations (`CFData.h`, `CFBase.h`): a
+// `CFDataRef` and a `CFTypeRef` are pointers to objects only the system
+// reads, and the bytes of a data object are answered as a pointer to them.
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFDataGetBytePtr(data: *const c_void) -> *const u8;
+    fn CFRelease(object: *const c_void);
+}
+
+/// What the current keyboard layout types at each key of the vocabulary that
+/// prints a character, with nothing held ([`crate::keyboard`], `NOCTUA.md
+/// §12.8`): **`UCKeyTranslate` over the layout's own Unicode table**, for the
+/// key's virtual keycode, as a key cap would show it (`kUCKeyActionDisplay`)
+/// and with no dead key begun (`kUCKeyTranslateNoDeadKeysMask`), so a dead
+/// key answers its own accent.
+///
+/// **Called on the main thread**, where macOS reads its input sources; the
+/// source it copies is released before this returns, and the table it reads
+/// is that source's, read while the source is held.
+///
+/// # Errors
+///
+/// Why no layout was read: macOS answered no current keyboard layout, or one
+/// with no Unicode table.
+pub(crate) fn layout_texts() -> Result<Vec<(nc_schema::keys::Key, Option<String>)>, String> {
+    /// The action of a key drawn on a key cap (`kUCKeyActionDisplay`).
+    const DISPLAY: u16 = 3;
+    /// A dead key translated as its accent, with no state begun
+    /// (`kUCKeyTranslateNoDeadKeysMask`).
+    const NO_DEAD_KEYS: u32 = 1;
+    // SAFETY: the call takes nothing and answers a source this holds a
+    // reference to, released below, or null.
+    let source = unsafe { TISCopyCurrentKeyboardLayoutInputSource() };
+    if source.is_null() {
+        return Err("macOS answered no current keyboard layout".to_owned());
+    }
+    // SAFETY: `source` is the source copied above, held; the key is the
+    // system's own constant; the data answered is the source's, not this
+    // one's to release, and valid while the source is held.
+    let data = unsafe { TISGetInputSourceProperty(source, UNICODE_KEY_LAYOUT_DATA) };
+    let texts = if data.is_null() {
+        Err("the current keyboard layout has no Unicode table to read".to_owned())
+    } else {
+        // SAFETY: `data` is the source's data object, held with it.
+        let table = unsafe { CFDataGetBytePtr(data) };
+        // SAFETY: the call takes nothing and answers a byte.
+        let keyboard = u32::from(unsafe { LMGetKbdType() });
+        Ok(nc_schema::keys::Key::ALL
+            .into_iter()
+            .filter(|key| crate::keyboard::prints(*key))
+            .map(|key| {
+                let mut dead = 0_u32;
+                let mut typed = [0_u16; 4];
+                let mut length: c_ulong = 0;
+                let room = c_ulong::try_from(typed.len()).unwrap_or(0);
+                let code = u16::from(crate::leader::physical(key).mac);
+                let typed_at = typed.as_mut_ptr();
+                // SAFETY: `table` is the layout's table, read while its
+                // source is held; `dead`, `length` and `typed_at`, the start of
+                // `typed`, are locals the call writes, `typed` of the length
+                // it is told; the rest are integers.
+                let status = unsafe {
+                    UCKeyTranslate(
+                        table.cast(),
+                        code,
+                        DISPLAY,
+                        0,
+                        keyboard,
+                        NO_DEAD_KEYS,
+                        &raw mut dead,
+                        room,
+                        &raw mut length,
+                        typed_at,
+                    )
+                };
+                let written = usize::try_from(length).unwrap_or(0).min(typed.len());
+                let text = (status == 0)
+                    .then(|| String::from_utf16(&typed[..written]).ok())
+                    .flatten();
+                (key, text)
+            })
+            .collect())
+    };
+    let held = source.cast_const();
+    // SAFETY: `held` is the copy made above, released once, here, after the
+    // last read of its table.
+    unsafe { CFRelease(held) };
+    texts
 }
 
 /// What a handler is handed back with each event: which hotkey is its own,
