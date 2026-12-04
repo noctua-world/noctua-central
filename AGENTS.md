@@ -6679,15 +6679,16 @@ rather than anything decided for the project, and each is a maintainer's to reop
 - **The stack is the checkout's, not its user's**: two accounts working in one checkout
   directory share one compose project and its ports, on a Docker daemon and a loopback
   the machine shares, and none of the three carries the user.
-- **Only the development channel has a restorer, and only the service manager restores
-  it**: `cargo xtask dev --install` registers one; production and staging have no
-  installer yet (Stage 19), and the tray and the interface's countdown, which restore a
-  daemon too (`NOCTUA.md §17.5`), arrive with the interface (Stages 16 and 17): the
-  countdown is decided in `nc_ipc::alert` and run by nothing until the desktop interface
-  is built. A daemon that dies at each start is restored until its manager gives up:
+- **Only the development channel has a restorer, and the tray is not one yet**: the
+  service manager restores the daemon `cargo xtask dev --install` registers with it, and
+  the desktop interface that install carries restores it too, by the countdown
+  `nc_ipc::alert` decides, starting the install's own daemon as a restorer does
+  (`host::started`) — once in an absence of its daemon and no more, outside the manager's
+  unit (below). Production and staging have no installer yet, and the tray, which
+  restores a daemon too (`NOCTUA.md §17.5`), is not built: both arrive with Stage 19. A
+  daemon that dies at each start is restored by its manager until the manager gives up:
   systemd after its start limit, five starts in ten seconds; launchd never, once a second;
-  Task Scheduler never, once a minute. The interface's countdown restores once in an
-  absence of its daemon and no more.
+  Task Scheduler never, once a minute.
 - **A daemon the interface's countdown restored runs outside its service manager's
   unit**: the desktop interface starts it as `noctua-daemon --restored` itself
   (`nc_ipc::alert::Run::restorer`), so where `cargo xtask dev --install` registered a

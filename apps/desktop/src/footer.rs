@@ -2759,6 +2759,90 @@ mod tests {
         );
     }
 
+    /// What `AGENTS.md` says restores the development daemon names the
+    /// desktop among what does: the suite `BULLETS` holds §12.17's countdown
+    /// by is the desktop's own, the desktop starts what the countdown answers
+    /// through `host::started`, and the bullet of "What is deliberately not
+    /// claimed" that says which restorers there are names that start, says
+    /// of no restorer that it alone restores or that nothing runs it, and
+    /// says the tray arrives with the stage the plan builds it in.
+    ///
+    /// **That bullet said only the service manager restored the daemon, the
+    /// countdown run by nothing until the desktop interface was built**, once
+    /// the desktop ran the countdown and its suite held it restoring a daemon,
+    /// while the guarantees' account of the alert line in the same file said
+    /// the desktop starts the install's own daemon as a restorer does; and it
+    /// said the tray arrived with Stages 16 and 17, which the plan builds it
+    /// after.
+    #[test]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test that cannot read the plan says so on the harness's own output, as \
+                  every skip of this tree's is said"
+    )]
+    fn the_desktop_is_named_among_the_restorers_it_is_one_of() {
+        let Some((_, _, Held::Elsewhere(suite, _))) =
+            BULLETS.iter().find(|(section, opening, _)| {
+                *section == "12.17" && opening.starts_with("It shows a countdown")
+            })
+        else {
+            panic!("§12.17's countdown is held by a suite that starts a process");
+        };
+        assert!(
+            suite.starts_with("apps/desktop/"),
+            "§12.17's countdown is held by `{suite}`, no suite of the desktop's"
+        );
+        let started: fn(
+            &nc_ipc::alert::Run,
+            &nc_channel::Layout,
+        ) -> std::io::Result<nc_platform::process::Detached> = crate::host::started;
+        let _ = started;
+        let manual =
+            std::fs::read_to_string(repository().join("AGENTS.md")).expect("AGENTS.md is readable");
+        let restorers = manual
+            .split("\n- ")
+            .find(|bullet| bullet.starts_with("**Only the development channel has a restorer"))
+            .expect("`AGENTS.md` says which restorers the development channel has")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        assert!(
+            restorers.contains("`host::started`"),
+            "`AGENTS.md` does not name the desktop's start, `host::started`, among the \
+             restorers: {restorers}"
+        );
+        let (heading, _) = restorers
+            .split_once("**:")
+            .expect("the bullet opens with its claim in bold");
+        assert!(
+            !heading.contains("only the service manager") && !restorers.contains("run by nothing"),
+            "`AGENTS.md` says the service manager alone restores the daemon, and the desktop's \
+             countdown restores it: {restorers}"
+        );
+        let Some(workspace) = workspace() else {
+            println!(
+                "skipped: this repository is in no workspace's `repos/` (§3.5), so the stage \
+                 the plan builds the tray in was not read"
+            );
+            return;
+        };
+        let plan = std::fs::read_to_string(workspace.join("NOCTUA-PLAN.md"))
+            .expect("the workspace's NOCTUA-PLAN.md is readable");
+        let stage = plan
+            .lines()
+            .find_map(|line| {
+                let (stage, title) = line.strip_prefix("## Stage ")?.split_once(" — ")?;
+                title.starts_with("Tray").then_some(stage)
+            })
+            .expect("the plan names the stage that builds the tray");
+        assert!(
+            restorers.contains(&format!("arrive with stage {stage}.")),
+            "`AGENTS.md` does not say the tray arrives with Stage {stage}, the plan's: \
+             {restorers}"
+        );
+    }
+
     // -- what the page is sent ----------------------------------------------
 
     /// Each action's command is a registered command that takes no argument,
