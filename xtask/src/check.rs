@@ -20372,7 +20372,7 @@ mod the_frozen_path_rule {
         ("desktop/commands.rs", 42, 6),
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
-        ("desktop/footer.rs", 103, 5),
+        ("desktop/footer.rs", 104, 5),
         ("desktop/host.rs", 296, 15),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28016;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28018;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37319;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37324;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26700,7 +26700,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1326 of 37,319 are accepted by the first-line
+    /// rules the gates apply: **1326 of 37,324 are accepted by the first-line
     /// rule alone, and 1024 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph

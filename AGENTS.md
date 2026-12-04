@@ -4633,11 +4633,14 @@ is installed.
   away and its state is drawn again. Its texts are the interface's own
   (`catalog/interface.toml`), said in the window's locale. The real-window
   suites hold the line appearing when the daemon is killed, going when one is reached, and
-  the countdown restoring it; **not held by any suite**: a press of the line's control in
-  a real window, which only the word's reading and `nc_ipc::alert`'s own tests hold; what
-  the CLI that press starts writes to its standard error, which goes to the daemon's own
-  error file as a spawner's start does and is read by nobody; and a start the system
-  refuses, which leaves the line as it is, saying nothing more.
+  the countdown restoring it; and on Linux `the_window_answers_what_waits.rs` presses the
+  line's control in a real window — restore now before the countdown would end, and start
+  after an explicit stop — each press running the suite's stand-in for the install's CLI,
+  which, as `noctua start` does, waits for a daemon still stopping to let the profile go
+  before it starts one. **Not held by any suite**: what the CLI the line's control starts
+  writes to its standard error, which goes to the daemon's own error file as a spawner's
+  start does and is read by nobody; and a start the system refuses, which leaves the line
+  as it is, saying nothing more.
 - **The development daemon has a restorer, and every restorer honours the mark.**
   `cargo xtask dev --install` registers the copied daemon with the system's service
   manager (`nc_platform::service`) under the name the layout gives it there, its one

@@ -2700,6 +2700,65 @@ mod tests {
         );
     }
 
+    /// What `AGENTS.md` says of the alert line's control is what the suite
+    /// that `BULLETS` holds §12.17's restore now by does: that suite presses
+    /// the line's control in a real window — restore now, and start after an
+    /// explicit stop — the guarantees' account of the line says so, and
+    /// nothing it says no suite holds is a press.
+    ///
+    /// **The account said a press of the line's control was held by no
+    /// suite** once the window's suite pressed both of its offers, while the
+    /// suite's own account in the same file said it pressed them. So the
+    /// suite is read for its presses and the account for what it says each
+    /// side of `not held by any suite`, and a suite that stopped pressing
+    /// fails here as the account that went on saying it did.
+    #[test]
+    fn the_alert_lines_press_is_said_held_by_the_suite_that_presses_it() {
+        let Some((_, _, Held::Elsewhere(suite, _))) =
+            BULLETS.iter().find(|(section, opening, _)| {
+                *section == "12.17" && opening.starts_with("It offers restore now")
+            })
+        else {
+            panic!("§12.17's restore now is held by a suite that starts a process");
+        };
+        let source = std::fs::read_to_string(repository().join(suite))
+            .unwrap_or_else(|error| panic!("`{suite}` is readable: {error}"));
+        for control in ["restore_now", "start"] {
+            assert!(
+                source.contains(&format!(".click({control})")),
+                "`{suite}` no longer presses the alert line's `{control}`, which `AGENTS.md` \
+                 says it presses"
+            );
+        }
+        let manual =
+            std::fs::read_to_string(repository().join("AGENTS.md")).expect("AGENTS.md is readable");
+        let account = manual
+            .split("\n- ")
+            .find(|bullet| {
+                bullet.contains("**The desktop draws that line and runs what it decides**")
+            })
+            .expect("`AGENTS.md` says what the desktop draws of the alert line")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        let (held, unheld) = account
+            .split_once("**not held by any suite**")
+            .expect("and what of it no suite holds");
+        let file = suite.rsplit('/').next().unwrap_or(suite);
+        assert!(
+            held.contains(&format!(
+                "`{file}` presses the line's control in a real window"
+            )),
+            "`AGENTS.md` does not say `{file}` presses the alert line's control: {held}"
+        );
+        assert!(
+            !unheld.contains("press"),
+            "`AGENTS.md` says a press of the alert line's control is held by no suite, and \
+             `{file}` presses it: {unheld}"
+        );
+    }
+
     // -- what the page is sent ----------------------------------------------
 
     /// Each action's command is a registered command that takes no argument,
