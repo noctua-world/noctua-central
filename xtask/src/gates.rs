@@ -7508,6 +7508,93 @@ mod the_unsafe_rule {
         counts
     }
 
+    /// Each function the Windows half calls of the keyboard and of the
+    /// windows — the modules of `windows-sys`'s two `Win32_UI_*` features —
+    /// is named in the note on those features in `nc-platform`'s manifest and
+    /// in the `windows-sys` row of `AGENTS.md`.
+    ///
+    /// **The manifest named the Leader's hotkey's calls alone** once the half
+    /// read the keyboard layout's labels through five more, while the row
+    /// named them. So the calls are read off the half's code
+    /// ([`brought_in_from`]) and each text that says what those features are
+    /// turned on for is held to name every one, as its code writes it.
+    #[test]
+    fn the_texts_naming_the_windows_halfs_calls_of_the_keyboard_and_the_windows_name_each() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let read = |named: &str| {
+            std::fs::read_to_string(root.join(named))
+                .unwrap_or_else(|error| panic!("`{named}` is readable: {error}"))
+        };
+        let called = brought_in_from(
+            &read("crates/nc-platform/src/windows.rs"),
+            "windows_sys::Win32::UI::",
+        );
+        assert!(
+            called.len() > 1,
+            "no call the Windows half makes of the keyboard or the windows was read: {called:?}"
+        );
+        let manifest = read("crates/nc-platform/Cargo.toml");
+        let lines: Vec<&str> = manifest.lines().map(str::trim).collect();
+        let feature = lines
+            .iter()
+            .position(|line| *line == "\"Win32_UI_Input_KeyboardAndMouse\",")
+            .expect("`nc-platform`'s manifest turns the keyboard's feature on");
+        let mut note: Vec<&str> = lines[..feature]
+            .iter()
+            .rev()
+            .map_while(|line| line.strip_prefix('#').map(str::trim))
+            .collect();
+        note.reverse();
+        let note = note.join(" ");
+        let manual = read("AGENTS.md");
+        let row = lines_of(&manual, "AGENTS.md", "| `windows-sys` |", "").concat();
+        for function in &called {
+            let written = format!("`{function}`");
+            assert!(
+                note.contains(&written),
+                "the note on `windows-sys`'s `Win32_UI_*` features in `nc-platform`'s manifest \
+                 leaves out {written}, which the Windows half calls: {note}"
+            );
+            assert!(
+                row.contains(&written),
+                "the `windows-sys` row of `AGENTS.md` leaves out {written}, which the Windows \
+                 half calls"
+            );
+        }
+    }
+
+    /// The functions `code` brings in from under the path `under`: each name
+    /// a `use` of a path there brings in, or a path there ends in, holding a
+    /// lower-case letter — since Win32 writes its constants and its
+    /// structures in capitals, and its functions never.
+    fn brought_in_from(code: &str, under: &str) -> std::collections::BTreeSet<String> {
+        let mut brought = std::collections::BTreeSet::new();
+        for (at, _) in code.match_indices(under) {
+            let mut rest = &code[at + under.len()..];
+            loop {
+                let end = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(rest.len());
+                let Some(after) = rest[end..].strip_prefix("::") else {
+                    brought.insert(rest[..end].to_owned());
+                    break;
+                };
+                rest = after;
+                if let Some(list) = rest.strip_prefix('{') {
+                    let close = list.find('}').unwrap_or(list.len());
+                    for name in list[..close].split(',') {
+                        if let Some(name) = name.split_whitespace().next() {
+                            brought.insert(name.to_owned());
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        brought.retain(|name| name.chars().any(|c| c.is_ascii_lowercase()));
+        brought
+    }
+
     /// Every text that says what the macOS half writes `unsafe` for names
     /// all of it, as its code writes it.
     ///
