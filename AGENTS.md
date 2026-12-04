@@ -2471,8 +2471,9 @@ going down — no key held down — once the question had stood for the catalog'
 `[daemon] interface_answer_after_ms`, and the design system's dialog then closed with
 that same answer (`the_script_says_an_answer_only_for_the_persons_own_press`, and
 `--probe`'s `Exercised::unanswered`, which presses, keys, cancels, submits and closes a
-question by script in the system's webview and holds that nothing is answered); the
-window takes it only for the call it is asking about, attached, once, and a question that
+question by script in the system's webview and holds that nothing is answered, waiting
+for each close, which Chromium gives the keyboard back from and says only at the page's
+next animation frame); the window takes it only for the call it is asking about, attached, once, and a question that
 has stood in the window shown for that bound, counted again for each question and from
 the window's showing (`over::answered`, `over::stood`), and sends `Confirm` or `Decline`
 — `Ask::Settle`, which names no command (`an_answer_to_a_held_call_is_no_command`) — so no

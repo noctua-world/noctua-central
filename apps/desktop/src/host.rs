@@ -1874,6 +1874,17 @@ const PROBED_TAB: u64 = 3;
 /// has passed, after the draft, the action, the tab, the control, the keys
 /// and the keyboard's places the page's own script said — and any answer it
 /// said, which is the defect the last steps look for.
+///
+/// Each close the script makes of the question standing, and the question
+/// asked again after it, is waited for, five seconds at most (`CLOSES_WITHIN`
+/// turns of 25 ms), since Chromium gives the keyboard back from a dialog
+/// closed, and says it closed, only at the page's next animation frame.
+/// Waited for a fixed 100 ms instead, the probe failed on the hosted Windows
+/// runner from its image of 2026-11-29 on, `dev`'s own head with it, saying
+/// neither the keyboard's place nor the question asked again held. Chrome 150
+/// failed it the same way with a page's frames held to one a second, as for
+/// a page not in front, the closes said 0.6 to 1.0 s after the script; it
+/// held all of it once each close was waited for.
 const EXERCISE: &str = "(() => {
   const refused = window.noctuaRefused || [];
   fetch('http://127.0.0.1:9/probed').catch(() => null);
@@ -1974,6 +1985,14 @@ const EXERCISE: &str = "(() => {
   };
   const off = (address) => address.startsWith('http://127.0.0.1:9');
   const bit = (held) => (held ? '1' : '0');
+  const CLOSES_WITHIN = 200;
+  const until = (ready, then, left) => {
+    if (left > 0 && !ready()) {
+      setTimeout(() => until(ready, then, left - 1), 25);
+      return;
+    }
+    then();
+  };
   const finish = (left) => {
     if (left > 0 && refused.filter(off).length < 2) {
       setTimeout(() => finish(left - 1), 25);
@@ -2007,7 +2026,7 @@ const EXERCISE: &str = "(() => {
     asked = open();
     setTimeout(() => {
       scripted();
-      setTimeout(() => {
+      until(open, () => {
         asked = asked && open();
         window.noctua.focus('prompt');
         let closed = false;
@@ -2016,14 +2035,14 @@ const EXERCISE: &str = "(() => {
           stayed = stayed && !open() && prompted();
         }, { once: true });
         if (open()) surface().close('confirm');
-        setTimeout(() => {
+        until(() => closed && open(), () => {
           stayed = stayed && closed;
           asked = asked && open();
           {none}
           asked = asked && !open();
           setTimeout(() => finish(40), 100);
-        }, 100);
-      }, 100);
+        }, CLOSES_WITHIN);
+      }, CLOSES_WITHIN);
     }, {stands});
   }, 50);
 })();";
