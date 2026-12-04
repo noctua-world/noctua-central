@@ -2518,9 +2518,10 @@ once the second's attached; then that daemon ended with no mark, as a crash leav
 restore now pressed by the pointer starting it through the install's CLI's `start` before the
 countdown would, and after an explicit stop the line saying *stopped*, offering start and
 counting nothing down, no daemon restored past the countdown, and start pressed starting one —
-the CLI a script of the suite's that refuses any verb but `start` and starts the daemon as the
-restorer does, and the window's witness saying the line's word, its offer, whether it counts
-and where its control is. It stands aside on
+the CLI a script of the suite's that refuses any verb but `start` and, once a daemon still
+stopping has let the profile go, as `noctua start` waits for, takes the mark away and starts
+the daemon as the restorer does, and the window's witness saying the line's word, its offer,
+whether it counts and where its control is. It stands aside on
 macOS and Windows, where no test may press a key in a window on a display of its own
 (`nc_platform::system::A_TEST_PRESSES_A_KEY`).
 

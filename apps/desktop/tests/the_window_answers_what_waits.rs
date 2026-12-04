@@ -90,6 +90,13 @@ const SERVES: &str = "NC_DESKTOP_ANSWERS_SERVES";
 /// What tells a child of this binary to serve as a restorer starts a daemon.
 const RESTORES: &str = "NC_DESKTOP_ANSWERS_RESTORES";
 
+/// What tells a child of this binary to do what the install's CLI's `start`
+/// does before it starts a daemon, and nothing more ([`as_the_cli_starts`]).
+///
+/// A child of its own, so the daemon the start runs next, and every desktop
+/// that daemon starts, carries no such word.
+const STARTS: &str = "NC_DESKTOP_ANSWERS_STARTS";
+
 /// The one test, by the name the harness filters it with.
 const NAME: &str = "the_desktop_its_daemon_started_answers_what_waits_and_restores_it";
 
@@ -580,6 +587,48 @@ fn environment(display: &Display, scratch: &Path) -> Vec<(String, std::ffi::OsSt
     variables
 }
 
+/// What the install's CLI does before it starts the daemon of the install
+/// beside `executable`, as `noctua start` does it (`free_to_start` in
+/// `apps/cli/src/control.rs`): it waits for a daemon still stopping to let
+/// the profile go, and only then takes the `stopped` mark away.
+///
+/// **A daemon asked to stop holds its instance lock until it has drained**,
+/// kept the interface's state and closed its store, and the window says it
+/// is not running as soon as it answers that it is stopping. A restorer
+/// started meanwhile ends at once as one already up, and the window, the
+/// line's control pressed, counts nothing down after it: so a stand-in that
+/// started the restorer at once restored nothing whenever the stop was slow,
+/// measured with three seconds planted before the daemon lets its lock go.
+fn as_the_cli_starts(executable: &Path) {
+    let found = nc_channel::found::beside(executable).expect("the install");
+    let layout = &found.layout;
+    let lock = layout
+        .instance_lock
+        .file_name()
+        .expect("the instance lock's name")
+        .to_string_lossy()
+        .into_owned();
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let held = nc_platform::try_hold(&layout.state, &lock, &found.user)
+            .expect("whether a daemon holds the profile");
+        // Let go at once, as the CLI lets go of what it asked.
+        if held.is_some() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "a daemon still held the profile after {PATIENCE:?}, so the CLI started none"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    match std::fs::remove_file(&layout.stopped) {
+        Ok(()) => {}
+        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("the `stopped` mark could not be taken away: {error}"),
+    }
+}
+
 /// The daemon the window restores, which is no child of this suite's:
 /// stopped however the suite leaves, its mark written first as `noctua stop`
 /// writes it, so no window that outlives it restores it again.
@@ -665,7 +714,9 @@ fn switching_mcp_on(
 )]
 fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     if let Some(executable) = std::env::var_os(SERVES) {
-        if std::env::var_os(RESTORES).is_some() {
+        if std::env::var_os(STARTS).is_some() {
+            as_the_cli_starts(Path::new(&executable));
+        } else if std::env::var_os(RESTORES).is_some() {
             nc_daemon::run::restore(Path::new(&executable)).expect("the daemon restored ran");
         } else {
             nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
@@ -716,19 +767,21 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         .expect("the restorer is written");
     }
     // **The install's CLI, as the alert line's offer runs it**: `start`, which
-    // takes the `stopped` mark away and starts the daemon as a restorer does,
-    // the restorer above — and refuses any other verb.
+    // waits for a daemon still stopping to let the profile go and takes the
+    // `stopped` mark away, in a child of its own ([`as_the_cli_starts`]),
+    // then starts the daemon as a restorer does, the restorer above — and
+    // refuses any other verb.
     let starter = nc_ipc::alert::Run::start(layout);
     {
         use std::io::Write as _;
         let mut script = nc_platform::create_private_executable(&starter.program).expect("the CLI");
         write!(
             script,
-            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\nrm -f '{}'\nexec '{}' {}\n",
+            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\n{STARTS}=1 '{restorer}' {restored} || exit 1\n\
+             exec '{restorer}' {restored}\n",
             nc_ipc::alert::START,
-            layout.stopped.display(),
-            restorer.program.display(),
-            nc_ipc::alert::RESTORED
+            restorer = restorer.program.display(),
+            restored = nc_ipc::alert::RESTORED
         )
         .expect("the CLI is written");
     }
