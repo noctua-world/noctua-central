@@ -39355,7 +39355,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4205] = [
+    static OPERATORS: [(&str, &str, &str); 4206] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54739,6 +54739,11 @@ mod the_meta_gate {
             "desktop_page",
             "SCRIPT",
             "a box is put where its page is once the window tells it",
+        ),
+        (
+            "desktop_page",
+            "SCRIPT",
+            "a box put has the engine's scroll anchoring off",
         ),
         (
             "desktop_keys",

@@ -390,7 +390,13 @@ pub const DRAFT: &str = "draft";
 /// one whose place moved goes to it, and one too short to reach it yet is
 /// put there again at the next draw or resize, until a person scrolls it.
 /// A box is never moved while a person's scroll of its page has not
-/// settled; the place it settles at is said, and wins.
+/// settled; the place it settles at is said, and wins. And no engine moves
+/// a box of its own accord to keep what it showed in view as the layout
+/// around it changes: each box put has its scroll anchoring off
+/// (`overflow-anchor`), which `WebView2` keeps on by default, and which
+/// moved a help page put at 120 pixels to 202 as the sidebar shown beside it
+/// narrowed it, said then as a person's scroll, on the hosted Windows
+/// runner; so a page's place is the state's on every engine.
 pub const SCRIPT: &str = r"(() => {
   const say = (message) => window.ipc.postMessage(message);
   const scale = () => say('scale ' + Math.round(window.devicePixelRatio * 1000));
@@ -522,6 +528,7 @@ pub const SCRIPT: &str = r"(() => {
   let scrolls = {};
   const topOf = (element) => Math.max(0, Math.round(element.scrollTop));
   const putBox = (element) => {
+    element.style.overflowAnchor = 'none';
     const page = element.getAttribute('data-noctua-scrolls');
     const to = scrolls[page] || 0;
     const held = placed.get(element);
@@ -1478,9 +1485,11 @@ pub(crate) mod tests {
     /// scroll that is no doing of its own; `scrolled` puts each such box where
     /// the window says its page is, again at a resize, never under a person's
     /// scroll that has not settled, and again where the box could not reach it
-    /// yet (`NOCTUA.md §12.1`); and Esc on the prompt is said only while it
-    /// walks the command list, since a list the prompt's text filters is no
-    /// list of the prompt's that Esc closes.
+    /// yet (`NOCTUA.md §12.1`), each with the engine's scroll anchoring off, so
+    /// a layout changing around a box never moves it of the engine's own
+    /// accord; and Esc on the prompt is said only while it walks the command
+    /// list, since a list the prompt's text filters is no list of the
+    /// prompt's that Esc closes.
     #[test]
     pub(crate) fn the_script_says_how_far_a_page_settled_and_scrolls_it_where_the_state_holds_it() {
         for said in [
@@ -1490,6 +1499,8 @@ pub(crate) mod tests {
             "const boxes = Array.from(root.querySelectorAll(PAGE_BOXES)).filter(rendered)",
             "const SETTLES = 150;",
             "const topOf = (element) => Math.max(0, Math.round(element.scrollTop));",
+            "const putBox = (element) => {\n    element.style.overflowAnchor = 'none';\n    \
+             const page = element.getAttribute('data-noctua-scrolls');",
             "if (held && held.page === page && (held.moving || (held.to === to && held.at === \
              to))) return;\n    if (held && held.page !== page) \
              clearTimeout(settling.get(element));\n    element.scrollTop = to;\n    \

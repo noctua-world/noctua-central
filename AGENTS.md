@@ -6630,7 +6630,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   says which page it scrolls, a box too short to reach a place yet is put there again at
   the next draw, and one a person is scrolling is never moved under them; a layout that
   shortens a page — a list narrowed by the prompt, a window made larger — moves its box,
-  which is then said as a person's scroll is, and the place before it is not kept; two
+  which is then said as a person's scroll is, and the place before it is not kept, while
+  no engine moves a box of its own accord to keep what it showed in view as the layout
+  around it changes — each box put has its scroll anchoring off (`overflow-anchor`), which
+  `WebView2` keeps on by default and which moved a help page put at 120 pixels to 202 as
+  the sidebar shown beside it narrowed it, on the hosted Windows runner; two
   boxes of one page, the registries page's list and the workspace area at either side of
   the `md` breakpoint, share its one place; and a person's own scroll is said in the
   real window's suite on Linux alone, where a test presses keys, while every system's
