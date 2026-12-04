@@ -4642,10 +4642,19 @@ is installed.
   line's control in a real window — restore now before the countdown would end, and start
   after an explicit stop — each press running the suite's stand-in for the install's CLI,
   which, as `noctua start` does, waits for a daemon still stopping to let the profile go
-  before it starts one. **Not held by any suite**: what the CLI the line's control starts
-  writes to its standard error, which goes to the daemon's own error file as a spawner's
-  start does and is read by nobody; and a start the system refuses, which leaves the line
-  as it is, saying nothing more.
+  before it starts one; **and each daemon is stopped only once its desktop's window is
+  shown**, not merely attached: a desktop says it is attached once its secret is proved,
+  before it has read the state that shows its window, and a stop that came first left the
+  window hidden, its line drawn where the press reached nothing — measured under load,
+  once in three runs of the whole suite, and every time with three seconds planted before
+  the window's first read of the state. **Not held by any suite**: what the CLI the line's
+  control starts writes to its standard error, which goes to the daemon's own error file
+  as a spawner's start does and is read by nobody; a start the system refuses, which
+  leaves the line as it is, saying nothing more; and a window whose daemon stops before it
+  has read the state that shows it, which stays hidden, its line drawn where nobody sees
+  it and the Leader's tap — a command of the daemon's — reaching none, until a daemon
+  starts again: by the countdown where no mark was written, or by `noctua start` after a
+  stop.
 - **The development daemon has a restorer, and every restorer honours the mark.**
   `cargo xtask dev --install` registers the copied daemon with the system's service
   manager (`nc_platform::service`) under the name the layout gives it there, its one

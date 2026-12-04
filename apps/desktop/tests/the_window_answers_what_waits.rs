@@ -1596,9 +1596,15 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // display of its own — starts a desktop of its own there, which attaches.
     let retired = Printed::at(&layout.desktop_err).path.clone();
     let mut old = std::fs::File::open(&retired).expect("the first desktop's standard error");
-    printed.until("the second daemon's desktop attached", |line| {
-        says(line, "attached=1") && !shows(line, "alert")
-    });
+    // **Attached and shown**, as the state it restored says: a desktop says
+    // it is attached once its secret is proved, before it has read the state
+    // that shows its window, and one whose daemon stops before it read it
+    // loses that daemon hidden and stays so — where the next step's press
+    // on its alert line's control reaches nothing.
+    printed.until(
+        "the second daemon's desktop attached, its window shown",
+        |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
+    );
     assert!(
         lost.elapsed() >= Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
         "the daemon was restored before the countdown ended"
@@ -1643,18 +1649,23 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         drop(connection.ask(&nc_ipc::Request::Stop).await);
     });
     let lost_again = Instant::now();
-    let offering = printed.until("its line offering to restore now", |line| {
-        alert_of(line).is_some_and(|(said, offer, counting, _)| {
-            said == "not-running" && offer == "restore" && counting
-        })
+    let offering = printed.until("its line offering to restore now, shown", |line| {
+        says(line, "shown=1")
+            && alert_of(line).is_some_and(|(said, offer, counting, _)| {
+                said == "not-running" && offer == "restore" && counting
+            })
     });
     let (.., restore_now) = alert_of(&offering).expect("the line's control");
     display
         .click(restore_now)
         .expect("the pointer's press on restore now");
+    // Attached and shown, before the next step stops this daemon in its turn
+    // and presses the line's control: a window that loses its daemon before
+    // it read the state showing it stays hidden, its line drawn where no
+    // press reaches it.
     printed.until(
-        "the daemon started by restore now, its desktop attached",
-        |line| says(line, "attached=1") && !shows(line, "alert"),
+        "the daemon started by restore now, its desktop attached and its window shown",
+        |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
     );
     assert!(
         lost_again.elapsed()
@@ -1673,8 +1684,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.fresh();
     drop(stops_it);
     assert!(layout.stopped.is_file(), "the mark was not written");
-    let stopped = printed.until("its line saying stopped", |line| {
-        alert_of(line).is_some_and(|(said, ..)| said == "stopped")
+    let stopped = printed.until("its line saying stopped, shown", |line| {
+        says(line, "shown=1") && alert_of(line).is_some_and(|(said, ..)| said == "stopped")
     });
     let (_, offer, counting, start) = alert_of(&stopped).expect("the line's control");
     assert_eq!(
