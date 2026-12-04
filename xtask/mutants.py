@@ -11848,6 +11848,22 @@ WEAKENINGS = [
     ("desktop_host", "unpictured", "a picture is kept only while a surface drawn shows it",
      "    kept.retain(|blob, _| drawn.values().any(|view| view.pictures(blob)));",
      "    kept.retain(|_, _| !drawn.is_empty());"),
+    # **And the window's surfaces are decided as one** (`Surfaces`): the call
+    # that forgets a surface no page shows hands it the pictures kept, so none
+    # outlives it there; a surface read anew lets go of a picture it stopped
+    # showing; a daemon reached anew takes every picture with it.
+    ("desktop_host", "read_anew", "a picture goes with the surface no page shows as the window reads",
+     "forget_unshown(&shown, &mut self.drawn, &mut self.read, &mut self.pictured);",
+     "forget_unshown(&shown, &mut self.drawn, &mut self.read, &mut std::collections::BTreeMap::new());"),
+    ("desktop_host", "read_anew", "a surface asked for is held as read at its count",
+     "            self.read.insert(surface.clone(), count);",
+     "            let _ = (surface, count);"),
+    ("desktop_host", "surfaced", "a picture a surface read anew no longer shows is let go",
+     "        unpictured(&self.drawn, &mut self.pictured);\n        true",
+     "        true"),
+    ("desktop_host", "reached", "a daemon reached anew keeps no picture of the one before",
+     "        *self = Self::default();",
+     "        self.drawn.clear();\n        self.read.clear();"),
     ("desktop_host", "attributes", "a hidden window's page is never slowed",
      "    attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);",
      "    attributes.background_throttling = None;"),

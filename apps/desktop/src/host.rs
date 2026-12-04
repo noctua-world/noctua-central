@@ -3932,6 +3932,116 @@ pub fn to_read(
         .collect()
 }
 
+/// What the window holds of the surfaces its pages show: what each was read
+/// as, how many times what the surfaces show had moved when it was read, and
+/// the pictures the daemon answered for them.
+///
+/// **Held as one, and decided here alone**, so none of the three is forgotten
+/// without the others: a surface no page shows any longer is forgotten with
+/// its count and every picture only it showed ([`Surfaces::read_anew`]), a
+/// surface read anew lets go of every picture it no longer shows
+/// ([`Surfaces::surfaced`]), and a daemon reached anew takes all of it
+/// ([`Surfaces::reached`]) — so **a picture is kept only while a surface the
+/// window draws shows it**, whichever way the surface stopped showing it.
+#[derive(Debug, Default)]
+pub struct Surfaces {
+    /// What each surface a page of the window shows was read as, by its
+    /// identifier.
+    drawn: std::collections::BTreeMap<String, crate::surface::View>,
+    /// How many times what the surfaces show had moved when each surface a
+    /// page of the window shows was read, by its identifier.
+    read: std::collections::BTreeMap<String, Option<u64>>,
+    /// The pictures the daemon answered, by the blob's hash, kept while a
+    /// surface drawn shows them ([`pictured`]).
+    pictured: std::collections::BTreeMap<String, crate::assets::Picture>,
+}
+
+impl Surfaces {
+    /// Which surfaces the window of the state `mirror` holds reads anew.
+    ///
+    /// Each is one a page of the window shows and the window has not read
+    /// at the count the state gives of what the surfaces show ([`to_read`]),
+    /// and is held as read at it; before that, every surface no page shows
+    /// any longer is forgotten, with every picture only those showed
+    /// ([`forget_unshown`]): **the last page showing a surface closed,
+    /// nothing is read**, so this is where its pictures go.
+    #[must_use]
+    pub fn read_anew(&mut self, mirror: &Mirror) -> Vec<String> {
+        let shown = mirror
+            .shell()
+            .and_then(|shell| this_window(shell).map(|window| surfaces_shown(shell, window.id)))
+            .unwrap_or_default();
+        forget_unshown(&shown, &mut self.drawn, &mut self.read, &mut self.pictured);
+        let count = mirror.surfaces();
+        let reading = to_read(&shown, &self.read, count);
+        for surface in &reading {
+            self.read.insert(surface.clone(), count);
+        }
+        reading
+    }
+
+    /// Takes what `surfaces.read` came to for `surface`, and says whether
+    /// the window draws anew.
+    ///
+    /// A surface it reads still is drawn as its tree read, or forgotten where
+    /// the kernel no longer holds it open, and every picture no surface drawn
+    /// shows then is let go ([`unpictured`]); one no daemon answered is read
+    /// again at the next state, which draws nothing new, as an answer for a
+    /// surface the window no longer reads does not.
+    pub fn surfaced(&mut self, surface: String, surfaced: Surfaced) -> bool {
+        if !self.read.contains_key(&surface) {
+            return false;
+        }
+        match surfaced {
+            Surfaced::Answered(answer) => match crate::surface::answered(&surface, &answer) {
+                Some(view) => {
+                    self.drawn.insert(surface, view);
+                }
+                None => {
+                    self.drawn.remove(&surface);
+                }
+            },
+            Surfaced::Refused => {
+                self.drawn.remove(&surface);
+            }
+            Surfaced::Unasked => {
+                self.read.remove(&surface);
+                return false;
+            }
+        }
+        unpictured(&self.drawn, &mut self.pictured);
+        true
+    }
+
+    /// The picture kept for `blob`, which the page's request for it is
+    /// answered with at once.
+    #[must_use]
+    pub fn kept(&self, blob: &str) -> Option<&crate::assets::Picture> {
+        self.pictured.get(blob)
+    }
+
+    /// Keeps `picture`, the one the daemon answered for `blob`, where a
+    /// surface drawn shows it ([`pictured`]).
+    pub fn imaged(&mut self, blob: String, picture: crate::assets::Picture) {
+        let shown = self.drawn.values().any(|view| view.pictures(&blob));
+        pictured(&mut self.pictured, (blob, picture), shown);
+    }
+
+    /// What each surface a page of the window shows was read as, by its
+    /// identifier.
+    #[must_use]
+    pub const fn drawn(&self) -> &std::collections::BTreeMap<String, crate::surface::View> {
+        &self.drawn
+    }
+
+    /// Forgets all of it once the window reached a daemon: the surfaces are
+    /// another daemon's, read again once it says which, and no picture the
+    /// daemon before answered is answered from what the window keeps.
+    pub fn reached(&mut self) {
+        *self = Self::default();
+    }
+}
+
 /// What the window asked its system for last, of a size or a place, and how
 /// many of the system's reports of it it has not heard yet: **a report heard
 /// while one is owed is the window's own doing, never a gesture's**, so what
@@ -4103,12 +4213,9 @@ struct Running<'said> {
     placing: Echo<(i64, i64)>,
     /// The size the page last said it is, in CSS pixels.
     viewport: Option<(i64, i64)>,
-    /// What each surface a page of the window shows was read as, by its
-    /// identifier.
-    surfaces: std::collections::BTreeMap<String, crate::surface::View>,
-    /// How many times what the surfaces show had moved when each surface a
-    /// page of the window shows was read, by its identifier.
-    surfaces_read: std::collections::BTreeMap<String, Option<u64>>,
+    /// What the window holds of the surfaces its pages show: what each was
+    /// read as, the count it was read at and the pictures kept for them.
+    surfaces: Surfaces,
     /// The page's requests for a picture waiting for the daemon's answer, by
     /// the blob's hash: one `surfaces.image.read` asked for each hash however
     /// many wait on it, and every one answered by what it came to.
@@ -4116,9 +4223,6 @@ struct Running<'said> {
     /// Where the blobs whose pictures the page asked for are sent: the
     /// picturing thread ([`picturing`]).
     pictures: Pictures,
-    /// The pictures the daemon answered, by the blob's hash, kept while a
-    /// surface the window draws shows them ([`Running::pictured`]).
-    pictured: std::collections::BTreeMap<String, crate::assets::Picture>,
     /// Where a line saying what the window and its page show goes, for a
     /// test's install alone ([`witnessed_line`]).
     witness: Option<&'said mut dyn FnMut(&str)>,
@@ -4217,7 +4321,7 @@ impl Running<'_> {
     fn pictures(&mut self, arrived: Arrived) {
         match arrived {
             Arrived::Image(imaging) => {
-                if let Some(picture) = self.pictured.get(&imaging.hash) {
+                if let Some(picture) = self.surfaces.kept(&imaging.hash) {
                     imaging.served(Some(picture));
                     return;
                 }
@@ -4234,8 +4338,7 @@ impl Running<'_> {
                     imaging.served(picture.as_ref());
                 }
                 if let Some(picture) = picture {
-                    let shown = self.surfaces.values().any(|view| view.pictures(&blob));
-                    pictured(&mut self.pictured, (blob, picture), shown);
+                    self.surfaces.imaged(blob, picture);
                 }
             }
             _ => {}
@@ -4484,56 +4587,21 @@ impl Running<'_> {
         }
     }
 
-    /// Each surface a page of the window shows read by `surfaces.read` where
-    /// the window has not read it since what the surfaces show last moved
-    /// ([`to_read`]), and every one no page shows any longer forgotten, with
-    /// every picture only those showed ([`forget_unshown`]).
+    /// Asks `surfaces.read` for each surface [`Surfaces::read_anew`] says the
+    /// window reads now.
     fn read_surfaces(&mut self) {
-        let shown = match (self.mirror.shell(), self.window()) {
-            (Some(shell), Some(window)) => surfaces_shown(shell, window),
-            _ => Vec::new(),
-        };
-        forget_unshown(
-            &shown,
-            &mut self.surfaces,
-            &mut self.surfaces_read,
-            &mut self.pictured,
-        );
-        let count = self.mirror.surfaces();
-        for surface in to_read(&shown, &self.surfaces_read, count) {
-            self.surfaces_read.insert(surface.clone(), count);
+        for surface in self.surfaces.read_anew(&self.mirror) {
             self.ask(Ask::Surface(surface));
         }
     }
 
-    /// What `surfaces.read` came to for `surface`: drawn where a page still
-    /// shows it — its tree as the window reads one, or nothing for a surface
-    /// the kernel no longer holds open — and asked again at the next state
-    /// where no daemon answered, which draws nothing new.
+    /// What `surfaces.read` came to for `surface`, drawn where the window
+    /// still reads it ([`Surfaces::surfaced`]).
     fn surfaced(&mut self, opened: &mut Opened, surface: String, surfaced: Surfaced) {
-        if !self.surfaces_read.contains_key(&surface) {
-            return;
+        if self.surfaces.surfaced(surface, surfaced) {
+            self.redraw(opened);
+            self.witness(opened);
         }
-        match surfaced {
-            Surfaced::Answered(answer) => match crate::surface::answered(&surface, &answer) {
-                Some(view) => {
-                    self.surfaces.insert(surface, view);
-                }
-                None => {
-                    self.surfaces.remove(&surface);
-                }
-            },
-            Surfaced::Refused => {
-                self.surfaces.remove(&surface);
-            }
-            Surfaced::Unasked => {
-                self.surfaces_read.remove(&surface);
-                return;
-            }
-        }
-        unpictured(&self.surfaces, &mut self.pictured);
-        self.redraw(opened);
-        self.witness(opened);
     }
 
     /// The page asked what it shows, for a test's install, once its document
@@ -4618,7 +4686,7 @@ impl Running<'_> {
         } = composed(
             &self.mirror,
             (&self.commands, &self.keymap),
-            (&self.pages, &self.surfaces),
+            (&self.pages, self.surfaces.drawn()),
             self.context,
         );
         let locale = self.context.locale;
@@ -5115,6 +5183,7 @@ impl Running<'_> {
     fn activate(&self, surface: &str, node: &str, typed: &[(String, String)]) {
         if let Some(arguments) = self
             .surfaces
+            .drawn()
             .get(surface)
             .and_then(|view| crate::surface::activation(view, node, typed))
         {
@@ -5170,9 +5239,9 @@ impl Running<'_> {
             }
             Arrived::Heard(Heard::Reached) => {
                 self.mirror.reconnected();
-                // Another daemon's surfaces, read again once it says which.
-                self.surfaces.clear();
-                self.surfaces_read.clear();
+                // Another daemon's surfaces, read again once it says which,
+                // and no picture the one before answered kept.
+                self.surfaces.reached();
                 self.absence = None;
                 self.line = None;
                 self.read = None;
@@ -5684,11 +5753,9 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         sizing: Echo::default(),
         placing: Echo::default(),
         viewport: None,
-        surfaces: std::collections::BTreeMap::new(),
-        surfaces_read: std::collections::BTreeMap::new(),
+        surfaces: Surfaces::default(),
         images: std::collections::BTreeMap::new(),
         pictures,
-        pictured: std::collections::BTreeMap::new(),
         witness,
         bench: benched.then_some(Framing::Nothing),
         system_locale,
@@ -6574,6 +6641,140 @@ pub(crate) mod tests {
         super::forget_unshown(&[], &mut surfaces, &mut read, &mut kept);
         assert!(surfaces.is_empty() && read.is_empty());
         assert!(kept.is_empty(), "a picture kept with no surface shown");
+    }
+
+    /// A state with what the surfaces show moved `count` times, of one
+    /// window shown.
+    ///
+    /// Its workspace area holds two pages, the one in front `front`: 3, of
+    /// the surface `surface-2`, and 4, a help page.
+    fn a_surface_or_help_in_front(front: i64, count: i64) -> Mirror {
+        let mut state = crate::mirror::tests::a_state_with_windows(vec![Value::object([
+            ("id", Value::Integer(1)),
+            ("shown", Value::Bool(true)),
+            (
+                "pages",
+                Value::Array(vec![Value::Integer(3), Value::Integer(4)]),
+            ),
+            ("focused", Value::Integer(front)),
+        ])])
+        .into_object()
+        .expect("an object");
+        state.insert(
+            "pages".to_owned(),
+            Value::Array(vec![
+                Value::object([
+                    ("id", Value::Integer(3)),
+                    ("kind", Value::text("surface")),
+                    ("topic", Value::text("surface-2")),
+                    ("trail", Value::Array(Vec::new())),
+                    ("scroll", Value::Integer(0)),
+                ]),
+                Value::object([
+                    ("id", Value::Integer(4)),
+                    ("kind", Value::text("help")),
+                    ("trail", Value::Array(Vec::new())),
+                    ("scroll", Value::Integer(0)),
+                ]),
+            ]),
+        );
+        state.insert("next".to_owned(), Value::Integer(5));
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(Value::object([
+                    ("shell", Value::Object(state)),
+                    ("surfaces", Value::Integer(count)),
+                ])),
+            })
+            .expect("the state is read");
+        mirror
+    }
+
+    /// What the window holds of the surfaces its pages show is decided from
+    /// the state as one ([`super::Surfaces`]).
+    ///
+    /// A surface the page in front shows is read once at each count of what
+    /// the surfaces show, and drawn as answered, keeping the pictures it
+    /// shows; one read anew lets go of a picture it no longer shows; and
+    /// **the page showing it no longer in front, nothing is read, and the
+    /// surface is forgotten with its count and every picture it showed**, so
+    /// none is answered from what the window keeps — and, shown again, it is
+    /// read anew. A daemon reached anew, all of it goes.
+    #[test]
+    fn a_surface_no_page_shows_is_forgotten_with_every_picture_it_showed() {
+        let (first, second) = ("ab".repeat(32), "cd".repeat(32));
+        let state = a_surface_or_help_in_front;
+        let answer = |hashes: &[&str]| {
+            let images: Vec<String> = hashes
+                .iter()
+                .map(|hash| format!(r#"{{"node":"image","blob":"{hash}","alt":"a"}}"#))
+                .collect();
+            super::Surfaced::Answered(
+                nc_canon::parse(&format!(
+                    r#"{{"id":"surface-2","title":"Photos","tree":{{"node":"column","children":[{}]}}}}"#,
+                    images.join(",")
+                ))
+                .expect("an answer"),
+            )
+        };
+        let picture = crate::assets::Picture {
+            kind: crate::assets::PICTURES[0],
+            bytes: vec![1],
+        };
+        let none = Vec::<String>::new();
+        let mut surfaces = super::Surfaces::default();
+        assert!(
+            !surfaces.surfaced("surface-2".to_owned(), answer(&[&first])),
+            "an answer for a surface the window does not read draws nothing"
+        );
+        assert_eq!(surfaces.read_anew(&state(3, 1)), ["surface-2"]);
+        assert_eq!(surfaces.read_anew(&state(3, 1)), none, "read at that count");
+        assert!(surfaces.surfaced("surface-2".to_owned(), answer(&[&first, &second])));
+        assert_eq!(surfaces.drawn().keys().collect::<Vec<_>>(), ["surface-2"]);
+        surfaces.imaged(first.clone(), picture.clone());
+        surfaces.imaged(second.clone(), picture.clone());
+        surfaces.imaged("ef".repeat(32), picture.clone());
+        assert_eq!(surfaces.kept(&first), Some(&picture));
+        assert_eq!(surfaces.kept(&second), Some(&picture));
+        assert_eq!(surfaces.kept(&"ef".repeat(32)), None, "no surface shows it");
+        assert_eq!(
+            surfaces.read_anew(&state(3, 2)),
+            ["surface-2"],
+            "what the surfaces show moved"
+        );
+        assert!(surfaces.surfaced("surface-2".to_owned(), answer(&[&first])));
+        assert_eq!(surfaces.kept(&second), None, "a picture it no longer shows");
+        assert_eq!(surfaces.kept(&first), Some(&picture));
+        assert_eq!(surfaces.read_anew(&state(4, 2)), none, "nothing shown");
+        assert!(surfaces.drawn().is_empty(), "the surface no page shows");
+        assert_eq!(
+            surfaces.kept(&first),
+            None,
+            "a picture only a surface no page shows showed is kept"
+        );
+        assert_eq!(
+            surfaces.read_anew(&state(3, 2)),
+            ["surface-2"],
+            "forgotten with its count, so shown again it is read anew"
+        );
+        assert!(surfaces.surfaced("surface-2".to_owned(), answer(&[&first])));
+        surfaces.imaged(first.clone(), picture.clone());
+        assert_eq!(surfaces.kept(&first), Some(&picture));
+        surfaces.reached();
+        assert!(surfaces.drawn().is_empty());
+        assert_eq!(surfaces.kept(&first), None, "a daemon reached anew");
+        assert_eq!(surfaces.read_anew(&state(3, 2)), ["surface-2"]);
+        assert!(
+            !surfaces.surfaced("surface-2".to_owned(), super::Surfaced::Unasked),
+            "no daemon answered, which draws nothing new"
+        );
+        assert_eq!(
+            surfaces.read_anew(&state(3, 2)),
+            ["surface-2"],
+            "and it is read again at the next state"
+        );
     }
 
     /// Every page's read is asked again when the daemon's count of the units

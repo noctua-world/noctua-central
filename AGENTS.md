@@ -6595,8 +6595,12 @@ rather than anything decided for the project, and each is a maintainer's to reop
   picture answered is kept by the window while a surface it draws shows it, at most
   `PICTURES_KEPT` (`pictured`), so it is read once while shown, and let go as soon as none
   does — the last page showing its surface closed, when nothing is read
-  (`forget_unshown`, `unpictured`) — so none is answered from what the window keeps after
-  the daemon would refuse it; a request nothing answers
+  (`forget_unshown`, `unpictured`), or a daemon reached anew — so none is answered from
+  what the window keeps after the daemon would refuse it. What the window holds of the
+  surfaces — each one's tree, the count it was read at, the pictures — is one `Surfaces`,
+  which decides all of it, so none of the three is forgotten without the others, and its
+  own test (`a_surface_no_page_shows_is_forgotten_with_every_picture_it_showed`) reads
+  the state the window reads, a page closed included; a request nothing answers
   is answered 404 as it is dropped (`Imaging`), so none hangs. The kernel reads a
   blob only where a kept tree's `image` shows it (`crates/nc-kernel/src/ui.rs`, `image`),
   pinned by a committed unit, of a kind read off its first bytes — PNG, JPEG, GIF, WebP,
