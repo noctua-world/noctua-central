@@ -20595,7 +20595,7 @@ mod the_frozen_path_rule {
         ("xtask/dev.rs", 91, 8),
         ("xtask/docs.rs", 8, 1),
         ("xtask/every_generated_value_is_compared.rs", 30, 8),
-        ("xtask/gates.rs", 315, 33),
+        ("xtask/gates.rs", 318, 33),
         ("xtask/history.rs", 115, 3),
         ("xtask/limits.rs", 176, 59),
         ("xtask/local.rs", 83, 8),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28081;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28088;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9771;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9770;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [602, 66, 111, 116, 136];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [603, 66, 112, 117, 136];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37477;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37493;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1333;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1336;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1333 of 37,477 are accepted by the first-line
-    /// rule alone, and 1031 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1336 of 37,493 are accepted by the first-line
+    /// rule alone, and 1034 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **602 ascending sorts, 66 descending, 111
-    /// swaps, 116 rotations and 136 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **603 ascending sorts, 66 descending, 112
+    /// swaps, 117 rotations and 136 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
