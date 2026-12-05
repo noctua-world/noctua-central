@@ -2158,7 +2158,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
         word(line, "shown") == "0"
     });
     ask("leader.tap", none()).expect("the Leader tapped");
-    window.until("the window shown again", |line| word(line, "shown") == "1");
+    let again = window.until("the window shown again", |line| word(line, "shown") == "1");
 
     // **The page of her agents** (§12.15, Stage 15's hand-off): an agent
     // made by the flow of small tasks the page goes into — her label typed
@@ -2167,10 +2167,23 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // kernel refuses said on the info line, the flow kept on its task; and
     // the budget put right, the agent made, listed on the page, granted a
     // feature by its row's flow and revoked by its row's control.
-    ask("page.open", opened("settings", "agents")).expect("the page of her agents opened");
-    let agents = window.until("the page of her agents", |line| {
+    //
+    // **Drawn already where the Leader's hold closed the page in front of
+    // it**, so opening it moves nothing and the window says nothing more:
+    // the line the window printed once shown again is the one read then. A
+    // window that once printed another line after it, for the place and the
+    // size the X server told it as it was mapped again, was waited for by
+    // the reading before this one — and, the window given the focus by a
+    // tap on it shown, the server tells it neither.
+    let draws_her_agents = |line: &str| {
         counted(line, "agents:answered").is_some() && control_at(line, "page:w:make").is_some()
-    });
+    };
+    ask("page.open", opened("settings", "agents")).expect("the page of her agents opened");
+    let agents = if draws_her_agents(&again) {
+        again
+    } else {
+        window.until("the page of her agents", draws_her_agents)
+    };
     assert!(whole(&agents), "{agents}");
     let made_before = agents_in(&ask("agents.list", none()).expect("her agents read")).len();
     display
