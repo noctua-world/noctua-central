@@ -332,7 +332,11 @@ clap = { version = "4.6", features = ["derive"] }
 # 2026-08-20, so the LTS line brings its fixes as patches of one line until
 # August 2028, each the change the next paragraph describes. Leaving it for a
 # newer major is a decision of its own, made for a feature the kernel needs
-# and never to clear an audit.
+# and never to clear an audit — but for the one move this line plans: to the
+# next long-term-support line, 60.0.0, due around 2027-08-20 at one major
+# release a month, made while both lines are supported and before 48 leaves
+# support in August 2028, past which no 48.x patch clears an advisory and
+# `cargo deny` would fail on every system as it did on 49.
 #
 # **The requirement names a patch release, because that is how wasmtime ships
 # its security fixes.** Its advisories land on every supported line at once and
