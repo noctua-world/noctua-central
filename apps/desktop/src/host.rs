@@ -1834,7 +1834,8 @@ pub fn back_said(
 
 /// How long a window waits, once its system says it lost the system's focus,
 /// before it acts on the loss ([`SystemFocus`]): a focus taken back within it
-/// moved nothing.
+/// moved nothing, in the window or in its page, which lets go of the keys it
+/// saw down only at the window's word that a loss stood ([`AWAY`]).
 ///
 /// **A press of the Leader on X11 takes that focus from the window holding it
 /// and gives it back.** The grab that fires hands the keyboard to the client
@@ -1848,12 +1849,26 @@ pub fn back_said(
 /// opened no menu, measured under `Xvfb`. A quarter of a second is far past
 /// what a client takes to let the keyboard go, which it does at once, and
 /// short of a hand leaving the window and pressing the Leader.
+///
+/// **The engine passes the pair to the page too**, as a blur and a focus of
+/// its window, whenever its own update runs between the two: measured under
+/// load, a page that let go of every key it held down at that blur said the
+/// Leader up a quarter of a second after a press whose modifiers it had seen
+/// go down, so the Leader held with `Q` was a tap.
 pub const AWAY_AFTER: Duration = Duration::from_millis(250);
+
+/// What the window tells its page once a loss of the system's focus stood
+/// ([`SystemFocus::stood`]): every key the page holds down is let go, and
+/// the hold it was told of ended, since a key let go elsewhere is never
+/// heard there (`window.noctua.away` in [`crate::page::SCRIPT`]).
+pub const AWAY: &str = "window.noctua.away();";
 
 /// The system's focus as a window acts on it: held, or lost — **a loss acted
 /// on only once it has stood for [`AWAY_AFTER`]**, so the loss and the return
 /// a press of the Leader makes on X11 move nothing, and a window holds the
-/// focus, as it acts, while a loss waits.
+/// focus, as it acts, while a loss waits — and **a press of the Leader is
+/// judged here** ([`Self::pressed`]), so a hold begun while a loss waits is
+/// one the loss ends as a tap.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SystemFocus {
     /// Whether the window holds the focus, as it acts.
@@ -1865,13 +1880,14 @@ pub struct SystemFocus {
 }
 
 /// What a window acts on of the system's focus ([`SystemFocus`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Focusing {
     /// It took the focus.
     Taken,
-    /// It lost the focus, and the loss stood; and whether a press of the
-    /// Leader began a hold while it waited.
-    Lost(bool),
+    /// It lost the focus, and the loss stood; and what the Leader's hold
+    /// ended then comes to: a tap, where a press began it while the loss
+    /// waited ([`crate::keys::Leader::blurred`]).
+    Lost(Option<Act>),
 }
 
 impl SystemFocus {
@@ -1901,23 +1917,37 @@ impl SystemFocus {
         Some(Focusing::Taken)
     }
 
-    /// A press of the Leader began a hold: one a loss that waits saw begin.
-    pub const fn pressed(&mut self) {
-        if let Some((_, pressed)) = self.lost.as_mut() {
+    /// The system's registration heard the Leader go down, the window
+    /// showing where `shows`: what `leader` makes of it
+    /// ([`crate::keys::Leader::pressed`]) — a hold where the window shows and
+    /// holds the focus as it acts, a loss that waits included, and a tap at
+    /// once otherwise — **and a hold it began while a loss waits is one that
+    /// loss saw begin**, so the loss, once it stands, makes it a tap
+    /// ([`Self::stood`]): a person who left the window and pressed the Leader
+    /// within [`AWAY_AFTER`] is heard as one who pressed it away.
+    pub fn pressed(&mut self, leader: &mut crate::keys::Leader, shows: bool) -> Option<Act> {
+        let began = !leader.is_held();
+        let act = leader.pressed(self.held && shows);
+        if began
+            && leader.is_held()
+            && let Some((_, pressed)) = self.lost.as_mut()
+        {
             *pressed = true;
         }
+        act
     }
 
     /// The loss that waits, at `now`: acted on once it has stood for
-    /// [`AWAY_AFTER`].
-    pub fn stood(&mut self, now: Instant) -> Option<Focusing> {
+    /// [`AWAY_AFTER`], and `leader`'s hold ended then — a tap where a press
+    /// began it while the loss waited ([`crate::keys::Leader::blurred`]).
+    pub fn stood(&mut self, now: Instant, leader: &mut crate::keys::Leader) -> Option<Focusing> {
         let (since, pressed) = self.lost?;
         if now.saturating_duration_since(since) < AWAY_AFTER {
             return None;
         }
         self.lost = None;
         self.held = false;
-        Some(Focusing::Lost(pressed))
+        Some(Focusing::Lost(leader.blurred(pressed)))
     }
 
     /// When the loss that waits is to be acted on, while one does.
@@ -2003,7 +2033,12 @@ pub struct Exercised {
     pub placed: bool,
     /// A Leader holding Super, its keys reported as `WebKitGTK` reports
     /// them — Super's own key going down and up, and no Meta flag on any key
-    /// — was said going down, a key pressed with it held, and going up.
+    /// — was said going down, a key pressed with it held, and going up; **a
+    /// hold the window told the page of between the engine's blur and
+    /// focus** ([`AWAY_AFTER`]), its modifiers seen down before, was said
+    /// with a key pressed with it held and going up; and once the window
+    /// said a loss stood ([`AWAY`]), a key pressed with them still down was
+    /// said as nothing.
     pub held: bool,
     /// The alert line's control, the keyboard on it, kept the keyboard
     /// through the draw that takes the countdown beside it away, and the
@@ -2057,7 +2092,10 @@ const PROBED_TAB: u64 = 3;
 /// the share of the room the footer leaves that its markup names, and every
 /// tab names a tab panel; the
 /// prompt pointing at the list's active option; a tab and collapse pressed; a
-/// Leader holding Super pressed as `WebKitGTK` reports its keys (`{keys}`);
+/// Leader holding Super pressed as `WebKitGTK` reports its keys (`{keys}`),
+/// its key going down in the page, then a hold of it the window tells the
+/// page of between a blur and a focus of the engine's, then one the window
+/// says a loss ended;
 /// both drawn closed, after which nothing points at an option that is gone;
 /// the keyboard given up to nothing; then, the window putting the keyboard on
 /// the prompt line, the alert line drawn counting down (`{lost}`), the
@@ -2152,13 +2190,19 @@ const EXERCISE: &str = "(() => {
   window.noctua.keys({keys});
   const key = (type, code, alt) => window.dispatchEvent(new KeyboardEvent(type,
     { code, key: code, altKey: alt, metaKey: false, bubbles: true, cancelable: true }));
-  key('keydown', 'AltLeft', true);
-  key('keydown', 'MetaLeft', true);
-  key('keydown', 'Space', true);
-  key('keydown', 'KeyQ', true);
-  key('keyup', 'KeyQ', true);
-  key('keyup', 'MetaLeft', true);
-  key('keyup', 'AltLeft', false);
+  const engine = (type) => window.dispatchEvent(new FocusEvent(type));
+  const leader = (between) => {
+    key('keydown', 'AltLeft', true);
+    key('keydown', 'MetaLeft', true);
+    between();
+    key('keydown', 'KeyQ', true);
+    key('keyup', 'KeyQ', true);
+    key('keyup', 'MetaLeft', true);
+    key('keyup', 'AltLeft', false);
+  };
+  leader(() => key('keydown', 'Space', true));
+  leader(() => { engine('blur'); window.noctua.held(); engine('focus'); });
+  leader(() => { window.noctua.held(); window.noctua.away(); });
   window.noctua.keys(null);
   {closed}
   const pointed = pointedOpen && Array.from(document.querySelectorAll('[aria-activedescendant]'))
@@ -2442,6 +2486,11 @@ pub struct Probed {
 /// The modes a probe opens a window in, one after the other.
 const PROBED: [Mode; 2] = [Mode::Light, Mode::Dark];
 
+/// How far a probe's watching of the keys of a Leader holding Super goes
+/// once each of the five words it waits for was said in its order
+/// ([`Watched::heard`]).
+const HEARD_HELD: u8 = 5;
+
 /// One window a probe watches, and where its watching is.
 struct Watched {
     /// The window and its webview.
@@ -2464,7 +2513,8 @@ struct Watched {
     /// keyboard's places.
     exercised: Exercised,
     /// How far the keys of a Leader holding Super were said, in order: going
-    /// down, a key held with it, going up.
+    /// down, a key held with it, going up; then a key held with the one the
+    /// window told the page of, and going up ([`HEARD_HELD`]).
     held: u8,
     /// How far the keyboard's places were said, in order: the info line,
     /// then the workspace area.
@@ -2587,16 +2637,20 @@ impl Watched {
                     lined,
                     stayed,
                     unanswered: asked && !self.answered,
-                    held: self.held == 3,
+                    held: self.held == HEARD_HELD,
                     placed: self.placed == 2,
                     ..self.exercised
                 });
                 return self.seen.least.is_some();
             }
-            // Each step counts only after the one before it.
+            // Each step counts only after the one before it, the page's own
+            // hold and then the one the window told it of through the
+            // engine's blur and focus; and a key said held once the window
+            // said a loss stood undoes them all.
             Said::LeaderDown => self.held = u8::from(self.held == 0),
-            Said::Held(Key::KeyQ, false) if self.held == 1 => self.held = 2,
-            Said::LeaderUp if self.held == 2 => self.held = 3,
+            Said::Held(Key::KeyQ, false) if self.held == 1 || self.held == 3 => self.held += 1,
+            Said::LeaderUp if self.held == 2 || self.held == 4 => self.held += 1,
+            Said::Held(..) | Said::LeaderUp if self.held == HEARD_HELD => self.held = 0,
             Said::Focus(Region::Info) if self.placed == 0 => self.placed = 1,
             Said::Focus(Region::Workspace) if self.placed == 1 => self.placed = 2,
             Said::LeaderUp
@@ -5187,8 +5241,8 @@ impl Running<'_> {
     /// told that moment ([`woken_at`]), since on Linux nothing else would.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
-        let stood = self.system_focus.stood(Instant::now());
-        self.focusing(stood);
+        let stood = self.system_focus.stood(Instant::now(), &mut self.leader);
+        self.focusing(opened, stood);
         self.focus_if_owed(opened);
         self.look(opened);
         if self.follows() {
@@ -5328,14 +5382,15 @@ impl Running<'_> {
     /// What the window acts on of the system's focus ([`SystemFocus`]):
     /// seat 1's keyboard said where its page holds it once the window took
     /// the focus; and once a loss stood, seat 1's keyboard said to have left
-    /// the window, and the Leader's hold ended — a tap, where a press began
-    /// it while the loss waited ([`crate::keys::Leader::blurred`]).
-    fn focusing(&mut self, acted: Option<Focusing>) {
+    /// the window, the page told to let go of every key it holds down
+    /// ([`AWAY`]), and what the Leader's hold ended then came to run — a
+    /// tap, where a press began it while the loss waited.
+    fn focusing(&mut self, opened: &Opened, acted: Option<Focusing>) {
         match acted {
             Some(Focusing::Taken) => self.focus_moved(true),
-            Some(Focusing::Lost(begun_away)) => {
+            Some(Focusing::Lost(act)) => {
                 self.focus_moved(false);
-                let act = self.leader.blurred(begun_away);
+                opened.send(vec![AWAY.to_owned()]);
                 self.act(act);
             }
             None => {}
@@ -5868,12 +5923,9 @@ impl Running<'_> {
             }
             Event::UserEvent(Arrived::Repainted) => self.repainted(opened),
             Event::UserEvent(Arrived::Pressed) => {
-                let focused = self.system_focus.holds() && self.showing.shows();
-                let began = !self.leader.is_held();
-                let act = self.leader.pressed(focused);
-                if began && self.leader.is_held() {
-                    self.system_focus.pressed();
-                }
+                let act = self
+                    .system_focus
+                    .pressed(&mut self.leader, self.showing.shows());
                 self.act(act);
                 if self.leader.is_held() {
                     opened.send(vec!["window.noctua.held();".to_owned()]);
@@ -5893,7 +5945,7 @@ impl Running<'_> {
                 ..
             } => {
                 let acted = self.system_focus.told(focused, Instant::now());
-                self.focusing(acted);
+                self.focusing(opened, acted);
             }
             Event::WindowEvent {
                 event: WindowEvent::Moved(position),
@@ -6305,14 +6357,14 @@ pub(crate) mod tests {
     /// go): acted on at once, the loss ended the hold the press began and
     /// said seat 1's keyboard left, so a tap from the prompt line opened no
     /// menu. The window holds the focus, as it acts, while the loss waits;
-    /// the loop is woken when it is due; a loss heard where the window held
-    /// none waits for nothing; and a press that began a hold while the loss
-    /// waited is said with the loss, which makes that hold a tap.
+    /// the loop is woken when it is due; and a loss heard where the window
+    /// held none waits for nothing.
     #[test]
     fn a_loss_of_the_focus_is_acted_on_once_it_stood_and_one_taken_back_moved_nothing() {
         use super::{AWAY_AFTER, Focusing, SystemFocus};
         let at = std::time::Instant::now();
         let mut focus = SystemFocus::default();
+        let mut leader = crate::keys::Leader::default();
         assert!(!focus.holds());
         assert_eq!(focus.told(false, at), None, "a loss where none was held");
         assert_eq!(focus.due(), None, "nothing waits");
@@ -6322,11 +6374,19 @@ pub(crate) mod tests {
         assert_eq!(focus.told(false, at), None, "a loss waits");
         assert!(focus.holds(), "held while the loss waits");
         assert_eq!(focus.due(), Some(at + AWAY_AFTER));
-        assert_eq!(focus.stood(at + AWAY_AFTER / 2), None, "not yet");
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER / 2, &mut leader),
+            None,
+            "not yet"
+        );
         assert_eq!(focus.told(true, at + AWAY_AFTER / 2), None, "no move");
         assert!(focus.holds());
         assert_eq!(focus.due(), None);
-        assert_eq!(focus.stood(at + AWAY_AFTER * 2), None, "the wait ended");
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER * 2, &mut leader),
+            None,
+            "the wait ended"
+        );
         // A loss that stands.
         assert_eq!(focus.told(false, at), None);
         assert_eq!(
@@ -6334,18 +6394,105 @@ pub(crate) mod tests {
             None,
             "a second loss waits from the first"
         );
-        assert_eq!(focus.stood(at + AWAY_AFTER), Some(Focusing::Lost(false)));
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER, &mut leader),
+            Some(Focusing::Lost(None))
+        );
         assert!(!focus.holds());
         assert_eq!(focus.due(), None);
-        assert_eq!(focus.stood(at + AWAY_AFTER * 2), None, "acted on once");
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER * 2, &mut leader),
+            None,
+            "acted on once"
+        );
         assert_eq!(focus.told(false, at), None, "lost already");
         assert_eq!(focus.due(), None);
         assert_eq!(focus.told(true, at), Some(Focusing::Taken));
-        // A press while the loss waits is said with it; one before it is not.
-        focus.pressed();
+    }
+
+    /// A press of the Leader is judged with the system's focus: a hold where
+    /// the window shows and holds that focus, a loss that waits included; a
+    /// tap at once where it shows nothing or the loss stood; and a hold begun
+    /// while a loss waits is a tap once the loss stands.
+    ///
+    /// **The grab's pair moves nothing** — a hold begun between the loss and
+    /// the focus taken back is the page's to end, the Leader still held — but
+    /// **a person who left the window and pressed the Leader within
+    /// [`super::AWAY_AFTER`]** is heard at the window's word that the loss
+    /// stood: nothing will tell that press went up, so it is a tap, as a
+    /// press heard without the focus is. Judged in `Running` instead, the call
+    /// that marked such a hold was reached by no test: taken away, a press made
+    /// within the wait began a hold the loss ended with no tap, the press
+    /// lost, and every test passed.
+    #[test]
+    fn a_press_while_a_loss_waits_is_a_tap_once_the_loss_stands() {
+        use super::{AWAY_AFTER, Focusing, SystemFocus};
+        use crate::keys::{Act, Leader};
+        let at = std::time::Instant::now();
+        let mut focus = SystemFocus::default();
+        let mut leader = Leader::default();
+        assert_eq!(
+            focus.pressed(&mut leader, true),
+            Some(Act::Tap),
+            "a press with no focus"
+        );
+        assert!(!leader.is_held());
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        assert_eq!(
+            focus.pressed(&mut leader, false),
+            Some(Act::Tap),
+            "a press while the window shows nothing"
+        );
+        assert!(!leader.is_held());
+        // The grab's pair around a press: the hold stands.
         assert_eq!(focus.told(false, at), None);
-        focus.pressed();
-        assert_eq!(focus.stood(at + AWAY_AFTER), Some(Focusing::Lost(true)));
+        assert_eq!(focus.pressed(&mut leader, true), None, "a hold begun");
+        assert!(leader.is_held());
+        assert_eq!(focus.told(true, at), None);
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER * 2, &mut leader),
+            None,
+            "nothing waits"
+        );
+        assert!(leader.is_held(), "the pair ended no hold");
+        assert_eq!(leader.up(), Some(Act::Tap), "the page ends it");
+        // A press made within a loss that then stands: a tap at its word.
+        assert_eq!(focus.told(false, at), None);
+        assert_eq!(focus.pressed(&mut leader, true), None, "a hold begun");
+        assert!(leader.is_held());
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER, &mut leader),
+            Some(Focusing::Lost(Some(Act::Tap)))
+        );
+        assert!(!leader.is_held(), "the loss ended the hold");
+        assert_eq!(
+            focus.pressed(&mut leader, true),
+            Some(Act::Tap),
+            "a press once the loss stood"
+        );
+        assert!(!leader.is_held());
+        // A hold begun before the loss is no tap once the loss stands, a
+        // second press within the loss beginning nothing.
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        assert_eq!(focus.pressed(&mut leader, true), None);
+        assert_eq!(focus.told(false, at), None);
+        assert_eq!(focus.pressed(&mut leader, true), None, "held already");
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER, &mut leader),
+            Some(Focusing::Lost(None))
+        );
+        assert!(!leader.is_held(), "the loss ended the hold");
+        // A tap at once within a loss begins no hold the loss saw: one the
+        // page then saw go down, with the keyboard, is no tap once it stands.
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        assert_eq!(focus.told(false, at), None);
+        assert_eq!(focus.pressed(&mut leader, false), Some(Act::Tap));
+        leader.down();
+        assert_eq!(
+            focus.stood(at + AWAY_AFTER, &mut leader),
+            Some(Focusing::Lost(None))
+        );
+        assert!(!leader.is_held());
     }
 
     /// The focus a show or a tap owes a window is asked once the system holds

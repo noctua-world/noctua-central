@@ -2657,10 +2657,13 @@ hover, selection and drag.
   keyboard left it**, `shell.focus` naming no part, which takes it off that window alone
   (`host::away_said`), once the loss has stood a quarter of a second
   (`host::SystemFocus`), since a press of the Leader on X11 takes that focus from the
-  window and gives it back; so a tap on a window shown behind another program never opens
-  the menu in a window that takes no key: with its menu closed it is rule 1's, and with the
-  menu left open there, which is seen, it flips the menu. One that takes the focus back
-  says its keyboard where its page holds it (`host::back_said`).
+  window and gives it back — its page letting go of the keys it saw down only then
+  (`host::AWAY`), never at the blur its engine passes on of that pair, and a press of the
+  Leader made while the loss waits a tap once it stands (`host::SystemFocus::pressed`);
+  so a tap on a window shown behind another program never opens the menu in a window that
+  takes no key: with its menu closed it is rule 1's, and with the menu left open there,
+  which is seen, it flips the menu. One that takes the focus back says its keyboard where
+  its page holds it (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -2685,10 +2688,16 @@ through `nc_cli::run` against a real daemon;
 `apps/desktop/tests/the_window_hears_its_own_leader.rs`, the window's own registration on an
 `Xvfb` of the suite's own, which a test's install makes only where its suite tells it to
 (`host::ASKS_FOR_THE_LEADER`) — a tap showing the hidden window and the X server's input
-focus then on it, the Leader pressed from the prompt line of the window holding that focus
-opening the menu, and held with `Q` closing the page in front with no tap; the tests of
-`host::SystemFocus`, `host::focus_owed` and `keys::Leader::blurred` beside them; and the
-operators over these modules in `xtask/mutants.py`.
+focus then on it, the Leader pressed within a quarter of a second of the window losing
+that focus a tap once the loss stands, which gives it back with the keyboard on the prompt
+line, the Leader pressed from the prompt line of the window holding that focus opening the
+menu, and held with `Q`, its modifiers down first as a hand holds them, closing the page in
+front with no tap; the probe's exercise of the page in the real webview
+(`host::Exercised::held`), a blur and a focus of the engine's around a hold the window
+told it of leaving the modifiers it saw down, and the window's word that a loss stood
+letting them go; the tests of `host::SystemFocus`, `host::focus_owed` and
+`keys::Leader::blurred` beside them; and the operators over these modules in
+`xtask/mutants.py`.
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
 the revision's scope, and a plugin driving the interface as its person; and a window
@@ -5931,12 +5940,14 @@ rather than anything decided for the project, and each is a maintainer's to reop
   not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): a
   loss of the system's focus is acted on once it has stood a quarter of a second
   (`host::AWAY_AFTER`), so a person who leaves the window and presses the Leader within it
-  is heard at the window's word that the loss stood, the press then a tap; and a hold the
-  page has not seen the Leader's modifiers of is a tap at the first other key or a quarter
-  of a second on (`LATE` in `apps/desktop/src/page.rs`), so modifiers that reach the page
-  later than that make the hold a tap. Under `Xvfb` the loss and the return a press makes
-  came within a millisecond of each other. Not taken: a release reported by the
-  registration, which neither Windows' hotkey nor the portal reports, so no caller of
+  is heard at the window's word that the loss stood, the press then a tap, and the page
+  lets go of the keys it saw down only at that word; and a hold the page has not seen the
+  Leader's modifiers of is a tap at the first other key or a quarter of a second on
+  (`LATE` in `apps/desktop/src/page.rs`), so modifiers that reach the page later than that
+  make the hold a tap. Under `Xvfb` the loss and the return a press makes came within a
+  millisecond of each other, and the engine passed them to the page as a blur and a focus
+  only on a machine under load, a few milliseconds apart. Not taken: a release reported by
+  the registration, which neither Windows' hotkey nor the portal reports, so no caller of
   `nc_platform::leader` is told one; and a window that ignores every loss around a press,
   which would miss a real one.
 - **A note is decided, not journaled**: each fact is decided as its command would be by

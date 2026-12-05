@@ -630,6 +630,64 @@ impl Display {
         Ok((window > 1 && window != root).then_some(window))
     }
 
+    /// Takes this display's keyboard from `window`, **as a person who leaves
+    /// it for the screen behind it does**: the pointer moved off it, to a
+    /// corner of the screen it does not cover, and the input focus given to
+    /// the screen's root window, at the server's own time — so the window is
+    /// told it lost the keyboard and [`Self::focus`] answers none, while a
+    /// grab on the root, as a registration of the Leader's is, still fires.
+    ///
+    /// **The pointer goes first**: the root holding the focus sends each key
+    /// to the window under the pointer, which GTK holds as the focus kept.
+    /// Answers once the server has made of it what it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, where `window` covers every
+    /// corner of the screen, and where the server refuses a request.
+    pub fn leave(&self, window: u32) -> io::Result<()> {
+        use std::io::Write as _;
+        let (mut stream, root) = self.dialed()?;
+        let mut box_of = |drawable: u32, asked: u16| -> io::Result<[i32; 4]> {
+            let mut geometry = vec![14, 0, 2, 0];
+            geometry.extend(drawable.to_le_bytes());
+            stream.write_all(&geometry)?;
+            let answered = crate::x11::reply_to(&mut stream, asked, "a window's geometry")
+                .map_err(|refused| io::Error::other(refused.to_string()))?;
+            let at = |from: usize| [answered.head[from], answered.head[from + 1]];
+            let border = i32::from(u16::from_le_bytes(at(12)));
+            Ok([
+                i32::from(i16::from_le_bytes(at(4))),
+                i32::from(i16::from_le_bytes(at(6))),
+                i32::from(u16::from_le_bytes(at(8))) + 2 * border,
+                i32::from(u16::from_le_bytes(at(10))) + 2 * border,
+            ])
+        };
+        let [left, top, width, height] = box_of(window, 1)?;
+        let [_, _, across, down] = box_of(root, 2)?;
+        let covered = |(x, y): (i32, i32)| {
+            (left..left + width).contains(&x) && (top..top + height).contains(&y)
+        };
+        let corner = [
+            (0, 0),
+            (across - 1, 0),
+            (0, down - 1),
+            (across - 1, down - 1),
+        ]
+        .into_iter()
+        .find(|corner| !covered(*corner))
+        .ok_or_else(|| io::Error::other("the window covers every corner of the screen"))?;
+        let at = |value: i32| i16::try_from(value).unwrap_or(i16::MAX);
+        self.point((at(corner.0), at(corner.1)))?;
+        // The focus reverting to none, the root, and the time `CurrentTime`.
+        let mut focus = vec![42, 0, 3, 0];
+        focus.extend(root.to_le_bytes());
+        focus.extend(0_u32.to_le_bytes());
+        stream.write_all(&focus)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 4)
+    }
+
     /// Puts `window`'s corner at `at` and makes it `size`, in the screen's
     /// pixels, **as a window manager does for the person's own gesture**: a
     /// `ConfigureWindow` of another client's, which the server carries out

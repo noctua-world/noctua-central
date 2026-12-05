@@ -1,9 +1,12 @@
 //! The shipped window hears the Leader through its own registration and
 //! holds the system's focus a tap gives it: a tap shows the window hidden and
-//! gives it the X server's input focus; the Leader pressed again from the
-//! prompt line of the window that holds that focus opens the leader menu; and
-//! the Leader held with `Q` closes the page in front and taps nothing
-//! (`NOCTUA.md §12.8`, §12.9).
+//! gives it the X server's input focus; the Leader pressed within a quarter
+//! of a second of the window losing that focus is a tap once the loss
+//! stands, which gives it back with the keyboard on the prompt line; the
+//! Leader pressed again from the prompt line of the window that holds that
+//! focus opens the leader menu; and the Leader held with `Q`, its modifiers
+//! down first as a hand holds them, closes the page in front and taps
+//! nothing (`NOCTUA.md §12.8`, §12.9).
 //!
 //! **The window's own registration, on an X server of the suite's own**: the
 //! install is a test's, which asks the system for nothing, and the suite tells
@@ -20,10 +23,18 @@
 //! so a tap that showed the window gave it none; and the page judged a hold
 //! the window told it of at once, by the keys it had seen, ahead of the
 //! Leader's modifiers still on their way to it, so the Leader held with `Q`
-//! was a tap. All three are held here, by what the window draws, by the state
-//! and by what the X server answers of its input focus (`Display::focus`),
-//! with no window manager on the display to give a window the focus on its
-//! own.
+//! was a tap; and **the page let go of the modifiers it had seen down at the
+//! blur the engine passes it of that pair**, whenever its own update runs
+//! between the two — measured under load — so the Leader held with `Q`, its
+//! modifiers down first, was a tap there; and a press made within a quarter
+//! of a second of a real loss began a hold the loss ended with no tap, the
+//! press lost. All five are held here, by what the window draws, by the
+//! state and by what the X server answers of its input focus
+//! (`Display::focus`), with no window manager on the display to give a window
+//! the focus on its own, the window made to lose it as a person leaving it
+//! makes it (`Display::leave`). The blur the engine passes on is a
+//! race an idle machine does not run, so the probe holds it as well, in the
+//! engine and every time (`nc_desktop::host::Exercised::held`).
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon a child of this suite's own binary told to serve a
@@ -74,9 +85,21 @@ const KEY_Q: u8 = 24;
 /// waits for what they hold to move.
 const READ_EVERY: Duration = Duration::from_millis(50);
 
+/// How long after the window loses the input focus the Leader is pressed:
+/// past the few milliseconds the window takes to hear the loss, and well
+/// within the wait before it acts on it (`nc_desktop::host::AWAY_AFTER`).
+const LEFT_FOR: Duration = Duration::from_millis(100);
+
+/// How long a hand holds the Leader's modifiers before it presses its key:
+/// long enough for the page to have seen them go down, which the engine
+/// hands it within a few milliseconds.
+const SEEN_FOR: Duration = Duration::from_millis(400);
+
 /// How long the Leader is held before `Q` is pressed with it: time for the
 /// window to hear the press and tell its page the Leader is held, a few
-/// milliseconds measured, on a machine under load.
+/// milliseconds measured, on a machine under load — and past the quarter of
+/// a second after which the page ends a hold whose modifiers it has not
+/// seen go down (`LATE` in `apps/desktop/src/page.rs`).
 const HELD_FOR: Duration = Duration::from_millis(500);
 
 /// How long the state is watched not flipping where the next page goes once
@@ -227,6 +250,19 @@ fn help_pages(read: &Value) -> usize {
     }
 }
 
+/// The part seat 1's keyboard is on, as `shell.read` answers it in `read`;
+/// none where the state holds it on no part.
+fn keyboard_of(read: &Value) -> Option<Value> {
+    match field_of(read, "shell").and_then(|shell| field_of(&shell, "seats")) {
+        Some(Value::Array(ref seats)) => seats
+            .iter()
+            .find(|seat| field_of(seat, "seat") == Some(Value::Integer(1)))
+            .and_then(|seat| field_of(seat, "focus"))
+            .and_then(|focus| field_of(&focus, "region")),
+        _ => None,
+    }
+}
+
 /// Whether the drawer sends the next page to the other region, as
 /// `shell.read` answers it in `read`.
 fn flipped(read: &Value) -> bool {
@@ -257,8 +293,10 @@ fn keys_of(leader: nc_schema::keys::Leader) -> (Vec<u8>, u8) {
 }
 
 /// A tap shows the hidden window and gives it the input focus; the Leader
-/// pressed from the prompt line of the window holding it opens the leader
-/// menu; and held with `Q`, it closes the page in front and taps nothing.
+/// pressed within a quarter of a second of the window losing it is a tap once
+/// the loss stands; the Leader pressed from the prompt line of the window
+/// holding it opens the leader menu; and held with `Q`, it closes the page in
+/// front and taps nothing.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -353,6 +391,52 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
         std::thread::sleep(READ_EVERY);
     }
 
+    // **The Leader pressed within a quarter of a second of the window losing
+    // the input focus is a tap once the loss stands** (§12.8, rule 1): the
+    // window holds the focus, as it acts, while the loss waits, so the press
+    // begins a hold whose keys reach no window of its own, and nothing will
+    // tell it went up. At the window's word that the loss stood, that hold is
+    // a tap, which puts seat 1's keyboard on the prompt line and gives the
+    // window the input focus again — not one that ends the hold and taps
+    // nothing, the press lost.
+    assert!(
+        LEFT_FOR * 2 <= nc_desktop::host::AWAY_AFTER,
+        "the Leader is pressed while the loss waits"
+    );
+    display
+        .leave(shown)
+        .expect("the input focus taken from the window");
+    assert_eq!(
+        display.focus().expect("the display answers"),
+        None,
+        "the input focus is on no window"
+    );
+    std::thread::sleep(LEFT_FOR);
+    display
+        .chord(&held, key)
+        .expect("the Leader pressed away from the window");
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let focus = display.focus().expect("the display answers");
+        if focus == Some(shown) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Leader pressed within a quarter of a second of the window losing the input \
+             focus was no tap: the input focus is on {focus:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    let state = ask("shell.read", none())
+        .expect("the daemon answered")
+        .expect("the state read");
+    assert_eq!(
+        keyboard_of(&state),
+        Some(Value::text("prompt")),
+        "the tap the loss made is rule 1's, the keyboard on the prompt line"
+    );
+
     // **The Leader pressed from the prompt line of the window holding the
     // focus opens the leader menu** (§12.8, rule 2): the grab the press
     // fires takes that focus from the window and gives it back, which moves
@@ -365,18 +449,24 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
 
     // **Held with `Q`, it closes the page in front and taps nothing** —
     // with the menu open a tap would send the next page to the other region.
+    // Pressed as a hand presses it: its modifiers down first, seen by the
+    // page, then its key, which fires the grab — the input focus taken from
+    // the window and given back, which the engine may pass to the page as a
+    // blur and a focus, and which leaves the modifiers it saw down — then
+    // held past the page's own bound before `Q`.
     let read = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
         ask("shell.read", none()).expect("the state read")
     };
     let mut ask = |command: &str, args: Value| ask(command, args).expect("the daemon answered");
     assert_eq!(help_pages(&read(&mut ask)), 1, "the help page is open");
-    let all: Vec<u8> = held.iter().copied().chain([key]).collect();
-    display.down(&all).expect("the Leader held");
+    display.down(&held).expect("the Leader's modifiers held");
+    std::thread::sleep(SEEN_FOR);
+    display.down(&[key]).expect("the Leader held");
     std::thread::sleep(HELD_FOR);
     display
         .press(&[KEY_Q])
         .expect("Q pressed with the Leader held");
-    let mut let_go = all;
+    let mut let_go: Vec<u8> = held.iter().copied().chain([key]).collect();
     let_go.reverse();
     display.up(&let_go).expect("the Leader let go");
     let deadline = Instant::now() + PATIENCE;

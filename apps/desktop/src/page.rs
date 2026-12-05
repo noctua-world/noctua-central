@@ -267,7 +267,14 @@ pub const DRAFT: &str = "draft";
 /// sends ahead of key events still on their way to the page, so a page that
 /// judged the hold at once by the keys it had seen said the Leader up while
 /// its modifiers were still coming, and the Leader held with `Q` was a tap —
-/// measured under `Xvfb` with the window's own registration. Everything else
+/// measured under `Xvfb` with the window's own registration. **The keys the
+/// page holds down are let go at the window's word alone** (`away`, once a
+/// loss of the system's focus stood, `crate::host::AWAY`), never at the
+/// engine's blur: a press of the Leader on X11 takes that focus from the
+/// window and gives it back, which the engine passes on as a blur and a focus
+/// whenever its own update runs between the two, and a page that let its keys
+/// go at that blur judged a hold whose modifiers it had seen as one it had
+/// not, measured under load. Everything else
 /// is the page's: typing, the arrows and Enter of `option-list.js`, and the
 /// send of `prompt.js`, which the script says with the option the keyboard is
 /// on.
@@ -712,7 +719,6 @@ pub const SCRIPT: &str = r"(() => {
     downs = flags(event);
     if (held && sawDown && !holds()) release();
   }, true);
-  window.addEventListener('blur', () => { downs = [false, false, false, false]; superDown = false; held = false; sawDown = false; });
   const drawn = new Map();
   const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
@@ -822,6 +828,7 @@ pub const SCRIPT: &str = r"(() => {
       const hold = ++told;
       if (!sawDown) setTimeout(() => { if (held && !sawDown && hold === told) release(); }, LATE);
     },
+    away() { downs = [false, false, false, false]; superDown = false; held = false; sawDown = false; },
     focus(where) {
       wanted = where;
       if (document.querySelector('#noctua-over dialog[open]')) return;
@@ -1567,15 +1574,21 @@ pub(crate) mod tests {
 
     /// A hold the window is told of ends once the Leader's modifiers, seen
     /// down, are let go — and where they were not seen down, at the first
-    /// other key or a quarter of a second on — and the engine's blur lets go
-    /// of every key the page holds down.
+    /// other key or a quarter of a second on — and the window's word that a
+    /// loss of the system's focus stood lets go of every key the page holds
+    /// down, which the engine's blur never does.
     ///
     /// **The engine runs the window's script ahead of key events still on
     /// their way**, so a hold judged at once by the keys the page had seen
     /// said the Leader up while its modifiers were still coming, and the
     /// Leader held with `Q` was a tap, measured under `Xvfb` with the
-    /// window's own registration; and a key let go elsewhere is never heard
-    /// here, so a blur lets them all go.
+    /// window's own registration; a key let go elsewhere is never heard
+    /// here, so a loss that stood lets them all go; and **the engine passes
+    /// the pair of a press of the Leader on X11 to the page as a blur and a
+    /// focus** whenever its own update runs between them, so a blur that let
+    /// them go made a hold whose modifiers the page had seen a tap at a
+    /// quarter of a second, measured under load. The probe holds it in the
+    /// engine (`crate::host::Exercised::held`).
     #[test]
     fn a_hold_ends_once_its_keys_seen_down_go_up() {
         for said in [
@@ -1585,14 +1598,23 @@ pub(crate) mod tests {
             "      held = true;\n      sawDown = holds();\n      const hold = ++told;\n      \
              if (!sawDown) setTimeout(() => { if (held && !sawDown && hold === told) release(); }, \
              LATE);",
-            "window.addEventListener('blur', () => { downs = [false, false, false, false]; \
-             superDown = false; held = false; sawDown = false; });",
+            "    away() { downs = [false, false, false, false]; superDown = false; held = false; \
+             sawDown = false; },",
         ] {
             assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
         }
+        assert_eq!(
+            crate::host::AWAY,
+            "window.noctua.away();",
+            "the window's word is the page's"
+        );
         assert!(
             !SCRIPT.contains("else say('leader up');"),
             "a hold is judged at once by the keys the page saw"
+        );
+        assert!(
+            !SCRIPT.contains("addEventListener('blur'"),
+            "the engine's blur lets go of the keys the page holds down"
         );
     }
 
