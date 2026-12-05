@@ -2351,8 +2351,9 @@ over these sources in `xtask/mutants.py`.
 would and is told to nobody — a file edited by hand is read at the next start of whoever
 holds the keys; a binding to a name no command has, which is written as the file's reader
 takes it and runs nothing; the window's own asking for a changed Leader on Linux and
-macOS, which no test makes, since a test's install asks the system for nothing — the
-count it reads and the rule it reads it by are what is held; the Windows row, read and
+macOS, which no test makes, since a test's install asks the system for nothing unless its
+suite tells it to, and the one suite that does changes no Leader — the count it reads and
+the rule it reads it by are what is held; the Windows row, read and
 not run, as *What is deliberately not claimed* says of the daemon's listener; a Leader
 the system grants and another program takes between the grant and the write, which is a
 registration lost and told as one; and two chords held for as long as the write takes,
@@ -2649,12 +2650,17 @@ hover, selection and drag.
   menu no one sees never keeps it from showing it. **And every tap raises the seat's
   window**, a count the state keeps for each window, so the window that shows it takes the
   system's focus at a tap that leaves it shown as at one that shows it
-  (`host::takes_the_focus` in `apps/desktop/src/host.rs`) — on Windows the daemon hears the
-  hotkey, so the window learns of a tap from the state alone — and **a window that loses
-  the system's focus says seat 1's keyboard left it**, `shell.focus` naming no part, which
-  takes it off that window alone (`host::away_said`), so a tap on a window shown behind
-  another program is rule 1's and never opens the menu in a window that takes no key; one
-  that takes the focus back says its keyboard where its page holds it (`host::back_said`).
+  (`host::takes_the_focus` in `apps/desktop/src/host.rs`), asked once its system holds it
+  visible, since on Linux `tao` drops a focus asked of a window GTK has not shown yet
+  (`host::focus_owed`) — on Windows the daemon hears the hotkey, so the window learns of a
+  tap from the state alone — and **a window that loses the system's focus says seat 1's
+  keyboard left it**, `shell.focus` naming no part, which takes it off that window alone
+  (`host::away_said`), once the loss has stood a quarter of a second
+  (`host::SystemFocus`), since a press of the Leader on X11 takes that focus from the
+  window and gives it back; so a tap on a window shown behind another program never opens
+  the menu in a window that takes no key: with its menu closed it is rule 1's, and with the
+  menu left open there, which is seen, it flips the menu. One that takes the focus back
+  says its keyboard where its page holds it (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -2675,11 +2681,19 @@ unit kept in it, and one whose first change the journal refused making the unit'
 read back by the next start; `crates/nc-kernel/tests/both_stores_answer_alike.rs` and
 `crates/nc-local/tests/a_unit_lands_whole_or_not_at_all.rs` for the keep;
 `policy/packs/family/tests/features.toml`; `apps/daemon/tests/every_command_from_the_cli.rs`,
-through `nc_cli::run` against a real daemon; and the operators over the module in
-`xtask/mutants.py`.
+through `nc_cli::run` against a real daemon;
+`apps/desktop/tests/the_window_hears_its_own_leader.rs`, the window's own registration on an
+`Xvfb` of the suite's own, which a test's install makes only where its suite tells it to
+(`host::ASKS_FOR_THE_LEADER`) — a tap showing the hidden window and the X server's input
+focus then on it, the Leader pressed from the prompt line of the window holding that focus
+opening the menu, and held with `Q` closing the page in front with no tap; the tests of
+`host::SystemFocus`, `host::focus_owed` and `keys::Leader::blurred` beside them; and the
+operators over these modules in `xtask/mutants.py`.
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
-the revision's scope, and a plugin driving the interface as its person.
+the revision's scope, and a plugin driving the interface as its person; and a window
+manager that refuses a window the focus it asks for, which no suite runs — a test's display
+has none.
 
 ### A Markdown text is read by one closed subset, and nothing outside it reaches a page
 
@@ -5913,6 +5927,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hand — is asked for at its next start. Not taken: a daemon on
   Linux or macOS that asks, which would hold a grab past the X server it was made on, or
   need the main thread's run loop the daemon does not turn.
+- **The desktop tells a tap from a hold of the Leader its registration heard by bounds,
+  not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): a
+  loss of the system's focus is acted on once it has stood a quarter of a second
+  (`host::AWAY_AFTER`), so a person who leaves the window and presses the Leader within it
+  is heard at the window's word that the loss stood, the press then a tap; and a hold the
+  page has not seen the Leader's modifiers of is a tap at the first other key or a quarter
+  of a second on (`LATE` in `apps/desktop/src/page.rs`), so modifiers that reach the page
+  later than that make the hold a tap. Under `Xvfb` the loss and the return a press makes
+  came within a millisecond of each other. Not taken: a release reported by the
+  registration, which neither Windows' hotkey nor the portal reports, so no caller of
+  `nc_platform::leader` is told one; and a window that ignores every loss around a press,
+  which would miss a real one.
 - **A note is decided, not journaled**: each fact is decided as its command would be by
   the probe that journals nothing, so a refused note leaves no entry, and the interface's
   frame-rate changes are in no audit row. Not taken: a journal row for each — one fsynced
@@ -6460,7 +6486,7 @@ rather than anything decided for the project, and each is a maintainer's to reop
   Leader's own chord cannot be recorded where the system holds the Leader**, as it does for
   every install but a test's, since the system hands it to the Leader's listener and never
   to the page, so pressed while a capture listens it taps the Leader, and only a test's
-  install, which asks the system for nothing, records it in the window's suite; a yes or a
+  install that asks the system for nothing records it in the window's suite; a yes or a
   no is the design system's `Switch`, whose own script the page does not load, so it shows
   what the read says until the read answers again; **a warning the keys in force raise is
   drawn under what it is about** — the Leader's own under its capture, a binding's under the

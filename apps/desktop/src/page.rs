@@ -244,8 +244,8 @@ pub const DRAFT: &str = "draft";
 /// Windows' or of macOS's, a compositor's binding): the system hands it to
 /// the Leader's listener, so pressed while a capture listens it taps the
 /// Leader, the keyboard goes to the prompt line and the capture stops
-/// listening, and it is not recorded there. A test's install, which asks the
-/// system for nothing, hears it in the page alone, and records it. `root`
+/// listening, and it is not recorded there. A test's install that asks the
+/// system for nothing hears it in the page alone, and records it. `root`
 /// stamps the document's root with the
 /// language and the mode the interface's settings say, which the window
 /// calls when either moves.
@@ -256,10 +256,18 @@ pub const DRAFT: &str = "draft";
 /// whether the chord modifier is held and kept from the page; once one of them
 /// is let go, the Leader going up; a key of the menu's table pressed alone on
 /// the leader menu; and Esc on the drawer or on a prompt that filters a list.
-/// Which modifiers are down is read off every key event, so a hold the window
-/// is told of after its modifiers were let go ends at once — **and Super from
+/// Which modifiers are down is read off every key event — **and Super from
 /// its own key as well**, held from its going down to its going up, since
-/// `WebKitGTK` sets no Meta flag on any key while it is held. Everything else
+/// `WebKitGTK` sets no Meta flag on any key while it is held. **A hold the
+/// window is told of** (`held`, at a press its registration heard) **ends
+/// once the Leader's modifiers, seen down, are let go**, and where the page
+/// has not seen them down, at the first other key, or a quarter of a second
+/// after it was told, since a quick tap lets them go before: the keys a hand
+/// presses reach the page in order, but the engine runs a script the window
+/// sends ahead of key events still on their way to the page, so a page that
+/// judged the hold at once by the keys it had seen said the Leader up while
+/// its modifiers were still coming, and the Leader held with `Q` was a tap —
+/// measured under `Xvfb` with the window's own registration. Everything else
 /// is the page's: typing, the arrows and Enter of `option-list.js`, and the
 /// send of `prompt.js`, which the script says with the option the keyboard is
 /// on.
@@ -659,21 +667,25 @@ pub const SCRIPT: &str = r"(() => {
     });
   } catch (_) {}
   let held = false;
+  let sawDown = false;
+  let told = 0;
+  const LATE = 250;
   let downs = [false, false, false, false];
   const SUPER = ['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'];
   let superDown = false;
   const flags = (event) => [event.ctrlKey, event.altKey, event.shiftKey, event.metaKey || superDown];
   const modifier = (code) => ['Control', 'Alt', 'Shift', 'Meta', 'OS'].some((name) => code.startsWith(name));
   const holds = () => keys.mods.every((on, at) => !on || downs[at]);
-  const release = () => { if (held) { held = false; say('leader up'); } };
+  const release = () => { if (held) { held = false; sawDown = false; say('leader up'); } };
   const listening = (event) => event.target instanceof Element && event.target.closest('[data-nd-key-capture][data-nd-listening]') !== null;
   window.addEventListener('keydown', (event) => {
     if (SUPER.includes(event.code)) superDown = true;
     downs = flags(event);
+    if (keys && held && holds()) sawDown = true;
     if (!keys || event.isComposing || event.keyCode === 229 || modifier(event.code) || listening(event)) return;
     if (event.code === keys.code && holds()) {
       event.preventDefault();
-      if (!held && !event.repeat && downs.every((on, at) => on === keys.mods[at])) { held = true; say('leader down'); }
+      if (!held && !event.repeat && downs.every((on, at) => on === keys.mods[at])) { held = true; sawDown = true; say('leader down'); }
       return;
     }
     if (held && holds()) {
@@ -698,9 +710,9 @@ pub const SCRIPT: &str = r"(() => {
   window.addEventListener('keyup', (event) => {
     if (SUPER.includes(event.code)) superDown = false;
     downs = flags(event);
-    if (held && !holds()) release();
+    if (held && sawDown && !holds()) release();
   }, true);
-  window.addEventListener('blur', () => { downs = [false, false, false, false]; superDown = false; held = false; });
+  window.addEventListener('blur', () => { downs = [false, false, false, false]; superDown = false; held = false; sawDown = false; });
   const drawn = new Map();
   const regions = () => [document.querySelector('footer'), document.getElementById('noctua-drawer'), document.getElementById('noctua-sidebar'), document.getElementById('noctua-over'), document.getElementById('noctua-workspace')];
   for (const region of regions()) if (region) drawn.set(region.id || region.localName, region.cloneNode(true));
@@ -805,8 +817,10 @@ pub const SCRIPT: &str = r"(() => {
     },
     held() {
       if (!keys) return;
-      if (holds()) held = true;
-      else say('leader up');
+      held = true;
+      sawDown = holds();
+      const hold = ++told;
+      if (!sawDown) setTimeout(() => { if (held && !sawDown && hold === told) release(); }, LATE);
     },
     focus(where) {
       wanted = where;
@@ -1551,6 +1565,37 @@ pub(crate) mod tests {
         }
     }
 
+    /// A hold the window is told of ends once the Leader's modifiers, seen
+    /// down, are let go — and where they were not seen down, at the first
+    /// other key or a quarter of a second on — and the engine's blur lets go
+    /// of every key the page holds down.
+    ///
+    /// **The engine runs the window's script ahead of key events still on
+    /// their way**, so a hold judged at once by the keys the page had seen
+    /// said the Leader up while its modifiers were still coming, and the
+    /// Leader held with `Q` was a tap, measured under `Xvfb` with the
+    /// window's own registration; and a key let go elsewhere is never heard
+    /// here, so a blur lets them all go.
+    #[test]
+    fn a_hold_ends_once_its_keys_seen_down_go_up() {
+        for said in [
+            "  let sawDown = false;\n  let told = 0;\n  const LATE = 250;",
+            "    if (keys && held && holds()) sawDown = true;\n",
+            "    if (held && sawDown && !holds()) release();\n",
+            "      held = true;\n      sawDown = holds();\n      const hold = ++told;\n      \
+             if (!sawDown) setTimeout(() => { if (held && !sawDown && hold === told) release(); }, \
+             LATE);",
+            "window.addEventListener('blur', () => { downs = [false, false, false, false]; \
+             superDown = false; held = false; sawDown = false; });",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
+        assert!(
+            !SCRIPT.contains("else say('leader up');"),
+            "a hold is judged at once by the keys the page saw"
+        );
+    }
+
     /// The script says the words the window reads — the scale, that the
     /// document loaded once it and every sheet it links have loaded, the
     /// command a control runs, and the prompt's text whole — and the module
@@ -1566,8 +1611,9 @@ pub(crate) mod tests {
             format!("say('{ACTION} ' + control.getAttribute('data-nd-action'))"),
             format!("say('{DRAFT} ' + area.value)"),
             "const say = (message) => window.ipc.postMessage(message);".to_owned(),
-            "held = true; say('leader down');".to_owned(),
-            "const release = () => { if (held) { held = false; say('leader up'); } };".to_owned(),
+            "held = true; sawDown = true; say('leader down');".to_owned(),
+            "const release = () => { if (held) { held = false; sawDown = false; say('leader up'); } };"
+                .to_owned(),
             "say('key held ' + event.code + ' ' + (downs[keys.chord] ? '1' : '0'));".to_owned(),
             "say('key menu ' + event.code);".to_owned(),
             "say('escape');".to_owned(),

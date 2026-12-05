@@ -1708,26 +1708,60 @@ fn waking(proxy: EventLoopProxy<Arrived>) -> std::io::Result<std::sync::mpsc::Se
         .map(|_| told)
 }
 
-/// The window of `opened` shown or hidden as `showing` says, and given the
-/// system's focus where [`takes_the_focus`] says — when this shows it, or
-/// when a Leader tap `raised` it shown: whether this showed it. A window
-/// drawn out of sight is one that is not shown ([`Opened::shown`]), and is
-/// put away before it is shown.
-fn apply(opened: &Opened, showing: Showing, raised: bool) -> bool {
+/// The window of `opened` shown or hidden as `showing` says: whether this
+/// showed it, and whether it owes the window the system's focus, where
+/// [`takes_the_focus`] says — when this shows it, or when a Leader tap
+/// `raised` it shown — which is asked once the system holds the window
+/// visible ([`focus_owed`]). A window drawn out of sight is one that is not
+/// shown ([`Opened::shown`]), and is put away before it is shown.
+fn apply(opened: &Opened, showing: Showing, raised: bool) -> (bool, bool) {
     let shows = showing.shows();
     let changed = opened.shown() != shows;
     if changed {
         opened.window.set_visible(shows);
     }
-    if takes_the_focus(shows, changed, raised) {
-        opened.window.set_focus();
-    }
-    changed && shows
+    (changed && shows, takes_the_focus(shows, changed, raised))
 }
 
-/// Whether a window is given the system's focus: one shown, once this shows
+/// How long the system's focus a show or a tap owes a window waits for the
+/// system to hold the window visible ([`focus_owed`]) before it is asked no
+/// more: a bound on a wait GTK ends at its next turn, during which the event
+/// loop turns at once, for a window its system never makes visible.
+pub const FOCUS_OWED_FOR: Duration = Duration::from_secs(1);
+
+/// What becomes of the system's focus a show or a Leader tap owes a window
+/// since `owed` ([`takes_the_focus`]), at `now`: whether it is asked now, and
+/// since when it is owed still.
+///
+/// **Asked only once the system holds the window `visible`.** On Linux `tao`
+/// shows a window at the next turn of GTK's loop, where GTK makes it visible,
+/// and asks GTK for the focus only of a window GTK already holds visible: the
+/// focus asked in the turn that showed the window was dropped, so a tap that
+/// showed a hidden window asked the system for no focus, and the window had
+/// it only where a window manager gives a window it maps the focus — measured
+/// under `Xvfb`, which has none, the window shown and the input focus on no
+/// window. Owed still while the window is not visible yet and the state wants
+/// it shown (`shows`), and dropped where it does not, or past
+/// [`FOCUS_OWED_FOR`].
+#[must_use]
+pub fn focus_owed(
+    owed: Option<Instant>,
+    shows: bool,
+    visible: bool,
+    now: Instant,
+) -> (bool, Option<Instant>) {
+    match owed {
+        Some(since) if shows && now.saturating_duration_since(since) < FOCUS_OWED_FOR => {
+            (visible, (!visible).then_some(since))
+        }
+        _ => (false, None),
+    }
+}
+
+/// Whether a window is owed the system's focus: one shown, once this shows
 /// it — `changed` — or once a Leader tap raised it, shown already or not
-/// (`NOCTUA.md §12.8`, rule 1's "or focuses it if it is already shown").
+/// (`NOCTUA.md §12.8`, rule 1's "or focuses it if it is already shown"),
+/// asked once the system holds it visible ([`focus_owed`]).
 ///
 /// **A tap that leaves the window shown is one it takes the focus at**: a
 /// window shown behind another program, whose state the tap moves by no
@@ -1796,6 +1830,101 @@ pub fn back_said(
             seat: 1,
             on: crate::mirror::Focus { window, region },
         })
+}
+
+/// How long a window waits, once its system says it lost the system's focus,
+/// before it acts on the loss ([`SystemFocus`]): a focus taken back within it
+/// moved nothing.
+///
+/// **A press of the Leader on X11 takes that focus from the window holding it
+/// and gives it back.** The grab that fires hands the keyboard to the client
+/// that holds it — the window's own registration, on a connection of its own
+/// (`nc_platform::leader`) — so the X server tells the window holding the
+/// input focus that it lost it, and that it has it again once the keyboard
+/// is let go, at the key's release or at the registration's hand-back,
+/// whichever comes first; GTK says both, and `tao` passes them on. Acted on
+/// as they came, the loss ended the hold the press began and said seat 1's
+/// keyboard left the window, so a tap from a prompt line the window held
+/// opened no menu, measured under `Xvfb`. A quarter of a second is far past
+/// what a client takes to let the keyboard go, which it does at once, and
+/// short of a hand leaving the window and pressing the Leader.
+pub const AWAY_AFTER: Duration = Duration::from_millis(250);
+
+/// The system's focus as a window acts on it: held, or lost — **a loss acted
+/// on only once it has stood for [`AWAY_AFTER`]**, so the loss and the return
+/// a press of the Leader makes on X11 move nothing, and a window holds the
+/// focus, as it acts, while a loss waits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SystemFocus {
+    /// Whether the window holds the focus, as it acts.
+    held: bool,
+    /// Since when the system says the window lost it, while the window has
+    /// not acted on that; and whether a press of the Leader began a hold
+    /// since.
+    lost: Option<(Instant, bool)>,
+}
+
+/// What a window acts on of the system's focus ([`SystemFocus`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focusing {
+    /// It took the focus.
+    Taken,
+    /// It lost the focus, and the loss stood; and whether a press of the
+    /// Leader began a hold while it waited.
+    Lost(bool),
+}
+
+impl SystemFocus {
+    /// Whether the window holds the system's focus, as it acts: still while a
+    /// loss waits.
+    #[must_use]
+    pub const fn holds(self) -> bool {
+        self.held
+    }
+
+    /// The system said the window took its focus, `focused`, or lost it, at
+    /// `now`: what the window acts on at once — the focus taken, where no
+    /// loss waits; nothing for a loss, which waits where the window held the
+    /// focus, nor for the focus taken back while a loss waits, which ends the
+    /// wait.
+    pub fn told(&mut self, focused: bool, now: Instant) -> Option<Focusing> {
+        if !focused {
+            if self.held && self.lost.is_none() {
+                self.lost = Some((now, false));
+            }
+            return None;
+        }
+        if self.lost.take().is_some() {
+            return None;
+        }
+        self.held = true;
+        Some(Focusing::Taken)
+    }
+
+    /// A press of the Leader began a hold: one a loss that waits saw begin.
+    pub const fn pressed(&mut self) {
+        if let Some((_, pressed)) = self.lost.as_mut() {
+            *pressed = true;
+        }
+    }
+
+    /// The loss that waits, at `now`: acted on once it has stood for
+    /// [`AWAY_AFTER`].
+    pub fn stood(&mut self, now: Instant) -> Option<Focusing> {
+        let (since, pressed) = self.lost?;
+        if now.saturating_duration_since(since) < AWAY_AFTER {
+            return None;
+        }
+        self.lost = None;
+        self.held = false;
+        Some(Focusing::Lost(pressed))
+    }
+
+    /// When the loss that waits is to be acted on, while one does.
+    #[must_use]
+    pub fn due(self) -> Option<Instant> {
+        self.lost.map(|(since, _)| since + AWAY_AFTER)
+    }
 }
 
 /// What [`probe`] saw of one window, opened and closed.
@@ -3292,13 +3421,25 @@ fn tell(mirror: &mut Mirror, asks: &Asks) {
     }
 }
 
+/// What tells the desktop of a test's install to ask the system for the
+/// Leader as a real install's desktop does ([`asks`]): set by the one suite
+/// that presses the Leader on an X server of its own and holds what the
+/// window's own registration makes of it there, and read by the window of an
+/// install relocated under a namespace alone.
+pub const ASKS_FOR_THE_LEADER: &str = "NC_DESKTOP_ASKS_FOR_THE_LEADER";
+
 /// Whether the desktop of an install asks the system for the Leader, where
-/// `listener` is the process that does on this system: the desktop, and never
-/// for an install a test `relocated`, which asks the system for nothing
-/// (§12.8).
+/// `listener` is the process that does on this system: the desktop, and for
+/// an install a test `relocated` — which asks the system for nothing (§12.8)
+/// — only where its test `told` it to ([`ASKS_FOR_THE_LEADER`]).
+///
+/// **The door widens a test's install alone**: a real install asks whatever
+/// it is told, and a test's asks for its own channel's Leader on the display
+/// it was handed, which its suite starts as an X server of its own — what a
+/// process of the person's own could ask for itself.
 #[must_use]
-pub const fn asks(relocated: bool, listener: nc_ipc::leader::Listener) -> bool {
-    matches!(listener, nc_ipc::leader::Listener::Desktop) && !relocated
+pub const fn asks(relocated: bool, listener: nc_ipc::leader::Listener, told: bool) -> bool {
+    matches!(listener, nc_ipc::leader::Listener::Desktop) && (!relocated || told)
 }
 
 /// Whether a page's read is asked again because units of work closed since
@@ -3391,6 +3532,7 @@ fn listened(
     if !asks(
         found.install.namespace.is_some(),
         nc_ipc::leader::listener(),
+        std::env::var_os(ASKS_FOR_THE_LEADER).is_some(),
     ) {
         return (None, None);
     }
@@ -4277,8 +4419,11 @@ struct Running<'said> {
     commands: Commands,
     /// The Leader, as the window hears it.
     leader: crate::keys::Leader,
-    /// Whether the window has the keyboard.
-    focused: bool,
+    /// The system's focus, as the window acts on it.
+    system_focus: SystemFocus,
+    /// Since when a show or a tap owes the window the system's focus, until
+    /// it is asked ([`focus_owed`]).
+    owed: Option<Instant>,
     /// Where seat 1's keyboard is in the page, as far as the window knows:
     /// where it last put it, or where the page last said it went — kept
     /// while the state holds it in no part of this window, so a window that
@@ -4899,14 +5044,21 @@ impl Running<'_> {
     }
 
     /// The window shown or hidden as the state and its document say, and
-    /// given the system's focus where a Leader tap `tapped` it ([`apply`]);
-    /// one shown by this tells its page, and a question in it stands from
-    /// now — none takes an answer for having stood in a window nobody saw.
+    /// owed the system's focus where this shows it or a Leader tap `tapped`
+    /// it ([`apply`]), which is asked once the system holds it visible
+    /// ([`Running::focus_if_owed`]); one shown by this tells its page, and a
+    /// question in it stands from now — none takes an answer for having
+    /// stood in a window nobody saw.
     fn shows(&mut self, opened: &mut Opened, tapped: bool) {
         if self.showing.shows() {
             self.in_sight(opened);
         }
-        if apply(opened, self.showing, tapped) {
+        let (showed, owes) = apply(opened, self.showing, tapped);
+        if owes {
+            self.owed = Some(Instant::now());
+        }
+        self.focus_if_owed(opened);
+        if showed {
             self.showing.drawn();
             self.stood = None;
             let mut scripts = vec!["window.noctua.shown();".to_owned()];
@@ -5020,18 +5172,24 @@ impl Running<'_> {
 
     /// One turn of the event loop, and what the loop does next.
     ///
-    /// `event` taken, the alert line looked at, the pages read where the
-    /// window follows its daemon, and the window drawn again, reading
-    /// nothing, where a grant a page lists has passed its `valid_until`
-    /// (`crate::pages::lapsed_in`); the loop then does as its standing
-    /// says, woken at the latest when a window drawn out of sight is to be
-    /// put away ([`Running::out_of_sight_until`]) or a grant a page lists
-    /// lapses, and every [`crate::pages::LAPSES_LOOKED_EVERY`] while one is
-    /// live, for a machine that slept through its time — by the thread that
-    /// wakes it, told that moment ([`woken_at`]), since on Linux nothing else
-    /// would.
+    /// `event` taken, a loss of the system's focus that stood acted on
+    /// ([`SystemFocus::stood`]), the focus a show or a tap owes asked where
+    /// the system holds the window visible now, the alert line looked at,
+    /// the pages read where the window follows its daemon, and the window
+    /// drawn again, reading nothing, where a grant a page lists has passed
+    /// its `valid_until` (`crate::pages::lapsed_in`); the loop then does as
+    /// its standing says, woken at the latest when a window drawn out of
+    /// sight is to be put away ([`Running::out_of_sight_until`]), a loss of
+    /// the focus is to be acted on or a grant a page lists lapses, at once
+    /// while a focus is owed a window not visible yet, and every
+    /// [`crate::pages::LAPSES_LOOKED_EVERY`] while a grant is live, for a
+    /// machine that slept through its time — by the thread that wakes it,
+    /// told that moment ([`woken_at`]), since on Linux nothing else would.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
         self.on(opened, event);
+        let stood = self.system_focus.stood(Instant::now());
+        self.focusing(stood);
+        self.focus_if_owed(opened);
         self.look(opened);
         if self.follows() {
             self.read_pages();
@@ -5045,6 +5203,8 @@ impl Running<'_> {
             .out_of_sight_until(opened)
             .into_iter()
             .chain(lapsed.due)
+            .chain(self.system_focus.due())
+            .chain(self.owed.map(|_| Instant::now()))
             .min();
         let flow = woken_by(
             flow_of(self.standing, self.absence.is_some(), self.follows()),
@@ -5162,6 +5322,38 @@ impl Running<'_> {
         };
         if let Some(fact) = said {
             self.said(fact);
+        }
+    }
+
+    /// What the window acts on of the system's focus ([`SystemFocus`]):
+    /// seat 1's keyboard said where its page holds it once the window took
+    /// the focus; and once a loss stood, seat 1's keyboard said to have left
+    /// the window, and the Leader's hold ended — a tap, where a press began
+    /// it while the loss waited ([`crate::keys::Leader::blurred`]).
+    fn focusing(&mut self, acted: Option<Focusing>) {
+        match acted {
+            Some(Focusing::Taken) => self.focus_moved(true),
+            Some(Focusing::Lost(begun_away)) => {
+                self.focus_moved(false);
+                let act = self.leader.blurred(begun_away);
+                self.act(act);
+            }
+            None => {}
+        }
+    }
+
+    /// The system's focus asked for the window, where a show or a tap owes it
+    /// one and the system holds the window visible now ([`focus_owed`]).
+    fn focus_if_owed(&mut self, opened: &Opened) {
+        let (ask, owed) = focus_owed(
+            self.owed,
+            self.showing.shows(),
+            opened.window.is_visible(),
+            Instant::now(),
+        );
+        self.owed = owed;
+        if ask {
+            opened.window.set_focus();
         }
     }
 
@@ -5676,8 +5868,12 @@ impl Running<'_> {
             }
             Event::UserEvent(Arrived::Repainted) => self.repainted(opened),
             Event::UserEvent(Arrived::Pressed) => {
-                let focused = self.focused && self.showing.shows();
+                let focused = self.system_focus.holds() && self.showing.shows();
+                let began = !self.leader.is_held();
                 let act = self.leader.pressed(focused);
+                if began && self.leader.is_held() {
+                    self.system_focus.pressed();
+                }
                 self.act(act);
                 if self.leader.is_held() {
                     opened.send(vec!["window.noctua.held();".to_owned()]);
@@ -5696,11 +5892,8 @@ impl Running<'_> {
                 event: WindowEvent::Focused(focused),
                 ..
             } => {
-                self.focused = focused;
-                if !focused {
-                    self.leader.blurred();
-                }
-                self.focus_moved(focused);
+                let acted = self.system_focus.told(focused, Instant::now());
+                self.focusing(acted);
             }
             Event::WindowEvent {
                 event: WindowEvent::Moved(position),
@@ -5882,7 +6075,8 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         keymap,
         commands: Commands::from_catalog(),
         leader: crate::keys::Leader::default(),
-        focused: false,
+        system_focus: SystemFocus::default(),
+        owed: None,
         placed: None,
         taps: None,
         unheard,
@@ -6100,6 +6294,96 @@ pub(crate) mod tests {
         );
         assert_eq!(back_said(Some(1), None, None), None, "nowhere known");
         assert_eq!(back_said(None, Some(Region::Prompt), None), None);
+    }
+
+    /// A loss of the system's focus is acted on only once it has stood for
+    /// [`super::AWAY_AFTER`], and the focus taken back before then moved
+    /// nothing.
+    ///
+    /// **A press of the Leader on X11 takes the focus from the window holding
+    /// it and gives it back** (the grab that fires, then the keyboard let
+    /// go): acted on at once, the loss ended the hold the press began and
+    /// said seat 1's keyboard left, so a tap from the prompt line opened no
+    /// menu. The window holds the focus, as it acts, while the loss waits;
+    /// the loop is woken when it is due; a loss heard where the window held
+    /// none waits for nothing; and a press that began a hold while the loss
+    /// waited is said with the loss, which makes that hold a tap.
+    #[test]
+    fn a_loss_of_the_focus_is_acted_on_once_it_stood_and_one_taken_back_moved_nothing() {
+        use super::{AWAY_AFTER, Focusing, SystemFocus};
+        let at = std::time::Instant::now();
+        let mut focus = SystemFocus::default();
+        assert!(!focus.holds());
+        assert_eq!(focus.told(false, at), None, "a loss where none was held");
+        assert_eq!(focus.due(), None, "nothing waits");
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        assert!(focus.holds());
+        // The grab's pair: lost, then taken back within the bound.
+        assert_eq!(focus.told(false, at), None, "a loss waits");
+        assert!(focus.holds(), "held while the loss waits");
+        assert_eq!(focus.due(), Some(at + AWAY_AFTER));
+        assert_eq!(focus.stood(at + AWAY_AFTER / 2), None, "not yet");
+        assert_eq!(focus.told(true, at + AWAY_AFTER / 2), None, "no move");
+        assert!(focus.holds());
+        assert_eq!(focus.due(), None);
+        assert_eq!(focus.stood(at + AWAY_AFTER * 2), None, "the wait ended");
+        // A loss that stands.
+        assert_eq!(focus.told(false, at), None);
+        assert_eq!(
+            focus.told(false, at + AWAY_AFTER / 2),
+            None,
+            "a second loss waits from the first"
+        );
+        assert_eq!(focus.stood(at + AWAY_AFTER), Some(Focusing::Lost(false)));
+        assert!(!focus.holds());
+        assert_eq!(focus.due(), None);
+        assert_eq!(focus.stood(at + AWAY_AFTER * 2), None, "acted on once");
+        assert_eq!(focus.told(false, at), None, "lost already");
+        assert_eq!(focus.due(), None);
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        // A press while the loss waits is said with it; one before it is not.
+        focus.pressed();
+        assert_eq!(focus.told(false, at), None);
+        focus.pressed();
+        assert_eq!(focus.stood(at + AWAY_AFTER), Some(Focusing::Lost(true)));
+    }
+
+    /// The focus a show or a tap owes a window is asked once the system holds
+    /// the window visible, owed until then while the state wants it shown and
+    /// for [`super::FOCUS_OWED_FOR`] at most, and dropped where the state
+    /// wants it hidden.
+    ///
+    /// **On Linux the turn that shows a window asks for a focus `tao` drops**,
+    /// since GTK holds the window visible only once its loop turns and `tao`
+    /// asks for the focus only of a window GTK holds visible: a tap that
+    /// showed a hidden window asked the system for no focus.
+    #[test]
+    fn the_focus_owed_is_asked_once_the_window_is_visible() {
+        use super::{FOCUS_OWED_FOR, focus_owed};
+        let at = std::time::Instant::now();
+        assert_eq!(focus_owed(Some(at), true, true, at), (true, None));
+        assert_eq!(
+            focus_owed(Some(at), true, false, at + FOCUS_OWED_FOR / 2),
+            (false, Some(at)),
+            "not visible yet: owed still, from when it was"
+        );
+        assert_eq!(
+            focus_owed(Some(at), true, true, at + FOCUS_OWED_FOR / 2),
+            (true, None)
+        );
+        assert_eq!(
+            focus_owed(Some(at), true, false, at + FOCUS_OWED_FOR),
+            (false, None),
+            "past its bound"
+        );
+        for visible in [false, true] {
+            assert_eq!(
+                focus_owed(Some(at), false, visible, at),
+                (false, None),
+                "hidden by the state"
+            );
+            assert_eq!(focus_owed(None, true, visible, at), (false, None));
+        }
     }
 
     /// A page's list is filtered by the prompt's text while the prompt asks
@@ -8706,14 +8990,18 @@ pub(crate) mod tests {
     }
 
     /// The desktop asks the system for the Leader where it is the listener,
-    /// and never for a test's install.
+    /// told or not, and for a test's install only where its suite told it
+    /// to; never where the daemon listens.
     #[test]
-    fn the_desktop_asks_for_the_leader_where_it_listens_and_never_for_a_test() {
+    fn the_desktop_asks_for_the_leader_where_it_listens_and_for_a_test_only_told() {
         use nc_ipc::leader::Listener;
-        assert!(super::asks(false, Listener::Desktop));
-        assert!(!super::asks(false, Listener::Daemon));
-        assert!(!super::asks(true, Listener::Desktop));
-        assert!(!super::asks(true, Listener::Daemon));
+        for told in [false, true] {
+            assert!(super::asks(false, Listener::Desktop, told), "{told}");
+            assert!(!super::asks(false, Listener::Daemon, told), "{told}");
+            assert!(!super::asks(true, Listener::Daemon, told), "{told}");
+        }
+        assert!(!super::asks(true, Listener::Desktop, false));
+        assert!(super::asks(true, Listener::Desktop, true));
     }
 
     /// A menu entry that opens no page closes the open menu first, and one

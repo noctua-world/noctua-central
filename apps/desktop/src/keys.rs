@@ -306,9 +306,17 @@ impl Leader {
         }
     }
 
-    /// The window lost the keyboard: a hold ends, with no tap.
-    pub const fn blurred(&mut self) {
-        self.held = None;
+    /// The window lost the keyboard: a hold ends, with no tap — **but for one
+    /// a press began once the system had already taken the keyboard from the
+    /// window**, `begun_away`, while the window waited to act on that
+    /// (`crate::host::SystemFocus`): nothing will tell it went up, so it is a
+    /// tap, as a press heard without the keyboard is, where no other key went
+    /// down since.
+    pub const fn blurred(&mut self, begun_away: bool) -> Option<Act> {
+        match self.held.take() {
+            Some(false) if begun_away => Some(Act::Tap),
+            Some(_) | None => None,
+        }
     }
 }
 
@@ -484,7 +492,8 @@ pub(crate) mod tests {
     /// A key pressed with the Leader held runs its binding at once and makes
     /// the hold no tap; a key bound nowhere runs nothing and still does; a
     /// key with nothing held runs nothing; losing the keyboard ends a hold
-    /// with no tap.
+    /// with no tap — but for one a press began once the keyboard was already
+    /// taken, which is a tap where no other key went down since.
     #[test]
     fn a_key_pressed_with_the_leader_held_runs_its_binding_and_is_no_tap() {
         let keymap = catalogs();
@@ -515,9 +524,31 @@ pub(crate) mod tests {
         );
         assert_eq!(leader.up(), None);
         assert_eq!(leader.pressed(true), None);
-        leader.blurred();
+        assert_eq!(
+            leader.blurred(false),
+            None,
+            "a hold begun with the keyboard"
+        );
         assert!(!leader.is_held());
         assert_eq!(leader.up(), None, "a hold the blur ended taps nothing");
+        assert_eq!(leader.pressed(true), None);
+        assert_eq!(
+            leader.blurred(true),
+            Some(Act::Tap),
+            "a hold begun once the keyboard was taken: nothing will tell it went up"
+        );
+        assert!(!leader.is_held());
+        assert_eq!(leader.blurred(true), None, "nothing is held");
+        assert_eq!(leader.pressed(true), None);
+        assert_eq!(
+            leader.key(Key::KeyQ, false, &keymap),
+            Some(Act::Run("page.close".to_owned()))
+        );
+        assert_eq!(
+            leader.blurred(true),
+            None,
+            "a key went down with it, so it was held"
+        );
     }
 
     /// The page is told the Leader's key by its code, which of Control, Alt,

@@ -1,0 +1,404 @@
+//! The shipped window hears the Leader through its own registration and
+//! holds the system's focus a tap gives it: a tap shows the window hidden and
+//! gives it the X server's input focus; the Leader pressed again from the
+//! prompt line of the window that holds that focus opens the leader menu; and
+//! the Leader held with `Q` closes the page in front and taps nothing
+//! (`NOCTUA.md §12.8`, §12.9).
+//!
+//! **The window's own registration, on an X server of the suite's own**: the
+//! install is a test's, which asks the system for nothing, and the suite tells
+//! its window to ask for the Leader as a real install's does
+//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`), on the `Xvfb` it is handed
+//! (`nc_platform::testing::Display`), so every press reaches the window as a
+//! hand's reaches a real install's: the X server's grab hands it to the
+//! window's registration, never to its page. **A press of the Leader takes
+//! the input focus from the window that holds it and gives it back** — the
+//! grab that fires, then the keyboard let go — which ended the hold the press
+//! began and said seat 1's keyboard left the window, so a tap from its prompt
+//! line opened no menu; and the window asked for the focus at a tap that
+//! showed it before its system held it visible, which `tao` dropped on Linux,
+//! so a tap that showed the window gave it none; and the page judged a hold
+//! the window told it of at once, by the keys it had seen, ahead of the
+//! Leader's modifiers still on their way to it, so the Leader held with `Q`
+//! was a tap. All three are held here, by what the window draws, by the state
+//! and by what the X server answers of its input focus (`Display::focus`),
+//! with no window manager on the display to give a window the focus on its
+//! own.
+//!
+//! **A real daemon and the real binary**, as the window's other suites run
+//! them: the daemon a child of this suite's own binary told to serve a
+//! scratch install (`nc_daemon::testing`), and the built `noctua-desktop`
+//! linked beside that install's manifest. **What the window shows is read
+//! from what it says** (`nc_desktop::host::witnessed_line`), and the state
+//! from the daemon, through the one client the window asks with
+//! (`nc_desktop::client::Asker`).
+//!
+//! **It stands aside where a test may press no key** — on macOS and Windows
+//! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
+//! name; the Linux job runs it. It spawns a process, so no mutation command
+//! runs it.
+
+use std::io::BufRead as _;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use nc_canon::Value;
+use nc_daemon::testing::{Installed, PATIENCE};
+use nc_platform::testing::Display;
+use nc_schema::keys::{Key, Modifier};
+
+/// What tells a child of this binary to serve the install it names.
+const SERVES: &str = "NC_DESKTOP_LEADER_SERVES";
+
+/// The one test, by the name the harness filters it with.
+const NAME: &str = "the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it";
+
+/// The keys a keyboard's left Control, Alt, Shift and Super are, its Space
+/// and its `Q`, as an X server numbers them: the Linux kernel's codes for the
+/// keys, plus 8.
+const CONTROL: u8 = 37;
+/// The left Alt.
+const ALT: u8 = 64;
+/// The left Shift.
+const SHIFT: u8 = 50;
+/// The left Super.
+const SUPER: u8 = 133;
+/// Space.
+const SPACE: u8 = 65;
+/// `Q`.
+const KEY_Q: u8 = 24;
+
+/// How often the daemon and the display are asked again while the suite
+/// waits for what they hold to move.
+const READ_EVERY: Duration = Duration::from_millis(50);
+
+/// How long the Leader is held before `Q` is pressed with it: time for the
+/// window to hear the press and tell its page the Leader is held, a few
+/// milliseconds measured, on a machine under load.
+const HELD_FOR: Duration = Duration::from_millis(500);
+
+/// How long the state is watched not flipping where the next page goes once
+/// the Leader held with `Q` closed the page in front: well past the time a
+/// tap the window heard takes to reach the state, which the suite's own
+/// steps measured under a few hundred milliseconds.
+const STANDS: Duration = Duration::from_millis(1_500);
+
+/// The desktop's binary running for the install, what it prints read line
+/// by line on a thread of its own; killed and waited for however the suite
+/// leaves.
+struct Desktop {
+    /// The binary, running.
+    child: Child,
+    /// Each line it prints on its standard error, as it prints it.
+    lines: mpsc::Receiver<String>,
+    /// Every line it has printed so far, for a failure to show.
+    heard: Vec<String>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Desktop {
+    /// `binary` started on `display`, its home and every base directory
+    /// under `home`, its standard error piped, its webview started as the
+    /// daemon starts a desktop's (`nc_platform::webview_environment`), and
+    /// told to ask the system for the Leader.
+    fn start(binary: &Path, display: &Display, home: &Path) -> Self {
+        nc_platform::process::keep_standard_handles_from_children()
+            .expect("this process's standard handles are kept from its children");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the binary under test, its standard error read by this suite, so nothing \
+                      it writes reaches the gate's output"
+        )]
+        let mut command = Command::new(binary);
+        display.handed_to(&mut command);
+        for (variable, directory) in [
+            ("HOME", ""),
+            ("XDG_DATA_HOME", "xdg_data_home"),
+            ("XDG_CACHE_HOME", "xdg_cache_home"),
+            ("XDG_CONFIG_HOME", "xdg_config_home"),
+            ("XDG_STATE_HOME", "xdg_state_home"),
+        ] {
+            let path = home.join(directory);
+            nc_platform::create_private_directory(&path).expect("a base directory");
+            command.env(variable, path);
+        }
+        command
+            .env("MESA_SHADER_CACHE_DISABLE", "true")
+            .env(nc_desktop::host::ASKS_FOR_THE_LEADER, "1")
+            .envs(
+                nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
+                    .iter()
+                    .copied(),
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("the desktop starts");
+        let error = child.stderr.take().expect("its standard error");
+        let (sender, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(error).lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            lines,
+            heard: Vec::new(),
+        }
+    }
+
+    /// The first line it prints from now on of what it shows that `wanted`
+    /// holds of, within [`PATIENCE`]; the suite fails naming `what`, with
+    /// everything it printed, otherwise.
+    fn until(&mut self, what: &str, wanted: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.lines.recv_timeout(left) {
+                Ok(line) => {
+                    let witnessed = line.starts_with("noctua-desktop: witnessed ");
+                    self.heard.push(line.clone());
+                    if witnessed && wanted(&line) {
+                        return line;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                    panic!(
+                        "the window never showed {what} within {PATIENCE:?}; it printed:\n{}",
+                        self.heard.join("\n")
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// What the witnessed line `line` says of `name`, as its `name=value` word;
+/// nothing where it says none.
+fn word<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split(' ')
+        .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        .unwrap_or("")
+}
+
+/// Every key the witnessed line `line` says the page draws by its label, and
+/// what it says of its keys' labels and its warnings, each as
+/// `<kind>:<name>=<said>` (`nc_desktop::host::Witnessed::labelled`).
+fn labelled(line: &str) -> Vec<&str> {
+    word(line, "labelled")
+        .split(';')
+        .filter(|one| *one != "-")
+        .collect()
+}
+
+/// The field `name` of the object `value` is.
+fn field_of(value: &Value, name: &str) -> Option<Value> {
+    match value {
+        Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    }
+}
+
+/// An empty object: a command's arguments where it takes none.
+fn none() -> Value {
+    Value::object(Vec::<(&str, Value)>::new())
+}
+
+/// How many help pages the state holds open, as `shell.read` answers it in
+/// `read`.
+fn help_pages(read: &Value) -> usize {
+    match field_of(read, "shell").and_then(|shell| field_of(&shell, "pages")) {
+        Some(Value::Array(ref pages)) => pages
+            .iter()
+            .filter(|page| field_of(page, "kind") == Some(Value::text("help")))
+            .count(),
+        _ => 0,
+    }
+}
+
+/// Whether the drawer sends the next page to the other region, as
+/// `shell.read` answers it in `read`.
+fn flipped(read: &Value) -> bool {
+    field_of(read, "shell")
+        .and_then(|shell| field_of(&shell, "drawer"))
+        .and_then(|drawer| field_of(&drawer, "flipped"))
+        == Some(Value::Bool(true))
+}
+
+/// The keys the install's Leader is held and pressed by, as this display
+/// numbers them: its modifiers, and its key.
+fn keys_of(leader: nc_schema::keys::Leader) -> (Vec<u8>, u8) {
+    let held = leader
+        .modifiers()
+        .into_iter()
+        .map(|modifier| match modifier {
+            Modifier::Control => CONTROL,
+            Modifier::Alt => ALT,
+            Modifier::Shift => SHIFT,
+            Modifier::Super => SUPER,
+        })
+        .collect();
+    let key = match leader.key() {
+        Key::Space => SPACE,
+        other => panic!("a Leader on a key this suite does not press: {other:?}"),
+    };
+    (held, key)
+}
+
+/// A tap shows the hidden window and gives it the input focus; the Leader
+/// pressed from the prompt line of the window holding it opens the leader
+/// menu; and held with `Q`, it closes the page in front and taps nothing.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one window's taps, in order: each stands on the state the one before left, and \
+              splitting them would start a daemon and a webview again for each"
+)]
+fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
+    if let Some(executable) = std::env::var_os(SERVES) {
+        nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
+        return;
+    }
+    if !nc_platform::system::A_TEST_PRESSES_A_KEY {
+        println!(
+            "skipped, not applicable on {}: no test here may press a key in a window on a \
+             display of its own, and the Leader is pressed here as a hand presses it; the \
+             Linux job runs it",
+            std::env::consts::OS
+        );
+        return;
+    }
+    let this = std::env::current_exe().expect("this test binary");
+    let installed = Installed::for_person(&this, "carla");
+    let built = Path::new(env!("CARGO_BIN_EXE_noctua-desktop"));
+    let desktop = installed
+        .layout
+        .install
+        .join(built.file_name().expect("a binary's name"));
+    if std::fs::hard_link(built, &desktop).is_err() {
+        std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
+    }
+    let mut daemon = installed.spawn_as(
+        &this,
+        &["--exact", NAME, "--nocapture", "--test-threads=1"],
+        &[(SERVES, installed.executable.as_os_str())],
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    drop(runtime.block_on(daemon.connected()));
+    let found = nc_channel::found::beside(&installed.executable).expect("the install");
+    let (held, key) = keys_of(nc_channel::keys::effective(&found).leader);
+    let mut asker = nc_desktop::client::Asker::new(found);
+    let mut ask = |command: &str, args: Value| runtime.block_on(asker.dispatch(command, args));
+    // A daemon that answers before its kernel runs refuses every command
+    // until it does, which a machine under load lets the suite meet: the
+    // Leader is pressed once it runs, so a tap is never refused.
+    let deadline = Instant::now() + PATIENCE;
+    while let Err(refused) = ask(
+        "page.open",
+        Value::object([
+            ("kind", Value::text("help")),
+            ("topic", Value::text("keybindings")),
+            ("in", Value::text("workspace")),
+        ]),
+    )
+    .expect("the daemon answered")
+    {
+        assert!(
+            refused.code == nc_catalog::ErrorCode::DaemonNotRunning && Instant::now() < deadline,
+            "a help page opened: {refused:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    let display = Display::for_a_window().expect("a display");
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"));
+    window.until("its first run, hidden", |line| word(line, "shown") == "0");
+
+    // **A tap shows the hidden window and gives it the input focus**: heard
+    // by the window's registration while it shows nothing, it is a tap at
+    // once, and the window it shows asks for the focus once its system
+    // holds it visible — no window manager here gives it one.
+    display.chord(&held, key).expect("the Leader pressed");
+    window.until(
+        "itself shown by the Leader, its keyboard on the prompt",
+        |line| word(line, "shown") == "1" && word(line, "keyboard") == "prompt",
+    );
+    let shown = display
+        .window_titled(nc_desktop::host::TITLE)
+        .expect("the display answers")
+        .expect("the window is on the display");
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let focus = display.focus().expect("the display answers");
+        if focus == Some(shown) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window a tap showed never held the input focus, which is on {focus:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+
+    // **The Leader pressed from the prompt line of the window holding the
+    // focus opens the leader menu** (§12.8, rule 2): the grab the press
+    // fires takes that focus from the window and gives it back, which moves
+    // nothing — the hold the press began is a tap once its keys go up.
+    display.chord(&held, key).expect("the Leader pressed again");
+    window.until(
+        "the leader menu, by the Leader pressed from the prompt",
+        |line| word(line, "keyboard") == "drawer" && !labelled(line).is_empty(),
+    );
+
+    // **Held with `Q`, it closes the page in front and taps nothing** —
+    // with the menu open a tap would send the next page to the other region.
+    let read = |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| {
+        ask("shell.read", none()).expect("the state read")
+    };
+    let mut ask = |command: &str, args: Value| ask(command, args).expect("the daemon answered");
+    assert_eq!(help_pages(&read(&mut ask)), 1, "the help page is open");
+    let all: Vec<u8> = held.iter().copied().chain([key]).collect();
+    display.down(&all).expect("the Leader held");
+    std::thread::sleep(HELD_FOR);
+    display
+        .press(&[KEY_Q])
+        .expect("Q pressed with the Leader held");
+    let mut let_go = all;
+    let_go.reverse();
+    display.up(&let_go).expect("the Leader let go");
+    let deadline = Instant::now() + PATIENCE;
+    let mut closed = None;
+    loop {
+        let state = read(&mut ask);
+        assert!(
+            !flipped(&state),
+            "the Leader held with Q was a tap, which sent the next page to the other region"
+        );
+        if help_pages(&state) == 0 {
+            closed = closed.or_else(|| Some(Instant::now()));
+        }
+        if closed.is_some_and(|closed| closed.elapsed() >= STANDS) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Leader held with Q never closed the page in front"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    drop(window);
+    drop(display);
+}

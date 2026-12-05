@@ -608,6 +608,28 @@ impl Display {
         Ok(None)
     }
 
+    /// The window this display's keyboard is given to, by its X identifier,
+    /// as the server answers `GetInputFocus`: none where it is given to no
+    /// window of a client's — `None`, or `PointerRoot`, which sends each key
+    /// to the window under the pointer, as a server starts. **With no window
+    /// manager on the display**, which a test's own never has, a client's
+    /// window holds it only where its client asked for it.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn focus(&self) -> io::Result<Option<u32>> {
+        use std::io::Write as _;
+        let (mut stream, root) = self.dialed()?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        let focus = crate::x11::reply_to(&mut stream, 1, "the input focus")
+            .map_err(|refused| io::Error::other(refused.to_string()))?;
+        let window =
+            u32::from_le_bytes([focus.head[0], focus.head[1], focus.head[2], focus.head[3]]);
+        // `None` is 0 and `PointerRoot` 1; the root itself is no client's.
+        Ok((window > 1 && window != root).then_some(window))
+    }
+
     /// Puts `window`'s corner at `at` and makes it `size`, in the screen's
     /// pixels, **as a window manager does for the person's own gesture**: a
     /// `ConfigureWindow` of another client's, which the server carries out

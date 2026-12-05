@@ -944,7 +944,7 @@ mod tests {
         /// Written down because the two counts it compares are two walks of one
         /// directory list, so a filter on that list moves both and neither
         /// notices.
-        const THE_SOURCE_FILES: usize = 284;
+        const THE_SOURCE_FILES: usize = 285;
         /// The lines this gate actually reads: the tree, less the lines it
         /// passes over.
         ///
@@ -964,7 +964,7 @@ mod tests {
         /// failure spells out: source added is ordinary work and the number goes
         /// up with it, but source *deleted* and a class *exempted* look
         /// identical from here, and only one of them is something to accept.
-        const THE_GROUND_THIS_READS: usize = 385_125;
+        const THE_GROUND_THIS_READS: usize = 385_827;
 
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
         let mut directories = vec![root.join("xtask/src"), root.join("xtask/tests")];

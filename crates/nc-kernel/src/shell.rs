@@ -106,8 +106,10 @@
 //! **And every tap raises the seat's window**, counted in the state, so the
 //! window that shows it takes the system's focus whether the tap showed it
 //! or found it shown behind another program; a window that lost that focus
-//! has said the seat's keyboard is on nothing, so the tap there is the
-//! first rule's, and focuses its prompt line rather than open the menu.
+//! has said the seat's keyboard is on nothing, so the tap there, its menu
+//! closed, is the first rule's, and focuses its prompt line rather than open
+//! the menu — and with the menu left open there, seen in a window shown, the
+//! menu's, which flips it.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -1832,7 +1834,9 @@ impl Change<'_> {
     /// the window learns of a tap from the state alone. And a seat's keyboard
     /// is on nothing once the window it was in lost the system's focus
     /// (`shell.focus` with no region), so a tap on a window shown behind
-    /// another program is rule 1's, never rule 2's.
+    /// another program is never rule 2's: rule 1's with its menu closed, and
+    /// the menu's, which flips it, with the menu left open there — a menu
+    /// open in a window shown is seen.
     fn leader_tap(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.state.current(seat);
@@ -4116,6 +4120,43 @@ mod tests {
         );
         let nobody = ran(&first, Verb::ShellFocus, &json!({"seat": 3}));
         assert_eq!(nobody.seats, first.seats, "a seat was made to hold nothing");
+    }
+
+    /// A tap on a window shown whose seat's keyboard was taken off it, its
+    /// leader menu left open, flips the menu: it is the menu's rule, and not
+    /// the first.
+    ///
+    /// **A menu open in the drawer of a window shown is seen** (§12.8), so
+    /// the menu's rule is asked first wherever the keyboard is: the next
+    /// page is sent to the other region and the seat's keyboard put on the
+    /// menu, the window raised, and the menu kept. The first rule's prompt
+    /// line is for a window shown behind another program with its menu
+    /// closed, which the test before holds.
+    #[test]
+    fn a_tap_on_a_window_its_seats_keyboard_was_taken_off_with_its_menu_open_flips_it() {
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        let menu = ran(&first, Verb::LeaderTap, &json!({}));
+        assert!(menu.leader_open(), "the menu opened");
+        let away = ran(&menu, Verb::ShellFocus, &json!({}));
+        assert_eq!(away.seats[&1].focus, None);
+        assert!(
+            away.leader_open(),
+            "taking the keyboard off closed the menu"
+        );
+        let tapped = ran(&away, Verb::LeaderTap, &json!({}));
+        assert!(tapped.leader_open(), "the tap closed the menu");
+        assert!(tapped.drawer.flipped, "the tap did not flip the menu");
+        assert_eq!(
+            tapped.seats[&1].focus,
+            Some(Focus {
+                window: 1,
+                region: Region::Drawer
+            })
+        );
+        assert!(
+            window(&tapped, 1).raised > window(&away, 1).raised,
+            "the tap raised no window"
+        );
     }
 
     /// One tap opens the leader menu from a prompt line the keyboard is on,
