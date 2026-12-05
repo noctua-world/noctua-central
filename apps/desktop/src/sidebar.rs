@@ -329,6 +329,7 @@ pub(crate) mod tests {
                 focused: Some(3),
                 size: None,
                 place: None,
+                raised: 0,
             }],
             pages,
             drawer: Drawer {

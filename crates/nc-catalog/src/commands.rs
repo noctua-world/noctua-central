@@ -1218,7 +1218,7 @@ pub const COMMANDS: &[Command] = &[
         resource_selector: "feature:interface",
         reversibility: Reversibility::Read,
         mutating: false,
-        args_schema: "{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"required\":[\"region\"],\"additionalProperties\":false}",
+        args_schema: "{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"additionalProperties\":false}",
         keybindings: &[],
         arguments: &["seat", "window", "region"],
     },

@@ -1708,20 +1708,94 @@ fn waking(proxy: EventLoopProxy<Arrived>) -> std::io::Result<std::sync::mpsc::Se
         .map(|_| told)
 }
 
-/// The window of `opened` shown or hidden as `showing` says, and focused
-/// when it is shown by this: whether this showed it. A window drawn out of
-/// sight is one that is not shown ([`Opened::shown`]), and is put away
-/// before it is shown.
-fn apply(opened: &Opened, showing: Showing) -> bool {
+/// The window of `opened` shown or hidden as `showing` says, and given the
+/// system's focus where [`takes_the_focus`] says — when this shows it, or
+/// when a Leader tap `raised` it shown: whether this showed it. A window
+/// drawn out of sight is one that is not shown ([`Opened::shown`]), and is
+/// put away before it is shown.
+fn apply(opened: &Opened, showing: Showing, raised: bool) -> bool {
     let shows = showing.shows();
     let changed = opened.shown() != shows;
     if changed {
         opened.window.set_visible(shows);
-        if shows {
-            opened.window.set_focus();
-        }
+    }
+    if takes_the_focus(shows, changed, raised) {
+        opened.window.set_focus();
     }
     changed && shows
+}
+
+/// Whether a window is given the system's focus: one shown, once this shows
+/// it — `changed` — or once a Leader tap raised it, shown already or not
+/// (`NOCTUA.md §12.8`, rule 1's "or focuses it if it is already shown").
+///
+/// **A tap that leaves the window shown is one it takes the focus at**: a
+/// window shown behind another program, whose state the tap moves by no
+/// show, was focused only by a tap that showed it, so the leader menu a tap
+/// opened in it, or its prompt line, took no key — the next went to the other
+/// program. The tap is read off the state's count of the window's raises,
+/// since on Windows the daemon hears the hotkey and the window hears only the
+/// state.
+#[must_use]
+pub const fn takes_the_focus(shows: bool, changed: bool, raised: bool) -> bool {
+    shows && (changed || raised)
+}
+
+/// Whether the state, whose count of this window's raises is `now`, says a
+/// Leader tap raised the window since the count `seen` was read: another
+/// count, where one was read before — the first read after a daemon was
+/// reached is no tap.
+#[must_use]
+pub fn raised_since(seen: Option<u64>, now: Option<u64>) -> bool {
+    seen.is_some() && now.is_some() && seen != now
+}
+
+/// What a window says of seat 1's keyboard once it lost the system's focus:
+/// that it left the window — on nothing in the state — where the state wants
+/// the window shown and holds that keyboard in it (`NOCTUA.md §12.8`).
+///
+/// **The page's keyboard stays on the prompt line when its window loses the
+/// system's focus**, which the engine says as no move, so the state went on
+/// holding the keyboard on a prompt line no key reaches, and a tap there —
+/// rule 2's — opened the leader menu rather than focus the prompt line, as
+/// rule 1 says of an interface the person is not in. Nothing for a window
+/// the state hides, since a tap shows that one by rule 1 already, and its
+/// keyboard is the state's to keep: the benchmark puts it on the modeline
+/// while the window is hidden, and a show by `window.show` moves none.
+#[must_use]
+pub fn away_said(
+    wanted: bool,
+    window: Option<u64>,
+    focus: Option<crate::mirror::Focus>,
+) -> Option<Fact> {
+    let window = window.filter(|window| wanted && focus.is_some_and(|on| on.window == *window))?;
+    Some(Fact::Away { seat: 1, window })
+}
+
+/// What a window says of seat 1's keyboard once it took the system's focus:
+/// that it is where its page holds it, `placed`, where the state holds it in
+/// no part of this window — so the leader menu is one tap away again, as rule
+/// 2 says of a prompt line focused (`NOCTUA.md §12.8`).
+///
+/// **Said by the window and never by the page alone**: an engine says no
+/// move where its window takes the focus back with its keyboard where it was,
+/// and one that says it, said only where the state differs, would be heard
+/// after another window's word that it lost the focus — a second desktop on
+/// the same daemon took the focus from the first, which said its keyboard
+/// left, and that word reached the second after its own engine spoke.
+#[must_use]
+pub fn back_said(
+    window: Option<u64>,
+    placed: Option<Region>,
+    focus: Option<crate::mirror::Focus>,
+) -> Option<Fact> {
+    let (window, region) = (window?, placed?);
+    focus
+        .is_none_or(|on| on.window != window)
+        .then_some(Fact::Focus {
+            seat: 1,
+            on: crate::mirror::Focus { window, region },
+        })
 }
 
 /// What [`probe`] saw of one window, opened and closed.
@@ -2295,7 +2369,7 @@ impl Watched {
         )?;
         let mut showing = Showing::default();
         showing.want(true);
-        apply(&opened, showing);
+        apply(&opened, showing, false);
         let seen = Seen {
             hidden_when_opened: !opened.window.is_visible(),
             undecorated: !opened.window.is_decorated(),
@@ -2324,7 +2398,7 @@ impl Watched {
             Said::Loaded => {
                 self.seen.hidden_when_loaded = Some(!self.opened.window.is_visible());
                 self.showing.loaded();
-                apply(&self.opened, self.showing);
+                apply(&self.opened, self.showing, false);
             }
             Said::Scale(thousandths) => self.opened.fit(thousandths),
             Said::FirstFrame(colour) => {
@@ -2557,6 +2631,16 @@ pub fn shown(mirror: &Mirror) -> Option<bool> {
         .shell()
         .and_then(this_window)
         .map(|window| window.shown)
+}
+
+/// How many Leader taps raised this process's window, as the state `mirror`
+/// holds it says; nothing before the daemon has answered ([`raised_since`]).
+#[must_use]
+pub fn raised(mirror: &Mirror) -> Option<u64> {
+    mirror
+        .shell()
+        .and_then(this_window)
+        .map(|window| window.raised)
 }
 
 /// What the event loop asks of the daemon, on the asking thread.
@@ -4195,8 +4279,15 @@ struct Running<'said> {
     leader: crate::keys::Leader,
     /// Whether the window has the keyboard.
     focused: bool,
-    /// Where the window last put seat 1's keyboard.
+    /// Where seat 1's keyboard is in the page, as far as the window knows:
+    /// where it last put it, or where the page last said it went — kept
+    /// while the state holds it in no part of this window, so a window that
+    /// takes the system's focus back says it there again ([`back_said`]).
     placed: Option<Region>,
+    /// How many Leader taps raised this window, as the state last read said
+    /// it — none before one was read since a daemon was reached
+    /// ([`raised_since`]).
+    taps: Option<u64>,
     /// What the info line is to say of the Leader, where it is not heard.
     unheard: Option<String>,
     /// The install whose daemon this window is a view of, and whose keys
@@ -4807,14 +4898,15 @@ impl Running<'_> {
         self.stood = crate::over::stood(self.stood, self.question, opened.shown(), Instant::now());
     }
 
-    /// The window shown or hidden as the state and its document say; one
-    /// shown by this tells its page, and a question in it stands from now —
-    /// none takes an answer for having stood in a window nobody saw.
-    fn shows(&mut self, opened: &mut Opened) {
+    /// The window shown or hidden as the state and its document say, and
+    /// given the system's focus where a Leader tap `tapped` it ([`apply`]);
+    /// one shown by this tells its page, and a question in it stands from
+    /// now — none takes an answer for having stood in a window nobody saw.
+    fn shows(&mut self, opened: &mut Opened, tapped: bool) {
         if self.showing.shows() {
             self.in_sight(opened);
         }
-        if apply(opened, self.showing) {
+        if apply(opened, self.showing, tapped) {
             self.showing.drawn();
             self.stood = None;
             let mut scripts = vec!["window.noctua.shown();".to_owned()];
@@ -5036,6 +5128,12 @@ impl Running<'_> {
     /// not drawn, hidden or inert — the page answers with where the keyboard
     /// is, which this window then says as the seat's focus, so the state
     /// follows the page ([`crate::page::SCRIPT`]).
+    ///
+    /// **A state that holds the keyboard in no part of this window moves
+    /// nothing**, and leaves where the page holds it known: on nothing once
+    /// the window lost the system's focus, the page's keyboard still where
+    /// it was, which the window says again as it takes the focus back
+    /// ([`back_said`]).
     fn keyboard(&mut self, opened: &Opened) {
         if !self.showing.is_loaded() {
             return;
@@ -5044,11 +5142,26 @@ impl Running<'_> {
             .window()
             .and_then(|window| self.mirror.focus(1).filter(|focus| focus.window == window))
             .map(|focus| focus.region);
-        if region != self.placed {
-            self.placed = region;
-            if let Some(region) = region {
-                opened.send(vec![format!("window.noctua.focus('{}');", region.word())]);
-            }
+        if let Some(region) = region
+            && self.placed != Some(region)
+        {
+            self.placed = Some(region);
+            opened.send(vec![format!("window.noctua.focus('{}');", region.word())]);
+        }
+    }
+
+    /// The window lost the system's focus, or took it, `focused`: seat 1's
+    /// keyboard said to have left it ([`away_said`]), or to be where its page
+    /// holds it ([`back_said`]).
+    fn focus_moved(&mut self, focused: bool) {
+        let window = self.window();
+        let said = if focused {
+            back_said(window, self.placed, self.mirror.focus(1))
+        } else {
+            away_said(self.showing.shows(), window, self.mirror.focus(1))
+        };
+        if let Some(fact) = said {
+            self.said(fact);
         }
     }
 
@@ -5182,9 +5295,14 @@ impl Running<'_> {
 
     /// The page said the system's own keyboard went to `region`: where the
     /// window put it last, as far as it knows, and said as seat 1's focus
-    /// where the state holds it elsewhere.
+    /// where the state holds it elsewhere — **but where the page held it
+    /// already**, which is no move: an engine says so where its window takes
+    /// the system's focus back, and the window says that itself
+    /// ([`back_said`]).
     fn keyboard_went(&mut self, region: Region) {
-        self.placed = Some(region);
+        if self.placed.replace(region) == Some(region) {
+            return;
+        }
         if let Some(window) = self.window() {
             let on = crate::mirror::Focus { window, region };
             if self.mirror.focus(1) != Some(on) {
@@ -5258,6 +5376,8 @@ impl Running<'_> {
             }
             Arrived::Heard(Heard::Reached) => {
                 self.mirror.reconnected();
+                // Another daemon's count of raises is no tap of this one's.
+                self.taps = None;
                 // Another daemon's surfaces, read again once it says which,
                 // and no picture the one before answered kept.
                 self.surfaces.reached();
@@ -5473,7 +5593,10 @@ impl Running<'_> {
         self.arranged(opened);
         if let Some(shown) = shown(&self.mirror) {
             self.showing.want(shown);
-            self.shows(opened);
+            let taps = raised(&self.mirror);
+            let tapped = raised_since(self.taps, taps);
+            self.taps = taps;
+            self.shows(opened, tapped);
         }
         self.witness(opened);
     }
@@ -5493,7 +5616,7 @@ impl Running<'_> {
         ));
         opened.send(scripts);
         self.keyboard(opened);
-        self.shows(opened);
+        self.shows(opened, false);
         self.out_of_sight(opened);
         self.witness(opened);
     }
@@ -5577,6 +5700,7 @@ impl Running<'_> {
                 if !focused {
                     self.leader.blurred();
                 }
+                self.focus_moved(focused);
             }
             Event::WindowEvent {
                 event: WindowEvent::Moved(position),
@@ -5760,6 +5884,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         leader: crate::keys::Leader::default(),
         focused: false,
         placed: None,
+        taps: None,
         unheard,
         proxy: event_loop.create_proxy(),
         waking: (waking, None),
@@ -5873,6 +5998,108 @@ pub(crate) mod tests {
             let shell = mirror.shell().expect("a state is held");
             assert_eq!(this_window(shell).map(|window| window.id), Some(1));
         }
+    }
+
+    /// A window takes the system's focus once it is shown, and once a Leader
+    /// tap raised it, shown already or not — never hidden.
+    ///
+    /// **A tap that leaves the window shown is one it takes the focus at**
+    /// (`NOCTUA.md §12.8`, rule 1's "or focuses it if it is already shown"):
+    /// a window shown behind another program, which a tap leaves shown, was
+    /// focused only by a tap that showed it, so the menu the tap opened in it
+    /// took no key. The tap is the count of the window's raises moving in
+    /// the state — read off the state's first window, and none where nothing
+    /// was read before, as after a daemon was reached anew.
+    #[test]
+    fn a_window_takes_the_focus_where_a_tap_raised_it_shown_already_or_not() {
+        use super::{raised, raised_since, takes_the_focus};
+        for (shows, changed, tapped, focused) in [
+            (true, true, false, true),
+            (true, false, true, true),
+            (true, true, true, true),
+            (true, false, false, false),
+            (false, true, true, false),
+            (false, false, true, false),
+        ] {
+            assert_eq!(
+                takes_the_focus(shows, changed, tapped),
+                focused,
+                "shown {shows}, by this {changed}, tapped {tapped}"
+            );
+        }
+        assert!(raised_since(Some(3), Some(4)));
+        assert!(raised_since(Some(u64::MAX), Some(0)), "the count turned");
+        assert!(!raised_since(Some(3), Some(3)));
+        assert!(!raised_since(None, Some(3)), "the first count read");
+        assert!(!raised_since(Some(3), None));
+        let mut mirror = Mirror::new();
+        assert_eq!(raised(&mirror), None);
+        let mut kept = crate::mirror::tests::as_watched(state(&[true, false]));
+        if let nc_canon::Value::Object(top) = &mut kept
+            && let Some(nc_canon::Value::Object(shell)) = top.get_mut("shell")
+            && let Some(nc_canon::Value::Array(windows)) = shell.get_mut("windows")
+            && let Some(nc_canon::Value::Object(first)) = windows.first_mut()
+        {
+            first.insert("raised".to_owned(), nc_canon::Value::Integer(5));
+        }
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(kept),
+            })
+            .expect("the state is read");
+        assert_eq!(raised(&mirror), Some(5));
+    }
+
+    /// A window that lost the system's focus says seat 1's keyboard left it,
+    /// and one that took it back says the keyboard is where its page holds
+    /// it, each only where the state holds otherwise.
+    ///
+    /// **A prompt line in a window behind another program is no prompt line
+    /// focused** (`NOCTUA.md §12.8`): the page's keyboard stays on it, which
+    /// its engine says as no move, so the state held the keyboard there and
+    /// a tap opened the leader menu rather than focus the prompt line. Said
+    /// only of a window the state wants shown and holds the keyboard in — a
+    /// hidden one a tap shows by rule 1 already, and its keyboard is the
+    /// state's to keep — and said back only where the state holds it in no
+    /// part of the window, by the window itself and not by its engine.
+    #[test]
+    fn a_window_says_the_keyboard_left_with_the_focus_and_came_back_with_it() {
+        use super::{away_said, back_said};
+        let on = |window: u64, region: Region| crate::mirror::Focus { window, region };
+        assert_eq!(
+            away_said(true, Some(1), Some(on(1, Region::Prompt))),
+            Some(Fact::Away { seat: 1, window: 1 })
+        );
+        for (wanted, window, focus) in [
+            (false, Some(1), Some(on(1, Region::Prompt))),
+            (true, Some(1), Some(on(2, Region::Prompt))),
+            (true, Some(1), None),
+            (true, None, Some(on(1, Region::Prompt))),
+        ] {
+            assert_eq!(
+                away_said(wanted, window, focus),
+                None,
+                "{wanted} {window:?} {focus:?}"
+            );
+        }
+        let back = Some(Fact::Focus {
+            seat: 1,
+            on: on(1, Region::Prompt),
+        });
+        assert_eq!(back_said(Some(1), Some(Region::Prompt), None), back);
+        assert_eq!(
+            back_said(Some(1), Some(Region::Prompt), Some(on(2, Region::Sidebar))),
+            back,
+            "on another window"
+        );
+        assert_eq!(
+            back_said(Some(1), Some(Region::Prompt), Some(on(1, Region::Modeline))),
+            None,
+            "the state holds it in this window: the page is moved there"
+        );
+        assert_eq!(back_said(Some(1), None, None), None, "nowhere known");
+        assert_eq!(back_said(None, Some(Region::Prompt), None), None);
     }
 
     /// A page's list is filtered by the prompt's text while the prompt asks

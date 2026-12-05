@@ -329,6 +329,22 @@ fn keyboard_of(read: &Value) -> String {
         .unwrap_or_else(|| "-".to_owned())
 }
 
+/// Whether the daemon's state, as `shell.read` answers it in `read`, holds a
+/// page open in the drawer — the leader menu a tap opens among them.
+fn drawer_holds_a_page(read: &Value) -> bool {
+    let Value::Object(top) = read else {
+        return false;
+    };
+    let pages = match top.get("shell") {
+        Some(Value::Object(shell)) => match shell.get("drawer") {
+            Some(Value::Object(drawer)) => drawer.get("pages"),
+            _ => None,
+        },
+        _ => None,
+    };
+    matches!(pages, Some(Value::Array(pages)) if !pages.is_empty())
+}
+
 /// Whether the page `seen` holds has been laid out in a window shown: a
 /// webview a hidden window holds may have no size at all, which `WebKitGTK`
 /// gives it until the window is mapped, and says its size once it has one.
@@ -467,32 +483,63 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         seen.get("drawn") == said.get("drawn")
     });
     run("info.clear", none());
-    window.until("the first window drawing the message cleared", |seen| {
+    let cleared = window.until("the first window drawing the message cleared", |seen| {
         seen.get("drawn") == opened.get("drawn")
     });
+
+    // **The keyboard said to have left with the system's focus** (§12.8):
+    // the second took that focus as it was shown, and the first, shown
+    // still, said seat 1's keyboard left it — the state holds it on nothing,
+    // though the first's page holds its own on the prompt line still, which
+    // its engine says as no move — and the second, which took the focus with
+    // its keyboard where the state held it then, said nothing back.
+    let quiet = window.settled(cleared);
+    assert_eq!(
+        keyboard_of(&run("shell.read", none())),
+        "-",
+        "the first window, the system's focus taken by the second, left seat 1's keyboard on \
+         its prompt line in the state"
+    );
     drop(second);
 
-    // **The system's focus given back to the first window**, which the
-    // second took as it was shown. On Windows a window whose process ends
-    // hands the focus to no other, and `WebView2` says no focus event in a
-    // window that does not hold it: the design system's list the keyboard is
-    // put on below would take no option, so the first window would say no
-    // selection, while the window started again after its kill, which takes
-    // the focus as it is shown, says one. In both CI runs of b7e7346 on
-    // Windows the window started again drew the markup a Linux run's first
-    // window draws once it said that selection, and the first drew another.
-    // Hidden and shown again by the Leader, the first takes the focus as any
-    // window the Leader shows does (`host::apply`).
-    run("window.hide", none());
-    window.until("itself hidden, the second window gone", |seen| {
-        seen.get("shown") == "0"
-    });
+    // **A Leader tap on a window shown that holds no keyboard is rule 1's**
+    // (§12.8): it focuses the window and its prompt line, and opens no leader
+    // menu in a window that takes no key; and it raises the window, which
+    // takes the system's focus at it, shown already (`host::takes_the_focus`).
+    // Once the second has ended, X11 gives the first its focus back, which
+    // it says as its keyboard back on its prompt line, and Windows gives it
+    // to no window, and `WebView2` says no focus event in a window that does
+    // not hold it: the design system's list the keyboard is put on below
+    // would take no option, so the first window would say no selection,
+    // while the window started again after its kill, which takes the focus
+    // as it is shown, says one — in both CI runs of b7e7346 on Windows the
+    // window started again drew the markup a Linux run's first window draws
+    // once it said that selection, and the first drew another. So the
+    // keyboard is said on nothing once the first settled, by `shell.focus`
+    // naming no part, as the window says it, and the tap is the one that
+    // gives the first the focus where no window holds it.
+    let ended = window.settled(quiet);
+    run("shell.focus", none());
+    window.settled(ended);
     run("leader.tap", none());
-    window.until("itself shown again, drawing what it drew", |seen| {
-        seen.get("shown") == "1"
-            && seen.get("keyboard") == "prompt"
-            && seen.get("drawn") == opened.get("drawn")
-    });
+    let tapped = run("shell.read", none());
+    assert_eq!(
+        (keyboard_of(&tapped), drawer_holds_a_page(&tapped)),
+        ("prompt".to_owned(), false),
+        "a tap on a window shown that held no keyboard was not rule 1's: {tapped:?}"
+    );
+    let focused = window.until("its keyboard on its prompt line again", |_| true);
+    let focused = window.settled(focused);
+    assert_eq!(
+        (
+            focused.get("shown"),
+            focused.get("keyboard"),
+            focused.get("shows"),
+            focused.get("drawn")
+        ),
+        ("1", "prompt", "footer", opened.get("drawn")),
+        "{focused:?}"
+    );
 
     // **The journal's page whole in the smallest window** (§12.16, §12.19):
     // a page of the journal, which its guardian reads, laid out inside the

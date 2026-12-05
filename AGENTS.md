@@ -2643,7 +2643,15 @@ hover, selection and drag.
   around the keyboard inside it — and otherwise — the menu left open in a window hidden
   or closed included — it shows the window and puts the keyboard on the prompt. Every tap
   shows the footer, as `NOCTUA.md §12.3` says. **It never hides the interface**, and a
-  menu no one sees never keeps it from showing it.
+  menu no one sees never keeps it from showing it. **And every tap raises the seat's
+  window**, a count the state keeps for each window, so the window that shows it takes the
+  system's focus at a tap that leaves it shown as at one that shows it
+  (`host::takes_the_focus` in `apps/desktop/src/host.rs`) — on Windows the daemon hears the
+  hotkey, so the window learns of a tap from the state alone — and **a window that loses
+  the system's focus says seat 1's keyboard left it**, `shell.focus` naming no part, which
+  takes it off that window alone (`host::away_said`), so a tap on a window shown behind
+  another program is rule 1's and never opens the menu in a window that takes no key; one
+  that takes the focus back says its keyboard where its page holds it (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -6092,7 +6100,17 @@ rather than anything decided for the project, and each is a maintainer's to reop
   a compositor's own gesture is on the list kept by hand. Not claimed: a size or a place the
   system reports while one the window itself asked for is owed, which the window takes as
   its own doing (`host::Echo`) and does not say, so a gesture made in that moment is said
-  at its next step; and a place on Wayland, which tells a window none.
+  at its next step; and a place on Wayland, which tells a window none. **The system's
+  focus, past one desktop to a window**: every desktop shows the state's first window, so
+  two desktops a person runs on one daemon share seat 1's keyboard in it, and the state
+  holds what the one whose focus moved last said — the first, its focus taken by the
+  second, says the keyboard left it, and the second, which took the focus with the keyboard
+  where the state held it then, says nothing back, so a tap in the second is rule 1's; and a
+  desktop killed while it holds the focus says nothing at all, so the state holds the
+  keyboard where it was. That the system grants the focus a tap asks for — Windows' rules on
+  the foreground window, macOS' on an application's activation — is the system's; on Windows
+  `the_window_follows_its_daemon.rs` reads it by the selection a list takes only in a window
+  that holds the focus, and elsewhere no test reads it.
 - **The desktop's targets, where the benchmark does not reach** (`cargo xtask check
   --bench`, `NOCTUA.md §12.10`). **A reopening after a crash is held once the desktop the
   daemon started in its place is ready**: the daemon starts one at once once a connection
@@ -6284,11 +6302,13 @@ rather than anything decided for the project, and each is a maintainer's to reop
   help and dev page whole there, the page of a person's agents and its flow among them
   (`the_window_draws_its_pages.rs`), the journal's answered by the suite whose person is a
   guardian (`the_window_follows_its_daemon.rs`), which starts a second desktop on the same
-  daemon and holds both to the same markup, then hides the first and shows it again by the
-  Leader, so that it holds the system's focus the second took: on Windows no window gets
-  that focus back when the second ends, and `WebView2` says no focus event in a window that
-  does not hold it, so a list such a window puts the keyboard on takes no option, and the
-  window says no selection for seat 1 until it holds the focus.
+  daemon and holds both to the same markup, and the first, the system's focus taken by the
+  second, to have said seat 1's keyboard left it; then, the second ended and the keyboard
+  said on nothing, holds a bare Leader tap on the first, shown, to rule 1 — its prompt line
+  focused, no menu opened, the same markup — and gives it the system's focus: on Windows
+  no window gets that focus back when the second ends, and `WebView2` says no focus event
+  in a window that does not hold it, so a list such a window puts the keyboard on takes no
+  option, and the window says no selection for seat 1 until it holds the focus.
 - **The desktop's footer, where the probe does not reach.** `--probe` exercises the footer
   in the system's own webview with events a script dispatches — typing, a control
   activated, a draw that keeps the focus, a draft written — which an engine marks

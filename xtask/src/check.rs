@@ -20373,7 +20373,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 105, 5),
-        ("desktop/host.rs", 308, 16),
+        ("desktop/host.rs", 316, 16),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -20389,7 +20389,7 @@ mod the_frozen_path_rule {
         ("desktop/the_window_answers_in_time.rs", 68, 8),
         ("desktop/the_window_answers_what_waits.rs", 49, 3),
         ("desktop/the_window_draws_its_pages.rs", 75, 3),
-        ("desktop/the_window_follows_its_daemon.rs", 22, 5),
+        ("desktop/the_window_follows_its_daemon.rs", 23, 5),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
         ("dirs/lib.rs", 1, 0),
@@ -20523,7 +20523,7 @@ mod the_frozen_path_rule {
         ("nc-kernel/registry.rs", 67, 25),
         ("nc-kernel/session.rs", 35, 7),
         ("nc-kernel/settings.rs", 63, 2),
-        ("nc-kernel/shell.rs", 257, 40),
+        ("nc-kernel/shell.rs", 262, 40),
         ("nc-kernel/supervisor.rs", 58, 12),
         ("nc-kernel/the_decision_point.rs", 357, 96),
         ("nc-kernel/the_reference_plugin_activates.rs", 15, 0),
@@ -26576,7 +26576,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28047;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28079;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26595,7 +26595,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9762;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9771;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26612,7 +26612,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3359;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3362;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26629,7 +26629,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [598, 66, 110, 114, 136];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [602, 66, 111, 116, 136];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26646,7 +26646,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37384;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37472;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26664,7 +26664,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1326;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1333;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26700,8 +26700,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1326 of 37,384 are accepted by the first-line
-    /// rule alone, and 1024 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1333 of 37,472 are accepted by the first-line
+    /// rule alone, and 1031 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26722,8 +26722,8 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **598 ascending sorts, 66 descending, 110
-    /// swaps, 114 rotations and 136 reversals** — so the reversal is one of its
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **602 ascending sorts, 66 descending, 111
+    /// swaps, 116 rotations and 136 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
     /// **That sentence is held against the array**, because a sentence giving
@@ -26733,7 +26733,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3359 of
+    /// this tree offers, **3362 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39355,7 +39355,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4206] = [
+    static OPERATORS: [(&str, &str, &str); 4221] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -46139,6 +46139,32 @@ mod the_meta_gate {
         ("kernel_shell", "leader_tap", "a tap shows the footer"),
         (
             "kernel_shell",
+            "leader_tap",
+            "every tap raises the seat's window",
+        ),
+        ("kernel_shell", "raise", "a raise moves the window's count"),
+        (
+            "kernel_shell",
+            "raise",
+            "the count turns to zero past the last one the state writes",
+        ),
+        (
+            "kernel_shell",
+            "windows_value",
+            "a window's raises are written once it has one",
+        ),
+        (
+            "kernel_shell",
+            "focus",
+            "naming no part takes the seat's keyboard off the window",
+        ),
+        (
+            "kernel_shell",
+            "focus",
+            "a keyboard is taken off the window named alone",
+        ),
+        (
+            "kernel_shell",
             "footer_let_go",
             "a footer always shown is left as it is",
         ),
@@ -46339,6 +46365,11 @@ mod the_meta_gate {
             "kernel_shell",
             "SHAPE",
             "a state holding a page's flow is named by a shape of its own",
+        ),
+        (
+            "kernel_shell",
+            "SHAPE",
+            "a state holding a window's raises is named by a shape of its own",
         ),
         (
             "kernel_shell",
@@ -54358,6 +54389,11 @@ mod the_meta_gate {
             "draft",
             "a draft said is shown over the state",
         ),
+        (
+            "desktop_mirror",
+            "focus",
+            "a keyboard said to have left a window is on nothing",
+        ),
         ("desktop_page", "document", "the document is in its locale"),
         (
             "desktop_page",
@@ -54658,6 +54694,41 @@ mod the_meta_gate {
             "desktop_host",
             "away_at_its_word",
             "a window drawn out of sight waits for the repaint it asked for",
+        ),
+        (
+            "desktop_host",
+            "takes_the_focus",
+            "a window a tap raised takes the focus, shown already",
+        ),
+        (
+            "desktop_host",
+            "takes_the_focus",
+            "a hidden window never takes the focus",
+        ),
+        (
+            "desktop_host",
+            "raised_since",
+            "a count read again is no tap",
+        ),
+        (
+            "desktop_host",
+            "raised_since",
+            "the first count read is no tap",
+        ),
+        (
+            "desktop_host",
+            "away_said",
+            "a window the state hides says nothing of its keyboard",
+        ),
+        (
+            "desktop_host",
+            "away_said",
+            "a keyboard on another window is left where it is",
+        ),
+        (
+            "desktop_host",
+            "back_said",
+            "a keyboard the state holds in this window is not said back",
         ),
         (
             "desktop_host",

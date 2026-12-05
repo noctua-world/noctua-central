@@ -6,14 +6,14 @@
 //!
 //! | Part | What it holds |
 //! |---|---|
-//! | windows | each window, shown or hidden, its size and place once set, and its stack of pages — the workspace area, one workspace until Stage 17 |
+//! | windows | each window, shown or hidden, its size and place once set, its stack of pages — the workspace area, one workspace until Stage 17 — and how many Leader taps raised it |
 //! | pages | every page open in any window or in the drawer: its kind, its topic, the sub-pages it went into, how far it is scrolled, and where a flow of small tasks it holds a person in stands |
 //! | drawer | the pages open in it and the one in focus, whether it is collapsed, where a page opened from the leader menu goes, and its share of the height |
 //! | sidebar | whether it is shown |
 //! | footer | whether it is shown now, where the setting hides it: a reveal a Leader tap begins and a keyboard leaving the footer and the drawer ends |
 //! | info line | the message it says, and whether it is expanded |
 //! | prompt | what it holds, and what it asks for: the command list, or a command's parameters |
-//! | seats | each seat's focus, what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
+//! | seats | each seat's focus — on nothing once the window it was in lost the system's focus — what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
 //! | settings | the three settings of how the interface is shown: the language it speaks, whether the footer is always shown, and the light or dark mode |
 //!
 //! A page is one of a closed set of kinds: `home`, `settings`, `help`, `dev`
@@ -103,6 +103,11 @@
 //! the window and puts the seat's keyboard on the prompt line. Every tap shows
 //! the footer (§12.3). **A tap never hides the interface**: §12.8 gives a tap
 //! no such rule, and a menu no one sees never keeps a tap from showing it.
+//! **And every tap raises the seat's window**, counted in the state, so the
+//! window that shows it takes the system's focus whether the tap showed it
+//! or found it shown behind another program; a window that lost that focus
+//! has said the seat's keyboard is on nothing, so the tap there is the
+//! first rule's, and focuses its prompt line rather than open the menu.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -138,10 +143,12 @@ pub(crate) const KEY: &str = "shell.state";
 /// **A change of what a saved state holds is a new shape**, so a state an
 /// earlier build kept is set aside as that build's, logged with the shape it
 /// named, and never as one of this build's that breaks a rule: shape 1 held
-/// no settings of how the interface is shown, shape 2 holds the three, and
+/// no settings of how the interface is shown, shape 2 holds the three,
 /// shape 3 holds a page's flow of small tasks as well — a field a page writes
-/// only while it holds one, which a build of shape 2 reads as none it knows.
-pub(crate) const SHAPE: i64 = 3;
+/// only while it holds one, which a build of shape 2 reads as none it knows —
+/// and shape 4 how many Leader taps raised each window, a field a window
+/// writes only once one has.
+pub(crate) const SHAPE: i64 = 4;
 
 /// The settings page's topic the page of the person's agents is opened on:
 /// known wherever the registry holds `agents.list`, the list it shows
@@ -417,7 +424,18 @@ pub(crate) struct Window {
     pages: Vec<u64>,
     /// The page in front.
     focused: Option<u64>,
+    /// How many Leader taps raised it, turning to zero past [`RAISED_LAST`].
+    ///
+    /// Each leaves it shown and asks the window that shows it to take the
+    /// system's focus (§12.8), which a window told only that it is shown
+    /// cannot tell from its staying so.
+    raised: u64,
 }
+
+/// The last count of a window's raises, the last whole number canonical JSON
+/// writes: the next is zero, so a count is always one the state writes and
+/// reads back.
+const RAISED_LAST: u64 = i64::MAX.unsigned_abs();
 
 impl Window {
     /// A window numbered `id`, shown or not, with nothing in it.
@@ -429,6 +447,7 @@ impl Window {
             place: None,
             pages: Vec::new(),
             focused: None,
+            raised: 0,
         }
     }
 }
@@ -1681,13 +1700,28 @@ impl Change<'_> {
         Ok(text.to_owned())
     }
 
-    /// `shell.focus`: a seat's keyboard on a part of a window.
+    /// `shell.focus`: a seat's keyboard on a part of a window — or, with no
+    /// part named, taken off the window: on nothing, where it was on that
+    /// window, and left where it was otherwise.
+    ///
+    /// **A window that loses the system's focus says the seat's keyboard is
+    /// on nothing** (`NOCTUA.md §12.8`): the prompt line it leaves the page's
+    /// keyboard on is no prompt line focused, so a tap there is rule 1's and
+    /// focuses the window and its prompt line, never opening the menu in a
+    /// window that takes no key. Taken off one window alone, so a window that
+    /// says so late takes no keyboard another window has been given since.
     fn focus(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.window_of(seat)?;
-        let region = self
-            .optional_text(REGION)?
-            .and_then(Region::of)
+        let Some(region) = self.optional_text(REGION)? else {
+            if let Some(held) = self.state.seats.get_mut(&seat)
+                && held.focus.is_some_and(|focus| focus.window == window)
+            {
+                held.focus = None;
+            }
+            return Ok(());
+        };
+        let region = Region::of(region)
             .ok_or_else(|| invalid(format!("`{REGION}` names no part of a window")))?;
         self.state.seat_mut(seat).focus = Some(Focus { window, region });
         Ok(())
@@ -1789,10 +1823,21 @@ impl Change<'_> {
     /// keyboard was — the menu is where the next key chooses the page the flip
     /// sends — so the reveal a tap begins under `hidden` is one a keyboard
     /// holds, and ends as every other does once that keyboard leaves.
+    ///
+    /// **Every tap raises the seat's window** ([`Window::raise`]), which each
+    /// rule leaves shown: rule 1 shows it "or focuses it if it is already
+    /// shown", and the menu a tap opens or flips takes the next key. A window
+    /// that stays shown is told to take the system's focus by its count
+    /// moving and by nothing else — on Windows the daemon hears the hotkey, so
+    /// the window learns of a tap from the state alone. And a seat's keyboard
+    /// is on nothing once the window it was in lost the system's focus
+    /// (`shell.focus` with no region), so a tap on a window shown behind
+    /// another program is rule 1's, never rule 2's.
     fn leader_tap(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.state.current(seat);
         let shown = self.state.window(window)?.shown;
+        self.state.window_mut(window)?.raise();
         // A hidden footer appears when the Leader is pressed, whichever rule
         // the tap follows.
         self.state.footer = true;
@@ -2417,6 +2462,16 @@ impl Window {
             self.focused = Some(*page);
         }
     }
+
+    /// Raised once more by a Leader tap: its count the next, zero past
+    /// [`RAISED_LAST`].
+    const fn raise(&mut self) {
+        self.raised = if self.raised >= RAISED_LAST {
+            0
+        } else {
+            self.raised + 1
+        };
+    }
 }
 
 /// Takes `id` out of `pages`, answering what `focused` becomes.
@@ -2557,6 +2612,9 @@ impl State {
                     if let Some((x, y)) = window.place {
                         fields.push(("x", Value::Integer(x)));
                         fields.push(("y", Value::Integer(y)));
+                    }
+                    if window.raised > 0 {
+                        fields.push(("raised", count(window.raised)));
                     }
                     Value::object(fields)
                 })
@@ -3024,6 +3082,7 @@ impl Window {
         let focused = fields.optional_id("focused").ok()?;
         let size = fields.pair("width", "height").ok()?;
         let place = fields.pair("x", "y").ok()?;
+        let raised = fields.optional_id("raised").ok()?.unwrap_or(0);
         fields.done()?;
         Some(Self {
             id,
@@ -3032,6 +3091,7 @@ impl Window {
             place,
             pages,
             focused,
+            raised,
         })
     }
 }
@@ -3953,6 +4013,109 @@ mod tests {
             other.seats[&2].focus.map(|focus| focus.region),
             Some(Region::Prompt)
         );
+    }
+
+    /// Every tap raises the seat's window, whichever rule it follows, and
+    /// nothing else does.
+    ///
+    /// **A window a tap leaves shown is told to take the system's focus by
+    /// its count alone** (§12.8, rule 1's "or focuses it if it is already
+    /// shown"): the first tap shows the window, the second opens the menu in
+    /// it and the third flips the menu, the window shown before each of the
+    /// last two — and each moves the count, so a window shown behind another
+    /// program comes forward to take the key the menu waits for. A tap of
+    /// another seat raises that seat's window, a show or a keyboard moved
+    /// raises none, and the count turns to zero past the last one the state
+    /// writes.
+    #[test]
+    fn every_tap_raises_the_seats_window_and_nothing_else_does() {
+        let raised = |state: &State, id: u64| window(state, id).raised;
+        let mut state = State::default();
+        assert_eq!(raised(&state, 1), 0, "the first run's window was raised");
+        for (tap, shown_before) in [(1, false), (2, true), (3, true)] {
+            assert_eq!(window(&state, 1).shown, shown_before, "tap {tap}");
+            state = ran(&state, Verb::LeaderTap, &json!({}));
+            assert_eq!(raised(&state, 1), tap, "tap {tap}");
+            assert!(window(&state, 1).shown, "tap {tap}");
+            let text = snapshot(&state);
+            assert_eq!(unkept(&text), Ok(state.clone()), "tap {tap}: {text}");
+        }
+        assert!(state.drawer.flipped, "the third tap flipped the menu");
+        let opened = ran(&State::default(), Verb::WindowOpen, &json!({}));
+        let there = ran(
+            &opened,
+            Verb::ShellFocus,
+            &json!({"seat": 2, "window": 2, "region": "prompt"}),
+        );
+        let tapped = ran(&there, Verb::LeaderTap, &json!({"seat": 2}));
+        assert_eq!((raised(&tapped, 1), raised(&tapped, 2)), (0, 1));
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        for (verb, args) in [
+            (Verb::WindowShow, json!({})),
+            (Verb::WindowHide, json!({})),
+            (Verb::ShellFocus, json!({"region": "modeline"})),
+            (Verb::ShellFocus, json!({})),
+        ] {
+            assert_eq!(raised(&ran(&first, verb, &args), 1), 1, "{}", verb.name());
+        }
+        let mut last = first;
+        window_mut(&mut last, 1).raised = super::RAISED_LAST;
+        let text = snapshot(&last);
+        assert_eq!(unkept(&text), Ok(last.clone()), "{text}");
+        assert_eq!(raised(&ran(&last, Verb::LeaderTap, &json!({})), 1), 0);
+    }
+
+    /// A tap on a window shown whose seat's keyboard was taken off it is
+    /// the first rule's.
+    ///
+    /// **The keyboard a window that lost the system's focus leaves on its
+    /// prompt line is on no prompt line focused** (§12.8): the window says
+    /// the seat's keyboard is on nothing (`shell.focus` with no region), and
+    /// a tap then focuses the window and its prompt line rather than open
+    /// the leader menu in a window that takes no key. Taken off the window
+    /// named, or the seat's own; a keyboard on another window, given there
+    /// since, is left where it is, and a seat the state holds nothing of is
+    /// not made.
+    #[test]
+    fn a_tap_on_a_window_its_seats_keyboard_was_taken_off_is_the_first_rules() {
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        for args in [json!({}), json!({"window": 1}), json!({"seat": 1})] {
+            let away = ran(&first, Verb::ShellFocus, &args);
+            assert_eq!(away.seats[&1].focus, None, "{args}");
+            assert!(window(&away, 1).shown, "{args}");
+            let tapped = ran(&away, Verb::LeaderTap, &json!({}));
+            assert!(
+                tapped.drawer.pages.is_empty() && !tapped.leader_open(),
+                "{args}: a tap on a window that lost the system's focus opened the menu"
+            );
+            assert_eq!(
+                tapped.seats[&1].focus,
+                Some(Focus {
+                    window: 1,
+                    region: Region::Prompt
+                }),
+                "{args}"
+            );
+            let menu = ran(&tapped, Verb::LeaderTap, &json!({}));
+            assert!(menu.leader_open(), "{args}: the next tap is rule 2's");
+        }
+        let opened = ran(&first, Verb::WindowOpen, &json!({}));
+        let elsewhere = ran(
+            &opened,
+            Verb::ShellFocus,
+            &json!({"window": 2, "region": "sidebar"}),
+        );
+        let late = ran(&elsewhere, Verb::ShellFocus, &json!({"window": 1}));
+        assert_eq!(
+            late.seats[&1].focus,
+            Some(Focus {
+                window: 2,
+                region: Region::Sidebar
+            }),
+            "a window that said it late took a keyboard given to another"
+        );
+        let nobody = ran(&first, Verb::ShellFocus, &json!({"seat": 3}));
+        assert_eq!(nobody.seats, first.seats, "a seat was made to hold nothing");
     }
 
     /// One tap opens the leader menu from a prompt line the keyboard is on,
@@ -5191,7 +5354,8 @@ mod tests {
         assert_eq!(shown, [true, false], "a window shown and one hidden");
         assert!(windows.iter().any(|window| window.size.is_some()
             && window.place.is_some()
-            && window.focused.is_some()));
+            && window.focused.is_some()
+            && window.raised > 0));
         assert!(pages.values().any(|page| page.topic.is_some()));
         assert!(pages.values().any(|page| !page.trail.is_empty()));
         assert!(pages.values().any(|page| page.scroll > 0));
@@ -5763,6 +5927,36 @@ mod tests {
         );
     }
 
+    /// A state kept before a window counted its raises is set aside as an
+    /// earlier build's.
+    ///
+    /// **A field a window writes only once a tap raised it is still what the
+    /// state holds**: the build before it kept its windows without one, under
+    /// shape 3, and reads a window holding one as no window it knows — so a
+    /// state of shape 3 is logged as that build's, never as one of this
+    /// build's own that breaks a rule.
+    #[test]
+    fn a_state_kept_before_a_windows_raises_is_set_aside_as_an_earlier_builds() {
+        let mut earlier: serde_json::Value =
+            serde_json::from_str(&snapshot(&varied())).expect("the snapshot is JSON");
+        let windows = earlier["shell"]["windows"]
+            .as_array_mut()
+            .expect("the state holds its windows");
+        let raised = windows
+            .iter_mut()
+            .filter_map(|window| window.as_object_mut()?.remove("raised"))
+            .count();
+        assert_eq!(raised, 1, "the varied state's one window a tap raised");
+        earlier["shape"] = json!(3);
+        let found = unkept(&earlier.to_string()).expect_err("an earlier build's state");
+        assert_eq!(found, 3, "the shape it named");
+        assert_ne!(
+            i64::try_from(found).ok(),
+            Some(SHAPE),
+            "a state without a window's raises named this build's own shape"
+        );
+    }
+
     /// A kept state of another shape, or not one this module writes, is set
     /// aside and never read as one.
     ///
@@ -5846,6 +6040,9 @@ mod tests {
         for _ in 1..KERNEL.shell_windows_max {
             let id = state.minted().expect("minted");
             state.windows.push(super::Window::new(id, true));
+        }
+        for window in &mut state.windows {
+            window.raised = super::RAISED_LAST;
         }
         for _ in 0..KERNEL.shell_pages_max {
             let id = state.minted().expect("minted");

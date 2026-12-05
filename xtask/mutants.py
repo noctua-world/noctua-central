@@ -6112,6 +6112,28 @@ WEAKENINGS = [
     ("kernel_shell", "leader_tap", "a tap shows the footer",
      "        self.state.footer = true;\n        if shown && self.state.leader_open() {",
      "        self.state.footer = self.state.footer;\n        if shown && self.state.leader_open() {"),
+    # Every tap raises the seat's window, so the window that shows it takes the
+    # system's focus at a tap that leaves it shown (§12.8, rule 1); and a
+    # keyboard a window that lost that focus takes off it is taken off that
+    # window alone.
+    ("kernel_shell", "leader_tap", "every tap raises the seat's window",
+     "        let shown = self.state.window(window)?.shown;\n        self.state.window_mut(window)?.raise();",
+     "        let shown = self.state.window(window)?.shown;"),
+    ("kernel_shell", "raise", "a raise moves the window's count",
+     "            self.raised + 1",
+     "            self.raised"),
+    ("kernel_shell", "raise", "the count turns to zero past the last one the state writes",
+     "        self.raised = if self.raised >= RAISED_LAST {",
+     "        self.raised = if self.raised > RAISED_LAST {"),
+    ("kernel_shell", "windows_value", "a window's raises are written once it has one",
+     "                    if window.raised > 0 {",
+     "                    if window.raised > 1 {"),
+    ("kernel_shell", "focus", "naming no part takes the seat's keyboard off the window",
+     "            {\n                held.focus = None;\n            }",
+     "            {}"),
+    ("kernel_shell", "focus", "a keyboard is taken off the window named alone",
+     "                && held.focus.is_some_and(|focus| focus.window == window)",
+     "                && held.focus.is_some()"),
     # A footer its setting hides is a reveal a keyboard leaving ends (§12.3).
     ("kernel_shell", "footer_let_go", "a footer always shown is left as it is",
      "        if self.settings.visibility == HIDDEN {\n            self.footer = self.footer && self.holds_the_footer();",
@@ -6246,8 +6268,11 @@ WEAKENINGS = [
     # state aside as its own shape's, and this build reads an earlier one's as
     # its own.
     ("kernel_shell", "SHAPE", "a state holding a page's flow is named by a shape of its own",
-     "pub(crate) const SHAPE: i64 = 3;",
+     "pub(crate) const SHAPE: i64 = 4;",
      "pub(crate) const SHAPE: i64 = 2;"),
+    ("kernel_shell", "SHAPE", "a state holding a window's raises is named by a shape of its own",
+     "pub(crate) const SHAPE: i64 = 4;",
+     "pub(crate) const SHAPE: i64 = 3;"),
     # **And a page or a seat written twice is refused by the reading**, which
     # keys each by the identifier it writes: the second, read over the first,
     # would leave a state that holds to every rule.
@@ -11704,6 +11729,9 @@ WEAKENINGS = [
     ("desktop_mirror", "draft", "a draft said is shown over the state",
      "            Some((Fact::Draft(text), _)) => Some(text),",
      "            Some((Fact::Draft(_), _)) => None,"),
+    ("desktop_mirror", "focus", "a keyboard said to have left a window is on nothing",
+     "            Some((Fact::Away { .. }, _)) => None,",
+     "            Some((Fact::Away { window, .. }, _)) => Some(Focus { window: *window, region: Region::Prompt }),"),
     ("desktop_page", "document", "the document is in its locale",
      "        locale.tag()\n    )",
      "        \"en\"\n    )"),
@@ -11916,6 +11944,31 @@ WEAKENINGS = [
     ("desktop_host", "away_at_its_word", "a window drawn out of sight waits for the repaint it asked for",
      "    !asked",
      "    true"),
+    # **A Leader tap that leaves the window shown is one it takes the focus
+    # at**, read off the state's count of its raises; and a window that lost
+    # the focus says the keyboard left it, one that took it back where its
+    # page holds it.
+    ("desktop_host", "takes_the_focus", "a window a tap raised takes the focus, shown already",
+     "    shows && (changed || raised)",
+     "    shows && changed"),
+    ("desktop_host", "takes_the_focus", "a hidden window never takes the focus",
+     "    shows && (changed || raised)",
+     "    changed || raised"),
+    ("desktop_host", "raised_since", "a count read again is no tap",
+     "    seen.is_some() && now.is_some() && seen != now",
+     "    seen.is_some() && now.is_some()"),
+    ("desktop_host", "raised_since", "the first count read is no tap",
+     "    seen.is_some() && now.is_some() && seen != now",
+     "    now.is_some() && seen != now"),
+    ("desktop_host", "away_said", "a window the state hides says nothing of its keyboard",
+     "    let window = window.filter(|window| wanted && focus.is_some_and(|on| on.window == *window))?;",
+     "    let window = window.filter(|window| focus.is_some_and(|on| on.window == *window))?;"),
+    ("desktop_host", "away_said", "a keyboard on another window is left where it is",
+     "    let window = window.filter(|window| wanted && focus.is_some_and(|on| on.window == *window))?;",
+     "    let window = window.filter(|_| wanted && focus.is_some())?;"),
+    ("desktop_host", "back_said", "a keyboard the state holds in this window is not said back",
+     "        .is_none_or(|on| on.window != window)",
+     "        .is_none_or(|_| true)"),
     ("desktop_host", "OUT_OF_SIGHT_FOR", "a page that never says it drew is waited for past the latest first frame",
      "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_secs(2);",
      "pub const OUT_OF_SIGHT_FOR: Duration = Duration::from_millis(600);"),

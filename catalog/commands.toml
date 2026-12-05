@@ -663,7 +663,7 @@ resource_selector = "feature:interface"
 reversibility = "read"
 mutating = false
 args_schema = """
-{"type":"object","properties":{"seat":{"type":"integer","minimum":1,"maximum":4},"window":{"type":"integer","minimum":1},"region":{"type":"string","enum":["workspace","drawer","prompt","sidebar","info","modeline"]}},"required":["region"],"additionalProperties":false}"""
+{"type":"object","properties":{"seat":{"type":"integer","minimum":1,"maximum":4},"window":{"type":"integer","minimum":1},"region":{"type":"string","enum":["workspace","drawer","prompt","sidebar","info","modeline"]}},"additionalProperties":false}"""
 
 [[command]]
 name = "shell.hover"

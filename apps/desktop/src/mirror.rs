@@ -212,6 +212,10 @@ pub struct Window {
     pub size: Option<(i64, i64)>,
     /// Where its corner is, once placed.
     pub place: Option<(i64, i64)>,
+    /// How many Leader taps raised it, none before one did: another count
+    /// than the one last read is a tap the window takes the system's focus
+    /// at, shown already or not (`NOCTUA.md §12.8`).
+    pub raised: u64,
 }
 
 /// A page, as the daemon holds it.
@@ -664,6 +668,7 @@ impl Window {
             focused: fields.optional_id("focused")?,
             size: fields.pair("width", "height")?,
             place: fields.pair("x", "y")?,
+            raised: fields.optional_id("raised")?.unwrap_or(0),
         };
         fields.done()?;
         Ok(window)
@@ -1058,6 +1063,16 @@ pub enum Fact {
         /// Where its keyboard is.
         on: Focus,
     },
+    /// That a seat's keyboard left a window, which lost the system's focus:
+    /// `shell.focus` naming no part, which takes it off that window where it
+    /// was on it (`NOCTUA.md §12.8`). Said under the same name as
+    /// [`Fact::Focus`], and about the same, so either replaces the other.
+    Away {
+        /// The seat.
+        seat: u64,
+        /// The window it left.
+        window: u64,
+    },
     /// What a seat's pointer hovers or its keyboard selects, or nothing:
     /// `shell.hover`.
     Hover {
@@ -1136,7 +1151,7 @@ impl Fact {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Draft(_) => "draft",
-            Self::Focus { .. } => "focus",
+            Self::Focus { .. } | Self::Away { .. } => "focus",
             Self::Hover { .. } => "hover",
             Self::Scroll { .. } => "scroll",
             Self::Flow { .. } => "flow",
@@ -1156,6 +1171,9 @@ impl Fact {
                 ("window", id(on.window)),
                 ("region", Value::text(on.region.word())),
             ]),
+            Self::Away { seat, window } => {
+                Value::object([("seat", id(*seat)), ("window", id(*window))])
+            }
             Self::Hover { seat, by, target } => {
                 let mut fields = vec![("seat", id(*seat)), ("by", Value::text(by.word()))];
                 if let Some(target) = target {
@@ -1213,7 +1231,7 @@ impl Fact {
     const fn about(&self) -> About {
         match self {
             Self::Draft(_) => About::Draft,
-            Self::Focus { seat, .. } => About::Focus(*seat),
+            Self::Focus { seat, .. } | Self::Away { seat, .. } => About::Focus(*seat),
             Self::Hover { seat, by, .. } => About::Hover(
                 *seat,
                 match by {
@@ -1471,11 +1489,13 @@ impl Mirror {
     }
 
     /// Where `seat`'s keyboard is: as this window said, or as the state
-    /// holds it.
+    /// holds it — on nothing where this window said it left the window it
+    /// was on.
     #[must_use]
     pub fn focus(&self, seat: u64) -> Option<Focus> {
         match self.said.get(&About::Focus(seat)) {
             Some((Fact::Focus { on, .. }, _)) => Some(*on),
+            Some((Fact::Away { .. }, _)) => None,
             _ => self
                 .shell
                 .as_ref()
@@ -1629,6 +1649,7 @@ pub(crate) mod tests {
                         ("height", Value::Integer(600)),
                         ("x", Value::Integer(-20)),
                         ("y", Value::Integer(40)),
+                        ("raised", Value::Integer(7)),
                     ]),
                     Value::object([
                         ("id", Value::Integer(2)),
@@ -1792,7 +1813,8 @@ pub(crate) mod tests {
             (first.size, first.place),
             (Some((800, 600)), Some((-20, 40)))
         );
-        assert_eq!(shell.windows[1].id, 2);
+        assert_eq!(first.raised, 7, "the count of its raises");
+        assert_eq!((shell.windows[1].id, shell.windows[1].raised), (2, 0));
         let settings = &shell.pages[&3];
         assert_eq!(settings.kind, Kind::Settings);
         assert_eq!(settings.topic.as_deref(), Some("mcp"));
@@ -1994,6 +2016,8 @@ pub(crate) mod tests {
                 Value::Array(vec![Value::text("3")]),
             ),
             (&["windows", "0"], "focused", Value::Integer(-1)),
+            (&["windows", "0"], "raised", Value::Integer(-1)),
+            (&["windows", "0"], "raised", Value::text("7")),
             (&["pages", "0"], "kind", Value::text("terminal")),
             (&["pages", "0"], "scroll", Value::Integer(-1)),
             (&["pages", "0"], "scroll", Value::Integer(1 << 32)),
@@ -2406,6 +2430,11 @@ pub(crate) mod tests {
                 "place",
                 r#"{"window":2,"x":-12,"y":34}"#,
             ),
+            (
+                Fact::Away { seat: 1, window: 2 },
+                "focus",
+                r#"{"seat":1,"window":2}"#,
+            ),
         ] {
             assert_eq!(fact.name(), name);
             assert_eq!(fact.arguments().to_canonical(), arguments, "{name}");
@@ -2445,6 +2474,12 @@ pub(crate) mod tests {
             "said: nothing hovered"
         );
         assert_eq!(mirror.hovered(2, By::Keyboard), Some("chosen"), "not said");
+        // **A keyboard said to have left a window is on nothing**, and a
+        // focus said after it replaces it, as either replaces the other.
+        mirror.said(Fact::Away { seat: 2, window: 1 });
+        assert_eq!(mirror.focus(2), None, "said: on nothing");
+        mirror.said(Fact::Focus { seat: 2, on });
+        assert_eq!(mirror.focus(2), Some(on), "said again: on the prompt");
         mirror.said(Fact::Draft("typed more".to_owned()));
         assert_eq!(
             mirror.draft(),
