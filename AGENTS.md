@@ -2655,19 +2655,23 @@ hover, selection and drag.
   (`host::focus_owed`) — on Windows the daemon hears the hotkey, so the window learns of a
   tap from the state alone — and **a window that loses the system's focus says seat 1's
   keyboard left it**, `shell.focus` naming no part, which takes it off that window alone
-  (`host::away_said`), once the loss has stood a quarter of a second
-  (`host::SystemFocus`), since a press of the Leader on X11 takes that focus from the
-  window and gives it back — its page letting go of the keys it saw down only then
-  (`host::AWAY`), never at the blur its engine passes on of that pair, and a press of the
-  Leader made while the loss waits a tap once it stands (`host::SystemFocus::pressed`);
-  and what any press comes to is asked behind every fact the window said before it
-  (`host::Behind`), since a fact said while a note of the window's is in flight waits for
-  that note's answer, and a tap asked at once reached the daemon ahead of the word that
-  the keyboard left, which opened the menu there, measured under load; so a tap on a
-  window shown behind another program never opens the menu in a window that takes no
-  key: with its menu closed it is rule 1's, and with the menu left open there, which is
-  seen, it flips the menu. One that takes the focus back says its keyboard where its page
-  holds it (`host::back_said`).
+  (`host::away_said`): at once where the window hears no Leader of its own — on Windows
+  the daemon hears it, and in a Wayland session the compositor's binding runs `noctua
+  leader`, each dispatching the tap at once, so a loss that waited there left a tap
+  within the wait rule 2's — and where its own registration hears it, once the loss has
+  stood a quarter of a second (`host::away_after`, `host::SystemFocus`), since a press of
+  the Leader on X11 takes that focus from the window and gives it back — its page
+  letting go of the keys it saw down only then (`host::AWAY`), never at the blur its
+  engine passes on of that pair, and a press of the Leader made while the loss waits a
+  tap once it stands (`host::SystemFocus::pressed`); and what any press comes to is asked
+  behind every fact the window said before it and none said after it (`host::Behind`),
+  since a fact said while a note of the window's is in flight waits for that note's
+  answer, and a tap asked at once reached the daemon ahead of the word that the keyboard
+  left, which opened the menu there, measured under load; so a tap on a window shown
+  behind another program never opens the menu in a window that takes no key: with its
+  menu closed it is rule 1's, and with the menu left open there, which is seen, it flips
+  the menu. One that takes the focus back says its keyboard where its page holds it
+  (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -2696,13 +2700,18 @@ focus then on it, the Leader pressed within a quarter of a second of the window 
 that focus a tap once the loss stands, which gives it back with the keyboard on the prompt
 line and opens no menu, the Leader pressed from the prompt line of the window holding that
 focus opening the menu, and held with `Q`, its modifiers down first as a hand holds them,
-closing the page in front with no tap; the probe's exercise of the page in the real webview
-(`host::Exercised::held`), a blur and a focus of the engine's around a hold the window
-told it of leaving the modifiers it saw down, and the window's word that a loss stood
-letting them go; the tests of `host::SystemFocus`, `host::Behind` — a tap a loss made
-asked after the note that says the keyboard left, with a note in flight as the loss
-stands — `host::focus_owed`, `mirror::Mirror::unsent` and `keys::Leader::blurred`
-beside them; and the operators over these modules in
+closing the page in front with no tap — then a second install's window, not told to ask,
+which hears no Leader of its own, left and saying the keyboard left well within a
+quarter of a second, and `leader.tap` dispatched then as the daemon dispatches it
+focusing its prompt line and opening no menu; the probe's exercise of the page in the
+real webview (`host::Exercised::held`), a blur and a focus of the engine's around a hold
+the window told it of leaving the modifiers it saw down, and the window's word that a
+loss stood letting them go; the tests of `host::SystemFocus`, `host::away_after`,
+`host::Behind` — a tap a loss made asked after the note that says the keyboard left,
+with a note in flight as the loss stands, and an ask held behind every fact said before
+it, two of a name taking two notes, and behind none said after it —
+`host::focus_owed`, `mirror::Mirror::unsent`, `mirror::Mirror::to_tell` and
+`keys::Leader::blurred` beside them; and the operators over these modules in
 `xtask/mutants.py`.
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
@@ -2712,7 +2721,12 @@ has none; and that the window's loop asks what a press came to through `host::Be
 which no unit test reaches: the suite meets it only where a note of the window's is in
 flight as a loss stands, a race an idle machine does not run — measured, with the loop
 asking at once again, the suite failed 3 of 30 runs under 28 busy loops on 16 cores, and
-4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30 and 4 of 4.
+4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30 and 4 of 4;
+and that the loop gives a loss the wait `host::away_after` answers for the registration
+it holds, which the suite alone reaches, on Linux, a window that hears no Leader of its
+own standing for Windows' and a Wayland session's, which no test runs — measured, with
+the loop waiting a quarter of a second for every window again, the suite failed 3 of 3
+runs at the word that the keyboard left, which came 258 to 263 ms after the loss.
 
 ### A Markdown text is read by one closed subset, and nothing outside it reaches a page
 
@@ -5947,26 +5961,33 @@ rather than anything decided for the project, and each is a maintainer's to reop
   Linux or macOS that asks, which would hold a grab past the X server it was made on, or
   need the main thread's run loop the daemon does not turn.
 - **The desktop tells a tap from a hold of the Leader its registration heard by bounds,
-  not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): a
-  loss of the system's focus is acted on once it has stood a quarter of a second
-  (`host::AWAY_AFTER`), so a person who leaves the window and presses the Leader within it
-  is heard at the window's word that the loss stood, the press then a tap, and the page
-  lets go of the keys it saw down only at that word; and a hold the page has not seen the
-  Leader's modifiers of is a tap at the first other key or a quarter of a second on
-  (`LATE` in `apps/desktop/src/page.rs`), so modifiers that reach the page later than that
-  make the hold a tap. Under `Xvfb` the loss and the return a press makes came within a
-  millisecond of each other, and the engine passed them to the page as a blur and a focus
-  only on a machine under load, a few milliseconds apart. Not taken: a release reported by
-  the registration, which neither Windows' hotkey nor the portal reports, so no caller of
-  `nc_platform::leader` is told one; and a window that ignores every loss around a press,
-  which would miss a real one.
+  not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): where
+  its own registration hears the Leader — X11 and macOS — a loss of the system's focus is
+  acted on once it has stood a quarter of a second (`host::AWAY_AFTER`), so a person who
+  leaves the window and presses the Leader within it is heard at the window's word that
+  the loss stood, the press then a tap, and the page lets go of the keys it saw down only
+  at that word, while a tap the window does not hear — `noctua leader` run within that
+  quarter of a second, by hand or by a binding on another chord — is judged with the
+  keyboard still on the window, rule 2's; elsewhere a loss is acted on at once
+  (`host::away_after`), and a tap dispatched before the window's word reaches the daemon
+  — read back within 20 ms of the loss under `Xvfb` — is judged so too; and a hold the
+  page has not seen the Leader's modifiers of is a tap at the first other key or a
+  quarter of a second on (`LATE` in `apps/desktop/src/page.rs`), so modifiers that reach
+  the page later than that make the hold a tap. Under `Xvfb` the loss and the return a
+  press makes came within a millisecond of each other, and the engine passed them to the
+  page as a blur and a focus only on a machine under load, a few milliseconds apart. Not
+  taken: a release reported by the registration, which neither Windows' hotkey nor the
+  portal reports, so no caller of `nc_platform::leader` is told one; and a window that
+  ignores every loss around a press, which would miss a real one.
 - **What a press of the Leader comes to waits behind the facts the window said before
-  it** (`host::Behind`): where a fact said since the note in flight waits for that note's
-  answer, the tap is asked once the next note is sent, at most a note's round trip late.
-  Not taken: two notes in flight at once, which would leave the daemon's answer to each
-  no longer saying which facts it took; and every ask the window makes held so — a tap is
-  the one ask measured overtaking a fact that decides it, the kernel reading its rule off
-  the seat's focus.
+  it** (`host::Behind`): where a fact said before it waits for a note, the tap is asked
+  once notes carry every such fact — one of each name to a note, the earliest said first
+  (`mirror::Mirror::to_tell`) — so as many round trips late as the most facts of one name
+  said before it and not yet in a note, two pages' scrolls taking two, and never behind a
+  fact said after it. Not taken: two notes in flight at once, which would leave the
+  daemon's answer to each no longer saying which facts it took; and every ask the window
+  makes held so — a tap is the one ask measured overtaking a fact that decides it, the
+  kernel reading its rule off the seat's focus.
 - **A note is decided, not journaled**: each fact is decided as its command would be by
   the probe that journals nothing, so a refused note leaves no entry, and the interface's
   frame-rate changes are in no audit row. Not taken: a journal row for each — one fsynced

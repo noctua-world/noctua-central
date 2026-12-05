@@ -8100,7 +8100,8 @@ const SUITES: [(&str, &str); 63] = [
     // The desktop's binary over a real daemon, told to ask the system for
     // the Leader on the suite's own `Xvfb`: the Leader pressed as a hand
     // presses it, heard by the window's own registration, and the X
-    // server's input focus read.
+    // server's input focus read; then a second install's, not told to ask,
+    // left and tapped by `leader.tap` dispatched as the daemon dispatches it.
     ("nc-desktop", "the_window_hears_its_own_leader.rs"),
     // The fuzzy core's laws over generated items and queries, and its corpus
     // replayed row by row: neither touches a disk or spawns anything.
@@ -20414,11 +20415,11 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 105, 5),
-        ("desktop/host.rs", 341, 17),
+        ("desktop/host.rs", 344, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
-        ("desktop/mirror.rs", 126, 23),
+        ("desktop/mirror.rs", 128, 23),
         ("desktop/over.rs", 40, 2),
         ("desktop/page.rs", 28, 1),
         ("desktop/pages.rs", 247, 4),
@@ -20431,7 +20432,7 @@ mod the_frozen_path_rule {
         ("desktop/the_window_answers_what_waits.rs", 49, 3),
         ("desktop/the_window_draws_its_pages.rs", 75, 3),
         ("desktop/the_window_follows_its_daemon.rs", 23, 5),
-        ("desktop/the_window_hears_its_own_leader.rs", 26, 3),
+        ("desktop/the_window_hears_its_own_leader.rs", 28, 3),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
         ("dirs/lib.rs", 1, 0),
@@ -26618,7 +26619,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28173;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28188;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26637,7 +26638,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9816;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9822;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26654,7 +26655,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3380;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3381;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26671,7 +26672,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [619, 68, 115, 120, 137];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [616, 68, 115, 120, 137];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26688,7 +26689,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37689;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37722;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26706,7 +26707,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1361;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1358;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26742,8 +26743,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1361 of 37,689 are accepted by the first-line
-    /// rule alone, and 1059 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1358 of 37,722 are accepted by the first-line
+    /// rule alone, and 1056 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26764,7 +26765,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **619 ascending sorts, 68 descending, 115
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **616 ascending sorts, 68 descending, 115
     /// swaps, 120 rotations and 137 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26775,7 +26776,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3380 of
+    /// this tree offers, **3381 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -35918,13 +35919,15 @@ mod the_meta_gate {
             "apps/desktop/tests/the_window_hears_its_own_leader.rs",
             "a suite: the desktop's binary opened over a real daemon, a child of the \
              suite's own binary told to serve, and told to ask the system for the \
-             Leader on the suite's own `Xvfb`, which it presses as a hand does. It \
-             spawns a process, so no mutation command runs it: what it drives in \
-             `host.rs`, `keys.rs` and `page.rs` — the system's focus acted on, a \
-             press of the Leader judged with it and what it came to asked behind \
-             the facts said before it, the focus asked once the window is visible, \
-             a hold ended — is decided by those modules' unit tests, which the \
-             runner's commands for them run",
+             Leader on the suite's own `Xvfb`, which it presses as a hand does, then \
+             a second install's, not told to ask, left and tapped as the daemon taps. \
+             It spawns a process, so no mutation command runs it: what it drives in \
+             `host.rs`, `keys.rs`, `mirror.rs` and `page.rs` — the system's focus \
+             acted on, after a wait only where the window's own registration hears \
+             the Leader, a press of the Leader judged with it and what it came to \
+             asked behind the facts said before it, the focus asked once the window \
+             is visible, a hold ended — is decided by those modules' unit tests, \
+             which the runner's commands for them run",
         ),
         (
             "apps/desktop/src/lib.rs",
@@ -39417,7 +39420,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4250] = [
+    static OPERATORS: [(&str, &str, &str); 4257] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54434,8 +54437,23 @@ mod the_meta_gate {
         ("desktop_mirror", "unsent", "a fact told waits for no note"),
         (
             "desktop_mirror",
+            "unsent",
+            "a fact said after the one counted waits for nothing asked",
+        ),
+        (
+            "desktop_mirror",
+            "said",
+            "a fact said in place of one in no note keeps its place",
+        ),
+        (
+            "desktop_mirror",
             "to_tell",
             "one note is in flight at a time",
+        ),
+        (
+            "desktop_mirror",
+            "to_tell",
+            "a note takes the earliest said of each name",
         ),
         (
             "desktop_mirror",
@@ -54861,8 +54879,28 @@ mod the_meta_gate {
         ),
         (
             "desktop_host",
+            "told",
+            "a loss waits as long as it is told to",
+        ),
+        (
+            "desktop_host",
+            "away_after",
+            "a window with no registration of its own acts on a loss at once",
+        ),
+        (
+            "desktop_host",
+            "away_after",
+            "a registration lost waits for no pair",
+        ),
+        (
+            "desktop_host",
             "sent",
             "an ask waits behind a fact said and in no note yet",
+        ),
+        (
+            "desktop_host",
+            "ask",
+            "an ask waits for no fact said after it",
         ),
         (
             "desktop_host",

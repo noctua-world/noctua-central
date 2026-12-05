@@ -6,7 +6,12 @@
 //! opens no menu; the Leader pressed again from the prompt line of the
 //! window that holds that focus opens the leader menu; and the Leader held
 //! with `Q`, its modifiers down first as a hand holds them, closes the page
-//! in front and taps nothing (`NOCTUA.md §12.8`, §12.9).
+//! in front and taps nothing (`NOCTUA.md §12.8`, §12.9). **And a window that
+//! hears no Leader of its own** — whose press the daemon hears on Windows,
+//! and a compositor's binding runs `noctua leader` for on Wayland, each
+//! dispatching `leader.tap` at once — says seat 1's keyboard left it as soon
+//! as it loses that focus, so a tap dispatched as those dispatch one, within
+//! the quarter of a second a window that hears the Leader waits, is rule 1's.
 //!
 //! **The window's own registration, on an X server of the suite's own**: the
 //! install is a test's, which asks the system for nothing, and the suite tells
@@ -34,11 +39,15 @@
 //! here, by what the window draws, by the state and by what the X server
 //! answers of its input focus (`Display::focus`), with no window manager on
 //! the display to give a window the focus on its own, the window made to
-//! lose it as a person leaving it makes it (`Display::leave`). The blur the
-//! engine passes on, and a note in flight as a loss stands, are races an
-//! idle machine does not run, so the probe holds the first as well, in the
-//! engine and every time (`nc_desktop::host::Exercised::held`), and the
-//! tests of `nc_desktop::host::Behind` the second.
+//! lose it as a person leaving it makes it (`Display::leave`); and a window
+//! that hears no Leader of its own waited out the same quarter of a second
+//! before it said the keyboard left, so a tap the daemon or `noctua leader`
+//! dispatched within it opened the menu — held by a second install's window,
+//! not told to ask, on a display of its own. The blur the engine passes on,
+//! and a note in flight as a loss stands, are races an idle machine does not
+//! run, so the probe holds the first as well, in the engine and every time
+//! (`nc_desktop::host::Exercised::held`), and the tests of
+//! `nc_desktop::host::Behind` the second.
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon a child of this suite's own binary told to serve a
@@ -94,6 +103,11 @@ const READ_EVERY: Duration = Duration::from_millis(50);
 /// within the wait before it acts on it (`nc_desktop::host::AWAY_AFTER`).
 const LEFT_FOR: Duration = Duration::from_millis(100);
 
+/// How often the daemon is asked again while the suite waits for the word
+/// that the keyboard left a window: often, since a quarter of a second is
+/// the whole of what it may take.
+const SOON: Duration = Duration::from_millis(10);
+
 /// How long a hand holds the Leader's modifiers before it presses its key:
 /// long enough for the page to have seen them go down, which the engine
 /// hands it within a few milliseconds.
@@ -135,8 +149,8 @@ impl Desktop {
     /// `binary` started on `display`, its home and every base directory
     /// under `home`, its standard error piped, its webview started as the
     /// daemon starts a desktop's (`nc_platform::webview_environment`), and
-    /// told to ask the system for the Leader.
-    fn start(binary: &Path, display: &Display, home: &Path) -> Self {
+    /// told to ask the system for the Leader where it `asks`.
+    fn start(binary: &Path, display: &Display, home: &Path, asks: bool) -> Self {
         nc_platform::process::keep_standard_handles_from_children()
             .expect("this process's standard handles are kept from its children");
         #[expect(
@@ -157,9 +171,11 @@ impl Desktop {
             nc_platform::create_private_directory(&path).expect("a base directory");
             command.env(variable, path);
         }
+        if asks {
+            command.env(nc_desktop::host::ASKS_FOR_THE_LEADER, "1");
+        }
         command
             .env("MESA_SHADER_CACHE_DISABLE", "true")
-            .env(nc_desktop::host::ASKS_FOR_THE_LEADER, "1")
             .envs(
                 nc_platform::webview_environment(nc_platform::clipboard::SYSTEM)
                     .iter()
@@ -321,7 +337,9 @@ fn keys_of(leader: nc_schema::keys::Leader) -> (Vec<u8>, u8) {
 /// pressed within a quarter of a second of the window losing it is a tap once
 /// the loss stands; the Leader pressed from the prompt line of the window
 /// holding it opens the leader menu; and held with `Q`, it closes the page in
-/// front and taps nothing.
+/// front and taps nothing. Then a window that hears no Leader of its own
+/// says the keyboard left at once, so a tap dispatched once it was left is
+/// rule 1's.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -387,7 +405,7 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
         std::thread::sleep(READ_EVERY);
     }
     let display = Display::for_a_window().expect("a display");
-    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"));
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"), true);
     window.until("its first run, hidden", |line| word(line, "shown") == "0");
 
     // **A tap shows the hidden window and gives it the input focus**: heard
@@ -527,4 +545,126 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
     }
     drop(window);
     drop(display);
+    drop(daemon);
+    a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(&this, built);
+}
+
+/// A window that hears no Leader of its own says seat 1's keyboard left it
+/// as soon as it loses the input focus (§12.8, rule 1).
+///
+/// **Its press is dispatched at once by what hears it**: the daemon on
+/// Windows, and `noctua leader` run by a compositor's binding on Wayland, each
+/// sending `leader.tap` straight to the kernel. So a tap dispatched as they
+/// dispatch one, within the quarter of a second a window that hears the
+/// Leader waits (`nc_desktop::host::AWAY_AFTER`), focuses the window and its
+/// prompt line and opens no menu — it opened the menu where every window
+/// waited, its keyboard still on the prompt line of a window shown. A second
+/// install of the suite's own, its window not told to ask for the Leader, as
+/// a test's install asks for nothing, over a daemon and on a display of its
+/// own.
+fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
+    this: &Path,
+    built: &Path,
+) {
+    let installed = Installed::for_person(this, "carla");
+    let desktop = installed
+        .layout
+        .install
+        .join(built.file_name().expect("a binary's name"));
+    if std::fs::hard_link(built, &desktop).is_err() {
+        std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
+    }
+    let mut daemon = installed.spawn_as(
+        this,
+        &["--exact", NAME, "--nocapture", "--test-threads=1"],
+        &[(SERVES, installed.executable.as_os_str())],
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    drop(runtime.block_on(daemon.connected()));
+    let found = nc_channel::found::beside(&installed.executable).expect("the install");
+    let mut asker = nc_desktop::client::Asker::new(found);
+    let mut ask = |command: &str, args: Value| {
+        runtime
+            .block_on(asker.dispatch(command, args))
+            .expect("the daemon answered")
+    };
+    let display = Display::for_a_window().expect("a display");
+    let mut window = Desktop::start(&desktop, &display, &installed.root().join("home"), false);
+    window.until("its first run, hidden", |line| word(line, "shown") == "0");
+
+    // **Shown by a tap it did not hear**, dispatched as the daemon and
+    // `noctua leader` dispatch one, asked again while the kernel does not
+    // run yet; it takes the input focus once its system holds it visible.
+    let deadline = Instant::now() + PATIENCE;
+    while let Err(refused) = ask(nc_ipc::leader::TAP, nc_ipc::leader::tap()) {
+        assert!(
+            refused.code == nc_catalog::ErrorCode::DaemonNotRunning && Instant::now() < deadline,
+            "a tap ran: {refused:?}"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    window.until(
+        "itself shown by a tap, its keyboard on the prompt",
+        |line| word(line, "shown") == "1" && word(line, "keyboard") == "prompt",
+    );
+    let shown = display
+        .window_titled(nc_desktop::host::TITLE)
+        .expect("the display answers")
+        .expect("the window is on the display");
+    let focused = || {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let focus = display.focus().expect("the display answers");
+            if focus == Some(shown) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the window a tap showed never held the input focus, which is on {focus:?}"
+            );
+            std::thread::sleep(READ_EVERY);
+        }
+    };
+    focused();
+    assert_eq!(
+        keyboard_of(&ask("shell.read", none()).expect("the state read")),
+        Some(Value::text("prompt")),
+        "the keyboard on the prompt line of the window holding the focus"
+    );
+
+    // **Left, it says the keyboard left at once**, well within the quarter
+    // of a second, and a tap dispatched then is rule 1's.
+    display
+        .leave(shown)
+        .expect("the input focus taken from the window");
+    let left = Instant::now();
+    while keyboard_of(&ask("shell.read", none()).expect("the state read")).is_some()
+        && left.elapsed() < nc_desktop::host::AWAY_AFTER
+    {
+        std::thread::sleep(SOON);
+    }
+    assert!(
+        left.elapsed() < nc_desktop::host::AWAY_AFTER,
+        "a window that hears no Leader of its own said seat 1's keyboard left it no sooner than \
+         a quarter of a second after it lost the input focus, so a tap the daemon or `noctua \
+         leader` dispatched within it was rule 2's"
+    );
+    ask(nc_ipc::leader::TAP, nc_ipc::leader::tap()).expect("the tap ran");
+    let state = ask("shell.read", none()).expect("the state read");
+    assert!(
+        !leader_open(&state),
+        "the tap dispatched once the window was left opened the leader menu, rule 2's"
+    );
+    assert_eq!(
+        keyboard_of(&state),
+        Some(Value::text("prompt")),
+        "the tap dispatched once the window was left is rule 1's, the keyboard on the prompt line"
+    );
+    focused();
+    drop(window);
+    drop(display);
+    drop(daemon);
 }

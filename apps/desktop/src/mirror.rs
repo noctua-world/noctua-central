@@ -1250,8 +1250,9 @@ impl Fact {
 /// Where a fact said is, on its way to the daemon's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    /// Said, and in no note yet.
-    Said,
+    /// Said, and in no note yet: its place in the order facts were said, or
+    /// the place of the one it was said in place of ([`Mirror::said`]).
+    Said(u64),
     /// In a note the daemon has not answered.
     Told,
     /// Taken by the daemon while the mirror held the revision here: the
@@ -1290,6 +1291,8 @@ pub struct Mirror {
     keys: u64,
     /// Whether a note is in flight: told, and not answered yet.
     flying: bool,
+    /// How many facts were said, which numbers each in the order said.
+    saying: u64,
 }
 
 impl Mirror {
@@ -1373,7 +1376,7 @@ impl Mirror {
         }
         self.said.retain(|_, (_, stage)| match stage {
             Stage::Taken(held) => held.is_some_and(|held| changed.revision <= held),
-            Stage::Said | Stage::Told => true,
+            Stage::Said(_) | Stage::Told => true,
         });
         Ok(Moved::To(changed.revision))
     }
@@ -1382,25 +1385,53 @@ impl Mirror {
     /// in place of anything said before about the same — one in the note in
     /// flight among them, which the daemon's answer to that note then does
     /// not retire, since the fact shown is a later one, told by the next.
+    ///
+    /// **In place of one in no note yet, it keeps that one's place in the
+    /// order said**, so what was asked behind the earlier waits for the one
+    /// that carries its value now ([`Self::unsent`]), and a note takes it
+    /// as soon as it would have taken the earlier ([`Self::to_tell`]).
     pub fn said(&mut self, fact: Fact) {
-        self.said.insert(fact.about(), (fact, Stage::Said));
+        let order = if let Some((_, Stage::Said(order))) = self.said.get(&fact.about()) {
+            *order
+        } else {
+            self.saying += 1;
+            self.saying
+        };
+        self.said.insert(fact.about(), (fact, Stage::Said(order)));
     }
 
-    /// Whether a fact said waits for a note: in none yet, held back while
-    /// the note in flight is unanswered ([`Self::to_tell`]) — **so an ask
-    /// sent now would reach the daemon ahead of it**, and one told already
-    /// is ahead of whatever is asked after it.
+    /// How many facts this window has said: what is asked now is behind
+    /// every one up to it, and none after it ([`Self::unsent`]).
     #[must_use]
-    pub fn unsent(&self) -> bool {
-        self.said.values().any(|(_, stage)| *stage == Stage::Said)
+    pub const fn last_said(&self) -> u64 {
+        self.saying
+    }
+
+    /// Whether a fact said up to the `through`th ([`Self::last_said`]) waits
+    /// for a note: in none yet, held back while the note in flight is
+    /// unanswered ([`Self::to_tell`]) — **so an ask sent now would reach the
+    /// daemon ahead of it**, and one told already is ahead of whatever is
+    /// asked after it. A fact said after the `through`th is not counted, so
+    /// facts said after an ask never hold it.
+    #[must_use]
+    pub fn unsent(&self, through: u64) -> bool {
+        self.said
+            .values()
+            .any(|(_, stage)| matches!(stage, Stage::Said(order) if *order <= through))
     }
 
     /// The facts said and not yet in a note, one of each name — the most a
-    /// note carries — marked told, as the one note that tells them.
+    /// note carries — **the earliest said of each name first**, marked told,
+    /// as the one note that tells them.
     ///
     /// **Nothing while a note is unanswered**, so one note is in flight at a
     /// time and the daemon's answer to it says which facts it took — a fact
     /// said meanwhile, about the same as one in it or not, waits for the next.
+    /// **The earliest first**, so facts of a name said after one of that name
+    /// never keep it out of a note: taken in the order of what they are
+    /// about, a fact about a page said again before every note kept one
+    /// about a page numbered higher out of each, and an ask behind that one
+    /// waited for as long as it was said again.
     ///
     /// # Errors
     ///
@@ -1410,10 +1441,21 @@ impl Mirror {
         if self.flying {
             return None;
         }
+        let mut waiting: Vec<(u64, About)> = self
+            .said
+            .iter()
+            .filter_map(|(about, (_, stage))| match stage {
+                Stage::Said(order) => Some((*order, *about)),
+                Stage::Told | Stage::Taken(_) => None,
+            })
+            .collect();
+        waiting.sort_unstable();
         let mut names: Vec<&'static str> = Vec::new();
         let mut detail: Vec<(&'static str, Value)> = Vec::new();
-        for (fact, stage) in self.said.values_mut() {
-            if *stage == Stage::Said && !names.contains(&fact.name()) {
+        for (_, about) in waiting {
+            if let Some((fact, stage)) = self.said.get_mut(&about)
+                && !names.contains(&fact.name())
+            {
                 names.push(fact.name());
                 detail.push((fact.name(), fact.arguments()));
                 *stage = Stage::Told;
@@ -2625,20 +2667,24 @@ pub(crate) mod tests {
     fn one_note_tells_one_fact_of_each_name_and_one_note_is_in_flight() {
         let mut mirror = Mirror::new();
         assert!(mirror.to_tell().is_none(), "nothing said");
-        assert!(!mirror.unsent(), "nothing waits");
+        assert!(!mirror.unsent(mirror.last_said()), "nothing waits");
         mirror.said(Fact::Draft("a".to_owned()));
         mirror.said(Fact::Scroll { page: 3, to: 1 });
         mirror.said(Fact::Scroll { page: 4, to: 2 });
-        assert!(mirror.unsent(), "three facts wait for a note");
+        let all = mirror.last_said();
+        assert_eq!(all, 3);
+        assert!(mirror.unsent(all), "three facts wait for a note");
+        assert!(!mirror.unsent(0), "none said before the first");
         let note = mirror.to_tell().expect("a note").expect("within its bound");
         assert_eq!(
             note.detail().to_canonical(),
             r#"{"draft":{"text":"a"},"scroll":{"page":3,"to":1}}"#
         );
-        assert!(mirror.unsent(), "the second scroll waits for the next");
+        assert!(!mirror.unsent(all - 1), "the first two are in it");
+        assert!(mirror.unsent(all), "the second scroll waits for the next");
         assert!(mirror.to_tell().is_none(), "a note is in flight");
         mirror.told(true);
-        assert!(mirror.unsent(), "until the next is sent");
+        assert!(mirror.unsent(all), "until the next is sent");
         let note = mirror
             .to_tell()
             .expect("the second scroll")
@@ -2647,11 +2693,61 @@ pub(crate) mod tests {
             note.detail().to_canonical(),
             r#"{"scroll":{"page":4,"to":2}}"#
         );
-        assert!(!mirror.unsent(), "every fact is in a note");
+        assert!(!mirror.unsent(all), "every fact is in a note");
         mirror.said(Fact::Draft("b".to_owned()));
-        assert!(mirror.unsent(), "said while a note is in flight");
+        assert!(
+            mirror.unsent(mirror.last_said()),
+            "said while a note is in flight"
+        );
+        assert!(!mirror.unsent(all), "said after the third");
         mirror.reconnected();
-        assert!(!mirror.unsent(), "forgotten with the daemon");
+        assert!(
+            !mirror.unsent(mirror.last_said()),
+            "forgotten with the daemon"
+        );
+    }
+
+    /// A note tells the earliest fact said of each name first, and a fact
+    /// said in place of one in no note yet keeps that one's place in the
+    /// order; one said in place of a fact in flight is said anew.
+    ///
+    /// **Taken in the order of what they are about**, a fact said after one
+    /// of its name went before it whenever it was about a page numbered
+    /// lower, and one said again before every note kept the other out of
+    /// each — so what was asked behind the earlier waited for as long as the
+    /// later was said again.
+    #[test]
+    fn a_note_tells_the_earliest_fact_of_a_name_first() {
+        let mut mirror = Mirror::new();
+        mirror.said(Fact::Scroll { page: 4, to: 1 });
+        let asked = mirror.last_said();
+        mirror.said(Fact::Scroll { page: 3, to: 1 });
+        mirror.said(Fact::Scroll { page: 4, to: 2 });
+        assert_eq!(mirror.last_said(), asked + 1, "said in place of page 4's");
+        assert!(mirror.unsent(asked), "its value is page 4's now");
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":4,"to":2}}"#,
+            "the earliest said first"
+        );
+        assert!(!mirror.unsent(asked), "in the note in flight");
+        assert!(mirror.unsent(mirror.last_said()), "page 3's waits");
+        mirror.said(Fact::Scroll { page: 4, to: 3 });
+        assert_eq!(mirror.last_said(), asked + 2, "in place of one in flight");
+        mirror.told(true);
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":3,"to":1}}"#,
+            "said before page 4's again"
+        );
+        mirror.told(true);
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":4,"to":3}}"#
+        );
     }
 
     /// A fact the daemon took is shown until a watch answers past the
