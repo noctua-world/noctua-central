@@ -3475,6 +3475,76 @@ fn tell(mirror: &mut Mirror, asks: &Asks) {
     }
 }
 
+/// What a press of the Leader comes to ([`acted`]), asked of the daemon
+/// behind every fact the window said before it ([`Behind::ask`]).
+///
+/// **A fact said while a note is in flight waits for that note's answer**
+/// ([`Mirror::to_tell`]), and an ask sent to the asking thread at once
+/// overtook it: a loss of the system's focus that stood within a note's
+/// round trip of a fact said — the window's size, measured under load —
+/// sent the tap a press made while the loss waited ahead of the word that
+/// seat 1's keyboard left the window ([`away_said`]), so the kernel judged
+/// that tap with the keyboard still on the prompt line of a window shown,
+/// rule 2's, and opened the leader menu in a window that takes no key; the
+/// word came after, and the window, raised, took the focus back with the
+/// menu open.
+#[derive(Debug, Default)]
+pub struct Behind(Vec<Ask>);
+
+/// What a press came to, held behind the facts said before it, and sent once
+/// none of them waits for a note.
+impl Behind {
+    /// `ask` sent through `asks` behind every fact `mirror` holds said: held,
+    /// behind any held already, and every one held sent where no fact waits
+    /// for a note ([`Self::sent`]) — **a note in flight is ahead of them on
+    /// the asking thread**, which takes one ask at a time, in the order sent;
+    /// those held wait for [`Self::answered`].
+    pub fn ask(&mut self, mirror: &Mirror, asks: &Asks, ask: Ask) {
+        self.0.push(ask);
+        self.sent(mirror, asks);
+    }
+
+    /// The daemon answered the note in flight, `taken` or refused: `mirror`
+    /// told so, the facts said since sent as the next note, and the asks
+    /// held sent after it where no fact said before them waits for a note
+    /// any longer.
+    pub fn answered(&mut self, mirror: &mut Mirror, asks: &Asks, taken: bool) {
+        mirror.told(taken);
+        tell(mirror, asks);
+        self.sent(mirror, asks);
+    }
+
+    /// The asks held, sent through `asks` in the order they were held — where
+    /// no fact `mirror` holds said waits for a note ([`Mirror::unsent`]):
+    /// once a note took the last of them, or once a daemon reached anew
+    /// forgot every one ([`Mirror::reconnected`]). Held otherwise.
+    pub fn sent(&mut self, mirror: &Mirror, asks: &Asks) {
+        if mirror.unsent() {
+            return;
+        }
+        for ask in self.0.drain(..) {
+            // A loop that has ended has no use for what it asked.
+            let _ = asks.send(ask);
+        }
+    }
+}
+
+/// What a press of the Leader came to, as the ask that runs it in `locale`:
+/// `leader.tap` for a tap, the command a key held with the Leader runs, and
+/// nothing where it came to nothing.
+#[must_use]
+pub fn acted(act: Option<Act>, locale: nc_catalog::Locale) -> Option<Ask> {
+    match act? {
+        Act::Tap => Some(Ask::Dispatch {
+            command: nc_ipc::leader::TAP.to_owned(),
+            arguments: nc_ipc::leader::tap(),
+            clear: false,
+            locale,
+        }),
+        Act::Run(command) => Some(Ask::bare(&command, locale)),
+    }
+}
+
 /// What tells the desktop of a test's install to ask the system for the
 /// Leader as a real install's desktop does ([`asks`]): set by the one suite
 /// that presses the Leader on an X server of its own and holds what the
@@ -4510,6 +4580,9 @@ struct Running<'said> {
     labelled_for: Vec<u64>,
     /// The asking thread.
     asks: Asks,
+    /// What presses of the Leader came to, held behind facts the window said
+    /// before them that wait for a note.
+    behind: Behind,
     /// The size the state asked last that the window applied, or the one it
     /// said its system gave it.
     sized: Option<(i64, i64)>,
@@ -5383,8 +5456,9 @@ impl Running<'_> {
     /// seat 1's keyboard said where its page holds it once the window took
     /// the focus; and once a loss stood, seat 1's keyboard said to have left
     /// the window, the page told to let go of every key it holds down
-    /// ([`AWAY`]), and what the Leader's hold ended then came to run — a
-    /// tap, where a press began it while the loss waited.
+    /// ([`AWAY`]), and what the Leader's hold ended then came to run behind
+    /// that word ([`Behind`]) — a tap, where a press began it while the loss
+    /// waited.
     fn focusing(&mut self, opened: &Opened, acted: Option<Focusing>) {
         match acted {
             Some(Focusing::Taken) => self.focus_moved(true),
@@ -5412,12 +5486,12 @@ impl Running<'_> {
         }
     }
 
-    /// Runs what a press came to.
-    fn act(&self, act: Option<Act>) {
-        match act {
-            Some(Act::Tap) => self.run(nc_ipc::leader::TAP, nc_ipc::leader::tap(), false),
-            Some(Act::Run(command)) => self.ask(Ask::bare(&command, self.context.locale)),
-            None => {}
+    /// Runs what a press came to, behind every fact the window said before
+    /// it ([`Behind`]) — the word that seat 1's keyboard left the window
+    /// before the tap a loss that stood made.
+    fn act(&mut self, act: Option<Act>) {
+        if let Some(ask) = acted(act, self.context.locale) {
+            self.behind.ask(&self.mirror, &self.asks, ask);
         }
     }
 
@@ -5634,6 +5708,9 @@ impl Running<'_> {
                 self.pending = None;
                 self.over(opened);
                 self.ask(Ask::Renew);
+                // What a press came to, held behind facts the daemon reached
+                // now never hears, is asked of it.
+                self.behind.sent(&self.mirror, &self.asks);
                 self.ask(Ask::Registry);
                 if let Some(said) = self.unheard.clone() {
                     self.run("info.say", say_on_the_info_line(&said), false);
@@ -5909,8 +5986,7 @@ impl Running<'_> {
             }
             Event::UserEvent(Arrived::Bench(asked)) => self.bench_asked(opened, asked),
             Event::UserEvent(Arrived::Told(taken)) => {
-                self.mirror.told(taken);
-                tell(&mut self.mirror, &self.asks);
+                self.behind.answered(&mut self.mirror, &self.asks, taken);
             }
             Event::UserEvent(
                 arrived @ (Arrived::Heard(Heard::Lost(_) | Heard::Reached)
@@ -6138,6 +6214,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         keys_read: 0,
         labelled_for: Vec::new(),
         asks,
+        behind: Behind::default(),
         sized: None,
         moved: None,
         sizing: Echo::default(),
@@ -6493,6 +6570,78 @@ pub(crate) mod tests {
             Some(Focusing::Lost(None))
         );
         assert!(!leader.is_held());
+    }
+
+    /// The tap a loss of the system's focus makes reaches the daemon after
+    /// the word that seat 1's keyboard left the window, and what any press
+    /// comes to after every fact the window said before it.
+    ///
+    /// **A fact said while a note is in flight waits for that note's
+    /// answer**, so a loss that stood within a note's round trip of a fact
+    /// said — the window's size, measured under load — sent the tap a press
+    /// made while it waited ahead of that word: the kernel judged it with the
+    /// keyboard on the prompt line of a window shown, rule 2's, and opened
+    /// the leader menu in a window that takes no key. The asks are read in
+    /// the order the asking thread takes them.
+    #[test]
+    fn a_tap_a_loss_made_is_asked_after_the_word_that_the_keyboard_left() {
+        use super::{AWAY_AFTER, Behind, Focusing, SystemFocus, acted, away_said, tell};
+        use crate::keys::{Act, Leader};
+        let en = nc_catalog::Locale::En;
+        let (asks, mut asked) = tokio::sync::mpsc::unbounded_channel();
+        let mut taken = || std::iter::from_fn(|| asked.try_recv().ok()).collect::<Vec<Ask>>();
+        let note = |fact: &Fact| {
+            Ask::Note(
+                nc_ipc::Note::new(Value::object([(fact.name(), fact.arguments())]))
+                    .expect("within its bound"),
+            )
+        };
+        let tap = acted(Some(Act::Tap), en).expect("a tap is asked");
+        assert_eq!(acted(None, en), None, "nothing is asked of nothing");
+        let mut mirror = Mirror::new();
+        let mut behind = Behind::default();
+        // Nothing said waits: asked at once.
+        behind.ask(&mirror, &asks, tap.clone());
+        assert_eq!(taken(), std::slice::from_ref(&tap));
+        // A note in flight is ahead of what is asked after it.
+        let size = Fact::Size {
+            window: 1,
+            size: (767, 575),
+        };
+        mirror.said(size.clone());
+        tell(&mut mirror, &asks);
+        behind.ask(&mirror, &asks, tap.clone());
+        assert_eq!(taken(), [note(&size), tap.clone()]);
+        // A press while a loss waits, the note still in flight once it stands.
+        let at = std::time::Instant::now();
+        let (mut focus, mut leader) = (SystemFocus::default(), Leader::default());
+        assert_eq!(focus.told(true, at), Some(Focusing::Taken));
+        assert_eq!(focus.told(false, at), None);
+        assert_eq!(focus.pressed(&mut leader, true), None, "a hold begun");
+        let Some(Focusing::Lost(act)) = focus.stood(at + AWAY_AFTER, &mut leader) else {
+            panic!("the loss stood");
+        };
+        let on = crate::mirror::Focus {
+            window: 1,
+            region: Region::Prompt,
+        };
+        let away = away_said(true, Some(1), Some(on)).expect("the keyboard left");
+        mirror.said(away.clone());
+        tell(&mut mirror, &asks);
+        behind.ask(&mirror, &asks, acted(act, en).expect("the loss's tap"));
+        // And a press once the loss stood, a tap at once, behind it.
+        let again = acted(focus.pressed(&mut leader, true), en).expect("a tap");
+        behind.ask(&mirror, &asks, again);
+        assert!(taken().is_empty(), "both wait for the word that it left");
+        behind.answered(&mut mirror, &asks, true);
+        assert_eq!(taken(), [note(&away), tap.clone(), tap.clone()]);
+        // A daemon reached anew forgot every fact: what was held is asked.
+        mirror.said(Fact::Draft("a".to_owned()));
+        behind.ask(&mirror, &asks, tap.clone());
+        assert!(taken().is_empty(), "behind a fact said");
+        mirror.reconnected();
+        behind.sent(&mirror, &asks);
+        assert_eq!(taken(), [tap]);
     }
 
     /// The focus a show or a tap owes a window is asked once the system holds

@@ -2660,10 +2660,14 @@ hover, selection and drag.
   window and gives it back — its page letting go of the keys it saw down only then
   (`host::AWAY`), never at the blur its engine passes on of that pair, and a press of the
   Leader made while the loss waits a tap once it stands (`host::SystemFocus::pressed`);
-  so a tap on a window shown behind another program never opens the menu in a window that
-  takes no key: with its menu closed it is rule 1's, and with the menu left open there,
-  which is seen, it flips the menu. One that takes the focus back says its keyboard where
-  its page holds it (`host::back_said`).
+  and what any press comes to is asked behind every fact the window said before it
+  (`host::Behind`), since a fact said while a note of the window's is in flight waits for
+  that note's answer, and a tap asked at once reached the daemon ahead of the word that
+  the keyboard left, which opened the menu there, measured under load; so a tap on a
+  window shown behind another program never opens the menu in a window that takes no
+  key: with its menu closed it is rule 1's, and with the menu left open there, which is
+  seen, it flips the menu. One that takes the focus back says its keyboard where its page
+  holds it (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -2690,19 +2694,25 @@ through `nc_cli::run` against a real daemon;
 (`host::ASKS_FOR_THE_LEADER`) — a tap showing the hidden window and the X server's input
 focus then on it, the Leader pressed within a quarter of a second of the window losing
 that focus a tap once the loss stands, which gives it back with the keyboard on the prompt
-line, the Leader pressed from the prompt line of the window holding that focus opening the
-menu, and held with `Q`, its modifiers down first as a hand holds them, closing the page in
-front with no tap; the probe's exercise of the page in the real webview
+line and opens no menu, the Leader pressed from the prompt line of the window holding that
+focus opening the menu, and held with `Q`, its modifiers down first as a hand holds them,
+closing the page in front with no tap; the probe's exercise of the page in the real webview
 (`host::Exercised::held`), a blur and a focus of the engine's around a hold the window
 told it of leaving the modifiers it saw down, and the window's word that a loss stood
-letting them go; the tests of `host::SystemFocus`, `host::focus_owed` and
-`keys::Leader::blurred` beside them; and the operators over these modules in
+letting them go; the tests of `host::SystemFocus`, `host::Behind` — a tap a loss made
+asked after the note that says the keyboard left, with a note in flight as the loss
+stands — `host::focus_owed`, `mirror::Mirror::unsent` and `keys::Leader::blurred`
+beside them; and the operators over these modules in
 `xtask/mutants.py`.
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
 the revision's scope, and a plugin driving the interface as its person; and a window
 manager that refuses a window the focus it asks for, which no suite runs — a test's display
-has none.
+has none; and that the window's loop asks what a press came to through `host::Behind`,
+which no unit test reaches: the suite meets it only where a note of the window's is in
+flight as a loss stands, a race an idle machine does not run — measured, with the loop
+asking at once again, the suite failed 3 of 30 runs under 28 busy loops on 16 cores, and
+4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30 and 4 of 4.
 
 ### A Markdown text is read by one closed subset, and nothing outside it reaches a page
 
@@ -5950,6 +5960,13 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the registration, which neither Windows' hotkey nor the portal reports, so no caller of
   `nc_platform::leader` is told one; and a window that ignores every loss around a press,
   which would miss a real one.
+- **What a press of the Leader comes to waits behind the facts the window said before
+  it** (`host::Behind`): where a fact said since the note in flight waits for that note's
+  answer, the tap is asked once the next note is sent, at most a note's round trip late.
+  Not taken: two notes in flight at once, which would leave the daemon's answer to each
+  no longer saying which facts it took; and every ask the window makes held so — a tap is
+  the one ask measured overtaking a fact that decides it, the kernel reading its rule off
+  the seat's focus.
 - **A note is decided, not journaled**: each fact is decided as its command would be by
   the probe that journals nothing, so a refused note leaves no entry, and the interface's
   frame-rate changes are in no audit row. Not taken: a journal row for each — one fsynced

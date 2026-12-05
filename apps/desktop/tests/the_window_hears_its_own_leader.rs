@@ -2,11 +2,11 @@
 //! holds the system's focus a tap gives it: a tap shows the window hidden and
 //! gives it the X server's input focus; the Leader pressed within a quarter
 //! of a second of the window losing that focus is a tap once the loss
-//! stands, which gives it back with the keyboard on the prompt line; the
-//! Leader pressed again from the prompt line of the window that holds that
-//! focus opens the leader menu; and the Leader held with `Q`, its modifiers
-//! down first as a hand holds them, closes the page in front and taps
-//! nothing (`NOCTUA.md §12.8`, §12.9).
+//! stands, which gives it back with the keyboard on the prompt line and
+//! opens no menu; the Leader pressed again from the prompt line of the
+//! window that holds that focus opens the leader menu; and the Leader held
+//! with `Q`, its modifiers down first as a hand holds them, closes the page
+//! in front and taps nothing (`NOCTUA.md §12.8`, §12.9).
 //!
 //! **The window's own registration, on an X server of the suite's own**: the
 //! install is a test's, which asks the system for nothing, and the suite tells
@@ -28,13 +28,17 @@
 //! between the two — measured under load — so the Leader held with `Q`, its
 //! modifiers down first, was a tap there; and a press made within a quarter
 //! of a second of a real loss began a hold the loss ended with no tap, the
-//! press lost. All five are held here, by what the window draws, by the
-//! state and by what the X server answers of its input focus
-//! (`Display::focus`), with no window manager on the display to give a window
-//! the focus on its own, the window made to lose it as a person leaving it
-//! makes it (`Display::leave`). The blur the engine passes on is a
-//! race an idle machine does not run, so the probe holds it as well, in the
-//! engine and every time (`nc_desktop::host::Exercised::held`).
+//! press lost; and the tap such a loss made, asked while a note of the
+//! window's was in flight, reached the daemon ahead of the window's word
+//! that the keyboard left it, and opened the leader menu. All six are held
+//! here, by what the window draws, by the state and by what the X server
+//! answers of its input focus (`Display::focus`), with no window manager on
+//! the display to give a window the focus on its own, the window made to
+//! lose it as a person leaving it makes it (`Display::leave`). The blur the
+//! engine passes on, and a note in flight as a loss stands, are races an
+//! idle machine does not run, so the probe holds the first as well, in the
+//! engine and every time (`nc_desktop::host::Exercised::held`), and the
+//! tests of `nc_desktop::host::Behind` the second.
 //!
 //! **A real daemon and the real binary**, as the window's other suites run
 //! them: the daemon a child of this suite's own binary told to serve a
@@ -263,6 +267,27 @@ fn keyboard_of(read: &Value) -> Option<Value> {
     }
 }
 
+/// Whether the leader menu is open, as `shell.read` answers it in `read`:
+/// the page in focus in the drawer, the drawer unfolded, is a leader menu.
+fn leader_open(read: &Value) -> bool {
+    let Some(shell) = field_of(read, "shell") else {
+        return false;
+    };
+    let Some(drawer) = field_of(&shell, "drawer") else {
+        return false;
+    };
+    let (Some(focused), Some(Value::Array(ref pages))) =
+        (field_of(&drawer, "focused"), field_of(&shell, "pages"))
+    else {
+        return false;
+    };
+    field_of(&drawer, "collapsed") == Some(Value::Bool(false))
+        && pages.iter().any(|page| {
+            field_of(page, "id").as_ref() == Some(&focused)
+                && field_of(page, "kind") == Some(Value::text("leader"))
+        })
+}
+
 /// Whether the drawer sends the next page to the other region, as
 /// `shell.read` answers it in `read`.
 fn flipped(read: &Value) -> bool {
@@ -398,7 +423,9 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
     // tell it went up. At the window's word that the loss stood, that hold is
     // a tap, which puts seat 1's keyboard on the prompt line and gives the
     // window the input focus again — not one that ends the hold and taps
-    // nothing, the press lost.
+    // nothing, the press lost; and asked behind the window's word that the
+    // keyboard left it, so it opens no menu, as one asked ahead of it did
+    // under load.
     assert!(
         LEFT_FOR * 2 <= nc_desktop::host::AWAY_AFTER,
         "the Leader is pressed while the loss waits"
@@ -431,6 +458,10 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
     let state = ask("shell.read", none())
         .expect("the daemon answered")
         .expect("the state read");
+    assert!(
+        !leader_open(&state),
+        "the tap the loss made opened the leader menu, rule 2's"
+    );
     assert_eq!(
         keyboard_of(&state),
         Some(Value::text("prompt")),
@@ -458,7 +489,12 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
         ask("shell.read", none()).expect("the state read")
     };
     let mut ask = |command: &str, args: Value| ask(command, args).expect("the daemon answered");
-    assert_eq!(help_pages(&read(&mut ask)), 1, "the help page is open");
+    let before = read(&mut ask);
+    assert!(
+        leader_open(&before),
+        "the menu the Leader opened is read so"
+    );
+    assert_eq!(help_pages(&before), 1, "the help page is open");
     display.down(&held).expect("the Leader's modifiers held");
     std::thread::sleep(SEEN_FOR);
     display.down(&[key]).expect("the Leader held");

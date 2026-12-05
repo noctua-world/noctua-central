@@ -1386,6 +1386,15 @@ impl Mirror {
         self.said.insert(fact.about(), (fact, Stage::Said));
     }
 
+    /// Whether a fact said waits for a note: in none yet, held back while
+    /// the note in flight is unanswered ([`Self::to_tell`]) — **so an ask
+    /// sent now would reach the daemon ahead of it**, and one told already
+    /// is ahead of whatever is asked after it.
+    #[must_use]
+    pub fn unsent(&self) -> bool {
+        self.said.values().any(|(_, stage)| *stage == Stage::Said)
+    }
+
     /// The facts said and not yet in a note, one of each name — the most a
     /// note carries — marked told, as the one note that tells them.
     ///
@@ -2610,21 +2619,26 @@ pub(crate) mod tests {
     }
 
     /// One note tells one fact of each name, and none is told while a note
-    /// is unanswered.
+    /// is unanswered; a fact said waits for a note until one tells it, or
+    /// until a daemon reached anew forgot it.
     #[test]
     fn one_note_tells_one_fact_of_each_name_and_one_note_is_in_flight() {
         let mut mirror = Mirror::new();
         assert!(mirror.to_tell().is_none(), "nothing said");
+        assert!(!mirror.unsent(), "nothing waits");
         mirror.said(Fact::Draft("a".to_owned()));
         mirror.said(Fact::Scroll { page: 3, to: 1 });
         mirror.said(Fact::Scroll { page: 4, to: 2 });
+        assert!(mirror.unsent(), "three facts wait for a note");
         let note = mirror.to_tell().expect("a note").expect("within its bound");
         assert_eq!(
             note.detail().to_canonical(),
             r#"{"draft":{"text":"a"},"scroll":{"page":3,"to":1}}"#
         );
+        assert!(mirror.unsent(), "the second scroll waits for the next");
         assert!(mirror.to_tell().is_none(), "a note is in flight");
         mirror.told(true);
+        assert!(mirror.unsent(), "until the next is sent");
         let note = mirror
             .to_tell()
             .expect("the second scroll")
@@ -2633,6 +2647,11 @@ pub(crate) mod tests {
             note.detail().to_canonical(),
             r#"{"scroll":{"page":4,"to":2}}"#
         );
+        assert!(!mirror.unsent(), "every fact is in a note");
+        mirror.said(Fact::Draft("b".to_owned()));
+        assert!(mirror.unsent(), "said while a note is in flight");
+        mirror.reconnected();
+        assert!(!mirror.unsent(), "forgotten with the daemon");
     }
 
     /// A fact the daemon took is shown until a watch answers past the

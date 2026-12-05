@@ -11717,6 +11717,9 @@ WEAKENINGS = [
     ("desktop_mirror", "watched", "a fact taken retires only past its revision",
      "            Stage::Taken(held) => held.is_some_and(|held| changed.revision <= held),",
      "            Stage::Taken(_) => true,"),
+    ("desktop_mirror", "unsent", "a fact told waits for no note",
+     "        self.said.values().any(|(_, stage)| *stage == Stage::Said)",
+     "        self.said.values().any(|(_, stage)| matches!(stage, Stage::Said | Stage::Told))"),
     ("desktop_mirror", "to_tell", "one note is in flight at a time",
      "        if self.flying {",
      "        if false {"),
@@ -12018,6 +12021,16 @@ WEAKENINGS = [
     ("desktop_host", "due", "the loop is woken when a loss is due",
      "        self.lost.map(|(since, _)| since + AWAY_AFTER)",
      "        self.lost.map(|(since, _)| since)"),
+    # **What a press of the Leader comes to is asked behind every fact the
+    # window said before it**: a fact said while a note flies waits for that
+    # note's answer, and a tap sent at once overtook the word that seat 1's
+    # keyboard left the window, opening the leader menu there.
+    ("desktop_host", "sent", "an ask waits behind a fact said and in no note yet",
+     "        if mirror.unsent() {",
+     "        if false {"),
+    ("desktop_host", "answered", "the asks held are sent behind the next note",
+     "        tell(mirror, asks);\n        self.sent(mirror, asks);",
+     "        tell(mirror, asks);"),
     ("desktop_host", "focus_owed", "the focus owed is asked only once the window is visible",
      "            (visible, (!visible).then_some(since))",
      "            (true, None)"),
