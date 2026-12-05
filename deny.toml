@@ -220,12 +220,12 @@ skip = [
     "crypto-common",
     "digest",
     "sha2",
-    # `object` 0.40 is what `wasmtime` reads and writes compiled code with, and
+    # `object` 0.39 is what `wasmtime` reads and writes compiled code with, and
     # 0.37 is what `ar_archive_writer` builds an archive with — a build
     # dependency of `psm`, under `stacker`, under `cedar-policy-core`. Two
     # unrelated trees a major apart; they unify when `ar_archive_writer` moves.
     "object",
-    # `wit-bindgen` 0.61 is the guest bindings every plugin is built with, and
+    # `wit-bindgen` 0.60 is the guest bindings every plugin is built with, and
     # 0.46 is `wasip2`'s, under `getrandom` 0.3, under `proptest`'s randomness —
     # dev-only, and never compiled for a plugin. The two are the generator of
     # two different worlds, and nothing of ours names the older one.
@@ -319,15 +319,15 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # rather than as anything a build runs. This is the half that has no false
 # positives to argue about.
 #
-# **And one precompiled object is linked, which this rule does not see.**
-# `wit-bindgen`'s `build.rs` links two static archives it ships prebuilt —
-# `libwit_bindgen_cabi_realloc.a`, the canonical ABI's `cabi_realloc`, and
-# `libwit_bindgen_cabi_wasip3.a`, a task-context shim — into every `wasm32`
-# build, whatever features are on; their C sources ship beside them in the
-# crate. cargo-deny's `include-archives` is off, so `executables = "deny"` does
-# not open an archive. They link into a plugin and never into a host binary,
-# and a plugin runs inside the kernel's sandbox — which is the answer to them,
-# rather than this list.
+# **And one precompiled archive is linked, which this rule does not see.**
+# `wit-bindgen`'s `build.rs` links a static archive it ships prebuilt —
+# `libwit_bindgen_cabi.a`, holding two objects: the canonical ABI's
+# `cabi_realloc` and a task-context shim — into every `wasm32` build, whatever
+# features are on; their C sources ship beside it in the crate. cargo-deny's
+# `include-archives` is off, so `executables = "deny"` does not open an
+# archive. They link into a plugin and never into a host binary, and a plugin
+# runs inside the kernel's sandbox — which is the answer to them, rather than
+# this list.
 #
 # **`ring` ships objects too, for a target this tree is never built for.** Its
 # x86-64 assembly comes both as source and as objects `nasm` assembled, in a

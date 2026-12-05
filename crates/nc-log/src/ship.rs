@@ -846,7 +846,7 @@ fn to_stderr_line(text: String) {
                     #[allow(
                         deprecated,
                         reason = "Rust 1.99 renames `fetch_update` to `try_update`, which does not \
-                                  exist at this workspace's 1.96 floor; rename it when the floor moves"
+                                  exist at this workspace's 1.95 floor; rename it when the floor moves"
                     )]
                     let charged = CHARGED
                         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
