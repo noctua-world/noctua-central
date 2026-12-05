@@ -1877,6 +1877,16 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 /// `leader.tap` dispatched 100 or 200 ms after it lost the input focus under
 /// `Xvfb`: the menu opened in 5 of 5 runs, and in none of 5 once a loss there
 /// stood at once. No registration there makes the pair the wait is for.
+///
+/// **So a window that waits for nothing says the keyboard left it, and came
+/// back, where its system reports the focus taken, lost and taken again**:
+/// GTK reported the three within half a millisecond each time a suite's
+/// `Xvfb` gave a window just shown the input focus, and the window says the
+/// keyboard left it ([`away_said`]) and then where its page holds it
+/// ([`back_said`]), a note's round trip apart — a tap judged between the two
+/// is rule 1's — where no note of its own is in flight; where one is, and is
+/// answered only after the three, the second is said in the place of the
+/// first ([`Mirror::said`]) and the state does not move.
 #[must_use]
 pub const fn away_after(registered: bool, unheard: bool) -> Duration {
     if registered && !unheard {
@@ -3520,11 +3530,14 @@ fn tell(mirror: &mut Mirror, asks: &Asks) {
 /// word came after, and the window, raised, took the focus back with the
 /// menu open.
 ///
-/// **Behind those facts and none said after it**: an ask held until no fact
-/// at all waited for a note was held by facts said after it as well — a note
-/// carries one fact of each name, so a second of a name said after it held
-/// it past the next note, and such facts said faster than a note's round
-/// trip held it for as long as they came.
+/// **Behind those facts, and held no longer by any said after it**: one said
+/// after it in the place of one of them still in no note keeps that one's
+/// place ([`Mirror::said`]), so the ask waits for the note that carries it,
+/// the one the earlier would have gone in; and no other said after it holds
+/// it. An ask held until no fact at all waited for a note was held by facts
+/// said after it as well — a note carries one fact of each name, so a second
+/// of a name said after it held it past the next note, and such facts said
+/// faster than a note's round trip held it for as long as they came.
 #[derive(Debug, Default)]
 pub struct Behind(Vec<(u64, Ask)>);
 
@@ -6738,7 +6751,8 @@ pub(crate) mod tests {
     }
 
     /// What a press came to waits for every fact said before it, however
-    /// many notes they take, and for none said after it.
+    /// many notes they take, or said after it in the place of one of them
+    /// still in no note, and for no other said after it.
     ///
     /// **A note carries one fact of each name**, so a second of a name said
     /// before the ask — two pages' scrolls — takes a second note, while an
@@ -6746,9 +6760,11 @@ pub(crate) mod tests {
     /// after it too — a seat's pointer beside its keyboard — for as long as
     /// such facts kept coming; and a note that took facts in the order of
     /// what they are about took one said after the ask ahead of one said
-    /// before it.
+    /// before it. **One said after it in the place of one said before it
+    /// still in no note** holds it until the note the earlier would have
+    /// gone in, which carries it, and no longer.
     #[test]
-    fn what_a_press_came_to_waits_for_the_facts_said_before_it_and_none_after() {
+    fn what_a_press_came_to_waits_for_the_facts_said_before_it_or_in_their_place() {
         use super::{Behind, acted, tell};
         use crate::keys::Act;
         use crate::mirror::By;
@@ -6794,13 +6810,24 @@ pub(crate) mod tests {
         behind.answered(&mut mirror, &asks, true);
         assert_eq!(
             taken(),
-            [note(&keyboard), tap],
+            [note(&keyboard), tap.clone()],
             "the pointer's, said after it, waits for the next note"
         );
         let pointer = hover(By::Pointer, "page.open");
         mirror.said(pointer.clone());
         behind.answered(&mut mirror, &asks, true);
         assert_eq!(taken(), [note(&pointer)], "said again in its place");
+        // One said after it in the place of one said before it, still in no
+        // note, holds it — and a second press behind it — until the note the
+        // earlier would have gone in carries it.
+        mirror.said(Fact::Scroll { page: 5, to: 1 });
+        behind.ask(&mirror, &asks, tap.clone());
+        let again = Fact::Scroll { page: 5, to: 2 };
+        mirror.said(again.clone());
+        behind.ask(&mirror, &asks, tap.clone());
+        assert!(taken().is_empty(), "behind page 5's scroll, said again");
+        behind.answered(&mut mirror, &asks, true);
+        assert_eq!(taken(), [note(&again), tap.clone(), tap]);
     }
 
     /// The focus a show or a tap owes a window is asked once the system holds

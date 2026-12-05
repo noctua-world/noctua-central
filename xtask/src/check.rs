@@ -20432,7 +20432,7 @@ mod the_frozen_path_rule {
         ("desktop/the_window_answers_what_waits.rs", 49, 3),
         ("desktop/the_window_draws_its_pages.rs", 75, 3),
         ("desktop/the_window_follows_its_daemon.rs", 23, 5),
-        ("desktop/the_window_hears_its_own_leader.rs", 28, 3),
+        ("desktop/the_window_hears_its_own_leader.rs", 30, 3),
         ("desktop/the_window_opens_hidden.rs", 6, 3),
         ("desktop/theme.rs", 17, 2),
         ("dirs/lib.rs", 1, 0),
@@ -26619,7 +26619,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28188;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28194;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26638,7 +26638,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9822;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9819;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26655,7 +26655,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3381;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3380;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26672,7 +26672,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [616, 68, 115, 120, 137];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [615, 68, 115, 120, 137];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26689,7 +26689,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37722;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37736;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26707,7 +26707,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1358;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1357;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26743,8 +26743,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1358 of 37,722 are accepted by the first-line
-    /// rule alone, and 1056 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1357 of 37,736 are accepted by the first-line
+    /// rule alone, and 1055 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26765,7 +26765,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **616 ascending sorts, 68 descending, 115
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **615 ascending sorts, 68 descending, 115
     /// swaps, 120 rotations and 137 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26776,7 +26776,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3381 of
+    /// this tree offers, **3380 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -54438,7 +54438,7 @@ mod the_meta_gate {
         (
             "desktop_mirror",
             "unsent",
-            "a fact said after the one counted waits for nothing asked",
+            "a fact placed after the one counted holds nothing asked",
         ),
         (
             "desktop_mirror",
@@ -54900,7 +54900,7 @@ mod the_meta_gate {
         (
             "desktop_host",
             "ask",
-            "an ask waits for no fact said after it",
+            "an ask waits for no fact said after it in a place of its own",
         ),
         (
             "desktop_host",

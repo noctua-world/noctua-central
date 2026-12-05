@@ -1400,8 +1400,13 @@ impl Mirror {
         self.said.insert(fact.about(), (fact, Stage::Said(order)));
     }
 
-    /// How many facts this window has said: what is asked now is behind
-    /// every one up to it, and none after it ([`Self::unsent`]).
+    /// The place in the order said of the last fact this window said in a
+    /// place of its own.
+    ///
+    /// One said in place of a fact in no note yet keeps that fact's
+    /// ([`Self::said`]), so what is asked now is behind every fact placed up
+    /// to it, one said later in the place of such a fact included, and behind
+    /// no other said after it ([`Self::unsent`]).
     #[must_use]
     pub const fn last_said(&self) -> u64 {
         self.saying
@@ -1411,8 +1416,11 @@ impl Mirror {
     /// for a note: in none yet, held back while the note in flight is
     /// unanswered ([`Self::to_tell`]) — **so an ask sent now would reach the
     /// daemon ahead of it**, and one told already is ahead of whatever is
-    /// asked after it. A fact said after the `through`th is not counted, so
-    /// facts said after an ask never hold it.
+    /// asked after it. A fact placed after the `through`th is not counted, so
+    /// a fact said after an ask holds it only where it was said in the place
+    /// of one up to it still in no note, whose place it keeps
+    /// ([`Self::said`]) — for as long as that one would have, in the note
+    /// that one would have gone in.
     #[must_use]
     pub fn unsent(&self, through: u64) -> bool {
         self.said

@@ -108,6 +108,15 @@ const LEFT_FOR: Duration = Duration::from_millis(100);
 /// the whole of what it may take.
 const SOON: Duration = Duration::from_millis(10);
 
+/// How long the state holds seat 1's keyboard on one part, read every
+/// [`SOON`], before the suite takes it as the window left it ([`settled`]).
+///
+/// Far past the few milliseconds after the X server's word that it holds the
+/// input focus in which a window that acts on a loss at once says the
+/// keyboard left it and came back — back within ten milliseconds of the
+/// events that made it, measured under a load of about 1.8.
+const SETTLED: Duration = Duration::from_millis(500);
+
 /// How long a hand holds the Leader's modifiers before it presses its key:
 /// long enough for the page to have seen them go down, which the engine
 /// hands it within a few milliseconds.
@@ -280,6 +289,50 @@ fn keyboard_of(read: &Value) -> Option<Value> {
             .and_then(|seat| field_of(seat, "focus"))
             .and_then(|focus| field_of(&focus, "region")),
         _ => None,
+    }
+}
+
+/// The state as `read` answers it, read every [`SOON`] until it has held
+/// seat 1's keyboard on one part for [`SETTLED`] with no read in between
+/// holding it on none, within [`PATIENCE`]; the suite fails naming `what`
+/// otherwise.
+///
+/// **A window that acts on a loss of the system's focus at once says the
+/// keyboard left it as a show gives it that focus, and then that it is
+/// back** (`nc_desktop::host::away_after`): GTK reports the focus taken, lost
+/// and taken again within half a millisecond as this suite's `Xvfb` gives a
+/// window just shown the input focus, so where no note of the window's is in
+/// flight the state holds the keyboard on no part for a note's round trip, a
+/// few milliseconds after the X server says the window holds that focus. The
+/// state read once then held the keyboard on none in 4 of 30 runs under a
+/// load of about 1.8 — and in 3 of 3 with the word that it is back planted
+/// 300 ms late and the read 50 ms late, where read so the suite passed 3 of
+/// 3. Read until it has stood, that pair is said and answered before the
+/// suite takes the focus away, so the word that the keyboard left that it
+/// times next is the one its own loss makes.
+fn settled(what: &str, read: &mut dyn FnMut() -> Value) -> Value {
+    let deadline = Instant::now() + PATIENCE;
+    let mut stood: Option<(Instant, Value)> = None;
+    loop {
+        let state = read();
+        stood = match (keyboard_of(&state), stood) {
+            (None, _) => None,
+            (Some(part), Some((since, on))) if part == on => Some((since, on)),
+            (Some(part), _) => Some((Instant::now(), part)),
+        };
+        if stood
+            .as_ref()
+            .is_some_and(|(since, _)| since.elapsed() >= SETTLED)
+        {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the state never held seat 1's keyboard on one part for {SETTLED:?} {what}, within \
+             {PATIENCE:?}; it holds it on {:?}",
+            keyboard_of(&state)
+        );
+        std::thread::sleep(SOON);
     }
 }
 
@@ -561,7 +614,9 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
 /// waited, its keyboard still on the prompt line of a window shown. A second
 /// install of the suite's own, its window not told to ask for the Leader, as
 /// a test's install asks for nothing, over a daemon and on a display of its
-/// own.
+/// own; and since such a window says the keyboard left and came back as a
+/// show gives it the input focus, the state is read then once the keyboard
+/// has stood ([`settled`]).
 fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
     this: &Path,
     built: &Path,
@@ -597,7 +652,9 @@ fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
 
     // **Shown by a tap it did not hear**, dispatched as the daemon and
     // `noctua leader` dispatch one, asked again while the kernel does not
-    // run yet; it takes the input focus once its system holds it visible.
+    // run yet; it takes the input focus once its system holds it visible,
+    // and the state is read once the keyboard has stood, past the word that
+    // it left and came back which that focus makes it say (`settled`).
     let deadline = Instant::now() + PATIENCE;
     while let Err(refused) = ask(nc_ipc::leader::TAP, nc_ipc::leader::tap()) {
         assert!(
@@ -629,8 +686,11 @@ fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
         }
     };
     focused();
+    let state = settled("once the window held the input focus", &mut || {
+        ask("shell.read", none()).expect("the state read")
+    });
     assert_eq!(
-        keyboard_of(&ask("shell.read", none()).expect("the state read")),
+        keyboard_of(&state),
         Some(Value::text("prompt")),
         "the keyboard on the prompt line of the window holding the focus"
     );

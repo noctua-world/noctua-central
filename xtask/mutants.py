@@ -11720,10 +11720,12 @@ WEAKENINGS = [
     ("desktop_mirror", "unsent", "a fact told waits for no note",
      "            .any(|(_, stage)| matches!(stage, Stage::Said(order) if *order <= through))",
      "            .any(|(_, stage)| matches!(stage, Stage::Said(_) | Stage::Told))"),
-    # **An ask waits for the facts said before it and none after**, and a
-    # note takes the earliest said of each name: an ask held until no fact at
-    # all waited was held past the next note by a second fact of a name.
-    ("desktop_mirror", "unsent", "a fact said after the one counted waits for nothing asked",
+    # **An ask waits for the facts said before it, and is held no longer by
+    # any said after**, one said in the place of one of them keeping its
+    # place, and a note takes the earliest said of each name: an ask held
+    # until no fact at all waited was held past the next note by a second
+    # fact of a name.
+    ("desktop_mirror", "unsent", "a fact placed after the one counted holds nothing asked",
      "            .any(|(_, stage)| matches!(stage, Stage::Said(order) if *order <= through))",
      "            .any(|(_, stage)| matches!(stage, Stage::Said(_)))"),
     ("desktop_mirror", "said", "a fact said in place of one in no note keeps its place",
@@ -12052,7 +12054,7 @@ WEAKENINGS = [
     ("desktop_host", "sent", "an ask waits behind a fact said and in no note yet",
      "            .take_while(|(said, _)| !mirror.unsent(*said))",
      "            .take_while(|_| true)"),
-    ("desktop_host", "ask", "an ask waits for no fact said after it",
+    ("desktop_host", "ask", "an ask waits for no fact said after it in a place of its own",
      "        self.0.push((mirror.last_said(), ask));",
      "        self.0.push((u64::MAX, ask));"),
     ("desktop_host", "answered", "the asks held are sent behind the next note",
