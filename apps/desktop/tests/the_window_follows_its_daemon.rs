@@ -23,7 +23,9 @@
 //! test's — relocated under a namespace — so the window prints, each time the
 //! state, the page's scale, the registry or its place moved, one line of what
 //! the system says of the window — shown, decorated, where its corner is —
-//! and of what its page says it shows: its size in CSS pixels, whether
+//! of whether it acts as one that holds the system's focus, and whether its
+//! last word as that focus moved was that seat 1's keyboard left it, and of
+//! what its page says it shows: its size in CSS pixels, whether
 //! everything drawn stands inside it either way, whether every line of the
 //! footer stands whole inside it, whether every control is at
 //! least `--noctua-target-min` each way and every box that scrolls what it
@@ -70,6 +72,20 @@ const SERVES: &str = "NC_DESKTOP_WINDOW_SERVES";
 /// on a runner; this is three orders of magnitude above that and two below
 /// [`PATIENCE`].
 const QUIET: Duration = Duration::from_secs(2);
+
+/// How often the daemon is asked again while the suite waits for its state
+/// to stand ([`stood`]).
+const SOON: Duration = Duration::from_millis(10);
+
+/// How long the state holds seat 1's keyboard in one place, read every
+/// [`SOON`], before the suite takes it as where the windows left it
+/// ([`stood`]): far past the note's round trip for which a window that acts
+/// on a loss of the system's focus at once holds it on no part, where that
+/// system reports the focus lost and taken again
+/// (`nc_desktop::host::away_after`), and past the order two desktops' words
+/// reach the daemon in — a few milliseconds on an idle machine, and under 25
+/// measured under 16 busy loops on 16 cores.
+const STOOD: Duration = Duration::from_millis(500);
 
 /// The one test, by the name the harness filters it with.
 const NAME: &str = "the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat";
@@ -329,6 +345,42 @@ fn keyboard_of(read: &Value) -> String {
         .unwrap_or_else(|| "-".to_owned())
 }
 
+/// The state as `read` answers it, read every [`SOON`] until it has held
+/// seat 1's keyboard in one place — a part, or nothing — for [`STOOD`], within
+/// [`PATIENCE`]; the suite fails naming `what` otherwise.
+///
+/// **A read the windows' words can still move is read until it stood**: a
+/// window that acts on a loss of the system's focus at once says the
+/// keyboard left it and then that it is back, a note's round trip apart,
+/// where its system reports the focus lost and taken again
+/// (`nc_desktop::host::away_after`); and two desktops of the same window
+/// each say where the keyboard is, in an order their scheduling decides.
+fn stood(what: &str, read: &mut dyn FnMut() -> Value) -> Value {
+    let deadline = Instant::now() + PATIENCE;
+    let mut held: Option<(Instant, String)> = None;
+    loop {
+        let state = read();
+        let now = keyboard_of(&state);
+        held = match held {
+            Some((since, on)) if on == now => Some((since, on)),
+            _ => Some((Instant::now(), now)),
+        };
+        if held
+            .as_ref()
+            .is_some_and(|(since, _)| since.elapsed() >= STOOD)
+        {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the state never held seat 1's keyboard in one place for {STOOD:?} {what}, within \
+             {PATIENCE:?}; it holds it on {:?}",
+            keyboard_of(&state)
+        );
+        std::thread::sleep(SOON);
+    }
+}
+
 /// Whether the daemon's state, as `shell.read` answers it in `read`, holds a
 /// page open in the drawer — the leader menu a tap opens among them.
 fn drawer_holds_a_page(read: &Value) -> bool {
@@ -479,7 +531,7 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     let said = window.until("the first window drawing the message", |seen| {
         laid_out(seen) && seen.get("drawn") != opened.get("drawn")
     });
-    second.until("the second window drawing what the first draws", |seen| {
+    let alike = second.until("the second window drawing what the first draws", |seen| {
         seen.get("drawn") == said.get("drawn")
     });
     run("info.clear", none());
@@ -487,18 +539,46 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
         seen.get("drawn") == opened.get("drawn")
     });
 
-    // **The keyboard said to have left with the system's focus** (§12.8):
-    // the second took that focus as it was shown, and the first, shown
-    // still, said seat 1's keyboard left it — the state holds it on nothing,
+    // **The system's focus taken by the second** (§12.8): the second took
+    // it as it was shown, its page's keyboard on the prompt line where the
+    // state held it, and the first, shown still, acted on the loss at once
+    // (`host::away_after`) and said seat 1's keyboard left it, the state
+    // holding it there then. Where the keyboard ends in the state is the
+    // last of two processes' words to reach the daemon, in an order their
+    // scheduling decides: the first's — the state then holds it on nothing,
     // though the first's page holds its own on the prompt line still, which
-    // its engine says as no move — and the second, which took the focus with
-    // its keyboard where the state held it then, said nothing back.
+    // its engine says as no move — or the second's, that it is on its
+    // prompt line, which it says only where it heard of its focus after the
+    // first's word reached it, the state then holding the keyboard in no
+    // part of the window (`host::back_said`). Under 16 busy loops on 16
+    // cores, 5 runs in 35 ended on the prompt line, the second told of its
+    // focus 17 to 23 ms after the first's word, and the rest on nothing,
+    // the second told within 13 ms. So each window's line is read once it
+    // settled, and the state once it stood: the first acting as one that
+    // lost the focus, its last word that the keyboard left it, the second
+    // as one that holds it with its keyboard on its prompt line, and the
+    // keyboard on nothing or on that prompt line.
     let quiet = window.settled(cleared);
+    let alike = second.settled(alike);
     assert_eq!(
-        keyboard_of(&run("shell.read", none())),
-        "-",
-        "the first window, the system's focus taken by the second, left seat 1's keyboard on \
-         its prompt line in the state"
+        (
+            quiet.get("focused"),
+            quiet.get("left"),
+            alike.get("focused"),
+            alike.get("keyboard")
+        ),
+        ("0", "1", "1", "prompt"),
+        "the first window, the system's focus taken by the second, did not say seat 1's keyboard \
+         left it, or the second does not hold that focus with its keyboard on its prompt line:\n\
+         {quiet:?}\n{alike:?}"
+    );
+    let both = stood("once both windows settled", &mut || {
+        run("shell.read", none())
+    });
+    assert!(
+        ["-", "prompt"].contains(&keyboard_of(&both).as_str()),
+        "two windows, the second holding the system's focus, left seat 1's keyboard elsewhere \
+         than on nothing or on the prompt line: {both:?}"
     );
     drop(second);
 
@@ -507,7 +587,8 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     // menu in a window that takes no key; and it raises the window, which
     // takes the system's focus at it, shown already (`host::takes_the_focus`).
     // Once the second has ended, X11 gives the first its focus back, which
-    // it says as its keyboard back on its prompt line, and Windows gives it
+    // it says as its keyboard back on its prompt line where the state holds
+    // the keyboard in no part of it, and Windows gives it
     // to no window, and `WebView2` says no focus event in a window that does
     // not hold it: the design system's list the keyboard is put on below
     // would take no option, so the first window would say no selection,
@@ -517,12 +598,18 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     // once it said that selection, and the first drew another. So the
     // keyboard is said on nothing once the first settled, by `shell.focus`
     // naming no part, as the window says it, and the tap is the one that
-    // gives the first the focus where no window holds it.
+    // gives the first the focus where no window holds it. **On X11 the
+    // focus given back is the pointer's**: the server gives it to no
+    // window, `GetInputFocus` naming none, and the window under the pointer
+    // takes the keys, so the tap's ask makes the focus the window's own,
+    // which GTK reports as the focus lost and taken again — the window then
+    // says the keyboard left it and is back, a note's round trip apart
+    // (`host::away_after`), and the state is read once it stood.
     let ended = window.settled(quiet);
     run("shell.focus", none());
     window.settled(ended);
     run("leader.tap", none());
-    let tapped = run("shell.read", none());
+    let tapped = stood("after the tap", &mut || run("shell.read", none()));
     assert_eq!(
         (keyboard_of(&tapped), drawer_holds_a_page(&tapped)),
         ("prompt".to_owned(), false),

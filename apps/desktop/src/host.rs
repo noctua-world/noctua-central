@@ -685,6 +685,16 @@ pub struct Windowed {
     /// Whether the question it draws asks about a call of its own
     /// (`crate::over::here`), and so says it was asked in this window.
     pub here: bool,
+    /// Whether it holds the system's focus, as it acts on that focus
+    /// ([`SystemFocus::holds`]): still while a loss waits out
+    /// [`away_after`].
+    pub focused: bool,
+    /// Whether the last it said of seat 1's keyboard was that it left.
+    ///
+    /// That word is [`away_said`]'s, said where the state held the keyboard
+    /// in the window as it acted on a loss of the system's focus; taking the
+    /// focus back ends it.
+    pub left: bool,
     /// How many of the screen's pixels one CSS pixel of its page is, in
     /// thousandths, as the page said it: what a test's press turns a place
     /// in the page into a place on the screen by.
@@ -739,7 +749,8 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
             .join(",")
     };
     format!(
-        "witnessed shown={} decorated={} attached={} here={} at={at} scale={scale} \
+        "witnessed shown={} decorated={} attached={} here={} focused={} left={} at={at} \
+         scale={scale} \
          drawn={drawn:016x} page={}x{} fits={} lines={} reachable={} styled={} keyboard={} \
          shows={} asked={asked} \
          pressable={pressable} root={} paged={} pageable={pageable} scrolled={scrolled} \
@@ -748,6 +759,8 @@ pub fn witnessed_line(window: Windowed, drawn: u64, seen: &Witnessed) -> String 
         bit(window.decorated),
         bit(window.attached),
         bit(window.here),
+        bit(window.focused),
+        bit(window.left),
         seen.page.0,
         seen.page.1,
         bit(seen.fits),
@@ -1817,6 +1830,15 @@ pub fn away_said(
 /// after another window's word that it lost the focus — a second desktop on
 /// the same daemon took the focus from the first, which said its keyboard
 /// left, and that word reached the second after its own engine spoke.
+///
+/// **Two desktops of one window leave the state on the last of their words
+/// to reach the daemon**: a second that took the focus before the first's
+/// word that the keyboard left reached it says nothing back, and the state
+/// then holds the keyboard on nothing while the second holds the focus — an
+/// order the two processes' scheduling decides: in 5 of 35 runs of a suite
+/// under 16 busy loops on 16 cores the second heard of its focus 17 to 23
+/// ms after the first's word and said the keyboard is on its prompt line,
+/// and in the rest it heard within 13 ms and said nothing.
 #[must_use]
 pub fn back_said(
     window: Option<u64>,
@@ -1879,14 +1901,24 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 /// stood at once. No registration there makes the pair the wait is for.
 ///
 /// **So a window that waits for nothing says the keyboard left it, and came
-/// back, where its system reports the focus taken, lost and taken again**:
-/// GTK reported the three within half a millisecond each time a suite's
-/// `Xvfb` gave a window just shown the input focus, and the window says the
-/// keyboard left it ([`away_said`]) and then where its page holds it
-/// ([`back_said`]), a note's round trip apart — a tap judged between the two
-/// is rule 1's — where no note of its own is in flight; where one is, and is
-/// answered only after the three, the second is said in the place of the
-/// first ([`Mirror::said`]) and the state does not move.
+/// back, where its system reports the focus lost and taken again while the
+/// window holds it**: GTK reports that pair where the window asks for the
+/// input focus it holds only as the one under the pointer of an X server that
+/// gives the focus to no window — as a server starts, and as it leaves the
+/// focus once the window that held it is gone. Measured under a suite's
+/// `Xvfb`, in every one of 35 runs under 16 busy loops on 16 cores: at a
+/// show, the pointer's focus first and then the pair, 0.4 to 18 ms apart,
+/// within half a millisecond on an idle machine; and at a tap that raised a
+/// window the server had given the focus back to once a second desktop ended,
+/// 0.2 to 2.2 ms apart, `GetInputFocus` naming no window before the tap and
+/// that window after — while a tap that raised it again, the focus its own by
+/// then, came with no focus event. The window says the keyboard left it
+/// ([`away_said`]) and then where its page holds it ([`back_said`]), a note's
+/// round trip apart — so for that round trip after such a show or such a tap
+/// the state holds the keyboard on no part, and a tap judged then is rule 1's
+/// — where no note of its own is in flight; where one is, and is answered
+/// only after the pair, the second is said in the place of the first
+/// ([`Mirror::said`]) and the state does not move.
 #[must_use]
 pub const fn away_after(registered: bool, unheard: bool) -> Duration {
     if registered && !unheard {
@@ -4600,6 +4632,9 @@ struct Running<'said> {
     leader: crate::keys::Leader,
     /// The system's focus, as the window acts on it.
     system_focus: SystemFocus,
+    /// Whether the window's last word of seat 1's keyboard, as the system's
+    /// focus moved, was that the keyboard left it ([`Windowed::left`]).
+    left: bool,
     /// Since when a show or a tap owes the window the system's focus, until
     /// it is asked ([`focus_owed`]).
     owed: Option<Instant>,
@@ -5095,6 +5130,8 @@ impl Running<'_> {
                 attached: self.standing == Standing::Attached,
                 here: self.question.is_some()
                     && self.pending.as_ref().is_some_and(|pending| pending.here),
+                focused: self.system_focus.holds(),
+                left: self.left,
                 scale: opened.thousandths,
             };
             witness(&witnessed_line(window, opened.drawing.digest(), seen));
@@ -5494,17 +5531,19 @@ impl Running<'_> {
 
     /// The window lost the system's focus, or took it, `focused`: seat 1's
     /// keyboard said to have left it ([`away_said`]), or to be where its page
-    /// holds it ([`back_said`]).
-    fn focus_moved(&mut self, focused: bool) {
+    /// holds it ([`back_said`]) — and whether either was said.
+    fn focus_moved(&mut self, focused: bool) -> bool {
         let window = self.window();
         let said = if focused {
             back_said(window, self.placed, self.mirror.focus(1))
         } else {
             away_said(self.showing.shows(), window, self.mirror.focus(1))
         };
+        let told = said.is_some();
         if let Some(fact) = said {
             self.said(fact);
         }
+        told
     }
 
     /// What the window acts on of the system's focus ([`SystemFocus`]):
@@ -5513,12 +5552,16 @@ impl Running<'_> {
     /// the window, the page told to let go of every key it holds down
     /// ([`AWAY`]), and what the Leader's hold ended then came to run behind
     /// that word ([`Behind`]) — a tap, where a press began it while the loss
-    /// waited.
+    /// waited. Whether that word was the last said is kept for a test's
+    /// install ([`Windowed::left`]).
     fn focusing(&mut self, opened: &Opened, acted: Option<Focusing>) {
         match acted {
-            Some(Focusing::Taken) => self.focus_moved(true),
+            Some(Focusing::Taken) => {
+                self.focus_moved(true);
+                self.left = false;
+            }
             Some(Focusing::Lost(act)) => {
-                self.focus_moved(false);
+                self.left = self.focus_moved(false);
                 opened.send(vec![AWAY.to_owned()]);
                 self.act(act);
             }
@@ -6260,6 +6303,7 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         commands: Commands::from_catalog(),
         leader: crate::keys::Leader::default(),
         system_focus: SystemFocus::default(),
+        left: false,
         owed: None,
         placed: None,
         taps: None,
@@ -8941,11 +8985,14 @@ pub(crate) mod tests {
             at: Some((-4, 60)),
             attached: true,
             here: false,
+            focused: true,
+            left: false,
             scale: Some(1042),
         };
         assert_eq!(
             witnessed_line(window, 0xab, &seen),
-            "witnessed shown=1 decorated=0 attached=1 here=0 at=-4,60 scale=1042 \
+            "witnessed shown=1 decorated=0 attached=1 here=0 focused=1 left=0 at=-4,60 \
+             scale=1042 \
              drawn=00000000000000ab \
              page=320x240 fits=1 lines=1 reachable=1 styled=0 keyboard=prompt \
              shows=footer,drawer asked=9!@440,253 \
@@ -8976,12 +9023,14 @@ pub(crate) mod tests {
             at: None,
             attached: false,
             here: true,
+            focused: false,
+            left: true,
             scale: None,
         };
         assert_eq!(
             witnessed_line(window, u64::MAX, &none),
-            "witnessed shown=0 decorated=1 attached=0 here=1 at=- scale=- drawn=ffffffffffffffff \
-             page=320x240 \
+            "witnessed shown=0 decorated=1 attached=0 here=1 focused=0 left=1 at=- scale=- \
+             drawn=ffffffffffffffff page=320x240 \
              fits=0 lines=0 reachable=0 styled=1 keyboard=prompt shows=- asked=- pressable=- \
              root=pt-BR/dark paged=- pageable=- scrolled=- labelled=- seats=-"
         );

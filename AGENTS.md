@@ -2719,18 +2719,20 @@ after it — `host::focus_owed`, `mirror::Mirror::unsent`, `mirror::Mirror::to_t
 `xtask/mutants.py`.
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
-the revision's scope, and a plugin driving the interface as its person; and a window
-manager that refuses a window the focus it asks for, which no suite runs — a test's display
-has none; and that the window's loop asks what a press came to through `host::Behind`,
-which no unit test reaches: the suite meets it only where a note of the window's is in
-flight as a loss stands, a race an idle machine does not run — measured, with the loop
-asking at once again, the suite failed 3 of 30 runs under 28 busy loops on 16 cores, and
-4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30 and 4 of 4;
-and that the loop gives a loss the wait `host::away_after` answers for the registration
-it holds, which the suite alone reaches, on Linux, a window that hears no Leader of its
-own standing for Windows' and a Wayland session's, which no test runs — measured, with
-the loop waiting a quarter of a second for every window again, the suite failed 3 of 3
-runs at the word that the keyboard left, which came 258 to 263 ms after the loss.
+the revision's scope, a plugin driving the interface as its person, and two desktops of one
+window, whose words of seat 1's keyboard the state holds in the order they reach the daemon;
+and a window manager that refuses a window the focus it asks for, which no suite runs — a
+test's display has none; and that the window's loop asks what a press came to through
+`host::Behind`, which no unit test reaches: the suite meets it only where a note of the
+window's is in flight as a loss stands, a race an idle machine does not run — measured, with
+the loop asking at once again, the suite failed 3 of 30 runs under 28 busy loops on 16
+cores, and 4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30
+and 4 of 4; and that the loop gives a loss the wait `host::away_after` answers for the
+registration it holds, which the suite alone reaches, on Linux, a window that hears no
+Leader of its own standing for Windows' and a Wayland session's, which no test runs —
+measured, with the loop waiting a quarter of a second for every window again, the suite
+failed 3 of 3 runs at the word that the keyboard left, which came 258 to 263 ms after the
+loss.
 
 ### A Markdown text is read by one closed subset, and nothing outside it reaches a page
 
@@ -5974,21 +5976,27 @@ rather than anything decided for the project, and each is a maintainer's to reop
   quarter of a second, by hand or by a binding on another chord — is judged with the
   keyboard still on the window, rule 2's; elsewhere a loss is acted on at once
   (`host::away_after`), and a tap dispatched before the window's word reaches the daemon
-  — read back within 20 ms of the loss under `Xvfb` — is judged so too, while a show the
-  system reports as the focus taken, lost and taken again — GTK, within half a
-  millisecond, each time a suite's `Xvfb` gave a window just shown the input focus — is
-  said there as the keyboard leaving the window and coming back, a note's round trip
-  apart where no note of the window's is in flight, a tap between the two rule 1's; and a
-  hold the page has not seen the Leader's modifiers of is a tap at the first other key or
-  a quarter of a second on (`LATE` in `apps/desktop/src/page.rs`), so modifiers that
-  reach the page later than that make the hold a tap. Under `Xvfb` the loss and the
-  return a press makes came within a millisecond of each other, and the engine passed
-  them to the page as a blur and a focus only on a machine under load, a few
-  milliseconds apart. Not taken: a release reported by the registration, which neither
+  — read back within 20 ms of the loss under `Xvfb` — is judged so too, while the focus
+  asked for by a window that holds it only as the one under the pointer of an X server
+  that gives the focus to no window — as a server starts, and as it leaves the focus once
+  the window that held it is gone — is reported by GTK as the focus lost and taken again,
+  within half a millisecond on an idle machine and up to 18 ms under 16 busy loops on 16
+  cores, and said there as the keyboard leaving the window and coming back, a note's round
+  trip apart where no note of the window's is in flight: at a show, each time a suite's
+  `Xvfb` gave a window just shown the input focus, and at a tap that raised a window the
+  server had given the focus back to once a second desktop ended, while a tap that raised
+  it again, the focus its own by then, came with no focus event — so for that round trip
+  after such a show or such a tap the state holds the keyboard on no part, and a tap then
+  is rule 1's; and a hold the page has not seen the Leader's modifiers of is a tap at the
+  first other key or a quarter of a second on (`LATE` in `apps/desktop/src/page.rs`), so
+  modifiers that reach the page later than that make the hold a tap. Under `Xvfb` the
+  loss and the return a press makes came within a millisecond of each other, and the
+  engine passed them to the page as a blur and a focus only on a machine under load, a
+  few milliseconds apart. Not taken: a release reported by the registration, which neither
   Windows' hotkey nor the portal reports, so no caller of `nc_platform::leader` is told
   one; a window that ignores every loss around a press, which would miss a real one; and
   a loss with no wait acted on only at the end of the loop's batch of events, which
-  would hide the three only where the system happened to report them in one batch, as
+  would hide the pair only where the system happened to report it in one batch, as
   nothing promises.
 - **What a press of the Leader comes to waits behind the facts the window said before
   it** (`host::Behind`): where a fact said before it waits for a note, the tap is asked
@@ -6194,11 +6202,21 @@ rather than anything decided for the project, and each is a maintainer's to reop
   at its next step; and a place on Wayland, which tells a window none. **The system's
   focus, past one desktop to a window**: every desktop shows the state's first window, so
   two desktops a person runs on one daemon share seat 1's keyboard in it, and the state
-  holds what the one whose focus moved last said — the first, its focus taken by the
-  second, says the keyboard left it, and the second, which took the focus with the keyboard
-  where the state held it then, says nothing back, so a tap in the second is rule 1's; and a
+  holds the last of their words to reach the daemon, in an order the two processes'
+  scheduling decides — the first, its focus taken by the second, says the keyboard left it
+  where the state holds it there as the first acts on the loss, and the second says it is
+  on its prompt line where the state holds it in no part of the window as the second takes
+  the focus (`host::back_said`): so the state ends on nothing, a tap in the second then rule
+  1's, or, where the second heard of its focus after the first's word reached it, on the
+  second's prompt line, a tap there rule 2's — measured, in 5 of 35 runs of
+  `the_window_follows_its_daemon.rs` under 16 busy loops on 16 cores, the second told of
+  its focus 17 to 23 ms after the first's word, and in none of 6 on an idle machine; and a
   desktop killed while it holds the focus says nothing at all, so the state holds the
-  keyboard where it was. That the system grants the focus a tap asks for — Windows' rules on
+  keyboard where it was. Not taken: a state that knows which desktop holds the system's
+  focus, so the first's word took the keyboard off no window another desktop holds it in —
+  the state holds a seat's keyboard by window, not by desktop, and a desktop that said its
+  keyboard back at every move to nothing while it holds the focus would undo `shell.focus`
+  naming no part. That the system grants the focus a tap asks for — Windows' rules on
   the foreground window, macOS' on an application's activation — is the system's; on Windows
   `the_window_follows_its_daemon.rs` reads it by the selection a list takes only in a window
   that holds the focus, and elsewhere no test reads it.
@@ -6393,13 +6411,17 @@ rather than anything decided for the project, and each is a maintainer's to reop
   help and dev page whole there, the page of a person's agents and its flow among them
   (`the_window_draws_its_pages.rs`), the journal's answered by the suite whose person is a
   guardian (`the_window_follows_its_daemon.rs`), which starts a second desktop on the same
-  daemon and holds both to the same markup, and the first, the system's focus taken by the
-  second, to have said seat 1's keyboard left it; then, the second ended and the keyboard
-  said on nothing, holds a bare Leader tap on the first, shown, to rule 1 — its prompt line
-  focused, no menu opened, the same markup — and gives it the system's focus: on Windows
-  no window gets that focus back when the second ends, and `WebView2` says no focus event
-  in a window that does not hold it, so a list such a window puts the keyboard on takes no
-  option, and the window says no selection for seat 1 until it holds the focus.
+  daemon and holds both to the same markup, the first, the system's focus taken by the
+  second, to have acted on that loss and said last that seat 1's keyboard left it, the
+  second to hold the focus with its keyboard on its prompt line, and the state, read once
+  it stood, to hold seat 1's keyboard on nothing or on that prompt line, whichever of their
+  words came last (*The system's focus, past one desktop to a window*, above); then, the
+  second ended and the keyboard said on nothing, holds a bare Leader tap on the first,
+  shown, to rule 1 — its prompt line focused, no menu opened, the same markup, the state
+  read once it stood — and gives it the system's focus: on Windows no window gets that
+  focus back when the second ends, and `WebView2` says no focus event in a window that does
+  not hold it, so a list such a window puts the keyboard on takes no option, and the window
+  says no selection for seat 1 until it holds the focus.
 - **The desktop's footer, where the probe does not reach.** `--probe` exercises the footer
   in the system's own webview with events a script dispatches — typing, a control
   activated, a draw that keeps the focus, a draft written — which an engine marks
