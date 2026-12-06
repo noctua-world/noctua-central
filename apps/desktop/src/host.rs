@@ -1820,16 +1820,32 @@ pub const fn takes_the_focus(shows: bool, changed: bool, raised: bool) -> bool {
 
 /// Whether a window that asked for the system's focus acts as one that took
 /// it, where its system holds it in front, `front`, while it acts as one
-/// that holds it not, `holds` (`nc_platform::webview::in_front`).
+/// that holds it not, `holds` (`nc_platform::webview::in_front`) — never at
+/// the ask of the turn of the loop that showed it, `showed`.
 ///
 /// **Windows gives the foreground back with no word**: once a second desktop
 /// that had taken it ended, the first was put back in front, told nothing,
 /// and went on acting as one that lost the focus — so the tap that asks for
 /// it, which `tao` answers by nothing for a window in front, is where the
-/// window reads that it holds it.
+/// window reads that it holds it. **A show is told**: showing a hidden window
+/// activates it at once, its webview given the keyboard as the window takes
+/// it (`wry`'s answer to `WM_SETFOCUS`), and `tao` says `Focused` once that
+/// turn ends. Taken at the show as well, the focus moved the keyboard into
+/// the page a second time before the page was told it is shown — 18 of the
+/// 24 takes logged over 6 runs of the window's suite on the hosted runner,
+/// each followed within 2 ms by `Focused` — and a tap took some 30 ms more
+/// to the window shown in the benchmark's reopenings after a crash there.
+///
+/// **And `tao` is told nothing of a focus taken so**: it says `Focused` only
+/// as the window's activation and keyboard messages change its own record of
+/// them, which the messages Windows did not send leave saying the focus was
+/// lost — so the window's next loss of it says nothing, seat 1's keyboard
+/// stays where its page holds it in the state, and a tap from another program
+/// then is rule 2's, opening the leader menu in the window it raises, until
+/// Windows activates the window again.
 #[must_use]
-pub const fn taken_in_front(front: bool, holds: bool) -> bool {
-    front && !holds
+pub const fn taken_in_front(front: bool, holds: bool, showed: bool) -> bool {
+    front && !holds && !showed
 }
 
 /// Whether the state, whose count of this window's raises is `now`, says a
@@ -5355,7 +5371,7 @@ impl Running<'_> {
         if owes {
             self.owed = Some(Instant::now());
         }
-        self.focus_if_owed(opened);
+        self.focus_if_owed(opened, showed);
         if showed {
             self.showing.drawn();
             self.stood = None;
@@ -5487,7 +5503,7 @@ impl Running<'_> {
         self.on(opened, event);
         let stood = self.system_focus.stood(Instant::now(), &mut self.leader);
         self.focusing(opened, stood);
-        self.focus_if_owed(opened);
+        self.focus_if_owed(opened, false);
         self.look(opened);
         if self.follows() {
             self.read_pages();
@@ -5649,11 +5665,13 @@ impl Running<'_> {
     }
 
     /// The system's focus asked for the window, where a show or a tap owes it
-    /// one and the system holds the window visible now ([`focus_owed`]).
+    /// one and the system holds the window visible now ([`focus_owed`]) —
+    /// `showed` where this turn of the loop showed it.
     ///
     /// **Where the system is read for whether the window is in front**
     /// (`nc_platform::webview::in_front`, Windows), a window found in front
-    /// while it acts as one that lost the focus takes it ([`taken_in_front`]),
+    /// while it acts as one that lost the focus takes it — never at the ask
+    /// of its show, whose activation `tao` says next ([`taken_in_front`]) —
     /// and the keyboard is moved into its page: Windows puts a window back in
     /// front with no word to it once the one in front ends, its own handle
     /// then holding the keyboard, so the page took no key, and `tao` answers
@@ -5662,7 +5680,7 @@ impl Running<'_> {
     /// window whose page held the keyboard already left it on nothing once
     /// the menu closed, in 3 of 6 runs of the window's suite on the hosted
     /// runner of Windows, and in none of 12 with this.
-    fn focus_if_owed(&mut self, opened: &Opened) {
+    fn focus_if_owed(&mut self, opened: &Opened, showed: bool) {
         let (ask, owed) = focus_owed(
             self.owed,
             self.showing.shows(),
@@ -5673,7 +5691,7 @@ impl Running<'_> {
         if ask {
             opened.window.set_focus();
             if let Some(front) = nc_platform::webview::in_front(&opened.window)
-                && taken_in_front(front, self.system_focus.holds())
+                && taken_in_front(front, self.system_focus.holds(), showed)
             {
                 // A page whose window holds the keys on its own handle hears none.
                 let _ = opened.webview.focus();
@@ -5817,6 +5835,14 @@ impl Running<'_> {
     /// already**, which is no move: an engine says so where its window takes
     /// the system's focus back, and the window says that itself
     /// ([`back_said`]).
+    ///
+    /// **No suite holds that guard since 0a1d949.** Without it, a second
+    /// desktop of the window said its keyboard on its prompt line again once
+    /// the first's word that the keyboard left reached it, and the state
+    /// ended there rather than on nothing — in 2 of 2 runs of
+    /// `the_window_follows_its_daemon.rs` as the guard was written, and 3 of
+    /// 3 at 3477fa9 — an ending of two desktops that suite and AGENTS.md both
+    /// accept, so the suite passes with the guard taken out.
     fn keyboard_went(&mut self, region: Region) {
         if self.placed.replace(region) == Some(region) {
             return;
@@ -6550,20 +6576,24 @@ pub(crate) mod tests {
     /// **Windows puts a window back in front with no word to it** once the
     /// one in front ends, so the window that asks for the focus reads whether
     /// it holds it; one in front that acts as holding it already, or one not
-    /// in front, moves nothing.
+    /// in front, moves nothing — and nor does the ask of a show, whose
+    /// activation the window is told of at the next turn of its loop.
     #[test]
     fn a_window_found_in_front_at_its_ask_takes_the_focus_it_was_not_told_of() {
         use super::taken_in_front;
-        for (front, holds, taken) in [
-            (true, false, true),
-            (true, true, false),
-            (false, false, false),
-            (false, true, false),
+        for (front, holds, showed, taken) in [
+            (true, false, false, true),
+            (true, true, false, false),
+            (false, false, false, false),
+            (false, true, false, false),
+            (true, false, true, false),
+            (true, true, true, false),
+            (false, false, true, false),
         ] {
             assert_eq!(
-                taken_in_front(front, holds),
+                taken_in_front(front, holds, showed),
                 taken,
-                "in front {front}, holding the focus as it acts {holds}"
+                "in front {front}, holding the focus as it acts {holds}, shown this turn {showed}"
             );
         }
     }

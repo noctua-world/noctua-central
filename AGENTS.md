@@ -973,7 +973,8 @@ tests, and by no gate over a path to Cedar written beside the decision point's.
     Windows half makes the Win32 calls `windows-sys` declares `unsafe` — the security
     calls, the system's random bytes, the processes at either end of a named pipe, when
     this process started, whether its standard handles reach a child, the Leader's
-    hotkey and the keyboard layout's labels — and
+    hotkey, the keyboard layout's labels and whether the desktop's window is the one
+    in front — and
     creates the daemon's pipe through `tokio`'s `create_with_security_attributes_raw`,
     which is `unsafe` for the descriptor it is handed (decided on 2026-11-02,
     `NOCTUA.md §2.7`), and whose macOS half makes Carbon's hotkey calls, six C functions
@@ -2659,8 +2660,11 @@ hover, selection and drag.
   both CI runs of 0a1d949 there a second desktop was shown holding that focus with its
   keyboard on nothing, which only a focus taken before its page put the keyboard where the
   state held it leaves; and a window Windows put back in front with no word to it takes the
-  focus at its own ask, where it reads that it is in front (`host::taken_in_front`) — and
-  **a window that loses the system's focus says seat 1's keyboard left it**, `shell.focus` naming no part, which takes it off that window alone
+  focus at its own ask, but the ask of its show, where it reads that it is in front
+  (`host::taken_in_front`), and is told of its next loss of it by nothing — and
+  **a window that loses the system's focus says seat 1's keyboard left it**, but that
+  loss (*And Windows gives the foreground back with no word*, under "What is deliberately
+  not claimed"), `shell.focus` naming no part, which takes it off that window alone
   (`host::away_said`): at once where the window hears no Leader of its own — on Windows
   the daemon hears it, and in a Wayland session the compositor's binding runs `noctua
   leader`, each dispatching the tap at once, so a loss that waited there left a tap
@@ -2675,10 +2679,10 @@ hover, selection and drag.
   (`host::Behind`, `mirror::Mirror::said`) — since a fact said while a note of the
   window's is in flight waits for that note's answer, and a tap asked at once reached the
   daemon ahead of the word that the keyboard left, which opened the menu there, measured
-  under load; so a tap on a window shown behind another program never opens the menu in
-  a window that takes no key: with its menu closed it is rule 1's, and with the menu left
-  open there, which is seen, it flips the menu. One that takes the focus back says its
-  keyboard where its page holds it (`host::back_said`).
+  under load; so a tap on a window shown behind another program, but after that loss,
+  never opens the menu in a window that takes no key: with its menu closed it is rule
+  1's, and with the menu left open there, which is seen, it flips the menu. One that takes
+  the focus back says its keyboard where its page holds it (`host::back_said`).
 
 **Enforced by** the tests beside `crates/nc-kernel/src/shell.rs` — the declarations and
 every schema's bound held to what the module reads and the catalog's limits, each
@@ -2726,10 +2730,11 @@ after it — `host::focus_owed`, `mirror::Mirror::unsent`, `mirror::Mirror::to_t
 
 **Not answered:** see "What is deliberately not claimed": one journal row for each command,
 the revision's scope, a plugin driving the interface as its person, and two desktops of one
-window, whose words of seat 1's keyboard the state holds in the order they reach the daemon;
-and a window manager that refuses a window the focus it asks for, which no suite runs — a
-test's display has none; and that the window's loop asks what a press came to through
-`host::Behind`, which no unit test reaches: the suite meets it only where a note of the
+window, whose words of seat 1's keyboard the state holds in the order they reach the daemon,
+and a window Windows put back in front with no word, which says nothing of its next loss of
+the focus once it took it there; and a window manager that refuses a window the focus it
+asks for, which no suite runs — a test's display has none; and that the window's loop asks
+what a press came to through `host::Behind`, which no unit test reaches: the suite meets it only where a note of the
 window's is in flight as a loss stands, a race an idle machine does not run — measured, with
 the loop asking at once again, the suite failed 3 of 30 runs under 28 busy loops on 16
 cores, and 4 of 4 with each note planted 400 ms late, where as repaired it passed 30 of 30
@@ -6216,23 +6221,37 @@ rather than anything decided for the project, and each is a maintainer's to reop
   1's, or, where the second heard of its focus after the first's word reached it, on the
   second's prompt line, a tap there rule 2's — measured, in 5 of 35 runs of
   `the_window_follows_its_daemon.rs` under 16 busy loops on 16 cores, the second told of
-  its focus 17 to 23 ms after the first's word, and in none of 6 on an idle machine; and a
-  desktop killed while it holds the focus says nothing at all, so the state holds the
-  keyboard where it was. Not taken: a state that knows which desktop holds the system's
-  focus, so the first's word took the keyboard off no window another desktop holds it in —
+  its focus 17 to 23 ms after the first's word, and in none of 6 on an idle machine. And a
+  tap raises the state's first window in every desktop, so each asks the system for the
+  focus and the last ask it grants wins, in an order scheduling decides: the focus can move
+  to the other desktop's window, and the state can end on nothing again, a tap in the
+  second then rule 1's once more — measured, a `leader.tap` added to that suite after its
+  two desktops, the state on nothing before it in 6 runs on an idle machine: after it the
+  first desktop held the focus in 1, and the state was on nothing in 2 and on the prompt
+  line in 4. And a desktop killed while it holds the focus says nothing at all, so the
+  state holds the keyboard where it was. Not taken: a state that knows which desktop holds
+  the system's focus, so the first's word took the keyboard off no window another desktop
+  holds it in —
   the state holds a seat's keyboard by window, not by desktop, and a desktop that said its
   keyboard back at every move to nothing while it holds the focus would undo `shell.focus`
   naming no part. That the system grants the focus a tap asks for — Windows' rules on
   the foreground window, macOS' on an application's activation — is the system's; on Windows
   `the_window_follows_its_daemon.rs` reads it by the selection a list takes only in a window
-  that holds the focus, and elsewhere no test reads it. **And Windows gives the foreground
+  that holds the focus, on Linux `the_window_hears_its_own_leader.rs` reads it as the X
+  server's input focus on the window a tap showed, under an `Xvfb` with no window manager,
+  and on macOS no test reads it. **And Windows gives the foreground
   back with no word**: once a second desktop that had taken it ended, Windows put the first
   window back in front with its own handle holding the keyboard and told it nothing — no
   activation and no focus, read on the hosted runner with the activation and focus
   messages its window procedure was sent logged — so the window acts as one that lost the focus, its page
   holding no keyboard, until it asks for the focus itself, at a tap, where it reads that it
   is in front (`nc_platform::webview::in_front`) and takes it, moving the keyboard into its
-  page (`host::taken_in_front`).
+  page (`host::taken_in_front`). `tao` is told nothing of a focus taken so, and says
+  `Focused` only as the window's activation and keyboard messages change its own record of
+  them (read in its Windows window state), so the window's next loss of that focus is not
+  said: seat 1's keyboard stays where its page holds it in the state, and a tap from
+  another program then is rule 2's, opening the leader menu in the window it raises, until
+  Windows activates the window again.
 - **The desktop's targets, where the benchmark does not reach** (`cargo xtask check
   --bench`, `NOCTUA.md §12.10`). **A reopening after a crash is held once the desktop the
   daemon started in its place is ready**: the daemon starts one at once once a connection
@@ -6431,10 +6450,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   words came last (*The system's focus, past one desktop to a window*, above); then, the
   second ended and the keyboard said on nothing, holds a bare Leader tap on the first,
   shown, to rule 1 — its prompt line focused, no menu opened, the same markup, the state
-  read once it stood — and gives it the system's focus: on Windows no window gets that
-  focus back when the second ends, and `WebView2` says no focus event in a window that does
-  not hold it, so a list such a window puts the keyboard on takes no option, and the window
-  says no selection for seat 1 until it holds the focus.
+  read once it stood — and gives it the system's focus: on Windows the first, put back in
+  front with no word once the second ends, acts as one that lost the focus, its page
+  holding no keyboard, so a list it puts the keyboard on takes no option and it says no
+  selection for seat 1 until the tap's ask takes that focus (*And Windows gives the
+  foreground back with no word*, above).
 - **The desktop's footer, where the probe does not reach.** `--probe` exercises the footer
   in the system's own webview with events a script dispatches — typing, a control
   activated, a draw that keeps the focus, a draft written — which an engine marks

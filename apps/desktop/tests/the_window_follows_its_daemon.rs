@@ -588,17 +588,19 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     // takes the system's focus at it, shown already (`host::takes_the_focus`).
     // Once the second has ended, X11 gives the first its focus back, which
     // it says as its keyboard back on its prompt line where the state holds
-    // the keyboard in no part of it, and Windows gives it
-    // to no window, and `WebView2` says no focus event in a window that does
-    // not hold it: the design system's list the keyboard is put on below
-    // would take no option, so the first window would say no selection,
-    // while the window started again after its kill, which takes the focus
-    // as it is shown, says one — in both CI runs of b7e7346 on Windows the
-    // window started again drew the markup a Linux run's first window draws
-    // once it said that selection, and the first drew another. So the
-    // keyboard is said on nothing once the first settled, by `shell.focus`
-    // naming no part, as the window says it, and the tap is the one that
-    // gives the first the focus where no window holds it. **On X11 the
+    // the keyboard in no part of it, and Windows puts the first back in
+    // front with its own handle holding the keyboard and tells it nothing,
+    // so it acts as one that lost the focus and its page holds no keyboard:
+    // the design system's list the keyboard is put on below would take no
+    // option, so the first window would say no selection, while the window
+    // started again after its kill, which takes the focus as it is shown,
+    // says one — in both CI runs of b7e7346 on Windows the window started
+    // again drew the markup a Linux run's first window draws once it said
+    // that selection, and the first drew another. So the keyboard is said on
+    // nothing once the first settled, by `shell.focus` naming no part, as
+    // the window says it, and the tap's ask is where the first, on Windows,
+    // reads that it is in front and takes the focus
+    // (`host::taken_in_front`). **On X11 the
     // focus given back is the pointer's**: the server gives it to no
     // window, `GetInputFocus` naming none, and the window under the pointer
     // takes the keys, so the tap's ask makes the focus the window's own,
