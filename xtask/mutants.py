@@ -11912,6 +11912,9 @@ WEAKENINGS = [
     ("desktop_host", "attributes", "a hidden window's page is never slowed",
      "    attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);",
      "    attributes.background_throttling = None;"),
+    ("desktop_host", "built_focused", "a webview built on Windows takes no focus from the system",
+     "pub const fn built_focused(takes: bool) -> bool {\n    !takes",
+     "pub const fn built_focused(takes: bool) -> bool {\n    true"),
     # **A window kept hidden is drawn out of sight once, before its first
     # show** (`NOCTUA.md §12.10`): only where its webview draws while covered,
     # once its document loaded, while the state wants it hidden, and never

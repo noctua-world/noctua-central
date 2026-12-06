@@ -20415,7 +20415,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
         ("desktop/footer.rs", 105, 5),
-        ("desktop/host.rs", 344, 17),
+        ("desktop/host.rs", 347, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -20604,7 +20604,7 @@ mod the_frozen_path_rule {
         ("nc-platform/service.rs", 185, 21),
         ("nc-platform/testing.rs", 58, 7),
         ("nc-platform/unix.rs", 108, 4),
-        ("nc-platform/webview.rs", 12, 5),
+        ("nc-platform/webview.rs", 13, 5),
         ("nc-platform/windows.rs", 158, 15),
         ("nc-platform/x11.rs", 241, 39),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
@@ -26619,7 +26619,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28203;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28213;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26638,7 +26638,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9826;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9827;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26689,7 +26689,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37757;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37776;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26743,7 +26743,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1357 of 37,757 are accepted by the first-line
+    /// rules the gates apply: **1357 of 37,776 are accepted by the first-line
     /// rule alone, and 1055 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -39420,7 +39420,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4259] = [
+    static OPERATORS: [(&str, &str, &str); 4260] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -54714,6 +54714,11 @@ mod the_meta_gate {
             "desktop_host",
             "attributes",
             "a hidden window's page is never slowed",
+        ),
+        (
+            "desktop_host",
+            "built_focused",
+            "a webview built on Windows takes no focus from the system",
         ),
         (
             "desktop_host",

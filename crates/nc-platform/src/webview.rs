@@ -214,6 +214,15 @@ pub fn repaint(webview: &wry::WebView, then: Box<dyn FnOnce()>) -> bool {
 /// window the daemon keeps ready there, and of none elsewhere.
 pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 
+/// Whether a webview built focused takes the system's focus for its window,
+/// hidden as it is built: Windows alone.
+///
+/// There `wry` focuses a webview it builds by `WebView2`'s `MoveFocus`. On
+/// Linux a webview built focused is GTK's `grab_focus` on it, the widget of
+/// its window that keys reach, which takes no focus from the system; macOS
+/// reads no such setting.
+pub const BUILT_FOCUSED_TAKES_THE_FOCUS: bool = cfg!(windows);
+
 /// A window kept hidden, drawn once out of sight before its first show, on
 /// macOS — so its first drawing can be made before its first show rather
 /// than at it — until [`Unseen::ended`] puts it away as it was.

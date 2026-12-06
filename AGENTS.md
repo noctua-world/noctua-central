@@ -2653,7 +2653,12 @@ hover, selection and drag.
   (`host::takes_the_focus` in `apps/desktop/src/host.rs`), asked once its system holds it
   visible, since on Linux `tao` drops a focus asked of a window GTK has not shown yet
   (`host::focus_owed`) — on Windows the daemon hears the hotkey, so the window learns of a
-  tap from the state alone — and **a window that loses the system's focus says seat 1's
+  tap from the state alone — and at nothing else: on Windows its webview is built to take
+  no focus (`host::built_focused`), since a webview built focused there is `WebView2`'s
+  `MoveFocus`, the one call that hands a window the state hides the system's focus — in
+  both CI runs of 0a1d949 there a second desktop was shown holding that focus with its
+  keyboard on nothing, which only a focus taken before its page put the keyboard where the
+  state held it leaves — and **a window that loses the system's focus says seat 1's
   keyboard left it**, `shell.focus` naming no part, which takes it off that window alone
   (`host::away_said`): at once where the window hears no Leader of its own — on Windows
   the daemon hears it, and in a Wayland session the compositor's binding runs `noctua

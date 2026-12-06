@@ -1426,10 +1426,40 @@ const OBSERVES: &str = "(() => {\
 /// to 2.22 s slowed and 1.56 to 2.25 s not. **What it costs**: a hidden
 /// window's page runs as a shown one does, its timers and its work at their
 /// full rate.
+///
+/// **And built to take no focus from the system on Windows**
+/// ([`built_focused`]): a window is given the system's focus only as it is
+/// shown, or raised by a tap ([`focus_owed`]).
 fn attributes(kept: &mut nc_platform::webview::Kept) -> wry::WebViewAttributes<'_> {
     let mut attributes = kept.attributes();
     attributes.background_throttling = Some(wry::BackgroundThrottlingPolicy::Disabled);
+    attributes.focused = built_focused(nc_platform::webview::BUILT_FOCUSED_TAKES_THE_FOCUS);
     attributes
+}
+
+/// Whether a window's webview is built focused, `wry`'s `focused`, on a
+/// system where one built so `takes` the system's focus for its window or
+/// not (`nc_platform::webview::BUILT_FOCUSED_TAKES_THE_FOCUS`): never where
+/// it takes it.
+///
+/// **On Windows a webview built focused is `WebView2`'s `MoveFocus`, made
+/// as the window is built hidden**, the one call that hands a window the
+/// state hides the system's focus. In both CI runs of 0a1d949 on Windows a
+/// second desktop started on the daemon of a window shown held the system's
+/// focus once shown, its witnessed line said, with its page's keyboard on
+/// nothing, which a desktop leaves only where it took that focus before its
+/// page put the keyboard where the state held it: the first window, losing
+/// the focus then, said the keyboard left it, and the second loaded with the
+/// keyboard on nothing in the state. On Linux the second takes the focus as
+/// it is shown, its keyboard on its prompt line. A window shown asks for the
+/// focus itself, once its system
+/// holds it visible ([`focus_owed`]), and `wry` moves the focus into its
+/// webview as the window takes it. **On Linux** a webview built focused is
+/// GTK's `grab_focus` on it, which makes it the widget its window's keys
+/// reach and takes no focus from the system; macOS reads no such setting.
+#[must_use]
+pub const fn built_focused(takes: bool) -> bool {
+    !takes
 }
 
 /// A window opened on `target`, hidden and undecorated, in the theme `mode`
@@ -2594,6 +2624,8 @@ struct Watched {
     placed: u8,
     /// What the window was opened for.
     context: Context,
+    /// Since when its show owes it the system's focus ([`focus_owed`]).
+    owed: Option<Instant>,
     /// When the probe stops waiting for it.
     deadline: Instant,
 }
@@ -2639,8 +2671,32 @@ impl Watched {
             held: 0,
             placed: 0,
             context,
+            owed: None,
             deadline: Instant::now() + within,
         })
+    }
+
+    /// The system's focus asked for the window once its show owes it one and
+    /// its system holds it visible ([`focus_owed`]).
+    ///
+    /// **As the window that ships asks for it** ([`Running`]), so the page a
+    /// probe exercises is one in a window shown with that focus. A show asked
+    /// for it in the same turn until 19d7165 moved the ask to [`focus_owed`]
+    /// and left the probe's windows asking for none; on Windows, where a
+    /// webview is built to take none ([`built_focused`]), the probe's page
+    /// would then hold no focus at all. Nothing judges whether the system
+    /// gave it, since a system may keep the focus where a person is.
+    fn focus_if_owed(&mut self) {
+        let (ask, owed) = focus_owed(
+            self.owed,
+            self.showing.shows(),
+            self.opened.window.is_visible(),
+            Instant::now(),
+        );
+        self.owed = owed;
+        if ask {
+            self.opened.window.set_focus();
+        }
     }
 
     /// Takes in what its document said; whether the window has been watched
@@ -2650,7 +2706,10 @@ impl Watched {
             Said::Loaded => {
                 self.seen.hidden_when_loaded = Some(!self.opened.window.is_visible());
                 self.showing.loaded();
-                apply(&self.opened, self.showing, false);
+                let (_, owes) = apply(&self.opened, self.showing, false);
+                if owes {
+                    self.owed = Some(Instant::now());
+                }
             }
             Said::Scale(thousandths) => self.opened.fit(thousandths),
             Said::FirstFrame(colour) => {
@@ -2833,6 +2892,12 @@ pub fn probe(within: Duration) -> Result<Probed, Unopened> {
             _ => false,
         };
         if !done {
+            // The loop turns at once while the focus is owed a window its
+            // system does not hold visible yet, as the window that ships does.
+            current.focus_if_owed();
+            if current.owed.is_some() {
+                *flow = ControlFlow::WaitUntil(Instant::now());
+            }
             return;
         }
         if let Some(slot) = seen.get_mut(at) {
@@ -6385,6 +6450,28 @@ pub(crate) mod tests {
         assert!(
             attributes.incognito,
             "the webview keeps something of its own"
+        );
+        assert_eq!(
+            attributes.focused,
+            super::built_focused(nc_platform::webview::BUILT_FOCUSED_TAKES_THE_FOCUS),
+            "the webview is built focused where that takes the system's focus"
+        );
+    }
+
+    /// A window's webview takes no focus from the system as it is built.
+    ///
+    /// Built focused, it takes that focus for its window, hidden as it is
+    /// built, on Windows, by `WebView2`; elsewhere a webview built focused
+    /// holds the focus of its window alone, GTK's (`super::built_focused`).
+    #[test]
+    fn a_webview_built_on_windows_takes_no_focus_from_the_system() {
+        assert!(
+            !super::built_focused(true),
+            "a webview built where that takes the system's focus takes it for its window, hidden"
+        );
+        assert!(
+            super::built_focused(false),
+            "a webview built where its focus is its window's own is not the widget keys reach"
         );
     }
 
