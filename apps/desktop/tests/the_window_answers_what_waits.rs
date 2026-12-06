@@ -445,6 +445,24 @@ fn message_of(read: &Value) -> String {
     }
 }
 
+/// The part the state `shell.read` answered, `read`, puts seat 1's keyboard
+/// on, by its word; `-` where it puts it on none.
+fn keyboard_of(read: &Value) -> String {
+    let seats = field(read, "shell").and_then(|shell| field(shell, "seats"));
+    let Some(Value::Array(seats)) = seats else {
+        return "-".to_owned();
+    };
+    seats
+        .iter()
+        .find(|seat| matches!(field(seat, "seat"), Some(Value::Integer(1))))
+        .and_then(|seat| field(seat, "focus"))
+        .and_then(|focus| match field(focus, "region") {
+            Some(Value::Text(region)) => Some(region.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "-".to_owned())
+}
+
 /// What a page of the journal `dev.journal.read` answered, `page`, holds:
 /// each entry's command, with how it was decided, the oldest first, and the
 /// sequence the next page starts from.
@@ -1389,6 +1407,49 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     assert!(
         says(&anew, "keyboard=workspace"),
         "the surface rendered anew left the keyboard on nothing: {anew}"
+    );
+
+    // **A question asked over the prompt line, the state moving the keyboard
+    // while it stands, leaves the keyboard where the state put it**, and the
+    // state with it: the CLI's call to what cannot be undone asked with the
+    // keyboard on the prompt line, the state then putting it in the workspace
+    // area, and Escape declining the call. The engine gives the keyboard back
+    // to the prompt line inside the question's close, before it says the
+    // question closed; said to the state as a move, that give-back put the
+    // keyboard, and the state's with it, back on the prompt line.
+    run("shell.focus", focus("prompt"));
+    printed.until("the keyboard on the prompt line", |line| {
+        says(line, "keyboard=prompt") && !shows(line, "question")
+    });
+    let over_the_prompt = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
+    printed.until("the question asked over the prompt line", |line| {
+        shows(line, "question") && says(line, "keyboard=question")
+    });
+    printed.fresh();
+    run("shell.focus", focus("workspace"));
+    let kept = printed.until(
+        "the question once the state put the keyboard in the workspace area",
+        |line| shows(line, "question"),
+    );
+    assert!(says(&kept, "keyboard=question"), "{kept}");
+    std::thread::sleep(stands());
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape is pressed");
+    let declined = over_the_prompt.join().expect("the CLI ended");
+    assert_eq!(declined.exit, Exit::Declined, "{declined:?}");
+    printed.until(
+        "the question taken away and the keyboard in the workspace area, where the state put \
+         it while the question stood — not on the prompt line the question was asked over",
+        |line| {
+            says(line, "attached=1") && !shows(line, "question") && says(line, "keyboard=workspace")
+        },
+    );
+    std::thread::sleep(QUIET);
+    assert_eq!(
+        keyboard_of(&run("shell.read", none())),
+        "workspace",
+        "the state's keyboard moved off the workspace area as the question closed"
     );
 
     // **Moved and resized as a gesture of the system's moves and resizes

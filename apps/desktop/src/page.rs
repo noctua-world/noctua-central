@@ -356,7 +356,15 @@ pub const DRAFT: &str = "draft";
 /// 0a1d949, in both of d763953 and in both of a run of it with what the page
 /// did logged — the keyboard on nothing as the question said it closed — and
 /// in none of fourteen once a keyboard a question let go of was let be.
-/// **The alert line's
+/// **Nor is it said given back to the element it was on when the question
+/// opened**: the engine gives it back there inside the question's close,
+/// before it says the question closed, and the word that it went there moved
+/// the place the page keeps, and the state after it, back to the part the
+/// question was asked over, undoing a move the state made while the question
+/// stood — `WebKitGTK` so in `the_window_answers_what_waits.rs`, which put
+/// the keyboard back on the prompt line where the state had put it in the
+/// workspace area, and Chrome 150 so for Escape, Enter on declining and a
+/// draw that took the question away. **The alert line's
 /// control keeps it through a draw**: one that replaces the control the
 /// keyboard is on — the countdown beside it gone — puts it on the line's
 /// control as drawn, and one that takes the line away whole puts it in that
@@ -589,6 +597,7 @@ pub const SCRIPT: &str = r"(() => {
   const FLOWS = '[data-nd-task-flow]';
   const TASK = 'data-nd-current';
   document.addEventListener('focusin', (event) => {
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest('#noctua-over dialog')) return;
     const region = event.target instanceof Element ? regionOf(event.target) : null;
     if (region) {
       wanted = region;
@@ -1629,17 +1638,28 @@ pub(crate) mod tests {
         );
     }
 
-    /// A keyboard a question let go of is never said given up to nothing.
+    /// A keyboard a question let go of is never said given up to nothing,
+    /// nor given back to the element it was on when the question opened.
     ///
     /// **The question's close puts it where the window put it last**, so a
     /// word that it left for nothing, said a turn after the engine let it go,
-    /// is never said: Chromium gives it back at the page's next frame.
+    /// is never said: Chromium gives it back at the page's next frame. Nor is
+    /// the engine's give-back inside the close, which a word would say to the
+    /// state as a move back to the part the question was asked over
+    /// (`the_window_answers_what_waits.rs` holds it in `WebKitGTK`).
     #[test]
     fn a_keyboard_a_question_let_go_of_is_never_said_given_up_to_nothing() {
-        let said = "  document.addEventListener('focusout', (event) => {\n    if (drawing) return;\n    \
-                    if (event.target instanceof Element && \
-                    event.target.closest('#noctua-over dialog')) return;\n    setTimeout(() => {";
-        assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        for said in [
+            "  document.addEventListener('focusout', (event) => {\n    if (drawing) return;\n    \
+             if (event.target instanceof Element && \
+             event.target.closest('#noctua-over dialog')) return;\n    setTimeout(() => {",
+            "  document.addEventListener('focusin', (event) => {\n    \
+             if (event.relatedTarget instanceof Element && \
+             event.relatedTarget.closest('#noctua-over dialog')) return;\n    \
+             const region = ",
+        ] {
+            assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
+        }
     }
 
     /// The script says the words the window reads — the scale, that the
