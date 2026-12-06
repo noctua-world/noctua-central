@@ -13,7 +13,7 @@
 //! | footer | whether it is shown now, where the setting hides it: a reveal a Leader tap begins and a keyboard leaving the footer and the drawer ends |
 //! | info line | the message it says, and whether it is expanded |
 //! | prompt | what it holds, and what it asks for: the command list, or a command's parameters |
-//! | seats | each seat's focus — on nothing once the window it was in lost the system's focus — what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
+//! | seats | each seat's focus — on nothing once the window it was in says it lost the system's focus — what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
 //! | settings | the three settings of how the interface is shown: the language it speaks, whether the footer is always shown, and the light or dark mode |
 //!
 //! A page is one of a closed set of kinds: `home`, `settings`, `help`, `dev`
@@ -105,11 +105,11 @@
 //! no such rule, and a menu no one sees never keeps a tap from showing it.
 //! **And every tap raises the seat's window**, counted in the state, so the
 //! window that shows it takes the system's focus whether the tap showed it
-//! or found it shown behind another program; a window that lost that focus
-//! has said the seat's keyboard is on nothing, so the tap there, its menu
-//! closed, is the first rule's, and focuses its prompt line rather than open
-//! the menu — and with the menu left open there, seen in a window shown, the
-//! menu's, which flips it.
+//! or found it shown behind another program; a window that says it lost that
+//! focus has said the seat's keyboard is on nothing, so the tap there, its
+//! menu closed, is the first rule's, and focuses its prompt line rather than
+//! open the menu — and with the menu left open there, seen in a window shown,
+//! the menu's, which flips it.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -1706,12 +1706,15 @@ impl Change<'_> {
     /// part named, taken off the window: on nothing, where it was on that
     /// window, and left where it was otherwise.
     ///
-    /// **A window that loses the system's focus says the seat's keyboard is
-    /// on nothing** (`NOCTUA.md §12.8`): the prompt line it leaves the page's
-    /// keyboard on is no prompt line focused, so a tap there is rule 1's and
-    /// focuses the window and its prompt line, never opening the menu in a
-    /// window that takes no key. Taken off one window alone, so a window that
-    /// says so late takes no keyboard another window has been given since.
+    /// **A window that says it lost the system's focus puts the seat's
+    /// keyboard on nothing** (`NOCTUA.md §12.8`): the prompt line it leaves
+    /// the page's keyboard on is no prompt line focused, so a tap there is
+    /// rule 1's and focuses the window and its prompt line, never opening the
+    /// menu in a window that takes no key. A loss its window does not say —
+    /// on Windows, the next after a focus it took in front at its own ask —
+    /// leaves the keyboard where it was. Taken off one window alone, so a
+    /// window that says so late takes no keyboard another window has been
+    /// given since.
     fn focus(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.window_of(seat)?;
@@ -4073,13 +4076,13 @@ mod tests {
     /// the first rule's.
     ///
     /// **The keyboard a window that lost the system's focus leaves on its
-    /// prompt line is on no prompt line focused** (§12.8): the window says
-    /// the seat's keyboard is on nothing (`shell.focus` with no region), and
-    /// a tap then focuses the window and its prompt line rather than open
-    /// the leader menu in a window that takes no key. Taken off the window
-    /// named, or the seat's own; a keyboard on another window, given there
-    /// since, is left where it is, and a seat the state holds nothing of is
-    /// not made.
+    /// prompt line is on no prompt line focused** (§12.8): a window that says
+    /// it lost it puts the seat's keyboard on nothing (`shell.focus` with no
+    /// region), and a tap then focuses the window and its prompt line
+    /// rather than open the leader menu in a window that takes no key. Taken
+    /// off the window named, or the seat's own; a keyboard on another window,
+    /// given there since, is left where it is, and a seat the state holds
+    /// nothing of is not made.
     #[test]
     fn a_tap_on_a_window_its_seats_keyboard_was_taken_off_is_the_first_rules() {
         let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
