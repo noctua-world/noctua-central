@@ -56,7 +56,8 @@ windows-sys = { version = "0.61", features = [
     # (`PeekMessageW`, `GetMessageW`, `PostThreadMessageW`); and the keyboard
     # layout's labels, read for the layout of the window in front
     # (`GetForegroundWindow`, `GetWindowThreadProcessId`, `GetKeyboardLayout`,
-    # `MapVirtualKeyExW`, `ToUnicodeEx`).
+    # `MapVirtualKeyExW`, `ToUnicodeEx`); and whether the desktop's window is
+    # that window (`GetForegroundWindow`).
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }

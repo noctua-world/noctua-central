@@ -346,7 +346,17 @@ pub const DRAFT: &str = "draft";
 /// holds the keyboard, declining where it starts — and only keeps the place
 /// it names; once the question closes, or a draw takes it away, the keyboard
 /// goes to that place, whatever the engine gave it back to (the element it was
-/// on when the question opened, which may be nothing). **The alert line's
+/// on when the question opened, which may be nothing). **And a keyboard the
+/// question let go of is never said given up to nothing**: Chromium gives it
+/// back from a question closed, and says the question closed, at the page's
+/// next animation frame, so the word that the keyboard left for nothing,
+/// said a turn after it went, could come first and move the place the page
+/// keeps to the workspace area, where the question's close then put it: the
+/// probe failed so on the hosted Windows runner in one of the two CI runs of
+/// 0a1d949, in both of d763953 and in both of a run of it with what the page
+/// did logged — the keyboard on nothing as the question said it closed — and
+/// in none of fourteen once a keyboard a question let go of was let be.
+/// **The alert line's
 /// control keeps it through a draw**: one that replaces the control the
 /// keyboard is on — the countdown beside it gone — puts it on the line's
 /// control as drawn, and one that takes the line away whole puts it in that
@@ -585,8 +595,9 @@ pub const SCRIPT: &str = r"(() => {
       say('focus ' + region);
     }
   });
-  document.addEventListener('focusout', () => {
+  document.addEventListener('focusout', (event) => {
     if (drawing) return;
+    if (event.target instanceof Element && event.target.closest('#noctua-over dialog')) return;
     setTimeout(() => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
@@ -1616,6 +1627,19 @@ pub(crate) mod tests {
             !SCRIPT.contains("addEventListener('blur'"),
             "the engine's blur lets go of the keys the page holds down"
         );
+    }
+
+    /// A keyboard a question let go of is never said given up to nothing.
+    ///
+    /// **The question's close puts it where the window put it last**, so a
+    /// word that it left for nothing, said a turn after the engine let it go,
+    /// is never said: Chromium gives it back at the page's next frame.
+    #[test]
+    fn a_keyboard_a_question_let_go_of_is_never_said_given_up_to_nothing() {
+        let said = "  document.addEventListener('focusout', (event) => {\n    if (drawing) return;\n    \
+                    if (event.target instanceof Element && \
+                    event.target.closest('#noctua-over dialog')) return;\n    setTimeout(() => {";
+        assert!(SCRIPT.contains(said), "{said} is not in {SCRIPT}");
     }
 
     /// The script says the words the window reads — the scale, that the

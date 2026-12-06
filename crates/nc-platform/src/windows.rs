@@ -2657,6 +2657,18 @@ impl HotKey {
     }
 }
 
+/// Whether the window whose handle is `window` is the one in front.
+///
+/// The one in front is the foreground window, which the keyboard's keys go
+/// to ([`crate::webview::in_front`]).
+pub(crate) fn in_front(window: isize) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: the call takes nothing and answers a window's handle, or null
+    // where none is in front.
+    let front = unsafe { GetForegroundWindow() };
+    front.addr() == window.cast_unsigned()
+}
+
 /// What the keyboard layout of the window in front types at each key of the
 /// vocabulary that prints a character, with nothing held
 /// ([`crate::keyboard`], `NOCTUA.md §12.8`): **`ToUnicodeEx` for the virtual
