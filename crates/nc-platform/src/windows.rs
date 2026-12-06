@@ -2661,6 +2661,7 @@ impl HotKey {
 ///
 /// The one in front is the foreground window, which the keyboard's keys go
 /// to ([`crate::webview::in_front`]).
+#[cfg(feature = "webview")]
 pub(crate) fn in_front(window: isize) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     // SAFETY: the call takes nothing and answers a window's handle, or null
