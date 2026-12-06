@@ -1832,8 +1832,8 @@ impl Change<'_> {
     /// that stays shown is told to take the system's focus by its count
     /// moving and by nothing else — on Windows the daemon hears the hotkey, so
     /// the window learns of a tap from the state alone. And a seat's keyboard
-    /// is on nothing once the window it was in lost the system's focus
-    /// (`shell.focus` with no region), so a tap on a window shown behind
+    /// is on nothing once the window it was in says it lost the system's focus
+    /// (`shell.focus` with no region), so a tap then on a window shown behind
     /// another program is never rule 2's: rule 1's with its menu closed, and
     /// the menu's, which flips it, with the menu left open there — a menu
     /// open in a window shown is seen.

@@ -6249,9 +6249,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   page (`host::taken_in_front`). `tao` is told nothing of a focus taken so, and says
   `Focused` only as the window's activation and keyboard messages change its own record of
   them (read in its Windows window state), so the window's next loss of that focus is not
-  said: seat 1's keyboard stays where its page holds it in the state, and a tap from
-  another program then is rule 2's, opening the leader menu in the window it raises, until
-  Windows activates the window again.
+  said: seat 1's keyboard stays where its page holds it in the state until Windows
+  activates the window again. Where that is the prompt line, the leader menu closed, a tap
+  from another program then is rule 2's, opening the menu in the window it raises; anywhere
+  else a tap is what it is after a loss that is said — rule 1's, or the menu's with the
+  menu open (`leader.tap`).
 - **The desktop's targets, where the benchmark does not reach** (`cargo xtask check
   --bench`, `NOCTUA.md §12.10`). **A reopening after a crash is held once the desktop the
   daemon started in its place is ready**: the daemon starts one at once once a connection

@@ -1839,10 +1839,11 @@ pub const fn takes_the_focus(shows: bool, changed: bool, raised: bool) -> bool {
 /// **And `tao` is told nothing of a focus taken so**: it says `Focused` only
 /// as the window's activation and keyboard messages change its own record of
 /// them, which the messages Windows did not send leave saying the focus was
-/// lost — so the window's next loss of it says nothing, seat 1's keyboard
-/// stays where its page holds it in the state, and a tap from another program
-/// then is rule 2's, opening the leader menu in the window it raises, until
-/// Windows activates the window again.
+/// lost — so the window's next loss of it says nothing, and seat 1's keyboard
+/// stays where its page holds it in the state until Windows activates the
+/// window again. Where that is the prompt line, the leader menu closed, a tap
+/// from another program then is rule 2's, opening the menu in the window it
+/// raises; anywhere else a tap is what it is after a loss that is said.
 #[must_use]
 pub const fn taken_in_front(front: bool, holds: bool, showed: bool) -> bool {
     front && !holds && !showed
