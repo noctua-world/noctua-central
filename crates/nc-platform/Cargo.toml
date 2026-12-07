@@ -20,16 +20,19 @@ test-support = []
 webview = ["dep:wry", "dep:tao"]
 
 # **The Win32 calls of security, of random bytes, of the processes at either
-# end of a named pipe and of the Leader's hotkey, and nothing else of Windows**
-# (`NOCTUA.md §2.3`, decided 2026-11-02, the hotkey for Stage 16): who the token says this process is, an access list built and
-# read, a file and a directory created with one, a handle's attributes, the
-# system's generator of random bytes (`Win32_Security_Cryptography`, for
-# `BCryptGenRandom` alone), the process at the other end of the daemon's pipe
-# (`Win32_System_Pipes`) with the user its token names (`OpenProcess`, beside
-# `OpenProcessToken` in `Win32_System_Threading`), and a process held to its
-# PID record through one handle, ended and waited for through it
-# (`QueryFullProcessImageNameW`, `TerminateProcess`, `WaitForSingleObject`, in
-# the same module).
+# end of a named pipe, of the Leader's hotkey and of the keyboard layout's
+# labels, and nothing else of Windows** (`NOCTUA.md §2.3`, decided 2026-11-02,
+# the hotkey and the labels for Stage 16): who the token says this process is,
+# an access list built and read, a file and a directory created with one, a
+# handle's attributes, the system's generator of random bytes
+# (`Win32_Security_Cryptography`, for `BCryptGenRandom` alone), the process at
+# the other end of the daemon's pipe (`Win32_System_Pipes`) with the user its
+# token names (`OpenProcess`, beside `OpenProcessToken` in
+# `Win32_System_Threading`), a process held to its PID record through one
+# handle, ended and waited for through it (`QueryFullProcessImageNameW`,
+# `TerminateProcess`, `WaitForSingleObject`, in the same module), and the
+# hotkey's and the labels' calls of the keyboard and the windows
+# (`Win32_UI_Input_KeyboardAndMouse`, `Win32_UI_WindowsAndMessaging`, below).
 # Each feature is a module of the declarations this crate calls, and none is
 # turned on for a call it does not make. Already in the graph at this version,
 # under `tokio`'s `mio`, so it adds no package; compiled only for a Windows
@@ -50,7 +53,11 @@ windows-sys = { version = "0.61", features = [
     # The Leader's hotkey (`NOCTUA.md §12.8`): `RegisterHotKey`,
     # `UnregisterHotKey` and the virtual key a layout has at a scan code
     # (`MapVirtualKeyW`), and the queue of the thread it is registered on
-    # (`PeekMessageW`, `GetMessageW`, `PostThreadMessageW`).
+    # (`PeekMessageW`, `GetMessageW`, `PostThreadMessageW`); and the keyboard
+    # layout's labels, read for the layout of the window in front
+    # (`GetForegroundWindow`, `GetWindowThreadProcessId`, `GetKeyboardLayout`,
+    # `MapVirtualKeyExW`, `ToUnicodeEx`); and whether the desktop's window is
+    # that window (`GetForegroundWindow`).
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }

@@ -361,6 +361,8 @@ pub struct KernelLimits {
     pub ui_tree_depth: u32,
     /// How long one text in a rendered tree may be.
     pub ui_text_bytes: u64,
+    /// How large a picture a rendered tree's image is drawn with.
+    pub ui_image_bytes: u64,
     /// How many lines of its own log the kernel keeps for one plugin.
     pub log_ring_lines: u32,
     /// How long one line of a plugin's log may be.
@@ -397,6 +399,11 @@ pub struct KernelLimits {
     /// How much of the height the drawer shares with the workspace area it
     /// may take.
     pub shell_drawer_share_max: u32,
+    /// How many tasks one flow of small tasks a page holds may have.
+    pub shell_flow_tasks_max: u32,
+    /// How much text one flow's draft may hold, its controls' names and
+    /// texts together.
+    pub shell_flow_bytes: u64,
     /// How many rows one page of what the dev pages read may hold.
     pub dev_page_max: u32,
 }
@@ -511,6 +518,7 @@ impl KernelLimits {
             ui_tree_nodes,
             ui_tree_depth,
             ui_text_bytes,
+            ui_image_bytes,
             log_ring_lines,
             log_line_bytes,
             undo_history,
@@ -527,6 +535,8 @@ impl KernelLimits {
             shell_window_min_width,
             shell_window_min_height,
             shell_drawer_share_max,
+            shell_flow_tasks_max,
+            shell_flow_bytes,
             dev_page_max,
         } = *self;
         let wide = |name, value, unit, bounds| NamedLimit {
@@ -780,6 +790,12 @@ impl KernelLimits {
                 Unit::Bytes,
                 "How long one text in a rendered tree may be",
             ),
+            wide(
+                "ui_image_bytes",
+                ui_image_bytes,
+                Unit::Bytes,
+                "How large a picture a rendered tree's image is drawn with",
+            ),
             narrow(
                 "log_ring_lines",
                 log_ring_lines,
@@ -873,6 +889,17 @@ impl KernelLimits {
                 bounds: "How much of the height the drawer shares with the workspace area it \
                          may take",
             },
+            narrow(
+                "shell_flow_tasks_max",
+                shell_flow_tasks_max,
+                "How many tasks one flow of small tasks a page holds may have",
+            ),
+            wide(
+                "shell_flow_bytes",
+                shell_flow_bytes,
+                Unit::Bytes,
+                "How much text one flow's draft may hold, its controls' names and texts together",
+            ),
             narrow(
                 "dev_page_max",
                 dev_page_max,

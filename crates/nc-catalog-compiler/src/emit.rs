@@ -16,7 +16,7 @@
 
 use std::fmt::Write as _;
 
-use crate::model::{Catalog, Database, FieldType, Strategy};
+use crate::model::{Catalog, Database, FieldType, Owner, Strategy};
 use crate::{CommentStyle, EmittedFile, camel, doc, header, quoted};
 
 const SPEC: &str = "catalog/";
@@ -229,7 +229,7 @@ fn lib() -> String {
          pub use external_identifiers::{external_identifier, ExternalIdentifier, OnLinux, OnMacOs, OnWindows, EXTERNAL_IDENTIFIERS};\n\
          pub use events::{EventSpec, FieldKind, FieldSpec, Level, EVENTS};\n\
          pub use i18n::{message, render, tags, Locale, KEYS};\n\
-         pub use limits::{rate_limit, Argon2Id, Budget, DaemonLimits, Database, KernelLimits, OnLockout, RateLimit, StoreLimit, Strategy, TableLimit, ARGON2ID_DEVICE_PIN, ARGON2ID_PASSWORD, DAEMON, KERNEL, RATE_LIMITS, STORES, TABLES};\n\
+         pub use limits::{rate_limit, Argon2Id, Budget, DaemonLimits, Database, KernelLimits, OnLockout, Owner, RateLimit, StoreLimit, Strategy, TableLimit, ARGON2ID_DEVICE_PIN, ARGON2ID_PASSWORD, DAEMON, KERNEL, RATE_LIMITS, STORES, TABLES};\n\
          pub use notifications::Notification;\n\
          pub use wiki::{wiki, WikiFormat, WikiText, WIKI};\n",
     );
@@ -764,6 +764,15 @@ fn limits(catalog: &Catalog) -> String {
     out.push_str("    /// The SQLite file on the user's machine, built by `local-migrations/`: `database = \"local\"`.\n    LocalFile,\n");
     out.push_str("}\n\n");
 
+    out.push_str(
+        "/// Whose rows a table's `max_rows` counts, where it is not the whole table's: `per`.\n",
+    );
+    out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n");
+    out.push_str("pub enum Owner {\n");
+    out.push_str("    /// Each plugin's rows in each realm: `per = \"plugin\"`.\n    Plugin,\n");
+    out.push_str("    /// Each unit's rows: `per = \"unit\"`.\n    Unit,\n");
+    out.push_str("}\n\n");
+
     out.push_str("/// What bounds one table, in either database.\n");
     out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n");
     out.push_str("pub struct TableLimit {\n");
@@ -773,6 +782,9 @@ fn limits(catalog: &Catalog) -> String {
     out.push_str("    /// The column that orders the table for pruning. Oldest is smallest.\n    pub order_by: &'static str,\n");
     out.push_str(
         "    /// The row count above which pruning runs, or, under `RefuseAtLimit`, at which a new row is refused.\n    pub max_rows: Option<u64>,\n",
+    );
+    out.push_str(
+        "    /// Whose rows `max_rows` counts, where it is not the whole table's.\n    pub per: Option<Owner>,\n",
     );
     out.push_str(
         "    /// How many rows one pruning run removes.\n    pub prune_batch: Option<u64>,\n",
@@ -791,9 +803,14 @@ fn limits(catalog: &Catalog) -> String {
             Database::Server => "Database::Server",
             Database::LocalFile => "Database::LocalFile",
         };
+        let per = match table.per {
+            None => "None",
+            Some(Owner::Plugin) => "Some(Owner::Plugin)",
+            Some(Owner::Unit) => "Some(Owner::Unit)",
+        };
         let _ = writeln!(
             out,
-            "    TableLimit {{ name: {}, database: {database}, strategy: {strategy}, order_by: {}, max_rows: {}, prune_batch: {} }},",
+            "    TableLimit {{ name: {}, database: {database}, strategy: {strategy}, order_by: {}, max_rows: {}, per: {per}, prune_batch: {} }},",
             quoted(name),
             quoted(&table.order_by),
             option(table.max_rows),

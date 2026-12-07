@@ -214,6 +214,43 @@ pub fn repaint(webview: &wry::WebView, then: Box<dyn FnOnce()>) -> bool {
 /// window the daemon keeps ready there, and of none elsewhere.
 pub const DRAWS_OUT_OF_SIGHT: bool = cfg!(target_os = "macos");
 
+/// Whether a webview built focused takes the system's focus for its window,
+/// hidden as it is built: Windows alone.
+///
+/// There `wry` focuses a webview it builds by `WebView2`'s `MoveFocus`. On
+/// Linux a webview built focused is GTK's `grab_focus` on it, the widget of
+/// its window that keys reach, which takes no focus from the system; macOS
+/// reads no such setting.
+pub const BUILT_FOCUSED_TAKES_THE_FOCUS: bool = cfg!(windows);
+
+/// Whether the system holds `window` in front, read off the system itself —
+/// on Windows, whether it is the foreground window; nothing elsewhere, where
+/// the windowing library's word that a window took or lost the focus is the
+/// system's own.
+///
+/// **Windows gives the foreground back to a window with no word to it.** On
+/// the hosted runner, once a second desktop that had taken the foreground
+/// ended, Windows put the first window back in front with its own handle
+/// holding the keyboard, and the window was told nothing: no activation, no
+/// focus — read with the activation and focus messages its window procedure
+/// was sent logged, and `tao` said no `Focused` — so it went on acting as one
+/// that lost the focus, its page holding no keyboard, and a Leader tap on it,
+/// whose ask `tao` answers by nothing for a window already in front, changed
+/// neither. The desktop reads this where it asks for the focus.
+#[must_use]
+pub fn in_front(window: &tao::window::Window) -> Option<bool> {
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowExtWindows as _;
+        Some(crate::windows::in_front(window.hwnd()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        None
+    }
+}
+
 /// A window kept hidden, drawn once out of sight before its first show, on
 /// macOS — so its first drawing can be made before its first show rather
 /// than at it — until [`Unseen::ended`] puts it away as it was.

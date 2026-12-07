@@ -2988,6 +2988,7 @@ async fn builtin<E: Environment>(
         Some(Builtin::SurfacesList) => Ok(crate::ui::listed(shared)),
         Some(Builtin::SurfacesRead) => crate::ui::read(shared, &asked.json),
         Some(Builtin::SurfacesActivate) => crate::ui::activated(shared, tree, &asked.json).await,
+        Some(Builtin::SurfacesImage) => crate::ui::image(shared, &asked.json).await,
         Some(Builtin::History) => history::next(shared, asked.acting.principal()).await,
         Some(Builtin::DevLimits) => Ok(crate::dev::limits(shared).await),
         Some(Builtin::DevPlugins) => Ok(crate::dev::plugins(shared, &asked.json)),

@@ -137,6 +137,11 @@ pub(crate) const A_TEST_PRESSES_A_HOTKEY: bool = true;
 /// window the session's person, or another test, has in front.
 pub(crate) const A_TEST_PRESSES_A_KEY: bool = false;
 
+/// Whether a test's thread here may read the keyboard layout's labels
+/// (`crate::system::A_TEST_THREAD_READS_THE_LAYOUT`): any thread asks
+/// `ToUnicodeEx`.
+pub(crate) const A_TEST_THREAD_READS_THE_LAYOUT: bool = true;
+
 /// Python 3 by the name its installers give it here: `python3` is, where it
 /// is anything, the system's shortcut to its app store.
 #[cfg(any(test, feature = "test-support"))]
@@ -2650,6 +2655,90 @@ impl HotKey {
         );
         true
     }
+}
+
+/// Whether the window whose handle is `window` is the one in front.
+///
+/// The one in front is the foreground window, which the keyboard's keys go
+/// to ([`crate::webview::in_front`]).
+#[cfg(feature = "webview")]
+pub(crate) fn in_front(window: isize) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: the call takes nothing and answers a window's handle, or null
+    // where none is in front.
+    let front = unsafe { GetForegroundWindow() };
+    front.addr() == window.cast_unsigned()
+}
+
+/// What the keyboard layout of the window in front types at each key of the
+/// vocabulary that prints a character, with nothing held
+/// ([`crate::keyboard`], `NOCTUA.md §12.8`): **`ToUnicodeEx` for the virtual
+/// key that layout has at the key's scan code**, the keyboard's state left as
+/// it was — no dead key begun, which the flag that keeps the state says — and
+/// a dead key's own accent where the key is one, which the call writes beside
+/// the negative count it answers for one.
+///
+/// **The layout in front**, the one the person types with now: the layout of
+/// the thread whose window is in front, and this thread's where no window is,
+/// since each thread of Windows has a layout of its own.
+pub(crate) fn layout_texts() -> Vec<(nc_schema::keys::Key, Option<String>)> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, ToUnicodeEx,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId,
+    };
+
+    /// `ToUnicodeEx`'s flag that leaves the keyboard's state as it was.
+    const KEEPS_THE_STATE: u32 = 1 << 2;
+    // SAFETY: the call takes nothing and answers a window's handle, or null
+    // where none is in front.
+    let front = unsafe { GetForegroundWindow() };
+    let thread = if front.is_null() {
+        0
+    } else {
+        // SAFETY: `front` is a handle the system answered, and no process
+        // identifier is asked for; a window gone since answers zero, which
+        // is this thread's.
+        unsafe { GetWindowThreadProcessId(front, null_mut()) }
+    };
+    // SAFETY: the call takes a thread's number, zero for this one's.
+    let layout = unsafe { GetKeyboardLayout(thread) };
+    // Nothing held: every key's state up.
+    let state = [0_u8; 256];
+    nc_schema::keys::Key::ALL
+        .into_iter()
+        .filter(|key| crate::keyboard::prints(*key))
+        .map(|key| {
+            let scan = u32::from(crate::leader::physical(key).evdev);
+            // SAFETY: two integers and a layout the system answered; zero
+            // for a scan code the layout has no key at.
+            let virtual_key = unsafe { MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK_EX, layout) };
+            if virtual_key == 0 {
+                return (key, None);
+            }
+            let mut typed = [0_u16; 8];
+            let room = i32::try_from(typed.len()).unwrap_or(0);
+            // SAFETY: `state` is the 256 bytes the call reads, `typed` the
+            // room it writes, of the length it is told, and the rest are
+            // integers and a layout the system answered.
+            let count = unsafe {
+                ToUnicodeEx(
+                    virtual_key,
+                    scan,
+                    state.as_ptr(),
+                    typed.as_mut_ptr(),
+                    room,
+                    KEEPS_THE_STATE,
+                    layout,
+                )
+            };
+            let written = usize::try_from(count.unsigned_abs())
+                .unwrap_or(0)
+                .min(typed.len());
+            (key, String::from_utf16(&typed[..written]).ok())
+        })
+        .collect()
 }
 
 impl Drop for HotKey {

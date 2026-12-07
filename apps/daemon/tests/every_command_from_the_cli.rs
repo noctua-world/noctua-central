@@ -266,6 +266,17 @@ const ROWS: &[Row] = &[
     ran("page.open", &["--kind", "help"]),
     ran("page.into", &["--topic", "cli"]),
     ran("page.scroll", &["--to", "120"]),
+    ran(
+        "page.flow",
+        &[
+            "--task",
+            "2",
+            "--done",
+            "1",
+            "--draft",
+            r#"{"name":"label","text":"assistant"}"#,
+        ],
+    ),
     ran("page.back", &[]),
     ran("page.next", &[]),
     ran("page.previous", &[]),
@@ -407,6 +418,18 @@ const ROWS: &[Row] = &[
         Exit::NotFound,
         ErrorCode::KernelSurfaceUnknown,
         Journaled::Failed("surface-unknown"),
+    ),
+    // **Nothing on it to read a picture of**: a hash no surface shows is
+    // refused, so the read reaches no blob of the machine's.
+    ended(
+        "surfaces.image.read",
+        &[
+            "--blob",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+        Exit::NotFound,
+        ErrorCode::KernelImageNotShown,
+        Journaled::Failed("image-not-shown"),
     ),
     ran("reference.context.read", A_NOTE),
     ran(

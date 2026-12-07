@@ -69,15 +69,19 @@
 //! does not let read it — each is decided and journaled, a denial included —
 //! an answer that grows with the machine's history until a frame cannot
 //! carry it, and a log line that says what a person wrote. What it does not
-//! answer: the central log, which is its store's; the limits that are a size
-//! or a time, which have no use to show and are `docs/limits.md`'s; and a
-//! bound counted for each plugin or each unit, which is answered beside the
-//! whole table's rows and is not what bounds them.
+//! answer: the central log, which is its store's; and the limits that are a
+//! size or a time, which have no use to show and are `docs/limits.md`'s.
+//!
+//! **A table bounded for each plugin or each unit is answered with its
+//! largest owner** (`catalog/limits.toml`'s `per`): the whole table's rows,
+//! every owner's together, are not what its writer refuses at, so beside them
+//! stand the owner holding the most — a plugin in its realm, or a unit — and
+//! how many it holds, which is what comes near the bound ([`most_held`]).
 
 use std::sync::Arc;
 
 use nc_canon::Value;
-use nc_catalog::{DAEMON, Database, KERNEL, Strategy};
+use nc_catalog::{DAEMON, Database, KERNEL, Owner, Strategy};
 use nc_ids::Snowflake;
 use nc_journal::Store as _;
 
@@ -201,7 +205,11 @@ const fn strategy(strategy: Strategy) -> &'static str {
 
 /// Every table the catalog bounds in the local database, or those of them
 /// `only` names, each with the rows it holds now: `table`, `rows`,
-/// `max_rows` — `null` where the catalog declares none — and `strategy`.
+/// `max_rows` — `null` where the catalog declares none — `per`, whose rows
+/// that bound counts where it is not the whole table's — `plugin` or `unit`,
+/// as the catalog writes it, and `null` otherwise — `most`, the owner of such
+/// a table holding the most rows and how many ([`most_held`]), `null` for any
+/// other table — and `strategy`.
 ///
 /// **In the catalog's order, and from the catalog alone**, so a table a
 /// migration adds is answered with no change here. `rows` is the whole
@@ -231,14 +239,77 @@ async fn tables<E: Environment>(shared: &Shared<E>, only: Option<&[&str]>) -> Va
             target.rows(table.name).await
         }
         .ok();
+        let most = match table.per {
+            None => Value::Null,
+            Some(owner) => most_held(&target, table.name, owner).await,
+        };
         rows.push(Value::object([
             ("table", Value::text(table.name)),
             ("rows", counted.map_or(Value::Null, count)),
             ("max_rows", table.max_rows.map_or(Value::Null, count)),
+            (
+                "per",
+                table
+                    .per
+                    .map_or(Value::Null, |owner| Value::text(owned(owner))),
+            ),
+            ("most", most),
             ("strategy", Value::text(strategy(table.strategy))),
         ]));
     }
     Value::Array(rows)
+}
+
+/// The word an owner a table's bound counts is answered as, the one
+/// `catalog/limits.toml` writes under `per`.
+const fn owned(owner: Owner) -> &'static str {
+    match owner {
+        Owner::Plugin => "plugin",
+        Owner::Unit => "unit",
+    }
+}
+
+/// The columns of a table bounded per `owner` that name the owner of a row,
+/// in the order they open the table's key (`local-migrations/`): a plugin's
+/// rows are its realm's and its own, a unit's its own.
+///
+/// **The schema's, held by a test**: every table the catalog bounds per owner
+/// is read by these columns over the database the migrations build.
+const fn owner_columns(owner: Owner) -> &'static [&'static str] {
+    match owner {
+        Owner::Plugin => &["realm", "plugin"],
+        Owner::Unit => &["unit"],
+    }
+}
+
+/// The owner holding the most rows of `table`, which the catalog bounds per
+/// `owner`, beside how many it holds: `{"rows":…,"realm":…,"plugin":…}` for a
+/// plugin, `{"rows":…,"unit":…}` for a unit, its identifier as the history
+/// writes one; `rows` zero and no owner for a table that holds none; and
+/// `null` for one that could not be counted.
+///
+/// **What the bound is read against**: the writer refuses one owner past
+/// `max_rows`, so the whole table's count, every owner's together, can be far
+/// past it with nothing refused, and the largest owner's is what comes near it.
+async fn most_held(target: &nc_prune::sqlite::Sqlite, table: &str, owner: Owner) -> Value {
+    let columns = owner_columns(owner);
+    let Ok(largest) = target.largest(table, columns).await else {
+        return Value::Null;
+    };
+    let Some((values, held)) = largest else {
+        return Value::object([("rows", count(0))]);
+    };
+    let mut fields = vec![("rows", count(held))];
+    for (column, value) in columns.iter().zip(values) {
+        // A unit's column holds its identifier as a number, which the history
+        // answers as Crockford's base32 writes it (`Snowflake::to_crockford`).
+        let value = match (owner, value.parse::<u64>()) {
+            (Owner::Unit, Ok(unit)) => Value::text(nc_ids::base32::encode(unit)),
+            _ => Value::text(value),
+        };
+        fields.push((column, value));
+    }
+    Value::object(fields)
 }
 
 /// Whether `table` is counted from the end of the column that orders it,

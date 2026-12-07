@@ -7,6 +7,186 @@ Every text the desktop interface says that is no command's and no error's: a lin
 
 What a command is called, and what a refusal says, are their own registries': `docs/commands.md` and `docs/errors.md`.
 
+## `agents.column.agent`
+
+The page of the person's agents, as the head of the table's column of each agent's identifier.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.agent` | Identifier | Identificador |
+
+## `agents.column.budget`
+
+The page of the person's agents, as the head of the table's column of each agent's budget.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.budget` | Budget | Orçamento |
+
+## `agents.column.granted`
+
+The page of the person's agents, as the head of the table's column of the features each agent is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.granted` | Granted | Concedido |
+
+## `agents.column.label`
+
+The page of the person's agents, as the head of the table's column of each agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.column.label` | Label | Rótulo |
+
+## `agents.expired`
+
+The page of the person's agents, in the table's column of what each agent is granted, for a grant whose time is up and that was not ended, named by its feature.
+
+Parameters: `{feature}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.expired` | {feature} (expired) | {feature} (prazo vencido) |
+
+## `agents.field.budget`
+
+The flow that makes an agent, as the name of the field that holds the agent's budget, a whole number.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.budget` | Budget, a whole number | Orçamento, um número inteiro |
+
+## `agents.field.feature`
+
+The flow that grants an agent a feature, as the name of the field that holds the feature.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.feature` | Feature | Recurso |
+
+## `agents.field.label`
+
+The flow that makes an agent, as the name of the field that holds the agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.label` | Label | Rótulo |
+
+## `agents.field.minutes`
+
+The flow that grants an agent a feature, as the name of the field that holds how many minutes the grant runs, a whole number.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.minutes` | Minutes, a whole number | Minutos, um número inteiro |
+
+## `agents.field.reason`
+
+The flow that grants an agent a feature, as the name of the field that holds why it is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.field.reason` | Reason | Motivo |
+
+## `agents.grant-for`
+
+The page of the person's agents, on the control of an agent's row that begins the flow granting it a feature, and as that flow's heading, named by the agent's label.
+
+Parameters: `{label}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.grant-for` | Grant {label} a feature | Conceder um recurso a {label} |
+
+## `agents.none`
+
+The page of the person's agents, in place of the table of them, where the person made none.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.none` | You have made no agent yet. | Você ainda não criou nenhum agente. |
+
+## `agents.revoke-for`
+
+The page of the person's agents, on the control of an agent's row that ends every grant it holds, named by the agent's label.
+
+Parameters: `{label}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.revoke-for` | Revoke {label}'s access | Revogar o acesso de {label} |
+
+## `agents.task.budget`
+
+The flow that makes an agent, as the name of its task that asks for the agent's budget.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.budget` | Give it a budget | Dê um orçamento |
+
+## `agents.task.feature`
+
+The flow that grants an agent a feature, as the name of its task that asks for the feature.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.feature` | Choose a feature | Escolha um recurso |
+
+## `agents.task.label`
+
+The flow that makes an agent, as the name of its task that asks for the agent's label.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.label` | Name it | Dê um nome |
+
+## `agents.task.minutes`
+
+The flow that grants an agent a feature, as the name of its task that asks for how many minutes the grant runs.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.minutes` | Choose how long | Escolha por quanto tempo |
+
+## `agents.task.reason`
+
+The flow that grants an agent a feature, as the name of its task that asks why it is granted.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.agents.task.reason` | Say why | Diga por quê |
+
 ## `alert.countdown-one`
 
 The daemon alert line's countdown, with one second left.
@@ -187,6 +367,176 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.connection.online` | Online | Conectado |
 
+## `flow.back`
+
+A flow of small tasks on a page, on the control that goes back one task.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.back` | Back | Voltar |
+
+## `flow.cancel`
+
+A flow of small tasks on a page, on the control that leaves the flow, keeping nothing of it.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.cancel` | Cancel | Cancelar |
+
+## `flow.continue`
+
+A flow of small tasks on a page, on the control that finishes the task on the left.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.continue` | Continue | Continuar |
+
+## `flow.done`
+
+A flow of small tasks on a page, after the name of each task done, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.done` | done | concluída |
+
+## `flow.pending`
+
+A flow of small tasks on a page, after the name of each task still to come, for a screen reader.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.pending` | not started | não iniciada |
+
+## `flow.progress`
+
+A flow of small tasks on a page, in place of the list of its tasks where its box is narrow, and describing the task's heading.
+
+Parameters: `{current}`, `{total}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.progress` | Task {current} of {total} | Tarefa {current} de {total} |
+
+## `flow.tasks`
+
+A flow of small tasks on a page, as the name of the numbered list of its tasks.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.flow.tasks` | Tasks | Tarefas |
+
+## `help.not-drawn`
+
+A help page for an entry's manual text written in Typst, which the window does not draw.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.help.not-drawn` | This text is written in Typst, which this window does not draw. | Este texto está escrito em Typst, que esta janela não desenha. |
+
+## `history.barrier`
+
+The page of the person's steps, under the step the next undo takes back, when that step reached outside this device.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.barrier` | Undo stops at this step: it reached outside this device. | Desfazer para neste passo: ele foi além deste aparelho. |
+
+## `history.by-agent`
+
+The page of the person's steps, in the column of who made a step, for a step one of the person's agents made.
+
+Parameters: `{agent}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.by-agent` | The agent {agent} | O agente {agent} |
+
+## `history.by-you`
+
+The page of the person's steps, in the column of who made a step, for a step the person made.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.by-you` | You | Você |
+
+## `history.column.by`
+
+The page of the person's steps, heading the column that says who made each step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.by` | Made by | Feito por |
+
+## `history.column.state`
+
+The page of the person's steps, heading the column that says whether each step stands or was undone.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.state` | State | Estado |
+
+## `history.column.step`
+
+The page of the person's steps, heading the column that names each step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.step` | Step | Passo |
+
+## `history.column.undo`
+
+The page of the person's steps, heading the column that says where an undo stops or refuses a step.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.column.undo` | Undo | Desfazer |
+
+## `history.done`
+
+The page of the person's steps, in the column of a step's state, for a step that stands.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.done` | Done | Feito |
+
+## `history.not-recorded`
+
+The page of the person's steps, in the undo column, for a step the activity history does not record as done.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.not-recorded` | Not recorded | Não registrado |
+
 ## `history.nothing-to-undo`
 
 The info line, when the person's history holds no step an undo could take back.
@@ -196,6 +546,16 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.history.nothing-to-undo` | There is nothing to undo | Não há nada para desfazer |
+
+## `history.stops`
+
+The page of the person's steps, in the undo column, for a step that reached outside this device, where an undo stops.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.stops` | Stops here | Para aqui |
 
 ## `history.undo-of-an-agent`
 
@@ -217,6 +577,26 @@ Parameters: `{step}`
 |---|---|---|---|
 | Text | `interface.history.undo-takes-back` | Undo takes back: {step} | Desfazer reverte: {step} |
 
+## `history.undone`
+
+The page of the person's steps, in the column of a step's state, for a step an undo took back.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.undone` | Undone | Desfeito |
+
+## `history.unrecorded`
+
+The page of the person's steps, under the step the next undo takes back, when the activity history does not record it as done.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.history.unrecorded` | The activity history does not record this step as done, so undo refuses it. | O histórico de atividades não registra este passo como feito, então desfazer o recusa. |
+
 ## `leader.bind`
 
 The info line, where a Wayland compositor's own binding delivers the Leader.
@@ -229,13 +609,23 @@ Parameters: `{chord}`, `{command}`
 
 ## `list.nothing-matches`
 
-The command list in the drawer, while nothing matches what the prompt filters it by.
+Every list the prompt filters — the command list, the sidebar's and the lists of the settings, the help and the dev pages — while nothing in it matches what the prompt filters it by.
 
 Parameters: none
 
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.list.nothing-matches` | Nothing matches | Nada corresponde |
+
+## `page.agents`
+
+The heading of the page of the person's agents, among the settings, and its row in the settings list.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.agents` | Your agents | Seus agentes |
 
 ## `page.back`
 
@@ -277,9 +667,19 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.page.help` | Help | Ajuda |
 
+## `page.history`
+
+The heading of the page of the person's steps, among the dev pages, and its row in the dev list.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.page.history` | Your steps | Seus passos |
+
 ## `page.listed`
 
-The registries page, under its heading, while the prompt's text finds more entries than the page lists at once: how many it lists, and how many it found.
+The registries page, under its heading, and a shortcut setting's list of commands a binding is added for, under its name, while the prompt's text finds more than the list holds at once: how many it lists, and how many it found.
 
 Parameters: `{shown}`, `{found}`
 
@@ -427,6 +827,36 @@ Parameters: `{seat}`
 |---|---|---|---|
 | Text | `interface.seat.numbered` | Seat {seat} | Posto {seat} |
 
+## `settings.add.commands`
+
+The page of the leader menu's keys and the page of the chords, as the name of the list of commands a binding is added for, which the prompt filters.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.commands` | Commands to bind, narrowed by typing | Comandos para associar, filtrados ao digitar |
+
+## `settings.add.heading`
+
+The page of the leader menu's keys and the page of the chords, above the list of commands a binding is added for and the key capture that adds it.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.heading` | Add a binding | Adicionar uma associação |
+
+## `settings.add.key`
+
+The page of the leader menu's keys and the page of the chords, on the key capture that adds a binding for the command chosen, named by that command.
+
+Parameters: `{command}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.add.key` | Key for {command} | Tecla para {command} |
+
 ## `settings.appearance.dark`
 
 The appearance setting's page, for the dark mode.
@@ -507,6 +937,36 @@ Parameters: none
 |---|---|---|---|
 | Text | `interface.settings.footer.hidden` | Hidden until needed | Oculto até ser necessário |
 
+## `settings.labels.some`
+
+A shortcut setting's page, above its fields, where the keyboard layout gives some keys no character the window shows, which are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.some` | Some keys are labelled as on a US keyboard: the keyboard layout gives them no character this window can show. | Algumas teclas estão rotuladas como num teclado americano: o layout do teclado não lhes dá um caractere que esta janela possa mostrar. |
+
+## `settings.labels.unread`
+
+A shortcut setting's page, above its fields, where the system's keyboard layout could not be read and the keys are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.unread` | Keys are labelled as on a US keyboard: this system's keyboard layout could not be read. | As teclas estão rotuladas como num teclado americano: não foi possível ler o layout do teclado deste sistema. |
+
+## `settings.labels.wayland`
+
+A shortcut setting's page, above its fields, in a Wayland session, whose keys are labelled as a US keyboard labels them.
+
+Parameters: none
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.labels.wayland` | Keys are labelled as on a US keyboard: a Wayland session does not tell this window its keyboard layout. | As teclas estão rotuladas como num teclado americano: uma sessão Wayland não informa a esta janela o layout do teclado. |
+
 ## `settings.language.system`
 
 The language setting's page, for the choice that follows the system's language.
@@ -516,6 +976,36 @@ Parameters: none
 | | Key | en | pt-BR |
 |---|---|---|---|
 | Text | `interface.settings.language.system` | The system's language | O idioma do sistema |
+
+## `settings.warning.binding-kept`
+
+A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where a system keeps the chord that binding is pressed with.
+
+Parameters: `{command}`, `{shortcut}`, `{system}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.binding-kept` | {command} is pressed with {shortcut}, which {system} keeps for itself, so it may take those keys before Noctua hears them. The binding is kept. | {command} é pressionado com {shortcut}, que o {system} reserva para si, então ele pode tomar essas teclas antes que o Noctua as ouça. A associação foi mantida. |
+
+## `settings.warning.binding-unpressable`
+
+A shortcut setting's page, under the row of a binding held with the Leader or at the end of the page, and the info line once a shortcut setting was set, where that binding is the Leader's own key.
+
+Parameters: `{command}`, `{key}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.binding-unpressable` | {command} is bound to the Leader's own key, {key}, pressed with the Leader held, which no hand can do. The binding is kept, but cannot be used. | {command} está associado à própria tecla do Leader, {key}, pressionada com o Leader seguro, o que nenhuma mão consegue fazer. A associação foi mantida, mas não pode ser usada. |
+
+## `settings.warning.leader-kept`
+
+The Leader's setting page, under its key capture, and the info line once a shortcut setting was set, where the Leader is a chord a system keeps for itself.
+
+Parameters: `{system}`, `{shortcut}`
+
+| | Key | en | pt-BR |
+|---|---|---|---|
+| Text | `interface.settings.warning.leader-kept` | {system} keeps {shortcut} for itself, so it may take the Leader before Noctua hears it. The Leader is kept. | O {system} reserva {shortcut} para si, então pode tomar o Leader antes que o Noctua o ouça. O Leader foi mantido. |
 
 ## `settings.with-chord`
 

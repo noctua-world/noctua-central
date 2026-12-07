@@ -78,7 +78,7 @@ use nc_canon::Value;
 use nc_catalog::ErrorCode;
 use nc_ids::OpaqueId;
 use nc_local::{Entry, LocalError};
-use nc_schema::keys::{Chord, Key, Leader, Modifier, Table, Tables};
+use nc_schema::keys::{Chord, Key, Leader, Modifier, Table, Tables, Warning};
 
 use crate::backend::StoreBackend;
 use crate::dispatch::{self, CallTree, Failure, Refusal, RefusalKind};
@@ -270,6 +270,11 @@ pub struct Keys {
     pub chord: Modifier,
     /// Every binding in force, beside the command it runs.
     pub tables: Tables,
+    /// Every warning the keys in force raise, beside the code the catalog
+    /// says it with — what the keeper's judge computed and kept them under
+    /// (`nc_channel::keys::KeysWarning`), which a setting answers and never
+    /// computes again.
+    pub warnings: Vec<(ErrorCode, Warning)>,
 }
 
 /// One shortcut setting's whole value, as its set asks for it: read by the
@@ -346,11 +351,70 @@ fn keeper<E: Environment>(shared: &Shared<E>, name: &str) -> Result<Arc<dyn Shor
     })
 }
 
+/// In a shortcut setting's answer, beside the one field its set takes, the
+/// warnings the keys in force raise that concern it ([`concerns`],
+/// [`warned`]); absent where none does.
+pub(crate) const WARNINGS: &str = "warnings";
+
+/// Whether a warning the keys in force raise concerns the setting `which`
+/// (`NOCTUA.md §12.8`, §12.15): **the Leader's, every one** — its chord is
+/// the system's or it is held in every chord a held binding is pressed with,
+/// and its key is the one no held binding can be; **the chord modifier's, a
+/// binding held with it**; **the chords', every binding's**; and **the menu's
+/// keys', none**, since a key of the menu is pressed after the Leader is let
+/// go, inside the interface, where no system's shortcut reaches it.
+fn concerns(which: Which, warning: &Warning) -> bool {
+    let binding = match warning {
+        Warning::TheSystemUses { binding, .. } => *binding,
+        Warning::Unpressable { binding } => Some(*binding),
+    };
+    match which {
+        Which::Leader => true,
+        Which::Chord => binding.is_some_and(|binding| binding.table == Table::HeldWithChord),
+        Which::MenuKeys => false,
+        Which::Chords => binding.is_some(),
+    }
+}
+
+/// One warning as a shortcut setting answers it: `code`, the catalog's code
+/// for it, and the binding it is about as the grammar writes it, beside the
+/// command `tables` binds there — neither for the Leader itself — and, **for
+/// a chord a system keeps, that system's shortcut named**: the system as its
+/// source names it, the chord as the grammar writes it, the keyboard whose
+/// labels name it, as `nc_schema::keys::Keyboard::word` writes one, and the
+/// source that says so.
+fn warned(code: ErrorCode, warning: &Warning, tables: &Tables) -> Value {
+    let mut fields = vec![("code", Value::text(code.code()))];
+    let (binding, shortcut) = match warning {
+        Warning::TheSystemUses { binding, shortcut } => (*binding, Some(shortcut)),
+        Warning::Unpressable { binding } => (Some(*binding), None),
+    };
+    if let Some(binding) = binding {
+        fields.push(("binding", Value::text(binding.written())));
+        if let Some(command) = tables.command(binding) {
+            fields.push((COMMAND, Value::text(command)));
+        }
+    }
+    if let Some(shortcut) = shortcut {
+        fields.extend([
+            ("keyboard", Value::text(shortcut.keyboard.word())),
+            ("shortcut", Value::text(shortcut.chord.written())),
+            ("source", Value::text(shortcut.source)),
+            ("system", Value::text(shortcut.system)),
+        ]);
+    }
+    Value::object(fields)
+}
+
 /// What a shortcut setting is answered as, and takes whole: `{"leader":
 /// "<chord>"}`, `{"chord":"<modifier>"}`, `{"keys":[{"command":…,"key":…}]}`
 /// for every key of the menu's table and `{"chords":[{"chord":<bool>,
 /// "command":…,"key":…}]}` for every key of the two tables a held Leader has
-/// — each table key by key, as the vocabulary orders them.
+/// — each table key by key, as the vocabulary orders them — **and beside it
+/// `warnings`, every warning the keys in force raise that concerns the
+/// setting** ([`concerns`]), in the order the judge raised them, where any
+/// does: a set acts on none of them, so its schema declares none, and a
+/// window sets only what its schema declares.
 fn answered(which: Which, keys: &Keys) -> String {
     let entries = |held: bool| {
         Value::Array(
@@ -376,7 +440,17 @@ fn answered(which: Which, keys: &Keys) -> String {
         Which::MenuKeys => entries(false),
         Which::Chords => entries(true),
     };
-    Value::object([(which.field(), value)]).to_canonical()
+    let warnings: Vec<Value> = keys
+        .warnings
+        .iter()
+        .filter(|(_, warning)| concerns(which, warning))
+        .map(|(code, warning)| warned(*code, warning, &keys.tables))
+        .collect();
+    let mut fields = vec![(which.field(), value)];
+    if !warnings.is_empty() {
+        fields.push((WARNINGS, Value::Array(warnings)));
+    }
+    Value::object(fields).to_canonical()
 }
 
 /// The refusal of a shortcut the grammar does not write, `[NC-CHAN-0025]`,
@@ -1049,7 +1123,256 @@ mod tests {
                 &[],
             )
             .expect("tables"),
+            warnings: Vec::new(),
         }
+    }
+
+    /// The keys a test's warnings are raised by, and the warnings, as the
+    /// judge raises them: the development channel's Leader, which macOS
+    /// keeps; a binding held with it on the left arrow, which GNOME keeps
+    /// pressed with the Leader's modifiers; one on the Leader's own key; one
+    /// held with the chord modifier on Space, which nobody presses either;
+    /// and one in the menu, which no system's shortcut reaches.
+    fn warned_keys() -> Keys {
+        let bound = |texts: &[&str]| -> Vec<nc_schema::keys::Binding> {
+            texts
+                .iter()
+                .map(|text| nc_schema::keys::Binding::parse(text).expect("a binding"))
+                .collect()
+        };
+        let leader =
+            Leader::of(Chord::parse("Alt+Super+Space").expect("a chord")).expect("a Leader");
+        let chord = Modifier::Shift;
+        let tables = nc_schema::keys::tables(
+            &[
+                ("a.left", bound(&["Leader+ArrowLeft"])),
+                ("a.space", bound(&["Leader+Space", "Leader+Chord+Space"])),
+                ("a.menu", bound(&["Leader KeyA"])),
+            ],
+            &[],
+        )
+        .expect("tables");
+        let warnings =
+            nc_schema::keys::warnings(nc_schema::keys::LeaderPart { leader, chord }, &tables)
+                .into_iter()
+                .map(|warning| {
+                    let code = match warning {
+                        nc_schema::keys::Warning::TheSystemUses { .. } => {
+                            ErrorCode::ChannelKeyTheSystemUses
+                        }
+                        nc_schema::keys::Warning::Unpressable { .. } => {
+                            ErrorCode::ChannelKeyUnpressable
+                        }
+                    };
+                    (code, warning)
+                })
+                .collect();
+        Keys {
+            leader,
+            chord,
+            tables,
+            warnings,
+        }
+    }
+
+    /// Each warning `answer` holds, by its code, its binding and the chord a
+    /// system keeps — an empty text for what it does not hold.
+    fn warned_in(answer: &serde_json::Value) -> Vec<(String, String, String)> {
+        answer["warnings"]
+            .as_array()
+            .map(|warnings| {
+                warnings
+                    .iter()
+                    .map(|warning| {
+                        let text = |name: &str| warning[name].as_str().unwrap_or("").to_owned();
+                        (text("code"), text("binding"), text("shortcut"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// A warning the keys in force raise is answered by each setting it
+    /// concerns, beside the one field its set takes, naming the system's
+    /// shortcut — the system as its source names it, the chord, the keyboard
+    /// whose labels name it and the source — or the binding nobody presses
+    /// (`NOCTUA.md §12.8`: "accepted with a warning that names the system
+    /// shortcut"): the Leader every one, the chord modifier a binding held
+    /// with it, the chords every binding's, and the menu's keys none; and an
+    /// answer with none is the field alone. What a set reads of an answer is
+    /// still the setting, whatever warnings stand beside it.
+    #[test]
+    fn a_shortcut_setting_answers_the_warnings_that_concern_it() {
+        let keys = warned_keys();
+        let answer = |which: Which| -> serde_json::Value {
+            serde_json::from_str(&answered(which, &keys)).expect("JSON")
+        };
+        let warned = |which: Which| warned_in(&answer(which));
+        let mac_leader = (
+            ErrorCode::ChannelKeyTheSystemUses.code().to_owned(),
+            String::new(),
+            "Alt+Super+Space".to_owned(),
+        );
+        let gnome_left = (
+            ErrorCode::ChannelKeyTheSystemUses.code().to_owned(),
+            "Leader+ArrowLeft".to_owned(),
+            "Alt+Super+ArrowLeft".to_owned(),
+        );
+        let unpressable = (
+            ErrorCode::ChannelKeyUnpressable.code().to_owned(),
+            "Leader+Space".to_owned(),
+            String::new(),
+        );
+        let unpressable_with_chord = (
+            ErrorCode::ChannelKeyUnpressable.code().to_owned(),
+            "Leader+Chord+Space".to_owned(),
+            String::new(),
+        );
+        let leader = warned(Which::Leader);
+        assert!(leader.contains(&mac_leader), "{leader:?}");
+        assert!(leader.contains(&gnome_left), "{leader:?}");
+        assert!(leader.contains(&unpressable), "{leader:?}");
+        assert!(leader.contains(&unpressable_with_chord), "{leader:?}");
+        assert_eq!(
+            leader.len(),
+            keys.warnings.len(),
+            "the Leader is concerned by every one"
+        );
+        let chords = warned(Which::Chords);
+        assert!(!chords.contains(&mac_leader), "{chords:?}");
+        assert!(chords.contains(&gnome_left), "{chords:?}");
+        assert!(chords.contains(&unpressable), "{chords:?}");
+        assert!(chords.contains(&unpressable_with_chord), "{chords:?}");
+        let chord = warned(Which::Chord);
+        assert_eq!(
+            chord,
+            [unpressable_with_chord],
+            "only a binding held with the chord modifier"
+        );
+        assert_eq!(warned(Which::MenuKeys), Vec::new());
+        assert!(
+            answer(Which::MenuKeys).get("warnings").is_none(),
+            "an answer with none is the field alone"
+        );
+        for which in Which::ALL {
+            let mut args = answer(which);
+            if let Some(object) = args.as_object_mut() {
+                object.remove("warnings");
+            }
+            assert_eq!(
+                asked_shortcut(which, &answer(which)).ok(),
+                asked_shortcut(which, &args).ok(),
+                "{which:?}: a set reads the setting whatever stands beside it"
+            );
+        }
+    }
+
+    /// A shortcut setting's read is the one object its set takes whole, and
+    /// beside it the warnings its set takes none of, which its paragraph says.
+    ///
+    /// **Handed back to its set, a read is taken once its warnings are taken
+    /// out** (`NOCTUA.md §12.15`): the set's schema declares the one field the
+    /// read answers beside them, and nothing else, so a read holding warnings
+    /// handed back whole is refused by the schema, and one holding none is
+    /// taken as it stands. **And each read that answers warnings says so in
+    /// its paragraph, in both locales**, by the word the answer names them
+    /// with, and a read that answers none — the menu's keys' — says nothing
+    /// of them: the departure from the rule that a read is what its set takes
+    /// is said where the command is, so the CLI's and MCP's references say it.
+    #[test]
+    fn a_shortcut_read_is_what_its_set_takes_and_beside_it_the_warnings_it_takes_none_of() {
+        let keys = warned_keys();
+        for which in Which::ALL {
+            let set = nc_catalog::command(which.set()).expect("declared");
+            let compiled = nc_schema::Schema::compile(set.args_schema).expect("a schema");
+            assert_eq!(compiled.properties(), [which.field()], "{which:?}");
+            let read: serde_json::Value =
+                serde_json::from_str(&answered(which, &keys)).expect("JSON");
+            let warns = read.get(super::WARNINGS).is_some();
+            let mut taken = read.clone();
+            if let Some(object) = taken.as_object_mut() {
+                object.remove(super::WARNINGS);
+            }
+            assert!(
+                compiled.validate(&taken).is_ok(),
+                "{which:?}: the read, its warnings taken out, is what the set takes: {taken}"
+            );
+            assert_eq!(
+                compiled.validate(&read).is_ok(),
+                !warns,
+                "{which:?}: a read holding warnings is taken whole only by a set that declares \
+                 them: {read}"
+            );
+            let paragraph = nc_catalog::command(which.read())
+                .expect("declared")
+                .paragraph_key;
+            for locale in nc_catalog::Locale::ALL {
+                let said = nc_catalog::message(paragraph, *locale).expect("its paragraph");
+                assert_eq!(
+                    said.contains(super::WARNINGS),
+                    warns,
+                    "{which:?}, {locale:?}: a read that answers warnings names them in its \
+                     paragraph, and one that answers none does not: {said}"
+                );
+            }
+        }
+        assert!(
+            Which::ALL
+                .iter()
+                .filter(|which| {
+                    serde_json::from_str::<serde_json::Value>(&answered(**which, &keys))
+                        .is_ok_and(|read| read.get(super::WARNINGS).is_some())
+                })
+                .count()
+                >= 3,
+            "the keys raise warnings that concern the Leader, the chord modifier and the chords"
+        );
+    }
+
+    /// A warning of a chord a system keeps names it whole — the system as
+    /// its source names it, the keyboard whose labels name it and the source
+    /// — and a binding's names the command it runs, which the Leader's own
+    /// has none of.
+    #[test]
+    fn a_warning_names_the_system_shortcut_and_the_command_it_concerns() {
+        let leader: serde_json::Value =
+            serde_json::from_str(&answered(Which::Leader, &warned_keys())).expect("JSON");
+        let named = leader["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .find(|warning| {
+                warning["binding"].is_null()
+                    && warning["code"] == ErrorCode::ChannelKeyTheSystemUses.code()
+            })
+            .expect("the Leader's own");
+        assert_eq!(named["keyboard"], "mac");
+        assert_eq!(named["system"], "macOS");
+        assert!(
+            named.get("command").is_none(),
+            "the Leader binds no command"
+        );
+        let left = leader["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .find(|warning| warning["binding"] == "Leader+ArrowLeft")
+            .expect("the arrow's");
+        assert_eq!(
+            (&left["command"], &left["system"], &left["keyboard"]),
+            (
+                &serde_json::json!("a.left"),
+                &serde_json::json!("GNOME"),
+                &serde_json::json!("linux")
+            ),
+            "a binding's warning names the command it runs: {left}"
+        );
+        assert!(
+            named["source"]
+                .as_str()
+                .is_some_and(|source| source.starts_with("https://")),
+            "{named}"
+        );
     }
 
     /// A shortcut setting is answered as the one object its set takes whole,

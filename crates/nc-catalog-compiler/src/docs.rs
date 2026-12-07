@@ -551,9 +551,23 @@ fn sentence(catalog: &Catalog, key: &str, tag: &str) -> String {
 /// `[`, `]`, a backtick — is written through here too.
 /// **One pass, character by character**, so a backslash this adds is never
 /// escaped again and the `&lt;` written for a `<` keeps its ampersand.
+///
+/// **But an address written bare is no place for an escape**
+/// ([`address_in_words`]): GitHub's Markdown, where a page is read, links
+/// `https://example.com/a\_b` with the backslash in it, and the one reader
+/// refuses a mark inside an address for that reason. So an address whose
+/// word holds a character written otherwise here is set in a code span, as
+/// written, and one whose word holds none is left as it stands.
 pub(crate) fn words(text: &str) -> String {
+    let characters: Vec<char> = crate::printable(text).chars().collect();
     let mut written = String::new();
-    for character in crate::printable(text).chars() {
+    let mut at = 0;
+    while let Some(&character) = characters.get(at) {
+        if let Some(address) = address_in_words(characters.get(at..).unwrap_or(&[])) {
+            written.push_str(&code(&address.iter().collect::<String>()));
+            at += address.len();
+            continue;
+        }
         match character {
             '\\' | '|' | '`' | '*' | '[' | ']' | '_' | '&' | '~' | '$' => {
                 written.push('\\');
@@ -562,8 +576,42 @@ pub(crate) fn words(text: &str) -> String {
             '<' => written.push_str("&lt;"),
             other => written.push(other),
         }
+        at += 1;
     }
     written
+}
+
+/// The address `rest` opens with, where [`words`] sets it in a code span:
+/// as far as GitHub's Markdown may link it (`nc_markdown::address`), where
+/// the word it opens — to the next space — holds a character `words` writes
+/// otherwise, which would be a character of the address there. Which those
+/// are is asked of `words` itself, a character at a time — no address is one
+/// character long — so the two never disagree.
+///
+/// **Short of a bar**: a cell writes one as `\|` inside a code span too
+/// ([`code`]), and a backslash of the address written before it would make
+/// `\\|`, which the table reads as an escaped backslash and the cell's end.
+/// So the span stops before a bar, and what follows is written as `words`
+/// writes it: no reader reads an address on past a code span.
+fn address_in_words(rest: &[char]) -> Option<&[char]> {
+    let taken = nc_markdown::address(rest)?;
+    let otherwise = |character: &char| {
+        let alone = character.to_string();
+        words(&alone) != alone
+    };
+    if !rest
+        .iter()
+        .take_while(|character| **character != ' ')
+        .any(otherwise)
+    {
+        return None;
+    }
+    let address = rest.get(..taken)?;
+    let before_a_bar = address
+        .iter()
+        .position(|character| *character == '|')
+        .unwrap_or(taken);
+    address.get(..before_a_bar)
 }
 
 /// The locale tags, source first, as the columns of every message table.
@@ -1079,9 +1127,10 @@ fn kernel(catalog: &Catalog) -> String {
          `shell_drawer_pages_max` of them in the drawer, each `shell_trail_max` \
          sub-pages deep at most, `shell_seats_max` seats, a prompt's draft and an info \
          line's message of `shell_text_bytes` each, a window no smaller than \
-         `shell_window_min_width` by `shell_window_min_height` and a drawer of at most \
+         `shell_window_min_width` by `shell_window_min_height`, a drawer of at most \
          `shell_drawer_share_max` percent of the height it shares with the workspace \
-         area; and a page of what the dev pages read (`§12.16`) — the plugins loaded, \
+         area, and a flow of small tasks a page holds of at most `shell_flow_tasks_max` \
+         tasks, its draft of `shell_flow_bytes`; and a page of what the dev pages read (`§12.16`) — the plugins loaded, \
          the daemon's own log, the journal — to `dev_page_max` rows, and to half of \
          `payload_bytes` where that is fewer. **`agents.list`'s answer is not held \
          to `payload_bytes`**: the widest list of agents a profile of the shipped world can \

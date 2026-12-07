@@ -212,6 +212,10 @@ pub struct Window {
     pub size: Option<(i64, i64)>,
     /// Where its corner is, once placed.
     pub place: Option<(i64, i64)>,
+    /// How many Leader taps raised it, none before one did: another count
+    /// than the one last read is a tap the window takes the system's focus
+    /// at, shown already or not (`NOCTUA.md §12.8`).
+    pub raised: u64,
 }
 
 /// A page, as the daemon holds it.
@@ -227,6 +231,71 @@ pub struct Page {
     pub trail: Vec<String>,
     /// How far it is scrolled.
     pub scroll: u32,
+    /// Where a flow of small tasks it holds a person in stands, once one
+    /// began on the sub-page it is on (`page.flow`).
+    pub flow: Option<Flow>,
+}
+
+/// A flow of small tasks a page holds a person in, as the daemon holds it
+/// (`NOCTUA.md §10.10`): what brings it back where it was after a reload or a
+/// restart.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Flow {
+    /// The task it is on, counted from 1.
+    pub task: u32,
+    /// The tasks done, by their numbers.
+    pub done: Vec<u32>,
+    /// What each of its controls holds, by the control's name.
+    pub draft: Vec<(String, String)>,
+}
+
+impl Flow {
+    /// What the control `name` holds; nothing where the draft holds none.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> Option<&str> {
+        self.draft
+            .iter()
+            .find(|(named, _)| named == name)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// The flow `value` writes.
+    fn written(value: &Value) -> Result<Self, Unread> {
+        let mut fields = Fields::of("a page's flow", value)?;
+        let task = fields.count("task")?;
+        let done = fields
+            .list("done")?
+            .iter()
+            .map(|one| match one {
+                Value::Integer(one) => u32::try_from(*one).map_err(|_| {
+                    Unread("a page's flow's `done` holds what is no task's number".to_owned())
+                }),
+                _ => Err(Unread(
+                    "a page's flow's `done` holds what is no task's number".to_owned(),
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let draft = fields
+            .list("draft")?
+            .iter()
+            .map(|one| {
+                let control = || {
+                    let mut control = Fields::of("a control of a page's flow", one)?;
+                    let name = control.text("name")?;
+                    let text = control.text("text")?;
+                    control.done()?;
+                    Ok::<_, Unread>((name, text))
+                };
+                control().map_err(|Unread(why)| {
+                    Unread(format!(
+                        "a page's flow's `draft` holds a control not read: {why}"
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, Unread>>()?;
+        fields.done()?;
+        Ok(Self { task, done, draft })
+    }
 }
 
 /// The drawer, as the daemon holds it.
@@ -599,6 +668,7 @@ impl Window {
             focused: fields.optional_id("focused")?,
             size: fields.pair("width", "height")?,
             place: fields.pair("x", "y")?,
+            raised: fields.optional_id("raised")?.unwrap_or(0),
         };
         fields.done()?;
         Ok(window)
@@ -623,6 +693,10 @@ impl Page {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let scroll = fields.count("scroll")?;
+        let flow = match fields.optional("flow") {
+            None => None,
+            Some(flow) => Some(Flow::written(flow)?),
+        };
         fields.done()?;
         Ok(Self {
             id,
@@ -630,6 +704,7 @@ impl Page {
             topic,
             trail,
             scroll,
+            flow,
         })
     }
 }
@@ -786,9 +861,10 @@ impl Shell {
 /// held, or refused with a code and a sentence; `keys`, how many times a
 /// shortcut setting wrote the keybinding configuration, a whole number above
 /// zero read by [`watched_keys`]; `confirmations`, the serials of the calls
-/// the kernel holds for the person's confirmation, read by [`held_in`]; and
+/// the kernel holds for the person's confirmation, read by [`held_in`];
 /// `surfaces`, how many times what the surfaces show has moved, read by
-/// [`surfaces_in`] — and no other field.
+/// [`surfaces_in`]; and `steps`, how many units of work have closed, read by
+/// [`steps_in`] — and no other field.
 ///
 /// # Errors
 ///
@@ -800,7 +876,10 @@ pub fn watched_shell(value: &Value) -> Result<Option<Shell>, Unread> {
         serials(held)?;
     }
     if let Some(count) = top.optional("surfaces") {
-        moves_counted(count)?;
+        moves_counted(count, SURFACES_MOVED)?;
+    }
+    if let Some(count) = top.optional("steps") {
+        moves_counted(count, UNITS_CLOSED)?;
     }
     if let Some(display) = top.optional("display") {
         let Value::Object(variables) = display else {
@@ -907,17 +986,44 @@ pub fn held_in(value: &Value) -> Result<Vec<u64>, Unread> {
     }
 }
 
-/// The count `count` is: a whole number above zero — a daemon writes none
-/// until something a surface shows has moved.
-fn moves_counted(count: &Value) -> Result<u64, Unread> {
+/// What a watch counts the moves of what the surfaces show as, in what it
+/// refuses.
+const SURFACES_MOVED: &str = "how many times the surfaces moved";
+
+/// What a watch counts the units of work closed as, in what it refuses.
+const UNITS_CLOSED: &str = "how many units closed";
+
+/// The count `count` is, of `what` — [`SURFACES_MOVED`] or [`UNITS_CLOSED`]:
+/// a whole number above zero, since a daemon writes none until something a
+/// surface shows has moved, or a unit has closed.
+fn moves_counted(count: &Value, what: &str) -> Result<u64, Unread> {
     match count {
-        Value::Integer(count) if *count > 0 => u64::try_from(*count)
-            .map_err(|_| Unread("how many times the surfaces moved is not a count".to_owned())),
-        _ => Err(Unread(
-            "how many times the surfaces moved, as a watch answered it, is not a whole number \
-             above zero"
-                .to_owned(),
-        )),
+        Value::Integer(count) if *count > 0 => {
+            u64::try_from(*count).map_err(|_| Unread(format!("{what} is not a count")))
+        }
+        _ => Err(Unread(format!(
+            "{what}, as a watch answered it, is not a whole number above zero"
+        ))),
+    }
+}
+
+/// How many units of work have closed, as the object a watch is answered with
+/// counts it under `steps`; none where it holds no such field, which a daemon
+/// writes only once one closed. **Compared only for being another count**, as
+/// [`surfaces_in`]'s is: a window showing a person's steps or agents reads
+/// them again when it moves, since a step made anywhere — the CLI, an agent's
+/// session, a plugin's timer — may have moved what they show.
+///
+/// # Errors
+///
+/// [`Unread`] for a count of another shape.
+pub fn steps_in(value: &Value) -> Result<Option<u64>, Unread> {
+    match value {
+        Value::Object(fields) => fields
+            .get("steps")
+            .map(|count| moves_counted(count, UNITS_CLOSED))
+            .transpose(),
+        _ => Ok(None),
     }
 }
 
@@ -932,7 +1038,10 @@ fn moves_counted(count: &Value) -> Result<u64, Unread> {
 /// [`Unread`] for a count of another shape.
 pub fn surfaces_in(value: &Value) -> Result<Option<u64>, Unread> {
     match value {
-        Value::Object(fields) => fields.get("surfaces").map(moves_counted).transpose(),
+        Value::Object(fields) => fields
+            .get("surfaces")
+            .map(|count| moves_counted(count, SURFACES_MOVED))
+            .transpose(),
         _ => Ok(None),
     }
 }
@@ -954,6 +1063,16 @@ pub enum Fact {
         /// Where its keyboard is.
         on: Focus,
     },
+    /// That a seat's keyboard left a window, which lost the system's focus:
+    /// `shell.focus` naming no part, which takes it off that window where it
+    /// was on it (`NOCTUA.md §12.8`). Said under the same name as
+    /// [`Fact::Focus`], and about the same, so either replaces the other.
+    Away {
+        /// The seat.
+        seat: u64,
+        /// The window it left.
+        window: u64,
+    },
     /// What a seat's pointer hovers or its keyboard selects, or nothing:
     /// `shell.hover`.
     Hover {
@@ -970,6 +1089,14 @@ pub enum Fact {
         page: u64,
         /// How far.
         to: u32,
+    },
+    /// Where a page's flow of small tasks stands as a person types in it:
+    /// `page.flow`.
+    Flow {
+        /// The page.
+        page: u64,
+        /// Where it stands.
+        flow: Flow,
     },
     /// The size a window's page is, in CSS pixels, as its system's own
     /// gesture left it: `window.resize`.
@@ -1000,6 +1127,8 @@ enum About {
     Hover(u64, Hand),
     /// A page's scroll.
     Scroll(u64),
+    /// A page's flow.
+    Flow(u64),
     /// A window's size.
     Size(u64),
     /// A window's place.
@@ -1022,9 +1151,10 @@ impl Fact {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Draft(_) => "draft",
-            Self::Focus { .. } => "focus",
+            Self::Focus { .. } | Self::Away { .. } => "focus",
             Self::Hover { .. } => "hover",
             Self::Scroll { .. } => "scroll",
+            Self::Flow { .. } => "flow",
             Self::Size { .. } => "size",
             Self::Place { .. } => "place",
         }
@@ -1041,6 +1171,9 @@ impl Fact {
                 ("window", id(on.window)),
                 ("region", Value::text(on.region.word())),
             ]),
+            Self::Away { seat, window } => {
+                Value::object([("seat", id(*seat)), ("window", id(*window))])
+            }
             Self::Hover { seat, by, target } => {
                 let mut fields = vec![("seat", id(*seat)), ("by", Value::text(by.word()))];
                 if let Some(target) = target {
@@ -1051,6 +1184,33 @@ impl Fact {
             Self::Scroll { page, to } => {
                 Value::object([("page", id(*page)), ("to", Value::Integer(i64::from(*to)))])
             }
+            Self::Flow { page, flow } => Value::object([
+                ("page", id(*page)),
+                ("task", Value::Integer(i64::from(flow.task))),
+                (
+                    "done",
+                    Value::Array(
+                        flow.done
+                            .iter()
+                            .map(|one| Value::Integer(i64::from(*one)))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "draft",
+                    Value::Array(
+                        flow.draft
+                            .iter()
+                            .map(|(name, text)| {
+                                Value::object([
+                                    ("name", Value::text(name.as_str())),
+                                    ("text", Value::text(text.as_str())),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
+            ]),
             Self::Size {
                 window,
                 size: (width, height),
@@ -1071,7 +1231,7 @@ impl Fact {
     const fn about(&self) -> About {
         match self {
             Self::Draft(_) => About::Draft,
-            Self::Focus { seat, .. } => About::Focus(*seat),
+            Self::Focus { seat, .. } | Self::Away { seat, .. } => About::Focus(*seat),
             Self::Hover { seat, by, .. } => About::Hover(
                 *seat,
                 match by {
@@ -1080,6 +1240,7 @@ impl Fact {
                 },
             ),
             Self::Scroll { page, .. } => About::Scroll(*page),
+            Self::Flow { page, .. } => About::Flow(*page),
             Self::Size { window, .. } => About::Size(*window),
             Self::Place { window, .. } => About::Place(*window),
         }
@@ -1089,8 +1250,9 @@ impl Fact {
 /// Where a fact said is, on its way to the daemon's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    /// Said, and in no note yet.
-    Said,
+    /// Said, and in no note yet: its place in the order facts were said, or
+    /// the place of the one it was said in place of ([`Mirror::said`]).
+    Said(u64),
     /// In a note the daemon has not answered.
     Told,
     /// Taken by the daemon while the mirror held the revision here: the
@@ -1120,6 +1282,8 @@ pub struct Mirror {
     /// How many times what the surfaces show had moved at that revision,
     /// once one had.
     surfaces: Option<u64>,
+    /// How many units of work had closed at that revision, once one had.
+    steps: Option<u64>,
     /// The facts said, each by what it is about, with where it is.
     said: BTreeMap<About, (Fact, Stage)>,
     /// How many times the daemon said the keybinding configuration was
@@ -1127,6 +1291,8 @@ pub struct Mirror {
     keys: u64,
     /// Whether a note is in flight: told, and not answered yet.
     flying: bool,
+    /// How many facts were said, which numbers each in the order said.
+    saying: u64,
 }
 
 impl Mirror {
@@ -1174,6 +1340,15 @@ impl Mirror {
         self.surfaces
     }
 
+    /// How many units of work had closed, as the last watch answered it;
+    /// none before one closed, or since a daemon was reached anew. A window
+    /// reads the pages it shows again whenever this is another count
+    /// ([`steps_in`]).
+    #[must_use]
+    pub const fn steps(&self) -> Option<u64> {
+        self.steps
+    }
+
     /// Takes what a watch answered.
     ///
     /// An answer holding a state replaces the one held — once it is read, as
@@ -1193,6 +1368,7 @@ impl Mirror {
         let shell = watched_shell(&state)?;
         self.held = held_in(&state)?;
         self.surfaces = surfaces_in(&state)?;
+        self.steps = steps_in(&state)?;
         self.keys = watched_keys(&state);
         self.revision = Some(changed.revision);
         if let Some(shell) = shell {
@@ -1200,7 +1376,7 @@ impl Mirror {
         }
         self.said.retain(|_, (_, stage)| match stage {
             Stage::Taken(held) => held.is_some_and(|held| changed.revision <= held),
-            Stage::Said | Stage::Told => true,
+            Stage::Said(_) | Stage::Told => true,
         });
         Ok(Moved::To(changed.revision))
     }
@@ -1209,16 +1385,61 @@ impl Mirror {
     /// in place of anything said before about the same — one in the note in
     /// flight among them, which the daemon's answer to that note then does
     /// not retire, since the fact shown is a later one, told by the next.
+    ///
+    /// **In place of one in no note yet, it keeps that one's place in the
+    /// order said**, so what was asked behind the earlier waits for the one
+    /// that carries its value now ([`Self::unsent`]), and a note takes it
+    /// as soon as it would have taken the earlier ([`Self::to_tell`]).
     pub fn said(&mut self, fact: Fact) {
-        self.said.insert(fact.about(), (fact, Stage::Said));
+        let order = if let Some((_, Stage::Said(order))) = self.said.get(&fact.about()) {
+            *order
+        } else {
+            self.saying += 1;
+            self.saying
+        };
+        self.said.insert(fact.about(), (fact, Stage::Said(order)));
+    }
+
+    /// The place in the order said of the last fact this window said in a
+    /// place of its own.
+    ///
+    /// One said in place of a fact in no note yet keeps that fact's
+    /// ([`Self::said`]), so what is asked now is behind every fact placed up
+    /// to it, one said later in the place of such a fact included, and behind
+    /// no other said after it ([`Self::unsent`]).
+    #[must_use]
+    pub const fn last_said(&self) -> u64 {
+        self.saying
+    }
+
+    /// Whether a fact said up to the `through`th ([`Self::last_said`]) waits
+    /// for a note: in none yet, held back while the note in flight is
+    /// unanswered ([`Self::to_tell`]) — **so an ask sent now would reach the
+    /// daemon ahead of it**, and one told already is ahead of whatever is
+    /// asked after it. A fact placed after the `through`th is not counted, so
+    /// a fact said after an ask holds it only where it was said in the place
+    /// of one up to it still in no note, whose place it keeps
+    /// ([`Self::said`]) — for as long as that one would have, in the note
+    /// that one would have gone in.
+    #[must_use]
+    pub fn unsent(&self, through: u64) -> bool {
+        self.said
+            .values()
+            .any(|(_, stage)| matches!(stage, Stage::Said(order) if *order <= through))
     }
 
     /// The facts said and not yet in a note, one of each name — the most a
-    /// note carries — marked told, as the one note that tells them.
+    /// note carries — **the earliest said of each name first**, marked told,
+    /// as the one note that tells them.
     ///
     /// **Nothing while a note is unanswered**, so one note is in flight at a
     /// time and the daemon's answer to it says which facts it took — a fact
     /// said meanwhile, about the same as one in it or not, waits for the next.
+    /// **The earliest first**, so facts of a name said after one of that name
+    /// never keep it out of a note: taken in the order of what they are
+    /// about, a fact about a page said again before every note kept one
+    /// about a page numbered higher out of each, and an ask behind that one
+    /// waited for as long as it was said again.
     ///
     /// # Errors
     ///
@@ -1228,10 +1449,21 @@ impl Mirror {
         if self.flying {
             return None;
         }
+        let mut waiting: Vec<(u64, About)> = self
+            .said
+            .iter()
+            .filter_map(|(about, (_, stage))| match stage {
+                Stage::Said(order) => Some((*order, *about)),
+                Stage::Told | Stage::Taken(_) => None,
+            })
+            .collect();
+        waiting.sort_unstable();
         let mut names: Vec<&'static str> = Vec::new();
         let mut detail: Vec<(&'static str, Value)> = Vec::new();
-        for (fact, stage) in self.said.values_mut() {
-            if *stage == Stage::Said && !names.contains(&fact.name()) {
+        for (_, about) in waiting {
+            if let Some((fact, stage)) = self.said.get_mut(&about)
+                && !names.contains(&fact.name())
+            {
                 names.push(fact.name());
                 detail.push((fact.name(), fact.arguments()));
                 *stage = Stage::Told;
@@ -1273,6 +1505,7 @@ impl Mirror {
         self.revision = None;
         self.held.clear();
         self.surfaces = None;
+        self.steps = None;
         self.said.clear();
         self.flying = false;
     }
@@ -1300,12 +1533,28 @@ impl Mirror {
         }
     }
 
+    /// Where `page`'s flow of small tasks stands: as this window said, or as
+    /// the state holds it; nothing where neither holds one.
+    #[must_use]
+    pub fn flow(&self, page: u64) -> Option<&Flow> {
+        match self.said.get(&About::Flow(page)) {
+            Some((Fact::Flow { flow, .. }, _)) => Some(flow),
+            _ => self
+                .shell
+                .as_ref()
+                .and_then(|shell| shell.pages.get(&page))
+                .and_then(|page| page.flow.as_ref()),
+        }
+    }
+
     /// Where `seat`'s keyboard is: as this window said, or as the state
-    /// holds it.
+    /// holds it — on nothing where this window said it left the window it
+    /// was on.
     #[must_use]
     pub fn focus(&self, seat: u64) -> Option<Focus> {
         match self.said.get(&About::Focus(seat)) {
             Some((Fact::Focus { on, .. }, _)) => Some(*on),
+            Some((Fact::Away { .. }, _)) => None,
             _ => self
                 .shell
                 .as_ref()
@@ -1414,6 +1663,33 @@ pub(crate) mod tests {
         ])])
     }
 
+    /// A flow of small tasks on its second task, its first done, its draft
+    /// one control's text.
+    fn a_flow() -> Value {
+        Value::object([
+            ("task", Value::Integer(2)),
+            ("done", Value::Array(vec![Value::Integer(1)])),
+            (
+                "draft",
+                Value::Array(vec![Value::object([
+                    ("name", Value::text("label")),
+                    ("text", Value::text("Ana")),
+                ])]),
+            ),
+        ])
+    }
+
+    /// A page of `kind` numbered `id`, on no topic, scrolled nowhere and
+    /// holding no flow.
+    fn a_bare_page(id: i64, kind: &str) -> Value {
+        Value::object([
+            ("id", Value::Integer(id)),
+            ("kind", Value::text(kind)),
+            ("trail", Value::Array(Vec::new())),
+            ("scroll", Value::Integer(0)),
+        ])
+    }
+
     /// A state holding every field the kernel writes, each at a value the
     /// first run's state does not hold, so a field read wrongly cannot pass
     /// for its default.
@@ -1432,6 +1708,7 @@ pub(crate) mod tests {
                         ("height", Value::Integer(600)),
                         ("x", Value::Integer(-20)),
                         ("y", Value::Integer(40)),
+                        ("raised", Value::Integer(7)),
                     ]),
                     Value::object([
                         ("id", Value::Integer(2)),
@@ -1449,19 +1726,10 @@ pub(crate) mod tests {
                         ("topic", Value::text("mcp")),
                         ("trail", Value::Array(vec![Value::text("on")])),
                         ("scroll", Value::Integer(120)),
+                        ("flow", a_flow()),
                     ]),
-                    Value::object([
-                        ("id", Value::Integer(4)),
-                        ("kind", Value::text("home")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
-                    Value::object([
-                        ("id", Value::Integer(5)),
-                        ("kind", Value::text("leader")),
-                        ("trail", Value::Array(Vec::new())),
-                        ("scroll", Value::Integer(0)),
-                    ]),
+                    a_bare_page(4, "home"),
+                    a_bare_page(5, "leader"),
                 ]),
             ),
             (
@@ -1604,12 +1872,29 @@ pub(crate) mod tests {
             (first.size, first.place),
             (Some((800, 600)), Some((-20, 40)))
         );
-        assert_eq!(shell.windows[1].id, 2);
+        assert_eq!(first.raised, 7, "the count of its raises");
+        assert_eq!((shell.windows[1].id, shell.windows[1].raised), (2, 0));
         let settings = &shell.pages[&3];
         assert_eq!(settings.kind, Kind::Settings);
         assert_eq!(settings.topic.as_deref(), Some("mcp"));
         assert_eq!(settings.trail, vec!["on".to_owned()]);
         assert_eq!(settings.scroll, 120);
+        assert_eq!(
+            settings.flow,
+            Some(super::Flow {
+                task: 2,
+                done: vec![1],
+                draft: vec![("label".to_owned(), "Ana".to_owned())],
+            })
+        );
+        assert_eq!(
+            shell.pages[&3]
+                .flow
+                .as_ref()
+                .and_then(|flow| flow.holds("label")),
+            Some("Ana")
+        );
+        assert_eq!(shell.pages[&4].flow, None);
         assert_eq!(
             (shell.pages[&4].kind, shell.pages[&5].kind),
             (Kind::Home, Kind::Leader)
@@ -1790,9 +2075,22 @@ pub(crate) mod tests {
                 Value::Array(vec![Value::text("3")]),
             ),
             (&["windows", "0"], "focused", Value::Integer(-1)),
+            (&["windows", "0"], "raised", Value::Integer(-1)),
+            (&["windows", "0"], "raised", Value::text("7")),
             (&["pages", "0"], "kind", Value::text("terminal")),
             (&["pages", "0"], "scroll", Value::Integer(-1)),
             (&["pages", "0"], "scroll", Value::Integer(1 << 32)),
+            (&["pages", "0", "flow"], "task", Value::Integer(-1)),
+            (
+                &["pages", "0", "flow"],
+                "done",
+                Value::Array(vec![Value::text("1")]),
+            ),
+            (
+                &["pages", "0", "flow"],
+                "draft",
+                Value::Array(vec![Value::object([("name", Value::text("a"))])]),
+            ),
             (
                 &["pages", "0"],
                 "trail",
@@ -1918,8 +2216,9 @@ pub(crate) mod tests {
     /// The object a watch is answered with holds the interface's state as
     /// its `shell`, beside the graphical environment a connection announced,
     /// what came of asking for the Leader, the count of the keybinding
-    /// configuration's writes, the calls held and the count of what the
-    /// surfaces show moved, each read strictly and optional; an object holding
+    /// configuration's writes, the calls held, the count of what the
+    /// surfaces show moved and the count of the units closed, each read
+    /// strictly and optional; an object holding
     /// no state keeps the one held, and one holding anything else is refused
     /// whole — as the daemon writes it (`Watched::state` in
     /// `apps/daemon/src/server.rs`).
@@ -1951,6 +2250,7 @@ pub(crate) mod tests {
                     Value::Array(vec![Value::Integer(3), Value::Integer(5)]),
                 ),
                 ("surfaces", Value::Integer(4)),
+                ("steps", Value::Integer(6)),
             ]);
             assert_eq!(
                 super::watched_shell(&answered),
@@ -1960,9 +2260,10 @@ pub(crate) mod tests {
                 (
                     super::watched_keys(&answered),
                     super::held_in(&answered),
-                    super::surfaces_in(&answered)
+                    super::surfaces_in(&answered),
+                    super::steps_in(&answered)
                 ),
-                (2, Ok(vec![3, 5]), Ok(Some(4)))
+                (2, Ok(vec![3, 5]), Ok(Some(4)), Ok(Some(6)))
             );
         }
         assert_eq!(
@@ -2161,6 +2462,18 @@ pub(crate) mod tests {
                 r#"{"page":7,"to":900}"#,
             ),
             (
+                Fact::Flow {
+                    page: 7,
+                    flow: super::Flow {
+                        task: 2,
+                        done: vec![1],
+                        draft: vec![("label".to_owned(), "Ana".to_owned())],
+                    },
+                },
+                "flow",
+                r#"{"done":[1],"draft":[{"name":"label","text":"Ana"}],"page":7,"task":2}"#,
+            ),
+            (
                 Fact::Size {
                     window: 2,
                     size: (640, 480),
@@ -2175,6 +2488,11 @@ pub(crate) mod tests {
                 },
                 "place",
                 r#"{"window":2,"x":-12,"y":34}"#,
+            ),
+            (
+                Fact::Away { seat: 1, window: 2 },
+                "focus",
+                r#"{"seat":1,"window":2}"#,
             ),
         ] {
             assert_eq!(fact.name(), name);
@@ -2215,6 +2533,12 @@ pub(crate) mod tests {
             "said: nothing hovered"
         );
         assert_eq!(mirror.hovered(2, By::Keyboard), Some("chosen"), "not said");
+        // **A keyboard said to have left a window is on nothing**, and a
+        // focus said after it replaces it, as either replaces the other.
+        mirror.said(Fact::Away { seat: 2, window: 1 });
+        assert_eq!(mirror.focus(2), None, "said: on nothing");
+        mirror.said(Fact::Focus { seat: 2, on });
+        assert_eq!(mirror.focus(2), Some(on), "said again: on the prompt");
         mirror.said(Fact::Draft("typed more".to_owned()));
         assert_eq!(
             mirror.draft(),
@@ -2298,22 +2622,77 @@ pub(crate) mod tests {
         assert_eq!(mirror.surfaces(), None, "another daemon counts its own");
     }
 
+    /// How many units of work have closed is read beside the state, a whole
+    /// number above zero and nothing else, and forgotten with a daemon.
+    #[test]
+    fn the_units_closed_are_counted_beside_the_state() {
+        let counted = |count: Value| Value::object([("shell", first_run()), ("steps", count)]);
+        assert_eq!(super::steps_in(&counted(Value::Integer(3))), Ok(Some(3)));
+        assert_eq!(
+            super::steps_in(&Value::object([("shell", first_run())])),
+            Ok(None)
+        );
+        assert_eq!(
+            super::watched_shell(&counted(Value::Integer(3))),
+            Ok(Some(read(&first_run())))
+        );
+        for refused in [
+            Value::Integer(0),
+            Value::Integer(-1),
+            Value::text("3"),
+            Value::Null,
+        ] {
+            let answered = counted(refused);
+            assert!(super::steps_in(&answered).is_err(), "{answered:?}");
+            assert!(super::watched_shell(&answered).is_err(), "{answered:?}");
+        }
+        let mut mirror = Mirror::new();
+        assert_eq!(mirror.steps(), None);
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(counted(Value::Integer(4))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(4));
+        mirror.watched(changed(1, None)).expect("unchanged");
+        assert_eq!(mirror.steps(), Some(4), "a wait that moved nothing");
+        mirror
+            .watched(Changed {
+                revision: 2,
+                state: Some(counted(Value::Integer(1))),
+            })
+            .expect("read");
+        assert_eq!(mirror.steps(), Some(1), "another count, not a larger one");
+        mirror.reconnected();
+        assert_eq!(mirror.steps(), None, "another daemon counts its own");
+    }
+
     /// One note tells one fact of each name, and none is told while a note
-    /// is unanswered.
+    /// is unanswered; a fact said waits for a note until one tells it, or
+    /// until a daemon reached anew forgot it.
     #[test]
     fn one_note_tells_one_fact_of_each_name_and_one_note_is_in_flight() {
         let mut mirror = Mirror::new();
         assert!(mirror.to_tell().is_none(), "nothing said");
+        assert!(!mirror.unsent(mirror.last_said()), "nothing waits");
         mirror.said(Fact::Draft("a".to_owned()));
         mirror.said(Fact::Scroll { page: 3, to: 1 });
         mirror.said(Fact::Scroll { page: 4, to: 2 });
+        let all = mirror.last_said();
+        assert_eq!(all, 3);
+        assert!(mirror.unsent(all), "three facts wait for a note");
+        assert!(!mirror.unsent(0), "none said before the first");
         let note = mirror.to_tell().expect("a note").expect("within its bound");
         assert_eq!(
             note.detail().to_canonical(),
             r#"{"draft":{"text":"a"},"scroll":{"page":3,"to":1}}"#
         );
+        assert!(!mirror.unsent(all - 1), "the first two are in it");
+        assert!(mirror.unsent(all), "the second scroll waits for the next");
         assert!(mirror.to_tell().is_none(), "a note is in flight");
         mirror.told(true);
+        assert!(mirror.unsent(all), "until the next is sent");
         let note = mirror
             .to_tell()
             .expect("the second scroll")
@@ -2321,6 +2700,61 @@ pub(crate) mod tests {
         assert_eq!(
             note.detail().to_canonical(),
             r#"{"scroll":{"page":4,"to":2}}"#
+        );
+        assert!(!mirror.unsent(all), "every fact is in a note");
+        mirror.said(Fact::Draft("b".to_owned()));
+        assert!(
+            mirror.unsent(mirror.last_said()),
+            "said while a note is in flight"
+        );
+        assert!(!mirror.unsent(all), "said after the third");
+        mirror.reconnected();
+        assert!(
+            !mirror.unsent(mirror.last_said()),
+            "forgotten with the daemon"
+        );
+    }
+
+    /// A note tells the earliest fact said of each name first, and a fact
+    /// said in place of one in no note yet keeps that one's place in the
+    /// order; one said in place of a fact in flight is said anew.
+    ///
+    /// **Taken in the order of what they are about**, a fact said after one
+    /// of its name went before it whenever it was about a page numbered
+    /// lower, and one said again before every note kept the other out of
+    /// each — so what was asked behind the earlier waited for as long as the
+    /// later was said again.
+    #[test]
+    fn a_note_tells_the_earliest_fact_of_a_name_first() {
+        let mut mirror = Mirror::new();
+        mirror.said(Fact::Scroll { page: 4, to: 1 });
+        let asked = mirror.last_said();
+        mirror.said(Fact::Scroll { page: 3, to: 1 });
+        mirror.said(Fact::Scroll { page: 4, to: 2 });
+        assert_eq!(mirror.last_said(), asked + 1, "said in place of page 4's");
+        assert!(mirror.unsent(asked), "its value is page 4's now");
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":4,"to":2}}"#,
+            "the earliest said first"
+        );
+        assert!(!mirror.unsent(asked), "in the note in flight");
+        assert!(mirror.unsent(mirror.last_said()), "page 3's waits");
+        mirror.said(Fact::Scroll { page: 4, to: 3 });
+        assert_eq!(mirror.last_said(), asked + 2, "in place of one in flight");
+        mirror.told(true);
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":3,"to":1}}"#,
+            "said before page 4's again"
+        );
+        mirror.told(true);
+        let note = mirror.to_tell().expect("a note").expect("within its bound");
+        assert_eq!(
+            note.detail().to_canonical(),
+            r#"{"scroll":{"page":4,"to":3}}"#
         );
     }
 

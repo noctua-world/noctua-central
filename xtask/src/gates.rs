@@ -4578,18 +4578,24 @@ pub(crate) const ASSERTED_STATEMENTS: [Asserted; 9] = [
     // through `identifier` too, and `key` again. The count a reader is shown
     // (`rows`) names `quoted` alone, and the end of a dense table's key
     // (`rows_to_the_end`) `quoted` and `column`, the key's name put through
-    // `identifier` as well, both from the catalog.
+    // `identifier` as well, both from the catalog. The owner holding the most
+    // rows (`largest`) names `quoted`, and `owners` and `grouped`, each the
+    // owner's columns put through `identifier` and named through the table's
+    // alias — the columns a `&'static` list of the kernel's names.
     Asserted {
         file: "crates/nc-prune/src/sqlite.rs",
-        calls: 4,
-        from: &["column", "key", "ordered", "quoted", "unheld"],
+        calls: 5,
+        from: &[
+            "column", "grouped", "key", "ordered", "owners", "quoted", "unheld",
+        ],
     },
     // The decision point's schemas, one per test, each named from a literal,
     // the process id and the test's own word, dropped and created in one loop
-    // over the two statements.
+    // over the two statements; and what the limits' test plants in the local
+    // database, each statement written out by the test itself.
     Asserted {
         file: "crates/nc-kernel/tests/the_decision_point.rs",
-        calls: 1,
+        calls: 2,
         from: &["statement"],
     },
     // The local journal's PostgreSQL leg, the same shape: one schema per
@@ -6026,11 +6032,12 @@ mod the_unsafe_rule {
     /// 2026-11-02): who the token says this process is, an access list built
     /// and read, a file and a directory created with one. **And so are the
     /// macOS half's**, each a C function it declares itself — Carbon's hotkey
-    /// calls, for the Leader (`NOCTUA.md §12.8`), and the Objective-C
-    /// runtime's messages and the dynamic linker's `dlsym`, for a window drawn
-    /// out of sight whose page is repainted through `WebKit`'s
-    /// `WKPageForceRepaint`, which `dlsym` finds (`NOCTUA.md §12.10`) — each
-    /// decided for Stage 16. Their
+    /// calls, for the Leader (`NOCTUA.md §12.8`); Carbon's and Core
+    /// Foundation's reads of the keyboard layout, for its labels (`NOCTUA.md
+    /// §12.9`); and the Objective-C runtime's messages and the dynamic
+    /// linker's `dlsym`, for a window drawn out of sight whose page is
+    /// repainted through `WebKit`'s `WKPageForceRepaint`, which `dlsym` finds
+    /// (`NOCTUA.md §12.10`) — each decided for Stage 16. Their
     /// crate takes `unsafe_code = "deny"` where the workspace takes `forbid`,
     /// which nothing under it could lift, and allows it on these two modules
     /// alone, each by one attribute on its `mod` line; and each use of the
@@ -6145,9 +6152,13 @@ mod the_unsafe_rule {
     /// text saying what that half writes `unsafe` for names it by.
     ///
     /// A library not here fails [`the_texts_naming_what_the_macos_half_writes_unsafe_for_name_all_of_it`]:
-    /// a fourth is a decision, and its word is written here with it.
-    const MACOS_LIBRARIES: [(&str, &str); 3] = [
+    /// a fifth is a decision, and its word is written here with it. Core
+    /// Foundation's is the keyboard layout's read: the bytes of the layout's
+    /// table, and the release of the source they were read from (decided for
+    /// Stage 16, `NOCTUA.md §12.9`).
+    const MACOS_LIBRARIES: [(&str, &str); 4] = [
         ("Carbon", "carbon"),
+        ("CoreFoundation", "core foundation"),
         ("objc", "objective-c"),
         ("System", "dlsym"),
     ];
@@ -6900,6 +6911,16 @@ mod the_unsafe_rule {
     /// block may end a head, as in `if { c } { f }`, or a statement before
     /// it, and a closure's body follows its return type, as the parenthesis
     /// after it calls the closure in `for x in || -> [u8; 1] { [7] } () {}`.
+    ///
+    /// **Not read: a block written inside a head right after a `>` that is
+    /// no `=>` or `->`, or right after a word no head starts with**, such as
+    /// `return`, `break` or `yield`. The `>` may close a turbofish, as in
+    /// `if h == I::<J> { k } else { l } (m, n)`, whose block ends the head,
+    /// so the walk goes on past it to the keyword, and so it does past the
+    /// word: each such block is read as ending its head, and a parenthesis
+    /// after it as no call — though rustc reads `if 6 > { f }(p) {}`, and
+    /// `if s || return { f }(p) {}`, as calls of the block. A form no one
+    /// writes, and not read (`AGENTS.md`, invariant 17).
     fn headed(chars: &[char], open: usize) -> Option<usize> {
         let mut at = open;
         loop {
@@ -6996,7 +7017,12 @@ mod the_unsafe_rule {
     /// body ([`starts_a_statement`]), each read back to where its expression
     /// starts ([`block_like_start`]), a space before the parenthesis or
     /// none: read by that space, `let r = { core::ptr::read::<u8> } (p)`
-    /// and an `if` and its `else` written so were read as no call.
+    /// and an `if` and its `else` written so were read as no call. **But a
+    /// block written inside a head right after a `>`, which may close a
+    /// turbofish, or right after `return`, `break` or `yield`, is read as
+    /// ending that head**, and the parenthesis after it as no call, though
+    /// rustc calls the block: a form no one writes, and not read
+    /// ([`headed`]).
     ///
     /// `opened` is where each call read before it opens its arguments, with
     /// what it calls. A path in parentheses, as in `(core::ptr::read)(p)`, is
@@ -7145,8 +7171,22 @@ mod the_unsafe_rule {
         calls
     }
 
-    /// Each call `code` makes inside an `unsafe` block or the body of an
-    /// unsafe function, as [`calls_in`] reads it; `code` is blanked.
+    /// Each call `code` makes inside an `unsafe` block or the body of a
+    /// function written `unsafe fn` or `unsafe extern "…" fn`, as [`calls_in`]
+    /// reads it; `code` is blanked.
+    ///
+    /// **A function's body is the first `{` after its `fn` outside
+    /// parentheses and square brackets** ([`body_of`]), and a `;` there first
+    /// ends a declaration, which has none: read at the first `{` or `;`
+    /// anywhere, an array's `;` in a parameter, as in `typed: &mut [u16; 4]`,
+    /// was a declaration's end, and the body after it unread — and so was an
+    /// `unsafe extern "C" fn`'s, read as no function. A brace its signature
+    /// writes outside those, as a const argument `Foo<{ 3 }>` in its return
+    /// type, is read as its body, and the body is not: no call is lost by it,
+    /// since edition 2024 under the gate's `-D warnings` refuses an unsafe
+    /// operation in an unsafe function's body outside an `unsafe` block
+    /// (`unsafe_op_in_unsafe_fn`, rustc's E0133), and each such block is read
+    /// on its own.
     fn calls_in_unsafe(code: &str) -> Vec<String> {
         let mut calls = Vec::new();
         for (at, _) in code.match_indices("unsafe") {
@@ -7156,13 +7196,8 @@ mod the_unsafe_rule {
             let trimmed = rest.trim_start();
             let opened = if trimmed.starts_with('{') {
                 Some(0)
-            } else if trimmed.starts_with("fn ") {
-                // A body, not a declaration that ends at its `;`.
-                trimmed
-                    .find(['{', ';'])
-                    .filter(|end| trimmed[*end..].starts_with('{'))
             } else {
-                None
+                function_at(trimmed).and_then(|function| body_of(trimmed, function))
             };
             let (true, Some(opened)) = (alone, opened) else {
                 continue;
@@ -7180,6 +7215,45 @@ mod the_unsafe_rule {
             calls.extend(calls_in(&body[..=closed.unwrap_or(body.len() - 1)]));
         }
         calls
+    }
+
+    /// Where the `fn` of the function `after` declares starts in it — what
+    /// follows an `unsafe`, blanked — written `fn` there or after `extern`
+    /// and an ABI's string; nothing where `after` declares no function, as
+    /// an `unsafe extern "C"` block, whose functions have no body.
+    fn function_at(after: &str) -> Option<usize> {
+        if after.starts_with("fn ") {
+            return Some(0);
+        }
+        let abi = after
+            .strip_prefix("extern")
+            .filter(|abi| abi.starts_with(|c: char| c.is_whitespace() || c == '"'))?
+            .trim_start();
+        let function = match abi.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"')?.1.trim_start(),
+            None => abi,
+        };
+        function
+            .starts_with("fn ")
+            .then(|| after.len() - function.len())
+    }
+
+    /// Where the body of the function whose `fn` starts at `function` in
+    /// `text` opens: the first `{` after it outside parentheses and square
+    /// brackets; nothing where a `;` stands there first, which ends a
+    /// declaration.
+    fn body_of(text: &str, function: usize) -> Option<usize> {
+        let mut depth = 0_usize;
+        for (index, c) in text[function..].char_indices() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth = depth.saturating_sub(1),
+                '{' if depth == 0 => return Some(function + index),
+                ';' if depth == 0 => return None,
+                _ => {}
+            }
+        }
+        None
     }
 
     /// What each call of `name` in the half hands as its second argument:
@@ -7264,8 +7338,9 @@ mod the_unsafe_rule {
     /// the library its `#[link]` names; the C string each call of `dlsym`
     /// and of `send` hands as its second argument, or that argument as
     /// written where it is no C string ([`second_arguments`]); and every
-    /// call inside an `unsafe` block or the body of an `unsafe fn`, as
-    /// [`calls_in`] reads it, each of [`STANDARD_UNSAFE`] said by its word,
+    /// call inside an `unsafe` block or the body of a function written
+    /// `unsafe fn` or `unsafe extern "…" fn`, as [`calls_in_unsafe`] reads it,
+    /// each of [`STANDARD_UNSAFE`] said by its word,
     /// and each that is none of what the half declares or defines, a
     /// function pointer a `let` binds to what `transmute` made, a variant of
     /// an enum it defines and [`SAFE_IN_UNSAFE`] said as unknown.
@@ -7497,6 +7572,93 @@ mod the_unsafe_rule {
         counts
     }
 
+    /// Each function the Windows half calls of the keyboard and of the
+    /// windows — the modules of `windows-sys`'s two `Win32_UI_*` features —
+    /// is named in the note on those features in `nc-platform`'s manifest and
+    /// in the `windows-sys` row of `AGENTS.md`.
+    ///
+    /// **The manifest named the Leader's hotkey's calls alone** once the half
+    /// read the keyboard layout's labels through five more, while the row
+    /// named them. So the calls are read off the half's code
+    /// ([`brought_in_from`]) and each text that says what those features are
+    /// turned on for is held to name every one, as its code writes it.
+    #[test]
+    fn the_texts_naming_the_windows_halfs_calls_of_the_keyboard_and_the_windows_name_each() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let read = |named: &str| {
+            std::fs::read_to_string(root.join(named))
+                .unwrap_or_else(|error| panic!("`{named}` is readable: {error}"))
+        };
+        let called = brought_in_from(
+            &read("crates/nc-platform/src/windows.rs"),
+            "windows_sys::Win32::UI::",
+        );
+        assert!(
+            called.len() > 1,
+            "no call the Windows half makes of the keyboard or the windows was read: {called:?}"
+        );
+        let manifest = read("crates/nc-platform/Cargo.toml");
+        let lines: Vec<&str> = manifest.lines().map(str::trim).collect();
+        let feature = lines
+            .iter()
+            .position(|line| *line == "\"Win32_UI_Input_KeyboardAndMouse\",")
+            .expect("`nc-platform`'s manifest turns the keyboard's feature on");
+        let mut note: Vec<&str> = lines[..feature]
+            .iter()
+            .rev()
+            .map_while(|line| line.strip_prefix('#').map(str::trim))
+            .collect();
+        note.reverse();
+        let note = note.join(" ");
+        let manual = read("AGENTS.md");
+        let row = lines_of(&manual, "AGENTS.md", "| `windows-sys` |", "").concat();
+        for function in &called {
+            let written = format!("`{function}`");
+            assert!(
+                note.contains(&written),
+                "the note on `windows-sys`'s `Win32_UI_*` features in `nc-platform`'s manifest \
+                 leaves out {written}, which the Windows half calls: {note}"
+            );
+            assert!(
+                row.contains(&written),
+                "the `windows-sys` row of `AGENTS.md` leaves out {written}, which the Windows \
+                 half calls"
+            );
+        }
+    }
+
+    /// The functions `code` brings in from under the path `under`: each name
+    /// a `use` of a path there brings in, or a path there ends in, holding a
+    /// lower-case letter — since Win32 writes its constants and its
+    /// structures in capitals, and its functions never.
+    fn brought_in_from(code: &str, under: &str) -> std::collections::BTreeSet<String> {
+        let mut brought = std::collections::BTreeSet::new();
+        for (at, _) in code.match_indices(under) {
+            let mut rest = &code[at + under.len()..];
+            loop {
+                let end = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(rest.len());
+                let Some(after) = rest[end..].strip_prefix("::") else {
+                    brought.insert(rest[..end].to_owned());
+                    break;
+                };
+                rest = after;
+                if let Some(list) = rest.strip_prefix('{') {
+                    let close = list.find('}').unwrap_or(list.len());
+                    for name in list[..close].split(',') {
+                        if let Some(name) = name.split_whitespace().next() {
+                            brought.insert(name.to_owned());
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        brought.retain(|name| name.chars().any(|c| c.is_ascii_lowercase()));
+        brought
+    }
+
     /// Every text that says what the macOS half writes `unsafe` for names
     /// all of it, as its code writes it.
     ///
@@ -7526,7 +7688,9 @@ mod the_unsafe_rule {
     /// both out. **And no call in the half's `unsafe` is left unread**: with
     /// [`STANDARD_UNSAFE`] a closed list, a call of `CStr::from_ptr` planted
     /// in it passed with the invariant naming none; so each call inside an
-    /// `unsafe` block or an `unsafe fn` is one the half declares or defines,
+    /// `unsafe` block or the body of an `unsafe fn` — written so, or `unsafe
+    /// extern "…" fn` ([`calls_in_unsafe`]) — is one the half declares or
+    /// defines,
     /// one it made by `transmute`, a variant of its own enum, or one of
     /// [`STANDARD_UNSAFE`] or [`SAFE_IN_UNSAFE`]. **Each read by what is
     /// written before its parentheses**: read by a path directly before them
@@ -7763,6 +7927,43 @@ mod the_unsafe_rule {
                  {invariant}"
             );
         }
+    }
+
+    /// The body of a function written `unsafe fn` or `unsafe extern "…" fn`
+    /// is read past what its signature writes, and a declaration has none.
+    ///
+    /// **Each body below was left unread** by the reader before this one,
+    /// which took the first `{` or `;` after an `unsafe fn` for its body's
+    /// start or its declaration's end, and read `unsafe extern "C" fn` as
+    /// no function: an array's `;` in a parameter or a return type ended the
+    /// signature there. A declaration — in an `extern` block, or ending at
+    /// its `;` — has no body, an `unsafe impl` or `unsafe trait` none of its
+    /// own, and a brace written in a signature outside its parentheses and
+    /// square brackets is read as the body ([`calls_in_unsafe`]).
+    #[test]
+    fn an_unsafe_functions_body_is_read_past_its_signature() {
+        let read = |code: &str| calls_in_unsafe(&crate::gates::blanked(code));
+        assert_eq!(
+            read("unsafe fn f(t: [u8; 4], p: *const u8) -> u8 { core::ptr::read(p) }"),
+            ["core::ptr::read"]
+        );
+        assert_eq!(
+            read("pub unsafe extern \"C\" fn f(p: *const u8) { core::ptr::read(p) }"),
+            ["core::ptr::read"]
+        );
+        assert_eq!(
+            read("unsafe extern fn g(t: &mut [u16; 4]) -> [u8; 2] { a(t) }"),
+            ["a"]
+        );
+        assert_eq!(
+            read(
+                "unsafe extern \"C\" { fn h(t: [u8; 4]); unsafe fn i(); } \
+                 unsafe fn j(t: [u8; 4]); unsafe impl Send for K { fn l() { m() } } \
+                 unsafe trait N { fn o() { p() } }"
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(read("unsafe fn q() -> R<{ s() }> { t() }"), ["s"]);
     }
 
     /// What the macOS half writes `unsafe` for is read off its code alone.
@@ -8036,8 +8237,26 @@ mod the_unsafe_rule {
     /// not a bare `await`, which a macro's tokens alone may hold. Each was
     /// read as no call, and each, built by rustc 1.100.1, calls the value
     /// written before its parenthesis.
+    ///
+    /// **Not read: a block written inside a head right after a `>` or right
+    /// after `return` or `break`**, which is read as ending that head, so
+    /// the parenthesis after it is read as no call, though rustc 1.100.1
+    /// builds each of the forms below and calls the block — in an `if`, an
+    /// `else if`, a `while`, a `match`, after a `>>` and after a `return` and
+    /// a labelled `break` alike ([`headed`]). A form no one writes, held here
+    /// to the reading the documents say; a block after a `>=` or a `<`, or
+    /// after a `>` outside any head, is still read as a call.
     #[test]
     fn a_parenthesis_is_a_call_by_what_is_written_before_it() {
+        assert_eq!(
+            calls_in(
+                "if a {} else if 6 > { b }(c) {} if 6 > { d }(e) {} while f && 9 > { g }(h) {} \
+                 match 4 >> { i }(j) { _ => {} } if k || return { l }(m) {} \
+                 'n: loop { if break 'n { o }(p) {} } let q = 6 > { r }(s); \
+                 if 6 >= { t }(u) {} if 6 < { v }(w) {}"
+            ),
+            ["{ r }", "{ t }", "{ v }"]
+        );
         assert_eq!(
             calls_in(
                 "let a = unsafe { b } (c); d = 'e: { break 'e f } (g); \
@@ -11598,7 +11817,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             !raised.contains(&"Planted".to_owned()),
-            "an import that names a variant was read as producing it ({raised:?}), so              every `use nc_catalog::ErrorCode::X;` in the tree declares itself the              producer of `X` and the two halves of this scan judge different text"
+            "an import that names a variant was read as producing it ({raised:?}), so \
+             every `use nc_catalog::ErrorCode::X;` in the tree declares itself the \
+             producer of `X` and the two halves of this scan judge different text"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11610,7 +11831,8 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed by a qualified path in a function body was read as              produced by nothing ({raised:?}), so the repair above has emptied the finder"
+            "a code constructed by a qualified path in a function body was read as \
+             produced by nothing ({raised:?}), so the repair above has emptied the finder"
         );
         let _ = std::fs::remove_dir_all(&root);
 
@@ -11621,7 +11843,9 @@ mod tests {
         let (raised, _) = super::codes_something_raises(&root).expect("the scratch walks");
         assert!(
             raised.contains(&"Planted".to_owned()),
-            "a code constructed bare under an import was read as produced by nothing              ({raised:?}): the import is the only thing that spells the type, and              dropping the `use` lines must not drop the variant with them"
+            "a code constructed bare under an import was read as produced by nothing \
+             ({raised:?}): the import is the only thing that spells the type, and \
+             dropping the `use` lines must not drop the variant with them"
         );
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -15617,10 +15841,11 @@ mod tests {
             super::blanked("let a = 1; // {\nlet b = 2;"),
             "let a = 1;     \nlet b = 2;"
         );
-        // A block comment, which nests.
+        // A block comment, which nests — each of its characters, and the
+        // spaces around it, a space: a run written as a literal of its own.
         assert_eq!(
             super::blanked("a /* { /* } */ { */ b"),
-            "a                   b"
+            concat!("a", "                   ", "b")
         );
         // A string, a raw string with hashes, and a char literal.
         assert_eq!(super::blanked("let a = \"{\";"), "let a = \" \";");

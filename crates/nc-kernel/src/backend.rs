@@ -192,6 +192,29 @@ pub trait StoreBackend: core::fmt::Debug + Send + Sync + 'static {
         unit: Snowflake,
     ) -> impl Future<Output = Result<Option<UnitDetail>, LocalError>> + Send;
 
+    /// One committed unit's notes, in the order it made them, without its
+    /// images; none for a unit the store does not hold.
+    ///
+    /// **Read from the whole unit unless a store says it more cheaply**, as
+    /// the local database does: a listing of the person's steps reads each
+    /// one's notes, and never needs its images.
+    ///
+    /// # Errors
+    ///
+    /// [`LocalError`] when the store cannot be asked, or holds a row it did not write.
+    fn notes(
+        &self,
+        unit: Snowflake,
+    ) -> impl Future<Output = Result<Vec<String>, LocalError>> + Send {
+        async move {
+            Ok(self
+                .unit(unit)
+                .await?
+                .map(|detail| detail.notes)
+                .unwrap_or_default())
+        }
+    }
+
     /// Sets a committed unit's state; `false` when the store does not hold it.
     ///
     /// # Errors
@@ -371,6 +394,13 @@ impl StoreBackend for LocalStore {
         unit: Snowflake,
     ) -> impl Future<Output = Result<Option<UnitDetail>, LocalError>> + Send {
         Self::unit(self, unit)
+    }
+
+    fn notes(
+        &self,
+        unit: Snowflake,
+    ) -> impl Future<Output = Result<Vec<String>, LocalError>> + Send {
+        Self::notes(self, unit)
     }
 
     fn set_state(

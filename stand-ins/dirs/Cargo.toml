@@ -5,7 +5,7 @@
 name = "dirs"
 version = "6.0.0"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.95"
 publish = false
 description = "A stand-in for the one function of `dirs` that `wry` calls: the download directory, which it answers with nothing."
 

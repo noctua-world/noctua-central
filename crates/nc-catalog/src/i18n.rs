@@ -2215,8 +2215,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.dev.limits.read.paragraph",
         [
-            "Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing.",
-            "Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada.",
+            "Lists each table of this machine's database with the rows it holds and the bound it declares, and each count the local server keeps against a limit — agents' sessions, connections, calls waiting for confirmation, log lines kept — with how many are in use now. A bound counted for each plugin or each unit is shown with the plugin or the unit holding the most rows, and how many, beside the whole table's rows, which it does not bound. Limits that are a size or a time have no use to show; the limits page lists them. It changes nothing.",
+            "Lista cada tabela do banco de dados desta máquina com as linhas que ela guarda e o limite que declara, e cada contagem que o servidor local mantém contra um limite — sessões de agentes, conexões, chamadas aguardando confirmação, linhas de log guardadas — com quantas estão em uso agora. Um limite contado por plugin ou por unidade aparece com o plugin ou a unidade que guarda mais linhas, e quantas, ao lado das linhas da tabela inteira, que ele não limita. Limites que são um tamanho ou um tempo não têm uso a mostrar; a página de limites os lista. Não altera nada.",
         ],
     ),
     (
@@ -2545,8 +2545,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.kernel.history.paragraph",
         [
-            "Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It changes nothing.",
-            "Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Não altera nada.",
+            "Shows the step your next undo would take back: its name, when it was taken, whether undo stops there, and the agent that took it when one of your agents did — an agent's steps are yours to undo, as your own are. It also lists every step an undo can reach, newest first, each with who took it, whether it was undone, and whether the activity history records it as done, since undo refuses a step it does not. It changes nothing.",
+            "Mostra o passo que o seu próximo desfazer desfaria: seu nome, quando foi dado, se o desfazer para ali e o agente que o deu, quando foi um dos seus agentes — os passos de um agente são seus para desfazer, como os seus. Também lista cada passo que um desfazer alcança, do mais novo ao mais antigo, cada um com quem o deu, se foi desfeito e se o histórico de atividades o registra como feito, já que o desfazer recusa um passo que ele não registra. Não altera nada.",
         ],
     ),
     (
@@ -2593,8 +2593,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.leader.tap.paragraph",
         [
-            "Does what a tap of the Leader does: it shows the interface and its footer and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round.",
-            "Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário.",
+            "Does what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round. On Windows, a window of the interface that Windows put back in front with no word to it, once the window in front ended, and that took the focus there itself, is told of its next loss of that focus by nothing: a tap from another program then brings it forward and, where its keyboard was on the prompt line and the menu closed, opens the leader menu.",
+            "Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário. No Windows, uma janela da interface que o Windows trouxe de volta para a frente sem lhe dizer nada, quando a janela da frente terminou, e que tomou o foco ali por conta própria, não é avisada da próxima vez que perde esse foco: um toque vindo de outro programa então a traz para a frente e, se o teclado estava na linha do prompt com o menu fechado, abre o menu do Leader.",
         ],
     ),
     (
@@ -2726,6 +2726,24 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.page.dev.title",
         ["Open the dev pages", "Abrir as páginas de dev"],
+    ),
+    (
+        "command.page.flow.description",
+        [
+            "Set where a page's flow of small tasks stands, so it resumes where it was.",
+            "Guardar onde está o fluxo de tarefas de uma página, para retomá-lo.",
+        ],
+    ),
+    (
+        "command.page.flow.paragraph",
+        [
+            "Sets where a flow of small tasks on a page stands — the page in focus, unless you name another: the task it is on, the tasks done and the text each of its controls holds — so every window shows it there and it resumes after a reload or a restart. Going into a sub-page of the page, or back from one, ends the flow.",
+            "Define onde está um fluxo de pequenas tarefas numa página — a página em foco, a menos que você indique outra: a tarefa em que está, as tarefas concluídas e o texto de cada um de seus controles — para que todas as janelas o mostrem ali e ele retome depois de recarregar ou reiniciar. Entrar numa subpágina da página, ou voltar de uma, encerra o fluxo.",
+        ],
+    ),
+    (
+        "command.page.flow.title",
+        ["Keep a page's flow", "Guardar o fluxo de uma página"],
     ),
     (
         "command.page.focus.description",
@@ -2992,8 +3010,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.settings.chord.read.paragraph",
         [
-            "Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. It changes nothing.",
-            "Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Não muda nada.",
+            "Answers the key that, held with the Leader, reaches a second set of shortcuts in this installation of Noctua. It is Shift until you choose another. Beside it, under warnings, it names each key of that second set that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the added key takes the key alone, never these warnings. It changes nothing.",
+            "Responde qual tecla, pressionada junto com o Leader, alcança um segundo conjunto de atalhos nesta instalação do Noctua. É Shift até você escolher outra. Ao lado dela, na lista de avisos (warnings), nomeia cada tecla desse segundo conjunto que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar a tecla acrescentada recebe só a tecla, nunca esses avisos. Não muda nada.",
         ],
     ),
     (
@@ -3028,8 +3046,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.settings.chords.read.paragraph",
         [
-            "Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. It changes nothing.",
-            "Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Não muda nada.",
+            "Answers every key that acts while the Leader is held in this installation of Noctua, each beside the command it runs and whether the added key is held as well: Noctua's own keys, with your choices over them. Beside them, under warnings, it names each of those keys that a system keeps for itself or that cannot be pressed while the Leader is held. Changing the chords takes the keys alone, never these warnings. It changes nothing.",
+            "Responde todas as teclas que agem enquanto o Leader está pressionado nesta instalação do Noctua, cada uma ao lado do comando que executa e se a tecla acrescentada também é pressionada: as teclas do próprio Noctua, com as suas escolhas por cima. Ao lado delas, na lista de avisos (warnings), nomeia cada uma dessas teclas que um sistema guarda para si ou que não pode ser pressionada enquanto o Leader está pressionado. Mudar as combinações recebe só as teclas, nunca esses avisos. Não muda nada.",
         ],
     ),
     (
@@ -3142,8 +3160,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.settings.leader.read.paragraph",
         [
-            "Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. It changes nothing.",
-            "Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Não muda nada.",
+            "Answers the Leader in use in this installation of Noctua: the keys that show Noctua from anywhere on the computer, written as their places on the keyboard. Beside them, under warnings, it names each shortcut a system keeps for itself that the Leader, or a key pressed with it held, would take, and each key that cannot be pressed while the Leader is held. Changing the Leader takes the Leader alone, never these warnings. It changes nothing.",
+            "Responde qual é o Leader em uso nesta instalação do Noctua: as teclas que mostram o Noctua de qualquer lugar do computador, escritas pela posição delas no teclado. Ao lado delas, na lista de avisos (warnings), nomeia cada atalho que um sistema guarda para si e que o Leader, ou uma tecla pressionada com ele, tomaria, e cada tecla que não pode ser pressionada enquanto o Leader está pressionado. Mudar o Leader recebe só o Leader, nunca esses avisos. Não muda nada.",
         ],
     ),
     (
@@ -3274,8 +3292,8 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "command.shell.focus.paragraph",
         [
-            "Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.",
-            "Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.",
+            "Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it says it lost the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.",
+            "Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando diz que perdeu o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.",
         ],
     ),
     (
@@ -3397,6 +3415,27 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         [
             "Press something on a surface",
             "Acionar algo em uma superfície",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.description",
+        [
+            "Read the picture a surface open now shows, by the hash of its file.",
+            "Ler a imagem que uma superfície aberta mostra, pelo hash do seu arquivo.",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.paragraph",
+        [
+            "Reads the file a picture on a surface open now is drawn from, named by its hash, with the kind of picture it is: PNG, JPEG, GIF or WebP. A hash no surface shows is refused, so it reads no other file on this computer, and so is a picture too large to draw or of another kind. It changes nothing.",
+            "Lê o arquivo de que uma imagem numa superfície aberta agora é desenhada, indicado pelo seu hash, com o tipo de imagem que ele é: PNG, JPEG, GIF ou WebP. Um hash que nenhuma superfície mostra é recusado, então ela não lê nenhum outro arquivo deste computador, e o mesmo vale para uma imagem grande demais para desenhar ou de outro tipo. Não altera nada.",
+        ],
+    ),
+    (
+        "command.surfaces.image.read.title",
+        [
+            "Read a picture a surface shows",
+            "Ler uma imagem de uma superfície",
         ],
     ),
     (
@@ -4402,6 +4441,20 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ],
     ),
     (
+        "error.kernel.image-not-drawn",
+        [
+            "That picture is too large, or of a kind this window does not draw.",
+            "Essa imagem é grande demais, ou de um tipo que esta janela não desenha.",
+        ],
+    ),
+    (
+        "error.kernel.image-not-shown",
+        [
+            "No surface open now shows that picture, so it was not read.",
+            "Nenhuma superfície aberta agora mostra essa imagem, então ela não foi lida.",
+        ],
+    ),
+    (
         "error.kernel.malformed-name",
         [
             "That is not a command name Noctua can read. Nothing was done.",
@@ -4926,6 +4979,57 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Google Chrome", "Google Chrome"],
     ),
     (
+        "interface.agents.column.agent",
+        ["Identifier", "Identificador"],
+    ),
+    ("interface.agents.column.budget", ["Budget", "Orçamento"]),
+    ("interface.agents.column.granted", ["Granted", "Concedido"]),
+    ("interface.agents.column.label", ["Label", "Rótulo"]),
+    (
+        "interface.agents.expired",
+        ["{feature} (expired)", "{feature} (prazo vencido)"],
+    ),
+    (
+        "interface.agents.field.budget",
+        ["Budget, a whole number", "Orçamento, um número inteiro"],
+    ),
+    ("interface.agents.field.feature", ["Feature", "Recurso"]),
+    ("interface.agents.field.label", ["Label", "Rótulo"]),
+    (
+        "interface.agents.field.minutes",
+        ["Minutes, a whole number", "Minutos, um número inteiro"],
+    ),
+    ("interface.agents.field.reason", ["Reason", "Motivo"]),
+    (
+        "interface.agents.grant-for",
+        ["Grant {label} a feature", "Conceder um recurso a {label}"],
+    ),
+    (
+        "interface.agents.none",
+        [
+            "You have made no agent yet.",
+            "Você ainda não criou nenhum agente.",
+        ],
+    ),
+    (
+        "interface.agents.revoke-for",
+        ["Revoke {label}'s access", "Revogar o acesso de {label}"],
+    ),
+    (
+        "interface.agents.task.budget",
+        ["Give it a budget", "Dê um orçamento"],
+    ),
+    (
+        "interface.agents.task.feature",
+        ["Choose a feature", "Escolha um recurso"],
+    ),
+    ("interface.agents.task.label", ["Name it", "Dê um nome"]),
+    (
+        "interface.agents.task.minutes",
+        ["Choose how long", "Escolha por quanto tempo"],
+    ),
+    ("interface.agents.task.reason", ["Say why", "Diga por quê"]),
+    (
         "interface.alert.countdown-one",
         [
             "Restoring in {count} second",
@@ -5000,10 +5104,49 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ),
     ("interface.connection.offline", ["Offline", "Sem conexão"]),
     ("interface.connection.online", ["Online", "Conectado"]),
+    ("interface.flow.back", ["Back", "Voltar"]),
+    ("interface.flow.cancel", ["Cancel", "Cancelar"]),
+    ("interface.flow.continue", ["Continue", "Continuar"]),
+    ("interface.flow.done", ["done", "concluída"]),
+    ("interface.flow.pending", ["not started", "não iniciada"]),
+    (
+        "interface.flow.progress",
+        ["Task {current} of {total}", "Tarefa {current} de {total}"],
+    ),
+    ("interface.flow.tasks", ["Tasks", "Tarefas"]),
+    (
+        "interface.help.not-drawn",
+        [
+            "This text is written in Typst, which this window does not draw.",
+            "Este texto está escrito em Typst, que esta janela não desenha.",
+        ],
+    ),
+    (
+        "interface.history.barrier",
+        [
+            "Undo stops at this step: it reached outside this device.",
+            "Desfazer para neste passo: ele foi além deste aparelho.",
+        ],
+    ),
+    (
+        "interface.history.by-agent",
+        ["The agent {agent}", "O agente {agent}"],
+    ),
+    ("interface.history.by-you", ["You", "Você"]),
+    ("interface.history.column.by", ["Made by", "Feito por"]),
+    ("interface.history.column.state", ["State", "Estado"]),
+    ("interface.history.column.step", ["Step", "Passo"]),
+    ("interface.history.column.undo", ["Undo", "Desfazer"]),
+    ("interface.history.done", ["Done", "Feito"]),
+    (
+        "interface.history.not-recorded",
+        ["Not recorded", "Não registrado"],
+    ),
     (
         "interface.history.nothing-to-undo",
         ["There is nothing to undo", "Não há nada para desfazer"],
     ),
+    ("interface.history.stops", ["Stops here", "Para aqui"]),
     (
         "interface.history.undo-of-an-agent",
         [
@@ -5014,6 +5157,14 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     (
         "interface.history.undo-takes-back",
         ["Undo takes back: {step}", "Desfazer reverte: {step}"],
+    ),
+    ("interface.history.undone", ["Undone", "Desfeito"]),
+    (
+        "interface.history.unrecorded",
+        [
+            "The activity history does not record this step as done, so undo refuses it.",
+            "O histórico de atividades não registra este passo como feito, então desfazer o recusa.",
+        ],
     ),
     (
         "interface.leader.bind",
@@ -5026,10 +5177,12 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         "interface.list.nothing-matches",
         ["Nothing matches", "Nada corresponde"],
     ),
+    ("interface.page.agents", ["Your agents", "Seus agentes"]),
     ("interface.page.back", ["Back", "Voltar"]),
     ("interface.page.categories", ["Categories", "Categorias"]),
     ("interface.page.dev", ["Dev pages", "Páginas de dev"]),
     ("interface.page.help", ["Help", "Ajuda"]),
+    ("interface.page.history", ["Your steps", "Seus passos"]),
     (
         "interface.page.listed",
         [
@@ -5072,6 +5225,21 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
     ),
     ("interface.prompt.send", ["Send", "Enviar"]),
     ("interface.seat.numbered", ["Seat {seat}", "Posto {seat}"]),
+    (
+        "interface.settings.add.commands",
+        [
+            "Commands to bind, narrowed by typing",
+            "Comandos para associar, filtrados ao digitar",
+        ],
+    ),
+    (
+        "interface.settings.add.heading",
+        ["Add a binding", "Adicionar uma associação"],
+    ),
+    (
+        "interface.settings.add.key",
+        ["Key for {command}", "Tecla para {command}"],
+    ),
     ("interface.settings.appearance.dark", ["Dark", "Escuro"]),
     ("interface.settings.appearance.light", ["Light", "Claro"]),
     (
@@ -5099,8 +5267,50 @@ const MESSAGES: &[(&str, [&str; 2])] = &[
         ["Hidden until needed", "Oculto até ser necessário"],
     ),
     (
+        "interface.settings.labels.some",
+        [
+            "Some keys are labelled as on a US keyboard: the keyboard layout gives them no character this window can show.",
+            "Algumas teclas estão rotuladas como num teclado americano: o layout do teclado não lhes dá um caractere que esta janela possa mostrar.",
+        ],
+    ),
+    (
+        "interface.settings.labels.unread",
+        [
+            "Keys are labelled as on a US keyboard: this system's keyboard layout could not be read.",
+            "As teclas estão rotuladas como num teclado americano: não foi possível ler o layout do teclado deste sistema.",
+        ],
+    ),
+    (
+        "interface.settings.labels.wayland",
+        [
+            "Keys are labelled as on a US keyboard: a Wayland session does not tell this window its keyboard layout.",
+            "As teclas estão rotuladas como num teclado americano: uma sessão Wayland não informa a esta janela o layout do teclado.",
+        ],
+    ),
+    (
         "interface.settings.language.system",
         ["The system's language", "O idioma do sistema"],
+    ),
+    (
+        "interface.settings.warning.binding-kept",
+        [
+            "{command} is pressed with {shortcut}, which {system} keeps for itself, so it may take those keys before Noctua hears them. The binding is kept.",
+            "{command} é pressionado com {shortcut}, que o {system} reserva para si, então ele pode tomar essas teclas antes que o Noctua as ouça. A associação foi mantida.",
+        ],
+    ),
+    (
+        "interface.settings.warning.binding-unpressable",
+        [
+            "{command} is bound to the Leader's own key, {key}, pressed with the Leader held, which no hand can do. The binding is kept, but cannot be used.",
+            "{command} está associado à própria tecla do Leader, {key}, pressionada com o Leader seguro, o que nenhuma mão consegue fazer. A associação foi mantida, mas não pode ser usada.",
+        ],
+    ),
+    (
+        "interface.settings.warning.leader-kept",
+        [
+            "{system} keeps {shortcut} for itself, so it may take the Leader before Noctua hears it. The Leader is kept.",
+            "O {system} reserva {shortcut} para si, então pode tomar o Leader antes que o Noctua o ouça. O Leader foi mantido.",
+        ],
     ),
     (
         "interface.settings.with-chord",
@@ -5652,6 +5862,9 @@ pub const KEYS: &[&str] = &[
     "command.page.dev.description",
     "command.page.dev.paragraph",
     "command.page.dev.title",
+    "command.page.flow.description",
+    "command.page.flow.paragraph",
+    "command.page.flow.title",
     "command.page.focus.description",
     "command.page.focus.paragraph",
     "command.page.focus.title",
@@ -5760,6 +5973,9 @@ pub const KEYS: &[&str] = &[
     "command.surfaces.activate.description",
     "command.surfaces.activate.paragraph",
     "command.surfaces.activate.title",
+    "command.surfaces.image.read.description",
+    "command.surfaces.image.read.paragraph",
+    "command.surfaces.image.read.title",
     "command.surfaces.list.description",
     "command.surfaces.list.paragraph",
     "command.surfaces.list.title",
@@ -5907,6 +6123,8 @@ pub const KEYS: &[&str] = &[
     "error.kernel.compensation-ungranted",
     "error.kernel.deadline",
     "error.kernel.declined",
+    "error.kernel.image-not-drawn",
+    "error.kernel.image-not-shown",
     "error.kernel.malformed-name",
     "error.kernel.mcp-declined",
     "error.kernel.mcp-not-confirmed-in-time",
@@ -5984,6 +6202,24 @@ pub const KEYS: &[&str] = &[
     "external-identifier.google-chrome.description",
     "external-identifier.google-chrome.paragraph",
     "external-identifier.google-chrome.title",
+    "interface.agents.column.agent",
+    "interface.agents.column.budget",
+    "interface.agents.column.granted",
+    "interface.agents.column.label",
+    "interface.agents.expired",
+    "interface.agents.field.budget",
+    "interface.agents.field.feature",
+    "interface.agents.field.label",
+    "interface.agents.field.minutes",
+    "interface.agents.field.reason",
+    "interface.agents.grant-for",
+    "interface.agents.none",
+    "interface.agents.revoke-for",
+    "interface.agents.task.budget",
+    "interface.agents.task.feature",
+    "interface.agents.task.label",
+    "interface.agents.task.minutes",
+    "interface.agents.task.reason",
     "interface.alert.countdown-one",
     "interface.alert.countdown-other",
     "interface.alert.not-running",
@@ -6002,15 +6238,37 @@ pub const KEYS: &[&str] = &[
     "interface.confirm.irreversible",
     "interface.connection.offline",
     "interface.connection.online",
+    "interface.flow.back",
+    "interface.flow.cancel",
+    "interface.flow.continue",
+    "interface.flow.done",
+    "interface.flow.pending",
+    "interface.flow.progress",
+    "interface.flow.tasks",
+    "interface.help.not-drawn",
+    "interface.history.barrier",
+    "interface.history.by-agent",
+    "interface.history.by-you",
+    "interface.history.column.by",
+    "interface.history.column.state",
+    "interface.history.column.step",
+    "interface.history.column.undo",
+    "interface.history.done",
+    "interface.history.not-recorded",
     "interface.history.nothing-to-undo",
+    "interface.history.stops",
     "interface.history.undo-of-an-agent",
     "interface.history.undo-takes-back",
+    "interface.history.undone",
+    "interface.history.unrecorded",
     "interface.leader.bind",
     "interface.list.nothing-matches",
+    "interface.page.agents",
     "interface.page.back",
     "interface.page.categories",
     "interface.page.dev",
     "interface.page.help",
+    "interface.page.history",
     "interface.page.listed",
     "interface.page.newest",
     "interface.page.next",
@@ -6026,6 +6284,9 @@ pub const KEYS: &[&str] = &[
     "interface.prompt.nothing-handles",
     "interface.prompt.send",
     "interface.seat.numbered",
+    "interface.settings.add.commands",
+    "interface.settings.add.heading",
+    "interface.settings.add.key",
     "interface.settings.appearance.dark",
     "interface.settings.appearance.light",
     "interface.settings.appearance.system",
@@ -6034,7 +6295,13 @@ pub const KEYS: &[&str] = &[
     "interface.settings.capture.remove",
     "interface.settings.footer.always",
     "interface.settings.footer.hidden",
+    "interface.settings.labels.some",
+    "interface.settings.labels.unread",
+    "interface.settings.labels.wayland",
     "interface.settings.language.system",
+    "interface.settings.warning.binding-kept",
+    "interface.settings.warning.binding-unpressable",
+    "interface.settings.warning.leader-kept",
     "interface.settings.with-chord",
     "notification.catalog.mechanism.body",
     "notification.catalog.mechanism.title",
@@ -6659,6 +6926,13 @@ const TAGS: &[(&str, [&[&str]; 2])] = &[
         ],
     ),
     (
+        "command.page.flow.tags",
+        [
+            &["flow", "tasks", "draft", "resume", "interface"],
+            &["fluxo", "tarefas", "rascunho", "retomar", "interface"],
+        ],
+    ),
+    (
         "command.page.focus.tags",
         [
             &["page", "focus", "switch", "show", "interface"],
@@ -7215,6 +7489,13 @@ const TAGS: &[(&str, [&[&str]; 2])] = &[
                 "enviar",
                 "interface",
             ],
+        ],
+    ),
+    (
+        "command.surfaces.image.read.tags",
+        [
+            &["image", "picture", "surface", "blob", "read", "plugin"],
+            &["imagem", "figura", "superfície", "arquivo", "ler", "plugin"],
         ],
     ),
     (

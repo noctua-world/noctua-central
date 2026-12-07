@@ -36,13 +36,21 @@
 //! ends the hold, a tap where nothing else was pressed; and the window losing
 //! the keyboard ends a hold with no tap.
 //!
+//! **A key is drawn by the label its layout gives it** ([`Keymap::label`]):
+//! the keyboard layout's own labels, as `nc_platform::keyboard` read them
+//! last, and a key they label nothing — one that prints no character, or a
+//! layout not read, a Wayland session's among them — as a US board labels it
+//! (`NOCTUA.md §12.9`). They are told to the page with the keys
+//! ([`Keymap::told`]), so the design system's key capture draws the labels
+//! the leader menu draws.
+//!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
 //! A page naming a key that is not one, or a binding that is not in force:
 //! a key is one of the closed vocabulary or nothing, and a press runs only the
-//! command its binding in force names. **What it does not answer**: the
-//! layout's own label for a key, which this window does not read — a key is
-//! labelled as a US board labels it.
+//! command its binding in force names. A label is drawn and runs nothing: a
+//! key is still told and run by its place on the board, whatever it is
+//! labelled.
 
 use nc_schema::keys::{Binding, Key, Keyboard, LeaderPart, Modifier, Table, Tables};
 
@@ -63,13 +71,17 @@ pub const fn keyboard() -> Keyboard {
     }
 }
 
-/// The keys in force: the Leader, its chord modifier and every binding.
+/// The keys in force: the Leader, its chord modifier and every binding, and
+/// the labels the keyboard's layout gives them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keymap {
     /// The Leader and the chord modifier.
     part: LeaderPart,
     /// Every binding in force, beside the command it runs.
     tables: Tables,
+    /// The keyboard layout's own labels, as they were read last; none before
+    /// they are read.
+    labels: Option<nc_platform::keyboard::Labels>,
 }
 
 /// One entry of the leader menu: its key and the command it runs.
@@ -88,13 +100,51 @@ impl Keymap {
         Self {
             part: effective.part(),
             tables: effective.tables.clone(),
+            labels: None,
         }
     }
 
     /// The keys `part` and `tables` make.
     #[must_use]
     pub const fn new(part: LeaderPart, tables: Tables) -> Self {
-        Self { part, tables }
+        Self {
+            part,
+            tables,
+            labels: None,
+        }
+    }
+
+    /// These keys, labelled as `labels` — the keyboard layout's own, as
+    /// `nc_platform::keyboard` read them — say.
+    #[must_use]
+    pub fn labelled(mut self, labels: nc_platform::keyboard::Labels) -> Self {
+        self.labels = Some(labels);
+        self
+    }
+
+    /// Labels these keys as `labels` say, and whether that changed a label —
+    /// or why the layout was not read — from the labels held.
+    pub fn relabelled(&mut self, labels: nc_platform::keyboard::Labels) -> bool {
+        let moved = self.labels.as_ref() != Some(&labels);
+        self.labels = Some(labels);
+        moved
+    }
+
+    /// The keyboard layout's own labels, as they were read last.
+    #[must_use]
+    pub const fn labels(&self) -> Option<&nc_platform::keyboard::Labels> {
+        self.labels.as_ref()
+    }
+
+    /// The label `key` is drawn with: **its layout's own**, where the
+    /// layout read labels it, and otherwise as a US board labels it, in this
+    /// system's names for the keys a Mac calls otherwise.
+    #[must_use]
+    pub fn label(&self, key: Key) -> String {
+        self.labels
+            .as_ref()
+            .and_then(|labels| labels.label(key))
+            .map_or_else(|| key.written_for(keyboard()).to_owned(), str::to_owned)
     }
 
     /// The Leader and the chord modifier.
@@ -149,7 +199,9 @@ impl Keymap {
     /// What the page is told of the keys, as the argument of
     /// `window.noctua.keys`: the Leader's key by its code, which of Control,
     /// Alt, Shift and Meta it holds, where the chord modifier is among those
-    /// four, and the codes the menu binds.
+    /// four, the codes the menu binds, and **the label each key that prints a
+    /// character is drawn with** ([`Keymap::label`]), by its code — which the
+    /// page says to the design system's key capture as the layout's.
     #[must_use]
     pub fn told(&self) -> nc_canon::Value {
         use nc_canon::Value;
@@ -176,6 +228,15 @@ impl Keymap {
                         .iter()
                         .map(|entry| Value::text(entry.key.code()))
                         .collect(),
+                ),
+            ),
+            (
+                "labels",
+                Value::object(
+                    Key::ALL
+                        .into_iter()
+                        .filter(|key| nc_platform::keyboard::prints(*key))
+                        .map(|key| (key.code(), Value::text(self.label(key)))),
                 ),
             ),
         ])
@@ -245,9 +306,17 @@ impl Leader {
         }
     }
 
-    /// The window lost the keyboard: a hold ends, with no tap.
-    pub const fn blurred(&mut self) {
-        self.held = None;
+    /// The window lost the keyboard: a hold ends, with no tap — **but for one
+    /// a press began once the system had already taken the keyboard from the
+    /// window**, `begun_away`, while the window waited to act on that
+    /// (`crate::host::SystemFocus`): nothing will tell it went up, so it is a
+    /// tap, as a press heard without the keyboard is, where no other key went
+    /// down since.
+    pub const fn blurred(&mut self, begun_away: bool) -> Option<Act> {
+        match self.held.take() {
+            Some(false) if begun_away => Some(Act::Tap),
+            Some(_) | None => None,
+        }
     }
 }
 
@@ -423,7 +492,8 @@ pub(crate) mod tests {
     /// A key pressed with the Leader held runs its binding at once and makes
     /// the hold no tap; a key bound nowhere runs nothing and still does; a
     /// key with nothing held runs nothing; losing the keyboard ends a hold
-    /// with no tap.
+    /// with no tap — but for one a press began once the keyboard was already
+    /// taken, which is a tap where no other key went down since.
     #[test]
     fn a_key_pressed_with_the_leader_held_runs_its_binding_and_is_no_tap() {
         let keymap = catalogs();
@@ -454,9 +524,31 @@ pub(crate) mod tests {
         );
         assert_eq!(leader.up(), None);
         assert_eq!(leader.pressed(true), None);
-        leader.blurred();
+        assert_eq!(
+            leader.blurred(false),
+            None,
+            "a hold begun with the keyboard"
+        );
         assert!(!leader.is_held());
         assert_eq!(leader.up(), None, "a hold the blur ended taps nothing");
+        assert_eq!(leader.pressed(true), None);
+        assert_eq!(
+            leader.blurred(true),
+            Some(Act::Tap),
+            "a hold begun once the keyboard was taken: nothing will tell it went up"
+        );
+        assert!(!leader.is_held());
+        assert_eq!(leader.blurred(true), None, "nothing is held");
+        assert_eq!(leader.pressed(true), None);
+        assert_eq!(
+            leader.key(Key::KeyQ, false, &keymap),
+            Some(Act::Run("page.close".to_owned()))
+        );
+        assert_eq!(
+            leader.blurred(true),
+            None,
+            "a key went down with it, so it was held"
+        );
     }
 
     /// The page is told the Leader's key by its code, which of Control, Alt,
@@ -475,5 +567,48 @@ pub(crate) mod tests {
             !told.contains("ArrowLeft"),
             "a held key is not the menu's: {told}"
         );
+    }
+
+    /// A key is drawn by the label its layout gives it, and as a US
+    /// board labels it where its layout gives none — a key that prints no
+    /// character, a layout that left it unlabelled, keys whose layout was
+    /// not read — and the page is told the label of every key that prints a
+    /// character, which a layout read anew moves.
+    #[test]
+    pub(crate) fn a_key_is_drawn_by_the_label_its_layout_gives_it() {
+        use nc_platform::keyboard::{Labels, Unread};
+
+        let unread = catalogs();
+        assert_eq!(unread.label(Key::KeyS), "S", "none read yet");
+        assert_eq!(unread.labels(), None);
+        let layout = Labels::of([
+            (Key::KeyS, Some("ы".to_owned())),
+            (Key::Semicolon, Some("ж".to_owned())),
+            (Key::Quote, None),
+        ]);
+        let mut keymap = catalogs().labelled(layout.clone());
+        assert_eq!(keymap.label(Key::KeyS), "Ы");
+        assert_eq!(keymap.label(Key::Semicolon), "Ж");
+        assert_eq!(
+            keymap.label(Key::Quote),
+            "'",
+            "a key its layout left unlabelled"
+        );
+        assert_eq!(keymap.label(Key::Space), "Space", "a key that prints none");
+        let told = keymap.told().to_canonical();
+        assert!(told.contains(r#""KeyS":"Ы""#), "{told}");
+        assert!(told.contains(r#""Quote":"'""#), "{told}");
+        assert!(
+            !told.contains(r#""Space":"#),
+            "a key that prints none: {told}"
+        );
+        assert!(!keymap.relabelled(layout), "the same labels move nothing");
+        assert!(keymap.relabelled(Labels::unread(Unread::Wayland)));
+        assert_eq!(
+            keymap.label(Key::KeyS),
+            "S",
+            "a Wayland session's: a US board's"
+        );
+        assert!(keymap.told().to_canonical().contains(r#""KeyS":"S""#));
     }
 }

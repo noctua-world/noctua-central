@@ -8559,6 +8559,7 @@ impl KeptInMemory {
                 .expect("a Leader"),
                 chord: nc_schema::keys::Modifier::Shift,
                 tables: nc_schema::keys::Tables::default(),
+                warnings: Vec::new(),
             }),
             calls: Mutex::default(),
             refuses: Mutex::default(),
@@ -10488,6 +10489,7 @@ const FITTING: &[(&str, &str)] = &[
     ("page.back", "{}"),
     ("page.close", "{}"),
     ("page.dev", "{}"),
+    ("page.flow", r#"{"task":1}"#),
     ("page.focus", r#"{"page":1}"#),
     ("page.help", "{}"),
     ("page.into", r#"{"topic":"a"}"#),
@@ -10524,6 +10526,10 @@ const FITTING: &[(&str, &str)] = &[
     ("sidebar.hide", "{}"),
     ("sidebar.show", "{}"),
     ("surfaces.activate", r#"{"node":"","surface":"surface-1"}"#),
+    (
+        "surfaces.image.read",
+        r#"{"blob":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+    ),
     ("surfaces.list", "{}"),
     ("surfaces.read", r#"{"surface":"surface-1"}"#),
     ("window.close", "{}"),
@@ -11978,7 +11984,7 @@ async fn a_change_of_the_interface_the_journal_did_not_take_is_never_made() {
 /// keyboard on the prompt line and its pointer on the modeline, the draft,
 /// the first page opened scrolled, and the size and the place a gesture of
 /// the system's gave the window.
-const EVERY_FACT: &str = r#"{"draft":{"text":"ab"},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"place":{"x":-12,"y":34},"scroll":{"page":2,"to":120},"size":{"height":480,"width":640}}"#;
+const EVERY_FACT: &str = r#"{"draft":{"text":"ab"},"flow":{"done":[1],"draft":[{"name":"label","text":"x"}],"page":2,"task":2},"focus":{"region":"prompt","seat":2},"hover":{"by":"pointer","seat":2,"target":"modeline"},"place":{"x":-12,"y":34},"scroll":{"page":2,"to":120},"size":{"height":480,"width":640}}"#;
 
 /// The note `text` holds.
 fn noted(text: &str) -> Value {
@@ -11990,7 +11996,7 @@ fn noted(text: &str) -> Value {
 ///
 /// **Against the commands themselves**: the state a note of every fact leaves
 /// is the state `prompt.set`, `shell.focus`, `shell.hover`, `page.scroll`,
-/// `window.move` and `window.resize` leave, dispatched with the same
+/// `page.flow`, `window.move` and `window.resize` leave, dispatched with the same
 /// arguments on a kernel opened alike — at the next revision, which a
 /// receiver of the moves is told, and with no entry more in the journal. The
 /// same note again moves nothing and tells nothing.
@@ -12012,6 +12018,10 @@ async fn a_note_applies_its_facts_as_their_commands_do_and_is_journaled_nowhere(
             r#"{"by":"pointer","seat":2,"target":"modeline"}"#,
         ),
         ("page.scroll", r#"{"page":2,"to":120}"#),
+        (
+            "page.flow",
+            r#"{"done":[1],"draft":[{"name":"label","text":"x"}],"page":2,"task":2}"#,
+        ),
         ("window.move", r#"{"x":-12,"y":34}"#),
         ("window.resize", r#"{"height":480,"width":640}"#),
     ] {
@@ -12749,6 +12759,136 @@ async fn the_limits_read_answers_each_count_and_each_local_table_as_they_stand_n
     );
 }
 
+/// The owner a limits read names for a table bounded per plugin: the plugin
+/// in the household's realm, and how many keys it keeps.
+fn a_plugin_holding(plugin: &str, held: u64) -> Value {
+    Value::object([
+        ("plugin", Value::text(plugin)),
+        ("realm", Value::text("home")),
+        ("rows", counted(held)),
+    ])
+}
+
+/// The owner a limits read names for a table bounded per unit: the unit, as
+/// the history writes its identifier, and how many rows it holds.
+fn a_unit_holding(unit: u64, held: u64) -> Value {
+    Value::object([
+        ("rows", counted(held)),
+        ("unit", Value::text(nc_ids::base32::encode(unit))),
+    ])
+}
+
+/// What `statement` plants in the local database, as a process of the same
+/// user could.
+async fn planted(pool: &sqlx::SqlitePool, statement: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(statement.to_owned()))
+        .execute(pool)
+        .await
+        .unwrap_or_else(|error| panic!("{statement}: {error}"));
+}
+
+/// The limits read names, for a table bounded for each plugin or each unit,
+/// the owner holding the most rows beside the whole table's.
+///
+/// **The largest owner, not the whole table**: the plugin's one key and the
+/// step's image and notes first; then a planted unit noting more than the step
+/// and another plugin keeping two keys, each the largest of its own table
+/// while the whole table counts every owner's — and a table bounded as a whole
+/// names none.
+#[tokio::test]
+async fn the_limits_read_names_the_largest_owner_of_a_table_bounded_per_owner() {
+    let (fixture, _) = reference().await;
+    let read = || async {
+        rows(
+            &fixture
+                .as_("carla", "dev.limits.read", "{}")
+                .await
+                .expect("a member reads the limits"),
+            "tables",
+        )
+    };
+    fixture
+        .as_(
+            "ana",
+            "reference.note.put",
+            &note("photo", Some("a caption")),
+        )
+        .await
+        .expect("ana writes");
+    let tables = read().await;
+    let pool = fixture.store.inner.pool();
+    let (written_by, step): (String, i64) =
+        sqlx::query_as("SELECT plugin, rev_unit FROM main.store_entries")
+            .fetch_one(pool)
+            .await
+            .expect("ana's note is one key");
+    let step = u64::try_from(step).expect("a unit");
+    let notes: i64 = sqlx::query_scalar("SELECT count(*) FROM main.store_notes")
+        .fetch_one(pool)
+        .await
+        .expect("the step's notes are counted");
+    let notes = u64::try_from(notes).expect("a count");
+    for (table, per, most) in [
+        ("store_entries", "plugin", a_plugin_holding(&written_by, 1)),
+        ("store_writes", "unit", a_unit_holding(step, 1)),
+        ("store_notes", "unit", a_unit_holding(step, notes)),
+    ] {
+        let row = row_named(&tables, "table", table);
+        assert_eq!(
+            (of(&row, "per"), of(&row, "most")),
+            (Value::text(per), most),
+            "{table} is answered with the owner holding the most rows"
+        );
+    }
+    assert!(
+        tables
+            .iter()
+            .filter(|row| of(row, "per") == Value::Null)
+            .all(|row| of(row, "most") == Value::Null),
+        "a table bounded as a whole names no owner: {tables:?}"
+    );
+    // A unit noting more than the step and writing nothing: the largest
+    // owner of the notes is that unit, and of the images still the step, so
+    // each table is grouped over its own rows.
+    planted(
+        pool,
+        "INSERT INTO main.store_units (unit, realm, principal, kind, target, label, state, \
+         undone_by, committed_at) VALUES (7, 'home', 'ana', 'step', NULL, 'planted', \
+         'committed', NULL, 1)",
+    )
+    .await;
+    for seq in 0..notes.saturating_add(2) {
+        planted(
+            pool,
+            &format!("INSERT INTO main.store_notes (unit, seq, note) VALUES (7, {seq}, '{{}}')"),
+        )
+        .await;
+    }
+    let tables = read().await;
+    assert_eq!(
+        (
+            of(&row_named(&tables, "table", "store_notes"), "most"),
+            of(&row_named(&tables, "table", "store_writes"), "most"),
+        ),
+        (a_unit_holding(7, notes + 2), a_unit_holding(step, 1)),
+        "each table bounded per unit is answered with its own largest unit"
+    );
+    // Another plugin's two keys in the realm make three rows, and the
+    // largest owner holds two of them.
+    planted(
+        pool,
+        "INSERT INTO main.store_entries (realm, plugin, store_key, value, rev_unit, rev_n) \
+         VALUES ('home', 'another', 'a', '1', 1, 0), ('home', 'another', 'b', '1', 1, 1)",
+    )
+    .await;
+    let entries = row_named(&read().await, "table", "store_entries");
+    assert_eq!(
+        (of(&entries, "rows"), of(&entries, "most")),
+        (counted(3), a_plugin_holding("another", 2)),
+        "the plugin holding the most keys, beside the whole table's"
+    );
+}
+
 /// The agents' read answers the two tables that keep agents, each with the
 /// rows it holds and its bound, and no other table.
 #[tokio::test]
@@ -12781,7 +12921,7 @@ async fn the_agents_read_answers_the_two_tables_of_agents_with_the_rows_they_hol
     assert_eq!(
         agents,
         format!(
-            r#"{{"tables":[{{"max_rows":{},"rows":0,"strategy":"refuse-at-limit","table":"agent_grants"}},{{"max_rows":{},"rows":1,"strategy":"refuse-at-limit","table":"agents"}}]}}"#,
+            r#"{{"tables":[{{"max_rows":{},"most":null,"per":null,"rows":0,"strategy":"refuse-at-limit","table":"agent_grants"}},{{"max_rows":{},"most":null,"per":null,"rows":1,"strategy":"refuse-at-limit","table":"agents"}}]}}"#,
             bound("agent_grants"),
             bound("agents"),
         )

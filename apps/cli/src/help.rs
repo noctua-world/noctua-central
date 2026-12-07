@@ -669,9 +669,14 @@ mod tests {
             listed("reference.note.get", "Ler uma nota", EMPTY),
         ];
         let text = super::everything("noctua-staging", &commands);
+        // The names' column, its run written as a literal of its own.
         for line in [
-            "  journal.verify       Verificar histórico de atividades — Verificar histórico de \
-             atividades, in a line\n",
+            concat!(
+                "  journal.verify",
+                "       ",
+                "Verificar histórico de atividades — Verificar histórico de atividades, in a \
+                 line\n"
+            ),
             "  reference.note.get   Ler uma nota — Ler uma nota, in a line\n",
         ] {
             assert!(text.contains(line), "`{line}` is not in:\n{text}");

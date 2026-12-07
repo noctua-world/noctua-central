@@ -870,7 +870,7 @@ fn a_registry_entry_is_sealed_against_construction() {
 fn a_generated_enum_stays_open_so_a_new_variant_is_a_compile_error() {
     // Every generated enum, at the top of the body for the reason `SEALED` is
     // at the top of its own: clippy refuses an item after a statement.
-    const OPEN: [&str; 14] = [
+    const OPEN: [&str; 15] = [
         // A host function names the one it asks for, so a capability added is a
         // compile error at every `match` over them rather than one arm short.
         "Capability",
@@ -882,6 +882,9 @@ fn a_generated_enum_stays_open_so_a_new_variant_is_a_compile_error() {
         "Locale",
         "Notification",
         "OnLockout",
+        // Whose rows a table's bound counts, which a reader of the limits
+        // matches on to name the owner holding the most.
+        "Owner",
         "Reversibility",
         "Severity",
         "Strategy",

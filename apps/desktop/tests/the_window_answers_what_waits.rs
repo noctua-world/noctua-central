@@ -90,6 +90,13 @@ const SERVES: &str = "NC_DESKTOP_ANSWERS_SERVES";
 /// What tells a child of this binary to serve as a restorer starts a daemon.
 const RESTORES: &str = "NC_DESKTOP_ANSWERS_RESTORES";
 
+/// What tells a child of this binary to do what the install's CLI's `start`
+/// does before it starts a daemon, and nothing more ([`as_the_cli_starts`]).
+///
+/// A child of its own, so the daemon the start runs next, and every desktop
+/// that daemon starts, carries no such word.
+const STARTS: &str = "NC_DESKTOP_ANSWERS_STARTS";
+
 /// The one test, by the name the harness filters it with.
 const NAME: &str = "the_desktop_its_daemon_started_answers_what_waits_and_restores_it";
 
@@ -163,6 +170,21 @@ fn with_the_long_note(layout: &nc_channel::Layout) {
 /// orders of magnitude above a round trip of the channel, and as many below
 /// [`PATIENCE`].
 const QUIET: Duration = Duration::from_secs(2);
+
+/// How many pictures the gallery shows: each read by the window, one after
+/// another, a refusal each, which the daemon answers in a few milliseconds —
+/// seconds of them in all, as `ui_tree_nodes` lets a tree hold.
+const PICTURES: usize = 600;
+
+/// How soon a letter typed, or a call held, gets through while a gallery's
+/// pictures are read: five times the 95th percentile §12.10 sets a step, so a
+/// machine under load does not miss it, and a fraction of what the pictures
+/// held either back for, read where the window asks everything else.
+const LET_THROUGH: Duration = Duration::from_millis(1_000);
+
+/// `P`, as an X server numbers it: the Linux kernel's code for the key,
+/// plus 8.
+const KEY_P: u8 = 33;
 
 /// What a desktop the daemon started prints, read from the file the daemon
 /// gave it as its standard error, from where the last reading ended — and
@@ -295,6 +317,30 @@ fn shows(line: &str, part: &str) -> bool {
     word(line, "shows").split(',').any(|shown| shown == part)
 }
 
+/// The alert line the witnessed line `line` says the window draws: what it
+/// says, by its word (`nc_ipc::alert::Said::word`), what its control offers,
+/// by its word, whether it counts down, and where its control's middle is on
+/// the screen; nothing where it draws none.
+fn alert_of(line: &str) -> Option<(String, String, bool, (i16, i16))> {
+    let (found, middle) = word(line, "pageable")
+        .split(';')
+        .find_map(|one| one.strip_prefix("alert=")?.rsplit_once('@'))?;
+    let mut parts = found.split(':');
+    let (said, offer, counting) = (parts.next()?, parts.next()?, parts.next()?);
+    let (left, top) = pair(word(line, "at"))?;
+    let (across, down) = pair(middle)?;
+    // Each CSS pixel as many of the screen's as the page's scale says: the
+    // line is the window's lowest part, where one to one would press above it.
+    let scale: i32 = word(line, "scale").parse().unwrap_or(1_000);
+    let scaled = |pixels: i16| i16::try_from((i32::from(pixels) * scale + 500) / 1_000).ok();
+    Some((
+        said.to_owned(),
+        offer.to_owned(),
+        counting == "1",
+        (left + scaled(across)?, top + scaled(down)?),
+    ))
+}
+
 /// Whether the witnessed line `line` shows no question, the window attached
 /// and the keyboard on the prompt line, where the state puts it.
 fn answered(line: &str) -> bool {
@@ -399,6 +445,24 @@ fn message_of(read: &Value) -> String {
     }
 }
 
+/// The part the state `shell.read` answered, `read`, puts seat 1's keyboard
+/// on, by its word; `-` where it puts it on none.
+fn keyboard_of(read: &Value) -> String {
+    let seats = field(read, "shell").and_then(|shell| field(shell, "seats"));
+    let Some(Value::Array(seats)) = seats else {
+        return "-".to_owned();
+    };
+    seats
+        .iter()
+        .find(|seat| matches!(field(seat, "seat"), Some(Value::Integer(1))))
+        .and_then(|seat| field(seat, "focus"))
+        .and_then(|focus| match field(focus, "region") {
+            Some(Value::Text(region)) => Some(region.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "-".to_owned())
+}
+
 /// What a page of the journal `dev.journal.read` answered, `page`, holds:
 /// each entry's command, with how it was decided, the oldest first, and the
 /// sequence the next page starts from.
@@ -432,6 +496,26 @@ fn page_of(line: &str) -> (i64, i64) {
         width.parse().expect("a width"),
         height.parse().expect("a height"),
     )
+}
+
+/// Whether the page the witnessed line `line` says is the one a window
+/// of `width` × `height` of the screen's pixels holds, at the line's scale.
+///
+/// Each way nearer that size than `half` of the screen's pixels: the engine
+/// says a page in whole CSS pixels, a pixel short of what the scale gives
+/// (594 wide for 620 at 1.042), so a closer match fails it; and a `half`
+/// that is half what a drag moves the size by at a step tells its last
+/// step's page from every other step's. Nothing where the line says no
+/// scale.
+fn sized_as(line: &str, (width, height): (u16, u16), half: u16) -> bool {
+    let Ok(scale) = word(line, "scale").parse::<i64>() else {
+        return false;
+    };
+    let (across, down) = page_of(line);
+    let near = |page: i64, screen: u16| {
+        (page * scale - i64::from(screen) * 1_000).abs() < i64::from(half) * 1_000
+    };
+    near(across, width) && near(down, height)
 }
 
 /// The CLI run with `line`, in English, against the daemon of `found`, on a
@@ -521,6 +605,48 @@ fn environment(display: &Display, scratch: &Path) -> Vec<(String, std::ffi::OsSt
     variables
 }
 
+/// What the install's CLI does before it starts the daemon of the install
+/// beside `executable`, as `noctua start` does it (`free_to_start` in
+/// `apps/cli/src/control.rs`): it waits for a daemon still stopping to let
+/// the profile go, and only then takes the `stopped` mark away.
+///
+/// **A daemon asked to stop holds its instance lock until it has drained**,
+/// kept the interface's state and closed its store, and the window says it
+/// is not running as soon as it answers that it is stopping. A restorer
+/// started meanwhile ends at once as one already up, and the window, the
+/// line's control pressed, counts nothing down after it: so a stand-in that
+/// started the restorer at once restored nothing whenever the stop was slow,
+/// measured with three seconds planted before the daemon lets its lock go.
+fn as_the_cli_starts(executable: &Path) {
+    let found = nc_channel::found::beside(executable).expect("the install");
+    let layout = &found.layout;
+    let lock = layout
+        .instance_lock
+        .file_name()
+        .expect("the instance lock's name")
+        .to_string_lossy()
+        .into_owned();
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let held = nc_platform::try_hold(&layout.state, &lock, &found.user)
+            .expect("whether a daemon holds the profile");
+        // Let go at once, as the CLI lets go of what it asked.
+        if held.is_some() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "a daemon still held the profile after {PATIENCE:?}, so the CLI started none"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    match std::fs::remove_file(&layout.stopped) {
+        Ok(()) => {}
+        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("the `stopped` mark could not be taken away: {error}"),
+    }
+}
+
 /// The daemon the window restores, which is no child of this suite's:
 /// stopped however the suite leaves, its mark written first as `noctua stop`
 /// writes it, so no window that outlives it restores it again.
@@ -606,7 +732,9 @@ fn switching_mcp_on(
 )]
 fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     if let Some(executable) = std::env::var_os(SERVES) {
-        if std::env::var_os(RESTORES).is_some() {
+        if std::env::var_os(STARTS).is_some() {
+            as_the_cli_starts(Path::new(&executable));
+        } else if std::env::var_os(RESTORES).is_some() {
             nc_daemon::run::restore(Path::new(&executable)).expect("the daemon restored ran");
         } else {
             nc_daemon::run::serve(Path::new(&executable)).expect("the daemon ran");
@@ -655,6 +783,25 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
             this.display()
         )
         .expect("the restorer is written");
+    }
+    // **The install's CLI, as the alert line's offer runs it**: `start`, which
+    // waits for a daemon still stopping to let the profile go and takes the
+    // `stopped` mark away, in a child of its own ([`as_the_cli_starts`]),
+    // then starts the daemon as a restorer does, the restorer above — and
+    // refuses any other verb.
+    let starter = nc_ipc::alert::Run::start(layout);
+    {
+        use std::io::Write as _;
+        let mut script = nc_platform::create_private_executable(&starter.program).expect("the CLI");
+        write!(
+            script,
+            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\n{STARTS}=1 '{restorer}' {restored} || exit 1\n\
+             exec '{restorer}' {restored}\n",
+            nc_ipc::alert::START,
+            restorer = restorer.program.display(),
+            restored = nc_ipc::alert::RESTORED
+        )
+        .expect("the CLI is written");
     }
     let display = Display::for_a_window().expect("a display");
     let variables = environment(&display, installed.root());
@@ -1262,6 +1409,49 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         "the surface rendered anew left the keyboard on nothing: {anew}"
     );
 
+    // **A question asked over the prompt line, the state moving the keyboard
+    // while it stands, leaves the keyboard where the state put it**, and the
+    // state with it: the CLI's call to what cannot be undone asked with the
+    // keyboard on the prompt line, the state then putting it in the workspace
+    // area, and Escape declining the call. The engine gives the keyboard back
+    // to the prompt line inside the question's close, before it says the
+    // question closed; said to the state as a move, that give-back put the
+    // keyboard, and the state's with it, back on the prompt line.
+    run("shell.focus", focus("prompt"));
+    printed.until("the keyboard on the prompt line", |line| {
+        says(line, "keyboard=prompt") && !shows(line, "question")
+    });
+    let over_the_prompt = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
+    printed.until("the question asked over the prompt line", |line| {
+        shows(line, "question") && says(line, "keyboard=question")
+    });
+    printed.fresh();
+    run("shell.focus", focus("workspace"));
+    let kept = printed.until(
+        "the question once the state put the keyboard in the workspace area",
+        |line| shows(line, "question"),
+    );
+    assert!(says(&kept, "keyboard=question"), "{kept}");
+    std::thread::sleep(stands());
+    display
+        .press(&[Display::ESCAPE])
+        .expect("Escape is pressed");
+    let declined = over_the_prompt.join().expect("the CLI ended");
+    assert_eq!(declined.exit, Exit::Declined, "{declined:?}");
+    printed.until(
+        "the question taken away and the keyboard in the workspace area, where the state put \
+         it while the question stood — not on the prompt line the question was asked over",
+        |line| {
+            says(line, "attached=1") && !shows(line, "question") && says(line, "keyboard=workspace")
+        },
+    );
+    std::thread::sleep(QUIET);
+    assert_eq!(
+        keyboard_of(&run("shell.read", none())),
+        "workspace",
+        "the state's keyboard moved off the workspace area as the question closed"
+    );
+
     // **Moved and resized as a gesture of the system's moves and resizes
     // it**: the window says the place of its corner and the size its page
     // then is to the state, which holds them.
@@ -1285,49 +1475,74 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
 
     // **A drag's many steps end with the state at the last of them**, and
     // the window stays where the last left it: nothing it said comes back
-    // to move it.
-    for step in 1..=12_u16 {
+    // to move it. **Settled only once the window draws the last step's size
+    // as well as its place**, and the state holds both: the window says the
+    // two apart, and under load the last step's place came first, its page
+    // still the size before the drag for seven lines — a state on the way,
+    // which the window then left as the size arrived.
+    let steps = 12_u16;
+    let arranged_at = |step: u16| {
         let along = i16::try_from(step).expect("small");
+        ((50 + along * 5, 70), (500 + step * 10, 400))
+    };
+    for step in 1..=steps {
+        let (at, size) = arranged_at(step);
         display
-            .arrange(window, (50 + along * 5, 70), (500 + step * 10, 400))
+            .arrange(window, at, size)
             .expect("the window is dragged");
     }
+    let ((left, top), ending) = arranged_at(steps);
+    let (_, before_last) = arranged_at(steps - 1);
+    let half = (ending.0 - before_last.0) / 2;
+    let place = format!("{left},{top}");
     let dragged = printed.until("its window where the drag left it", |line| {
-        word(line, "at") == "110,70"
+        word(line, "at") == place
     });
     let deadline = Instant::now() + PATIENCE;
-    let mut settled_page = page_of(&dragged);
+    let mut drawn = dragged;
     loop {
         let lines = printed.since();
         assert!(
-            lines.iter().all(|line| word(line, "at") == "110,70"),
+            lines.iter().all(|line| word(line, "at") == place),
             "the window moved back from where the drag left it: {lines:?}"
         );
         if let Some(latest) = lines.iter().rev().find(|line| says(line, "shown=1")) {
-            settled_page = page_of(latest);
+            drawn.clone_from(latest);
         }
         let held_now = window_of(&run("shell.read", none()));
-        if held_now == (true, Some(settled_page), Some((110, 70))) {
+        if sized_as(&drawn, ending, half)
+            && held_now
+                == (
+                    true,
+                    Some(page_of(&drawn)),
+                    Some((i64::from(left), i64::from(top))),
+                )
+        {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "the drag did not settle at its last step: the state holds {held_now:?}, the window \
-             drew {settled_page:?}"
+            "the drag did not settle at its last step, {place} at {ending:?}: the state holds \
+             {held_now:?}, the window drew {drawn}"
         );
         std::thread::sleep(READ_EVERY);
     }
+    let settled_page = page_of(&drawn);
     std::thread::sleep(QUIET);
     let lines = printed.since();
     assert!(
         lines
             .iter()
-            .all(|line| word(line, "at") == "110,70" && page_of(line) == settled_page),
+            .all(|line| word(line, "at") == place && page_of(line) == settled_page),
         "the window moved once the drag had settled: {lines:?}"
     );
     assert_eq!(
         window_of(&run("shell.read", none())),
-        (true, Some(settled_page), Some((110, 70))),
+        (
+            true,
+            Some(settled_page),
+            Some((i64::from(left), i64::from(top)))
+        ),
         "the state moved once the drag had settled"
     );
 
@@ -1348,6 +1563,86 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         says(line, "shown=1") && shows(line, "workspace")
     });
 
+    // **A surface of many pictures holds back nothing the window asks**
+    // (§12.10): a gallery of [`PICTURES`] pictures, each read by the window
+    // as its page asks for it — none on this machine, so each is answered
+    // with a refusal — and while they are read, a letter typed into the
+    // prompt reaches the state, and a call the CLI holds for the person is
+    // asked, each within [`LET_THROUGH`]. Read in the order the window asks
+    // everything else, they stood in front of both for seconds.
+    run("prompt.set", draft(""));
+    run(
+        "shell.focus",
+        Value::object([("region", Value::text("prompt"))]),
+    );
+    printed.until("its keyboard on the prompt", |line| {
+        says(line, "keyboard=prompt")
+    });
+    display
+        .point((150, 100))
+        .expect("the pointer in the window");
+    let galleried = |run: &mut dyn FnMut(&str, Value) -> Value, from: usize| {
+        let pictures: Vec<String> = (from..from + PICTURES)
+            .map(|blob| format!(r#"{{"node":"image","blob":"{blob:064x}","alt":"p"}}"#))
+            .collect();
+        run(
+            "reference.ui.show",
+            Value::object([
+                ("note", Value::text("photo")),
+                ("surface", Value::text(surface.as_str())),
+                (
+                    "tree",
+                    Value::text(format!(
+                        r#"{{"node":"column","children":[{}]}}"#,
+                        pictures.join(",")
+                    )),
+                ),
+            ]),
+        );
+    };
+    let drafted = |run: &mut dyn FnMut(&str, Value) -> Value| {
+        field(&run("shell.read", none()), "shell")
+            .and_then(|shell| field(shell, "prompt"))
+            .and_then(|prompt| field(prompt, "draft"))
+            .cloned()
+    };
+    galleried(&mut run, 0);
+    // The form's button gone: the gallery holds no control, and a picture
+    // not yet answered, or refused, takes no room.
+    printed.until("the gallery drawn", |line| {
+        says(line, "shown=1") && pressable(line).is_empty()
+    });
+    let typed = Instant::now();
+    display.press(&[KEY_P]).expect("a letter typed");
+    while drafted(&mut run) != Some(Value::text("p")) {
+        assert!(
+            typed.elapsed() < LET_THROUGH,
+            "a letter typed while a gallery's pictures were read reached the state no sooner \
+             than {LET_THROUGH:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    run("prompt.set", draft(""));
+    galleried(&mut run, PICTURES);
+    let calling = Instant::now();
+    let gallery_call = cli(&found, &["reference.irreversible.do", "--note", "photo"]);
+    let asked_meanwhile = printed.until(
+        "the question for a call held while a gallery's pictures were read",
+        |line| shows(line, "question"),
+    );
+    assert!(
+        calling.elapsed() < LET_THROUGH,
+        "a call held while a gallery's pictures were read was asked no sooner than \
+         {LET_THROUGH:?}: {asked_meanwhile}"
+    );
+    std::thread::sleep(stands());
+    display.press(&[Display::ESCAPE]).expect("Escape declines");
+    assert!(
+        gallery_call.join().expect("the CLI ended").exit != Exit::Success,
+        "a call declined ran"
+    );
+    printed.until("the question taken away", answered);
+
     // **The daemon killed**: the window says so on its alert line, and stays.
     let stops_it = Restored {
         found: found.clone(),
@@ -1362,9 +1657,15 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // display of its own — starts a desktop of its own there, which attaches.
     let retired = Printed::at(&layout.desktop_err).path.clone();
     let mut old = std::fs::File::open(&retired).expect("the first desktop's standard error");
-    printed.until("the second daemon's desktop attached", |line| {
-        says(line, "attached=1") && !shows(line, "alert")
-    });
+    // **Attached and shown**, as the state it restored says: a desktop says
+    // it is attached once its secret is proved, before it has read the state
+    // that shows its window, and one whose daemon stops before it read it
+    // loses that daemon hidden and stays so — where the next step's press
+    // on its alert line's control reaches nothing.
+    printed.until(
+        "the second daemon's desktop attached, its window shown",
+        |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
+    );
     assert!(
         lost.elapsed() >= Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
         "the daemon was restored before the countdown ended"
@@ -1394,11 +1695,95 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         old.read_to_string(&mut said).expect("what it printed");
     }
 
-    // **The daemon restored is stopped**, its mark written first as `noctua
-    // stop` writes it, so the window that outlives it says stopped and
-    // restores nothing; and the display's end ends that window.
+    // **Restored on demand** (§12.17, acceptance criterion 8): the daemon
+    // restored, ended with no mark written — as a crash leaves it — is said
+    // not running, its control offering to restore it now and the line
+    // counting down; the pointer's press on that control runs the install's
+    // CLI's `start`, which starts it at once, long before the countdown would
+    // — and the window it retires announces where it runs, the daemon started
+    // starting its own there, which attaches.
+    printed.fresh();
+    runtime.block_on(async {
+        let mut connection = nc_ipc::client::connect(&found)
+            .await
+            .expect("the daemon restored answers");
+        drop(connection.ask(&nc_ipc::Request::Stop).await);
+    });
+    let lost_again = Instant::now();
+    let offering = printed.until("its line offering to restore now, shown", |line| {
+        says(line, "shown=1")
+            && alert_of(line).is_some_and(|(said, offer, counting, _)| {
+                said == "not-running" && offer == "restore" && counting
+            })
+    });
+    let (.., restore_now) = alert_of(&offering).expect("the line's control");
+    display
+        .click(restore_now)
+        .expect("the pointer's press on restore now");
+    // Attached and shown, before the next step stops this daemon in its turn
+    // and presses the line's control: a window that loses its daemon before
+    // it read the state showing it stays hidden, its line drawn where no
+    // press reaches it.
+    printed.until(
+        "the daemon started by restore now, its desktop attached and its window shown",
+        |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
+    );
+    assert!(
+        lost_again.elapsed()
+            < Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
+        "restore now waited for the countdown"
+    );
+    assert!(!layout.stopped.is_file(), "the start left the mark");
+
+    // **After an explicit stop it says stopped, offers start and counts
+    // nothing down** (§12.17): the daemon stopped, its mark written first as
+    // `noctua stop` writes it, so the window that outlives it says stopped —
+    // its word, the start offer, no countdown — and restores nothing, past
+    // the countdown and well past it; and the pointer's press on start runs
+    // the install's CLI's `start`, which takes the mark away and starts the
+    // daemon, whose desktop attaches.
+    printed.fresh();
     drop(stops_it);
     assert!(layout.stopped.is_file(), "the mark was not written");
-    printed.until("its line saying stopped", |line| shows(line, "alert"));
+    let stopped = printed.until("its line saying stopped, shown", |line| {
+        says(line, "shown=1") && alert_of(line).is_some_and(|(said, ..)| said == "stopped")
+    });
+    let (_, offer, counting, start) = alert_of(&stopped).expect("the line's control");
+    assert_eq!(
+        (offer.as_str(), counting),
+        ("start", false),
+        "a stopped daemon's line offers start and counts nothing down: {stopped}"
+    );
+    std::thread::sleep(Duration::from_millis(
+        nc_catalog::DAEMON.interface_restore_countdown_ms + 3_000,
+    ));
+    let since = printed.since();
+    // Every line drawn meanwhile still the stopped line: a daemon restored
+    // would take it away, and a countdown would be drawn on it.
+    assert!(
+        since.iter().all(
+            |line| alert_of(line).is_some_and(|(said, offer, counting, _)| {
+                said == "stopped" && offer == "start" && !counting
+            })
+        ),
+        "a stopped daemon was restored, or its line counted down: {since:?}"
+    );
+    assert!(
+        runtime.block_on(nc_ipc::client::connect(&found)).is_err(),
+        "a stopped daemon answers"
+    );
+    let stops_it = Restored {
+        found: found.clone(),
+    };
+    display.click(start).expect("the pointer's press on start");
+    printed.until(
+        "the daemon started by start, its desktop attached",
+        |line| says(line, "attached=1") && !shows(line, "alert"),
+    );
+    assert!(!layout.stopped.is_file(), "start left the mark");
+
+    // The daemon started is stopped as the suite leaves, and the display's
+    // end ends the window that outlives it.
+    drop(stops_it);
     drop(display);
 }

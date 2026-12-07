@@ -438,6 +438,11 @@ surfaces_per_plugin = 16
 ui_tree_nodes = 2_000
 ui_tree_depth = 32
 ui_text_bytes = 4_096
+# The largest picture a surface's `image` node is drawn with: the bytes a
+# window reads of one blob through `surfaces.image.read`, which answers them in
+# hex, two characters a byte, so the answer stays inside one payload — which a
+# test of the kernel's holds.
+ui_image_bytes = 262_144
 # What the kernel keeps of a plugin's own log, and how far back undo and redo
 # look through a person's history.
 log_ring_lines = 256
@@ -484,6 +489,15 @@ shell_text_bytes = 4_096
 shell_window_min_width = 320
 shell_window_min_height = 240
 shell_drawer_share_max = 40
+# A flow of small tasks a page holds a person in (§10.10, `page.flow`): the
+# most tasks one flow may hold — the task it is on and each task done are
+# numbers of them, and its draft keeps a control's text for each, at most —
+# and the most text its draft holds, every control's name and text together,
+# in bytes; each the bound `page.flow`'s schema declares, which a test beside
+# the commands holds equal, and small enough that every page holding a flow
+# at its widest keeps the state inside one payload.
+shell_flow_tasks_max = 16
+shell_flow_bytes = 1_024
 # How many rows one page of what the dev pages read may hold (`NOCTUA.md
 # §12.16`, `§15.3`): the plugins loaded, the lines of the daemon's own log and
 # the entries of the journal are each read a page at a time, `dev.plugins.read`,

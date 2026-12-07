@@ -5,7 +5,7 @@
 name = "kuchikiki"
 version = "0.8.8-speedreader"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.95"
 publish = false
 description = "A stand-in, empty, for a crate `wry` takes on Android alone, which no build of this tree is for."
 

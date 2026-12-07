@@ -501,33 +501,29 @@ pub(crate) fn gap() {
 /// in `policy.rs`'s withheld-count message or `build.rs`'s reservation notice
 /// gives exactly that shape.
 ///
-/// Three rules keep this free of an exclusion list rather than needing one: a
-/// line holding a `\n` escape is a fixture laying out embedded text, every test
-/// module is a fixture too, and a comment line is prose about the code rather
-/// than prose the tool prints. What is left is what a developer reads on their
-/// terminal.
+/// Two rules keep this free of an exclusion list rather than needing one: a
+/// line holding a `\n` escape is a fixture laying out embedded text, and a
+/// comment line is prose about the code rather than prose the tool prints.
+/// What is left is what a developer reads on their terminal — **a failing
+/// test's own message among it**, so a test module is read as the code around
+/// it is. A fixture whose text holds a run on purpose says so by how it is
+/// written: the run a literal of its own, as in `concat!("a", "      ", "b")`,
+/// where nothing stands before it to have lost a `\`, or the text laid out a
+/// line to a literal that ends in `\n`, which the first rule passes over.
 ///
-/// **Three, the comment rule among them.** The comment rule is not a small
+/// **Two, the comment rule among them.** The comment rule is not a small
 /// exemption — most of the prose in these files is comments, and each comment
 /// line is excused from the rule. A count that includes what a rule skips is a
 /// count that cannot say how much the rule reached; the identity beside it
 /// needs every line paid for, so a comment line is paid to `skipped`, and the
 /// exemption is named here instead of being invisible in both places.
 #[cfg(test)]
-fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize, usize, usize) {
+fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize, usize) {
     let mut found = Vec::new();
     let mut read = 0_usize;
     // Lines actually judged, which is not the same as files opened.
     let mut judged = 0_usize;
-    // **And the lines the exemption takes away.** With the split a
-    // length-preserving blanking, a `judged` counting every line makes the floor
-    // beside it read `N of N` and assert `2N > N` — a floor that cannot fail,
-    // over a gate that can be switched off entirely. What the floor exists
-    // to notice is an exemption covering most of the tree, so that is what is
-    // counted: the lines this scanner is handed blank because a test module
-    // stands there.
-    let mut exempted = 0_usize;
-    // The other exemption: a comment line, or one holding a `\n` escape.
+    // The exemption: a comment line, or one holding a `\n` escape.
     let mut skipped = 0_usize;
     // **Every depth, not the top of the directory.** With `read_dir` and no
     // recursion, here and in the `whole` it is floored against, a module written
@@ -551,64 +547,19 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
         };
         read += 1;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        // **Not a split at one `#[cfg(test)]`.** Several modules put a
-        // `#[cfg(test)]` helper high up — `gates.rs` within its first sixty
-        // lines — and splitting at the first occurrence exempts everything below
-        // it: measured, under half the tree's lines read, with the same plant
-        // failing above the split and passing below it. Splitting at the last,
-        // `rfind`, reads every test module but the last as source — a second
-        // test module in `wall.rs` turns a deliberate alignment run inside a
-        // logging fixture into a finding, in text that has not changed. And
-        // `#[cfg(test)]` is an attribute, not a module marker — several files put
-        // one on a `const` near the top — so splitting below the first
-        // *attribute* is wrong too: measured, under half the lines judged, with
-        // `gates.rs` splitting at line 60 because of a `#[cfg(test)] const`, and
-        // a real lost-`\` defect planted below that line invisible while the
-        // byte-identical shape in a file that splits later is caught.
-        //
-        // **Every test module, not everything below the first one.** A file's
-        // source is what is not inside a test module, and files interleave —
-        // the catalog compiler's messages, the canon crate's root and this
-        // crate's members module each hold shipped text below their first test
-        // module. Measured: a `\` dropped from a shipped remedy in the first and
-        // an eighteen-space run inside a shipped message in the second are both
-        // invisible to a split, while the byte-identical shape planted above
-        // another file's split fires at once.
-        //
-        // `crate::gates::the_test_modules` already computes the ranges, and
-        // answers `None` for a file whose braces it cannot close — which is a
-        // file this must not be given a wrong answer about, so it falls back to
-        // a plain split there rather than judging a fixture as source.
-        let ranges = crate::gates::the_test_modules(&text);
-        let kept: String = match &ranges {
-            Some(ranges) => {
-                let mut kept = String::with_capacity(text.len());
-                let mut from = 0_usize;
-                for range in ranges {
-                    kept.push_str(&text[from..range.start]);
-                    // The lines a module spans are replaced by blank ones, so a
-                    // finding's line number is still the file's own.
-                    exempted += text[range.clone()].lines().count();
-                    kept.extend(
-                        text[range.clone()]
-                            .chars()
-                            .map(|character| if character == '\n' { '\n' } else { ' ' }),
-                    );
-                    from = range.end;
-                }
-                kept.push_str(&text[from..]);
-                kept
-            }
-            None => text
-                .match_indices("#[cfg(test)]")
-                .find(|(at, _)| {
-                    text[at + "#[cfg(test)]".len()..]
-                        .trim_start()
-                        .starts_with("mod ")
-                })
-                .map_or(text.clone(), |(at, _)| text[..at].to_owned()),
-        };
-        let above = kept.as_str();
+        // **Every line, a test module's as well.** Every test module was once
+        // blanked here as a fixture, whatever it held — and a failing test's
+        // own message is read on a terminal as any diagnostic is: five sat in
+        // test modules with the slip unseen, `nc-prune`'s refusal reported
+        // under two identities, three of `gates.rs`'s about an import read as
+        // a producer and `check.rs`'s about `SOURCES`, while the tests beside
+        // them in each member's `tests` were read. A module cut out by any
+        // rule — at its file's first `#[cfg(test)]`, at its last, or each one
+        // by its braces — is a class of lines exempted, which
+        // `THE_GROUND_THIS_READS` sees, and a run planted in a test module's
+        // message is what `the_scanner_finds_a_run_of_spaces_wherever_it_sits`
+        // fails on.
+        let above = text.as_str();
         // **Counted per line at the verdict, not in bulk above the loop.** A
         // single `judged += above.lines().count()` outside every branch lets
         // one `if index > 0 { continue; }` inside leave `read`, `judged` and
@@ -618,7 +569,7 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
         for (index, line) in above.lines().enumerate() {
             // **The one way out of this loop, and it is a named function.**
             // *Any class at all* of line can be exempted without moving any of
-            // the four floors below: a filter written here as
+            // the floors below: a filter written here as
             // `judged += 1; continue;` pays the identity on its way past and
             // moves nothing else. Measured with the class `line.starts_with(' ')`
             // — which is every diagnostic written inside a function, so nearly
@@ -629,22 +580,22 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
             // last statement a verdict reaches, so a `continue` inserted above
             // it leaves `judged + skipped` short of `whole`; and the classes
             // this passes over are [`passed_over`], one function with them all
-            // in it, so a fourth is an edit to a named list rather than a line
+            // in it, so a third is an edit to a named list rather than a line
             // in a loop. Neither makes a filter that pays every counter
             // impossible — a number can always be written by hand — which is
             // why `the_scanner_finds_a_run_of_spaces_wherever_it_sits` plants
             // the defect in the shape it actually takes, indented inside a
             // function, and that fixture is what closes this particular class.
             if passed_over(line) {
-                // **An exemption, so the floor counts it.** This rule has three
-                // — a test module, a comment line, and a line holding a `\n`
-                // escape — and with only the first paying `exempted`, the floor
-                // on that count sees the test modules alone while a large part
-                // of the exemption is invisible to it. Measured: the count well
-                // short of the actual, and widening the comment test to any line
-                // *containing* `//` — the exact misreading this tree records
-                // three times — turns the gate off over that ground with every
-                // number at its baseline.
+                // **An exemption, so the floor counts it.** This rule has two —
+                // a comment line, and a line holding a `\n` escape — and with
+                // a test module once a third, paid to a count of its own while
+                // these two paid nothing, the floor on that count saw the test
+                // modules alone and a large part of the exemption was invisible
+                // to it. Measured: the count well short of the actual, and
+                // widening the comment test to any line *containing* `//` — the
+                // exact misreading this tree records three times — turns the
+                // gate off over that ground with every number at its baseline.
                 skipped += 1;
                 continue;
             }
@@ -665,10 +616,17 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
                 }
                 let before = from.checked_sub(1).map(|index| bytes[index]);
                 let after = bytes.get(at).copied();
+                // **Before a letter or a format argument.** A sentence broken
+                // ahead of a `{name}` it formats leaves the run before a
+                // brace, and a rule that read a letter alone passed it:
+                // measured, `the_window_answers_what_waits.rs` carried one
+                // in each shape, and the one before `{LET_THROUGH:?}` was
+                // the one passed. Over the whole tree the brace adds that
+                // line and nothing else.
                 if at - from >= 6
                     && before
                         .is_some_and(|byte| byte.is_ascii_alphanumeric() || b",.;:".contains(&byte))
-                    && after.is_some_and(|byte| byte.is_ascii_alphabetic())
+                    && after.is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'{')
                 {
                     holds_a_run = true;
                     break;
@@ -686,13 +644,13 @@ fn runs_of_spaces_in(directory: &std::path::Path) -> (Vec<String>, usize, usize,
             judged += 1;
         }
     }
-    (found, read, judged, exempted, skipped)
+    (found, read, judged, skipped)
 }
 
 /// The classes of source line this gate passes over, and all of them.
 ///
 /// **One function, because a class added to a loop is invisible and a class
-/// added here is an edit somebody reads.** The four floors over this gate cannot
+/// added here is an edit somebody reads.** The floors over this gate cannot
 /// see a filter that increments the counter as it leaves, so what they are held
 /// against is a list with a name rather than a shape in the middle of a walk.
 ///
@@ -733,9 +691,9 @@ fn passed_over(line: &str) -> bool {
 mod tests {
     /// A line carrying a break is passed over, and this is what that costs.
     ///
-    /// **The hatch's own test.** Its three classes are a test module, a comment
-    /// line and a line holding a `\n` escape, and the four fixtures beside this
-    /// plant none of the third — so this is the test that fails if the clause is
+    /// **The hatch's own test.** Its two classes are a comment line and a line
+    /// holding a `\n` escape, and the fixtures beside this plant none of the
+    /// second — so this is the test that fails if the clause is
     /// widened to any escape, or to any line at all. Measured: a real lost-`\`
     /// run planted in `crates/nc-log/src/ship.rs` on a line that also holds a
     /// `\n` leaves `cargo xtask check` at `check passed`, exit 0, with **zero**
@@ -755,8 +713,13 @@ mod tests {
         assert!(super::passed_over(
             "        \"nc-log: the store did not confirm the line\\n\","
         ));
-        // A comment, which is the second class.
-        assert!(super::passed_over("    // a note about six       spaces"));
+        // A comment, which is the other class — one holding a run, written as
+        // a literal of its own, since this line is read as well.
+        assert!(super::passed_over(concat!(
+            "    // a note about six",
+            "       ",
+            "spaces"
+        )));
         assert!(super::passed_over("/// a doc line"));
         // And what it must *not* pass over: an ordinary diagnostic line with no
         // escape and no comment, which is the whole subject of the scan.
@@ -843,9 +806,32 @@ mod tests {
                        continuation\";\n",
         );
         text.push_str("}\n");
+        // **And a run before a format argument**, where a sentence broken
+        // ahead of the `{name}` it formats lost its `\`: the run then stands
+        // before a brace, and a rule that read a letter alone passed it.
+        text.push_str("fn asked() {\n");
+        text.push_str(
+            "    let _ = format!(\"asked no sooner than          {LIMIT:?}: {asked}\");\n",
+        );
+        text.push_str("}\n");
+        // **And a failing test's own message, inside a module of tests.**
+        // Every test module was once blanked as a fixture, and five such
+        // messages carried the slip unseen: a module cut out by any rule
+        // passes this. The attribute is assembled, so this file holds no
+        // module marker of its own here.
+        let _ = writeln!(
+            text,
+            "{}\nmod tests {{\n    fn fails() {{",
+            ["#[cfg(", "test)]"].concat()
+        );
+        text.push_str(
+            "        assert!(false, \"a message that lost its continuation,               \
+                       so this run stands inside it\");\n",
+        );
+        text.push_str("    }\n}\n");
         std::fs::write(scratch.join("planted.rs"), &text).expect("writable");
 
-        let (found, files, judged, _, _) = super::runs_of_spaces_in(&scratch);
+        let (found, files, judged, _) = super::runs_of_spaces_in(&scratch);
         assert_eq!(files, 1);
         assert!(
             found.iter().any(|said| said.contains(&depth.to_string())),
@@ -883,6 +869,22 @@ mod tests {
              every real one of these has been, and the run on line {indented} was passed \
              over: {found:?}"
         );
+        // The fifth: `}` and `fn asked() {` are the two lines below the
+        // fourth, and the run before a format argument is one below those.
+        let formatted = format!("planted.rs:{}", depth + 7);
+        assert!(
+            found.contains(&formatted),
+            "a sentence broken ahead of the `{{name}}` it formats leaves its run before a \
+             brace, and {formatted} was passed over: {found:?}"
+        );
+        // The sixth: `}` closes the fifth's function, and the module's
+        // attribute, its head and its function's head stand between.
+        let tested = format!("planted.rs:{}", depth + 12);
+        assert!(
+            found.contains(&tested),
+            "a failing test's message is read on a terminal as any diagnostic is, and \
+             {tested}, inside a module of tests, was passed over: {found:?}"
+        );
         let _ = std::fs::remove_dir_all(&scratch);
     }
 
@@ -917,7 +919,15 @@ mod tests {
     ///
     /// Walks `xtask/src`, every crate's `src` and every plugin's `src`, and
     /// counts the files it read — a walk that reached nothing would otherwise
-    /// report a clean tree.
+    /// report a clean tree. **And every member's `tests`, `xtask`'s too**: a
+    /// suite's failure message is what a developer reads when it fails, and
+    /// three sat there with the slip unseen —
+    /// `the_window_answers_what_waits.rs`'s two gallery messages and
+    /// `in_postgres.rs`'s message about `head`. **And every test module in a
+    /// source file, for the same reason**: five more sat there, read by
+    /// nothing while each test module was blanked as a fixture — `nc-prune`'s
+    /// refusal under two identities, three of `gates.rs`'s about an import and
+    /// `check.rs`'s about `SOURCES`.
     ///
     /// **It looks for a run on one source line, and that is the whole shape.** A
     /// `\` genuinely dropped from a Rust continuation leaves a *newline* plus
@@ -934,15 +944,16 @@ mod tests {
         /// Written down because the two counts it compares are two walks of one
         /// directory list, so a filter on that list moves both and neither
         /// notices.
-        const THE_SOURCE_FILES: usize = 221;
-        /// The lines this gate actually reads: the tree, less both exemptions.
+        const THE_SOURCE_FILES: usize = 285;
+        /// The lines this gate actually reads: the tree, less the lines it
+        /// passes over.
         ///
         /// **A pin, not a ratchet.** It stands at the ground exactly, so it
         /// moves in *both* directions and every move is paid in the edit that
         /// made it: one line of judged Rust added raises it by one, one deleted
         /// lowers it by one, and a class of lines newly exempted — the thing the
-        /// two proportion floors above cannot notice — lowers it by however many
-        /// that class holds.
+        /// proportion floor below cannot notice — lowers it by however many that
+        /// class holds.
         ///
         /// **The measurement itself, with nothing under it.** Standing even four
         /// lines below the real ground makes an exemption of up to four lines
@@ -953,10 +964,10 @@ mod tests {
         /// failure spells out: source added is ordinary work and the number goes
         /// up with it, but source *deleted* and a class *exempted* look
         /// identical from here, and only one of them is something to accept.
-        const THE_GROUND_THIS_READS: usize = 135_666;
+        const THE_GROUND_THIS_READS: usize = 386_935;
 
         let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
-        let mut directories = vec![root.join("xtask/src")];
+        let mut directories = vec![root.join("xtask/src"), root.join("xtask/tests")];
         // **Every plugin's `src` as well as every crate's.** A plugin's
         // diagnostics are written the way a crate's are, and a walk of
         // `crates/` alone misses them: measured, a lost `\` joining two lines of
@@ -971,7 +982,7 @@ mod tests {
             };
             let mut members: Vec<std::path::PathBuf> = entries
                 .flatten()
-                .map(|entry| entry.path().join("src"))
+                .flat_map(|entry| [entry.path().join("src"), entry.path().join("tests")])
                 .filter(|path| path.is_dir())
                 .collect();
             members.sort();
@@ -981,14 +992,12 @@ mod tests {
         let mut found = Vec::new();
         let mut read = 0_usize;
         let mut judged = 0_usize;
-        let mut exempted = 0_usize;
         let mut skipped = 0_usize;
         for directory in &directories {
-            let (theirs, files, lines, blanked, passed_over) = super::runs_of_spaces_in(directory);
+            let (theirs, files, lines, passed_over) = super::runs_of_spaces_in(directory);
             found.extend(theirs);
             read += files;
             judged += lines;
-            exempted += blanked;
             skipped += passed_over;
         }
         // **Lines, not files.** Counting files opened, a split that exempts
@@ -1036,53 +1045,29 @@ mod tests {
              {THE_SOURCE_FILES}. Adding a crate moves this number; a filter on the \
              directory list moves it too, and that is what it is here for"
         );
-        // **The exemption, not the count of lines handed over.** With the split a
-        // length-preserving blanking, every line is handed over — `N of N` — so
-        // `judged * 2 > whole` reads `2N > N` and cannot fail: every file with a
-        // test module blanked from end to end, with a real lost-`\` defect on
-        // disk, then gives `check passed` with every test green.
+        // **The exemption, not the count of lines handed over.** What the floor
+        // is written to notice is an exemption that covers most of the tree, so
+        // that is what it counts: the lines passed over as comments or as lines
+        // holding an escape. A module of tests is no longer one — every test
+        // module was once blanked as a fixture, over most of the tree, and five
+        // failing tests' messages sat in that ground with the slip unseen.
         //
-        // What the floor is written to notice is an exemption that covers most of
-        // the tree, so that is what it counts. `judged` is still compared,
-        // because a walk that reads nothing must not pass either.
-        // **Each exemption on its own, because one number over three of them is
-        // not a floor.** Counting only the test modules, while the comment rule
-        // skips a large share more, leaves much of what the gate passes over
-        // invisible to the number written to notice a blanket. Summed they are
-        // most of the tree, which is the honest figure and is what a repository
-        // whose test modules are most of its source looks like; what must not
-        // happen is either one *becoming* the blanket.
-        // **And half is not the number this argues for.** The paragraph above
-        // concedes that the honest summed figure is most of the tree and that
-        // "what must not happen is either one *becoming* the blanket" — and a
-        // `* 2` fires the day the test modules pass half: measured, it fires at
-        // 50.05% with a gate that has lost nothing at all. A
-        // threshold nobody argued for, tripped by the repository doing what it
-        // is asked to do, teaches the next author to lower a floor rather than
-        // to look at one.
-        //
-        // Three quarters is what the sentence means by a blanket, and it is not
-        // what stops one on its own: `THE_GROUND_THIS_READS` below is absolute,
-        // and it is a **pin rather than a floor** — it stands at the ground
-        // exactly, so adding or deleting one judged line of Rust anywhere in
-        // this tree turns this test red and the number moves in the same edit.
-        // A `>=` would be a floor: paid by nobody when source is *added*, so the
-        // margin grows with ordinary work and only a deletion is ever charged —
-        // measured, such margins reach 137 and 261 lines, every one of them free
-        // exemption. An exact pin moves with ordinary work, the way every other
-        // frozen census in this repository moves — paid, in the edit that moved
-        // it, by somebody who looked. A margin would be paid by nobody.
+        // It is not what stops a blanket on its own: `THE_GROUND_THIS_READS`
+        // below is absolute, and it is a **pin rather than a floor** — it stands
+        // at the ground exactly, so adding or deleting one judged line of Rust
+        // anywhere in this tree turns this test red and the number moves in the
+        // same edit. A `>=` would be a floor: paid by nobody when source is
+        // *added*, so the margin grows with ordinary work and only a deletion is
+        // ever charged — measured, such margins reach 137 and 261 lines, every
+        // one of them free exemption. An exact pin moves with ordinary work, the
+        // way every other frozen census in this repository moves — paid, in the
+        // edit that moved it, by somebody who looked. A margin would be paid by
+        // nobody.
         //
         // It stands at the ground itself rather than below it — the number is
         // in the constant and is not restated here, because a number restated
         // in prose is a second number for one quantity, and the prose is the
         // one that goes wrong.
-        assert!(
-            exempted * 4 < whole * 3,
-            "{exempted} of {whole} line(s) were exempted as tests: an exemption over most \
-             of every file leaves the file count exactly where it was, which is how this \
-             gate went quiet over half the tree once already"
-        );
         assert!(
             skipped * 2 < whole,
             "{skipped} of {whole} line(s) were passed over as comments or as lines holding \
@@ -1092,37 +1077,35 @@ mod tests {
         // **A fall here is read before it is paid.** The ordinary cause is the
         // one this paragraph names second: more *comment* lines. A comment is
         // skipped, so prose added on purpose takes lines out of what is judged
-        // with no exemption list touched and both floors above green.
+        // with no exemption list touched and the floor above green.
         //
-        // **And the sum, which neither of the two above can see.** One permits
-        // just under three quarters and the other just under half, so between
-        // them every line could be exempt with both green — and they already
-        // carry most of the tree between them. What is pinned here is the
-        // ground this gate actually reads: widening an exemption by a class —
-        // the wrapped-literal continuations, say, which are thousands of lines
-        // and exactly where a lost `\` lives — moves it, and so does every other
-        // edit to the judged tree.
+        // **And the ground, which the floor above cannot see.** It permits just
+        // under half, so a class of lines newly exempted beside it — every test
+        // module, say, which was one, or the wrapped-literal continuations,
+        // which are thousands of lines and exactly where a lost `\` lives —
+        // leaves it green. What is pinned here is the ground this gate actually
+        // reads: widening an exemption by a class moves it, and so does every
+        // other edit to the judged tree.
         // Why it moved belongs to the commit that moved it.
         assert!(
-            whole - exempted - skipped == THE_GROUND_THIS_READS,
+            whole - skipped == THE_GROUND_THIS_READS,
             "this gate judged {} line(s) and read {THE_GROUND_THIS_READS} before: an \
-             exemption widened by a class leaves both of the floors above it green, because \
-             each is written against half the tree and neither can see the other. This is \
-             a pin and it moves both ways, so write the new number in the edit that moved \
-             it — but only after reading which way it went: judged Rust added or deleted \
-             on purpose is ordinary and the number follows it, while a class of lines \
-             newly exempted looks exactly like a deletion from here and is the thing this \
-             exists to stop",
-            whole - exempted - skipped
+             exemption widened by a class leaves the floor above it green, because it is \
+             written against half the tree. This is a pin and it moves both ways, so write \
+             the new number in the edit that moved it — but only after reading which way \
+             it went: judged Rust added or deleted on purpose is ordinary and the number \
+             follows it, while a class of lines newly exempted looks exactly like a \
+             deletion from here and is the thing this exists to stop",
+            whole - skipped
         );
         // **`judged` is what the scan reached, and the passed-over lines are
         // counted beside it.** Paid inside the exemption branch as well,
         // `judged == whole` holds for any filter that increments it on the way
-        // past — enough to exempt every indented line in the tree with all four
-        // numbers at their baseline, measured. Paid at the last statement of the
+        // past — enough to exempt every indented line in the tree with every
+        // number at its baseline, measured. Paid at the last statement of the
         // loop instead, a `continue` anywhere above it takes the sum below
         // `whole` unless whoever wrote it also pays `skipped`, and a class broad
-        // enough to matter then fails the two floors above.
+        // enough to matter then fails the floor above.
         // **Through the comparison every census in this tree shares.** An
         // `assert_eq!` written inline against the real tree can be handed no
         // disagreeing pair, and widened to `judged + skipped <= whole` it would
@@ -1132,10 +1115,10 @@ mod tests {
         // over, so the weakening is caught there once for every place that asks.
         assert!(
             !crate::check::the_two_counts_disagree(judged + skipped, whole),
-            "the scanner is handed every line, with the ones inside a test module blanked \
-             rather than cut, and every line it does not scan is passed over for a written \
-             reason — so {judged} scanned plus {skipped} passed over is how many lines \
-             exist, and a difference means the walk stopped somewhere"
+            "the scanner is handed every line, a test module's as well, and every line it \
+             does not scan is passed over for a written reason — so {judged} scanned plus \
+             {skipped} passed over is how many lines exist, and a difference means the walk \
+             stopped somewhere"
         );
         assert!(
             found.is_empty(),

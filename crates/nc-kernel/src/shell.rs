@@ -6,19 +6,20 @@
 //!
 //! | Part | What it holds |
 //! |---|---|
-//! | windows | each window, shown or hidden, its size and place once set, and its stack of pages — the workspace area, one workspace until Stage 17 |
-//! | pages | every page open in any window or in the drawer: its kind, its topic, the sub-pages it went into and how far it is scrolled |
+//! | windows | each window, shown or hidden, its size and place once set, its stack of pages — the workspace area, one workspace until Stage 17 — and how many Leader taps raised it |
+//! | pages | every page open in any window or in the drawer: its kind, its topic, the sub-pages it went into, how far it is scrolled, and where a flow of small tasks it holds a person in stands |
 //! | drawer | the pages open in it and the one in focus, whether it is collapsed, where a page opened from the leader menu goes, and its share of the height |
 //! | sidebar | whether it is shown |
 //! | footer | whether it is shown now, where the setting hides it: a reveal a Leader tap begins and a keyboard leaving the footer and the drawer ends |
 //! | info line | the message it says, and whether it is expanded |
 //! | prompt | what it holds, and what it asks for: the command list, or a command's parameters |
-//! | seats | each seat's focus, what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
+//! | seats | each seat's focus — on nothing once the window it was in says it lost the system's focus — what its pointer hovers, what its keyboard selection is on, which of the two moved last, and what it drags |
 //! | settings | the three settings of how the interface is shown: the language it speaks, whether the footer is always shown, and the light or dark mode |
 //!
 //! A page is one of a closed set of kinds: `home`, `settings`, `help`, `dev`
 //! and `surface` go anywhere, `settings`, `help` and `dev` with a topic or
-//! without — the list, or one setting, one help topic, one dev page — and
+//! without — the list, or one setting or the page of the person's agents
+//! ([`AGENTS`]), one help topic, one dev page — and
 //! `surface` with the surface it shows; `leader`, `commands`, `shortcuts` and
 //! `actions` — the leader menu, the command list, the `/` list and the `w`
 //! list — open in the drawer alone (§12.9). One page shown in a window and in
@@ -102,6 +103,13 @@
 //! the window and puts the seat's keyboard on the prompt line. Every tap shows
 //! the footer (§12.3). **A tap never hides the interface**: §12.8 gives a tap
 //! no such rule, and a menu no one sees never keeps a tap from showing it.
+//! **And every tap raises the seat's window**, counted in the state, so the
+//! window that shows it takes the system's focus whether the tap showed it
+//! or found it shown behind another program; a window that says it lost that
+//! focus has said the seat's keyboard is on nothing, so the tap there, its
+//! menu closed, is the first rule's, and focuses its prompt line rather than
+//! open the menu — and with the menu left open there, seen in a window shown,
+//! the menu's, which flips it.
 //!
 //! # What this answers (`NOCTUA.md §2.4`)
 //!
@@ -137,8 +145,17 @@ pub(crate) const KEY: &str = "shell.state";
 /// **A change of what a saved state holds is a new shape**, so a state an
 /// earlier build kept is set aside as that build's, logged with the shape it
 /// named, and never as one of this build's that breaks a rule: shape 1 held
-/// no settings of how the interface is shown, and shape 2 holds the three.
-pub(crate) const SHAPE: i64 = 2;
+/// no settings of how the interface is shown, shape 2 holds the three,
+/// shape 3 holds a page's flow of small tasks as well — a field a page writes
+/// only while it holds one, which a build of shape 2 reads as none it knows —
+/// and shape 4 how many Leader taps raised each window, a field a window
+/// writes only once one has.
+pub(crate) const SHAPE: i64 = 4;
+
+/// The settings page's topic the page of the person's agents is opened on:
+/// known wherever the registry holds `agents.list`, the list it shows
+/// (`NOCTUA.md §12.15`).
+pub(crate) const AGENTS: &str = "agents";
 
 /// The most characters a topic, a hover's or a drag's target and a parameter's
 /// name may hold, which every schema naming one declares.
@@ -409,7 +426,18 @@ pub(crate) struct Window {
     pages: Vec<u64>,
     /// The page in front.
     focused: Option<u64>,
+    /// How many Leader taps raised it, turning to zero past [`RAISED_LAST`].
+    ///
+    /// Each leaves it shown and asks the window that shows it to take the
+    /// system's focus (§12.8), which a window told only that it is shown
+    /// cannot tell from its staying so.
+    raised: u64,
 }
+
+/// The last count of a window's raises, the last whole number canonical JSON
+/// writes: the next is zero, so a count is always one the state writes and
+/// reads back.
+const RAISED_LAST: u64 = i64::MAX.unsigned_abs();
 
 impl Window {
     /// A window numbered `id`, shown or not, with nothing in it.
@@ -421,6 +449,7 @@ impl Window {
             place: None,
             pages: Vec::new(),
             focused: None,
+            raised: 0,
         }
     }
 }
@@ -435,6 +464,25 @@ pub(crate) struct Page {
     trail: Vec<String>,
     /// How far down it is scrolled, in CSS pixels.
     scroll: u32,
+    /// Where a flow of small tasks it holds a person in stands, once one
+    /// began on the sub-page it is on: going into a sub-page or back from one
+    /// ends it.
+    flow: Option<Flow>,
+}
+
+/// A flow of small tasks a page holds a person in (`NOCTUA.md §10.10`): what
+/// makes it resumable, kept with the rest of what a window shows, so a window
+/// opened again — after a reload, or once the daemon started again — brings
+/// it back where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Flow {
+    /// The task it is on, counted from 1.
+    task: u32,
+    /// The tasks done, by their numbers, each once and in order.
+    done: Vec<u32>,
+    /// The text each of its controls holds, by the control's name, each
+    /// once, in the order said.
+    draft: Vec<(String, String)>,
 }
 
 /// The drawer, below the footer (§12.11).
@@ -769,6 +817,7 @@ pub(crate) enum Verb {
     PageInto,
     PageBack,
     PageScroll,
+    PageFlow,
     DrawerCollapse,
     DrawerExpand,
     DrawerBack,
@@ -796,7 +845,7 @@ pub(crate) enum Verb {
 
 impl Verb {
     /// Every one: the only place one is made.
-    pub(crate) const ALL: [Self; 47] = [
+    pub(crate) const ALL: [Self; 48] = [
         Self::ShellRead,
         Self::ShellFocus,
         Self::ShellHover,
@@ -821,6 +870,7 @@ impl Verb {
         Self::PageInto,
         Self::PageBack,
         Self::PageScroll,
+        Self::PageFlow,
         Self::DrawerCollapse,
         Self::DrawerExpand,
         Self::DrawerBack,
@@ -873,6 +923,7 @@ impl Verb {
             Self::PageInto => "page.into",
             Self::PageBack => "page.back",
             Self::PageScroll => "page.scroll",
+            Self::PageFlow => "page.flow",
             Self::DrawerCollapse => "drawer.collapse",
             Self::DrawerExpand => "drawer.expand",
             Self::DrawerBack => "drawer.back",
@@ -953,6 +1004,7 @@ impl Verb {
             Self::PageClose | Self::PageBack | Self::PageFocus => &[PAGE, IN, WINDOW],
             Self::PageInto => &[PAGE, IN, WINDOW, TOPIC],
             Self::PageScroll => &[PAGE, IN, WINDOW, TO],
+            Self::PageFlow => &[PAGE, IN, WINDOW, TASK, DONE, DRAFT],
             Self::DrawerToward => &[REGION],
             Self::DrawerResize => &[SHARE_ARGUMENT],
             Self::InfoSay | Self::PromptSet => &[TEXT],
@@ -989,6 +1041,12 @@ const IN: &str = "in";
 const PAGE: &str = "page";
 /// How far a page is scrolled.
 const TO: &str = "to";
+/// The task a page's flow is on.
+const TASK: &str = "task";
+/// The tasks a page's flow has done.
+const DONE: &str = "done";
+/// What the controls of a page's flow hold.
+const DRAFT: &str = "draft";
 /// The drawer's share of the height.
 const SHARE_ARGUMENT: &str = "share";
 /// The info line's message, or the prompt's draft.
@@ -1003,13 +1061,15 @@ const PARAMETER: &str = "parameter";
 ///
 /// **What moves at the rate an interface draws** (`NOCTUA.md §12.1`): the
 /// prompt's draft, where a seat's keyboard is, what its pointer or keyboard
-/// selection is on, how far a page is scrolled, and the size and the place a
+/// selection is on, how far a page is scrolled, what the controls of a page's
+/// flow of small tasks hold as a person types, and the size and the place a
 /// window's system gave it by its own gesture — a drag moves either at the
 /// rate the window draws. Each is said as the arguments its command takes, so
 /// the CLI and MCP reach the same change by that command, journaled — and an
 /// interface by a note, journaled nowhere.
-pub(crate) const FACTS: [(&str, Verb); 6] = [
+pub(crate) const FACTS: [(&str, Verb); 7] = [
     ("draft", Verb::PromptSet),
+    ("flow", Verb::PageFlow),
     ("focus", Verb::ShellFocus),
     ("hover", Verb::ShellHover),
     ("place", Verb::WindowMove),
@@ -1308,10 +1368,13 @@ impl Change<'_> {
             Verb::PageInto => self.page_into(),
             Verb::PageBack => {
                 let page = self.page()?;
-                self.state.page_mut(page)?.trail.pop();
+                let held = self.state.page_mut(page)?;
+                held.trail.pop();
+                held.flow = None;
                 Ok(())
             }
             Verb::PageScroll => self.page_scroll(),
+            Verb::PageFlow => self.page_flow(),
             Verb::DrawerCollapse
             | Verb::DrawerExpand
             | Verb::DrawerBack
@@ -1454,6 +1517,76 @@ impl Change<'_> {
         Ok(())
     }
 
+    /// `page.flow`: where a flow of small tasks a page holds stands — the
+    /// task it is on, the tasks done, each once and in order whatever order
+    /// they were named in, and what its controls hold, each control named
+    /// once by a word, every name and text together within
+    /// `shell_flow_bytes`.
+    fn page_flow(&mut self) -> Result<(), Refusal> {
+        let page = self.page()?;
+        let most = i64::from(KERNEL.shell_flow_tasks_max);
+        let task = self.integer(TASK)?;
+        in_range(task, 1, most, TASK)?;
+        let mut done = Vec::new();
+        for one in self
+            .args
+            .get(DONE)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let one = one
+                .as_i64()
+                .ok_or_else(|| invalid(format!("`{DONE}` holds what is no task's number")))?;
+            in_range(one, 1, most, DONE)?;
+            done.push(u32::try_from(one).unwrap_or(0));
+        }
+        done.sort_unstable();
+        done.dedup();
+        let mut draft: Vec<(String, String)> = Vec::new();
+        for one in self
+            .args
+            .get(DRAFT)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let (Some(name), Some(text)) = (
+                one.get("name").and_then(serde_json::Value::as_str),
+                one.get("text").and_then(serde_json::Value::as_str),
+            ) else {
+                return Err(invalid(format!(
+                    "`{DRAFT}` holds what is no control's name and text"
+                )));
+            };
+            if !is_word(name) || draft.iter().any(|(named, _)| named == name) {
+                return Err(invalid(format!(
+                    "`{DRAFT}` names a control twice or by what is no word: `{}`",
+                    name.escape_debug()
+                )));
+            }
+            draft.push((name.to_owned(), text.to_owned()));
+        }
+        if draft.len() > limit(KERNEL.shell_flow_tasks_max) {
+            return Err(full(format!(
+                "`{DRAFT}` holds {} controls, past `[kernel] shell_flow_tasks_max`",
+                draft.len()
+            )));
+        }
+        let bytes = drafted(&draft);
+        if bytes > KERNEL.shell_flow_bytes {
+            return Err(full(format!(
+                "`{DRAFT}` holds {bytes} bytes, past `[kernel] shell_flow_bytes`"
+            )));
+        }
+        self.state.page_mut(page)?.flow = Some(Flow {
+            task: u32::try_from(task).unwrap_or(1),
+            done,
+            draft,
+        });
+        Ok(())
+    }
+
     /// The seat named, or the system's own.
     fn seat(&self) -> Result<u64, Refusal> {
         let seat = self.optional_integer(SEAT)?.unwrap_or(1);
@@ -1569,13 +1702,31 @@ impl Change<'_> {
         Ok(text.to_owned())
     }
 
-    /// `shell.focus`: a seat's keyboard on a part of a window.
+    /// `shell.focus`: a seat's keyboard on a part of a window — or, with no
+    /// part named, taken off the window: on nothing, where it was on that
+    /// window, and left where it was otherwise.
+    ///
+    /// **A window that says it lost the system's focus puts the seat's
+    /// keyboard on nothing** (`NOCTUA.md §12.8`): the prompt line it leaves
+    /// the page's keyboard on is no prompt line focused, so a tap there is
+    /// rule 1's and focuses the window and its prompt line, never opening the
+    /// menu in a window that takes no key. A loss its window does not say —
+    /// on Windows, the next after a focus it took in front at its own ask —
+    /// leaves the keyboard where it was. Taken off one window alone, so a
+    /// window that says so late takes no keyboard another window has been
+    /// given since.
     fn focus(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.window_of(seat)?;
-        let region = self
-            .optional_text(REGION)?
-            .and_then(Region::of)
+        let Some(region) = self.optional_text(REGION)? else {
+            if let Some(held) = self.state.seats.get_mut(&seat)
+                && held.focus.is_some_and(|focus| focus.window == window)
+            {
+                held.focus = None;
+            }
+            return Ok(());
+        };
+        let region = Region::of(region)
             .ok_or_else(|| invalid(format!("`{REGION}` names no part of a window")))?;
         self.state.seat_mut(seat).focus = Some(Focus { window, region });
         Ok(())
@@ -1677,10 +1828,23 @@ impl Change<'_> {
     /// keyboard was — the menu is where the next key chooses the page the flip
     /// sends — so the reveal a tap begins under `hidden` is one a keyboard
     /// holds, and ends as every other does once that keyboard leaves.
+    ///
+    /// **Every tap raises the seat's window** ([`Window::raise`]), which each
+    /// rule leaves shown: rule 1 shows it "or focuses it if it is already
+    /// shown", and the menu a tap opens or flips takes the next key. A window
+    /// that stays shown is told to take the system's focus by its count
+    /// moving and by nothing else — on Windows the daemon hears the hotkey, so
+    /// the window learns of a tap from the state alone. And a seat's keyboard
+    /// is on nothing once the window it was in says it lost the system's focus
+    /// (`shell.focus` with no region), so a tap then on a window shown behind
+    /// another program is never rule 2's: rule 1's with its menu closed, and
+    /// the menu's, which flips it, with the menu left open there — a menu
+    /// open in a window shown is seen.
     fn leader_tap(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
         let window = self.state.current(seat);
         let shown = self.state.window(window)?.shown;
+        self.state.window_mut(window)?.raise();
         // A hidden footer appears when the Leader is pressed, whichever rule
         // the tap follows.
         self.state.footer = true;
@@ -1773,10 +1937,12 @@ impl Change<'_> {
     /// Whether `topic` names what a page of `kind` can show.
     fn topic_is_known(&self, kind: Kind, topic: &str) -> Result<(), Refusal> {
         let known = match kind {
-            Kind::Settings => self
-                .known
-                .arguments_of(&format!("settings.{topic}.read"))
-                .is_some(),
+            Kind::Settings => {
+                self.known
+                    .arguments_of(&format!("settings.{topic}.read"))
+                    .is_some()
+                    || (topic == AGENTS && self.known.arguments_of(crate::agents::LIST).is_some())
+            }
             Kind::Surface => self.known.surface(topic),
             _ => true,
         };
@@ -1889,6 +2055,7 @@ impl Change<'_> {
             )));
         }
         held.trail.push(topic);
+        held.flow = None;
         Ok(())
     }
 
@@ -1897,11 +2064,10 @@ impl Change<'_> {
         let Some(page) = self.state.drawer.focused else {
             return;
         };
-        let back = self
-            .state
-            .pages
-            .get_mut(&page)
-            .and_then(|held| held.trail.pop());
+        let back = self.state.pages.get_mut(&page).and_then(|held| {
+            held.flow = None;
+            held.trail.pop()
+        });
         if back.is_none() {
             self.state.drawer_remove(page);
             self.state.swept();
@@ -2130,6 +2296,7 @@ impl State {
                     topic,
                     trail: Vec::new(),
                     scroll: 0,
+                    flow: None,
                 },
             );
             id
@@ -2302,6 +2469,16 @@ impl Window {
             self.focused = Some(*page);
         }
     }
+
+    /// Raised once more by a Leader tap: its count the next, zero past
+    /// [`RAISED_LAST`].
+    const fn raise(&mut self) {
+        self.raised = if self.raised >= RAISED_LAST {
+            0
+        } else {
+            self.raised + 1
+        };
+    }
 }
 
 /// Takes `id` out of `pages`, answering what `focused` becomes.
@@ -2335,6 +2512,14 @@ pub(crate) fn is_word(text: &str) -> bool {
 /// A bound of the catalog's, as a count.
 fn limit(bound: u32) -> usize {
     usize::try_from(bound).unwrap_or(usize::MAX)
+}
+
+/// How many bytes a flow's draft holds: every control's name and its text.
+fn drafted(draft: &[(String, String)]) -> u64 {
+    draft
+        .iter()
+        .map(|(name, text)| u64::try_from(name.len() + text.len()).unwrap_or(u64::MAX))
+        .fold(0, u64::saturating_add)
 }
 
 /// Refuses `value` of the argument `name` outside `low..=high`.
@@ -2435,6 +2620,9 @@ impl State {
                         fields.push(("x", Value::Integer(x)));
                         fields.push(("y", Value::Integer(y)));
                     }
+                    if window.raised > 0 {
+                        fields.push(("raised", count(window.raised)));
+                    }
                     Value::object(fields)
                 })
                 .collect(),
@@ -2457,6 +2645,9 @@ impl State {
                         ("scroll", Value::Integer(i64::from(page.scroll))),
                     ];
                     maybe(&mut fields, "topic", page.topic.as_deref());
+                    if let Some(flow) = &page.flow {
+                        fields.push(("flow", flow.to_value()));
+                    }
                     Value::object(fields)
                 })
                 .collect(),
@@ -2674,6 +2865,11 @@ impl State {
     /// The rules of the pages.
     fn page_rules(&self) -> Vec<(&str, bool)> {
         let pages = |rule: &dyn Fn(&Page) -> bool| self.pages.values().all(rule);
+        let flows = |rule: &dyn Fn(&Flow) -> bool| {
+            self.pages
+                .values()
+                .all(|page| page.flow.as_ref().is_none_or(rule))
+        };
         let shown_somewhere = |id: &u64| {
             self.drawer.pages.contains(id)
                 || self.windows.iter().any(|window| window.pages.contains(id))
@@ -2719,6 +2915,34 @@ impl State {
             (
                 "a page's sub-pages are words",
                 pages(&|page| page.trail.iter().all(|step| is_word(step))),
+            ),
+            (
+                "a page's flow is on one of its tasks",
+                flows(&|flow| (1..=KERNEL.shell_flow_tasks_max).contains(&flow.task)),
+            ),
+            (
+                "a page's flow has done each of its tasks once, in order",
+                flows(&|flow| {
+                    flow.done.windows(2).all(|pair| pair[0] < pair[1])
+                        && flow
+                            .done
+                            .iter()
+                            .all(|one| (1..=KERNEL.shell_flow_tasks_max).contains(one))
+                }),
+            ),
+            (
+                "a page's flow names each control once by a word, within its bound",
+                flows(&|flow| {
+                    flow.draft.len() <= limit(KERNEL.shell_flow_tasks_max)
+                        && flow.draft.iter().enumerate().all(|(at, (name, _))| {
+                            is_word(name)
+                                && flow.draft[..at].iter().all(|(earlier, _)| earlier != name)
+                        })
+                }),
+            ),
+            (
+                "a page's flow holds its draft within its bytes",
+                flows(&|flow| drafted(&flow.draft) <= KERNEL.shell_flow_bytes),
             ),
             (
                 "a page is the one of its kind and topic",
@@ -2865,6 +3089,7 @@ impl Window {
         let focused = fields.optional_id("focused").ok()?;
         let size = fields.pair("width", "height").ok()?;
         let place = fields.pair("x", "y").ok()?;
+        let raised = fields.optional_id("raised").ok()?.unwrap_or(0);
         fields.done()?;
         Some(Self {
             id,
@@ -2873,6 +3098,7 @@ impl Window {
             place,
             pages,
             focused,
+            raised,
         })
     }
 }
@@ -2893,6 +3119,10 @@ impl Page {
             })
             .collect::<Option<Vec<_>>>()?;
         let scroll = u32::try_from(fields.integer("scroll")?).ok()?;
+        let flow = match fields.optional("flow") {
+            None => None,
+            Some(flow) => Some(Flow::read(flow)?),
+        };
         fields.done()?;
         Some(Self {
             id,
@@ -2900,7 +3130,68 @@ impl Page {
             topic,
             trail,
             scroll,
+            flow,
         })
+    }
+}
+
+impl Flow {
+    /// The flow as the state writes it: the task it is on, the tasks done and
+    /// its draft, each control's name and text.
+    fn to_value(&self) -> Value {
+        Value::object([
+            ("task", Value::Integer(i64::from(self.task))),
+            (
+                "done",
+                Value::Array(
+                    self.done
+                        .iter()
+                        .map(|one| Value::Integer(i64::from(*one)))
+                        .collect(),
+                ),
+            ),
+            (
+                "draft",
+                Value::Array(
+                    self.draft
+                        .iter()
+                        .map(|(name, text)| {
+                            Value::object([
+                                ("name", Value::text(name.as_str())),
+                                ("text", Value::text(text.as_str())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
+    /// The flow `value` writes, if it is one.
+    fn read(value: &Value) -> Option<Self> {
+        let mut fields = Fields::of(value)?;
+        let task = u32::try_from(fields.integer("task")?).ok()?;
+        let done = fields
+            .array("done")?
+            .iter()
+            .map(|one| match one {
+                Value::Integer(one) => u32::try_from(*one).ok(),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let draft = fields
+            .array("draft")?
+            .iter()
+            .map(|one| {
+                let mut control = Fields::of(one)?;
+                let name = control.text("name")?;
+                let text = control.text("text")?;
+                control.done()?;
+                Some((name, text))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        fields.done()?;
+        Some(Self { task, done, draft })
     }
 }
 
@@ -3193,7 +3484,7 @@ mod tests {
     impl Known for Fake {
         fn arguments_of(&self, name: &str) -> Option<Vec<String>> {
             match name {
-                "settings.mcp.read" => Some(Vec::new()),
+                "settings.mcp.read" | "agents.list" => Some(Vec::new()),
                 "settings.mcp.set" => Some(vec!["on".to_owned()]),
                 _ => None,
             }
@@ -3591,6 +3882,33 @@ mod tests {
         );
     }
 
+    /// The bounds `page.flow`'s schema declares are the catalog's: its task,
+    /// each task done and how many, and how many controls its draft holds,
+    /// to `shell_flow_tasks_max`; a control's name to [`WORD_CHARS`]; and its
+    /// text to `shell_flow_bytes`, which the draft holds in all.
+    #[test]
+    fn the_bounds_of_a_pages_flow_are_the_catalogs() {
+        let flow = schema("page.flow");
+        let tasks = Some(u64::from(KERNEL.shell_flow_tasks_max));
+        assert_eq!(
+            (
+                flow["properties"]["task"]["maximum"].as_u64(),
+                flow["properties"]["done"]["maxItems"].as_u64(),
+                flow["properties"]["done"]["items"]["maximum"].as_u64(),
+                flow["properties"]["draft"]["maxItems"].as_u64(),
+            ),
+            (tasks, tasks, tasks, tasks)
+        );
+        let control = &flow["properties"]["draft"]["items"]["properties"];
+        assert_eq!(
+            (
+                control["name"]["maxLength"].as_u64(),
+                control["text"]["maxLength"].as_u64()
+            ),
+            (Some(WORD_CHARS as u64), Some(KERNEL.shell_flow_bytes))
+        );
+    }
+
     /// The first run shows nothing but the footer.
     ///
     /// **One window, hidden and ready**, holding no page, the drawer, the
@@ -3701,6 +4019,146 @@ mod tests {
         assert_eq!(
             other.seats[&2].focus.map(|focus| focus.region),
             Some(Region::Prompt)
+        );
+    }
+
+    /// Every tap raises the seat's window, whichever rule it follows, and
+    /// nothing else does.
+    ///
+    /// **A window a tap leaves shown is told to take the system's focus by
+    /// its count alone** (§12.8, rule 1's "or focuses it if it is already
+    /// shown"): the first tap shows the window, the second opens the menu in
+    /// it and the third flips the menu, the window shown before each of the
+    /// last two — and each moves the count, so a window shown behind another
+    /// program comes forward to take the key the menu waits for. A tap of
+    /// another seat raises that seat's window, a show or a keyboard moved
+    /// raises none, and the count turns to zero past the last one the state
+    /// writes.
+    #[test]
+    fn every_tap_raises_the_seats_window_and_nothing_else_does() {
+        let raised = |state: &State, id: u64| window(state, id).raised;
+        let mut state = State::default();
+        assert_eq!(raised(&state, 1), 0, "the first run's window was raised");
+        for (tap, shown_before) in [(1, false), (2, true), (3, true)] {
+            assert_eq!(window(&state, 1).shown, shown_before, "tap {tap}");
+            state = ran(&state, Verb::LeaderTap, &json!({}));
+            assert_eq!(raised(&state, 1), tap, "tap {tap}");
+            assert!(window(&state, 1).shown, "tap {tap}");
+            let text = snapshot(&state);
+            assert_eq!(unkept(&text), Ok(state.clone()), "tap {tap}: {text}");
+        }
+        assert!(state.drawer.flipped, "the third tap flipped the menu");
+        let opened = ran(&State::default(), Verb::WindowOpen, &json!({}));
+        let there = ran(
+            &opened,
+            Verb::ShellFocus,
+            &json!({"seat": 2, "window": 2, "region": "prompt"}),
+        );
+        let tapped = ran(&there, Verb::LeaderTap, &json!({"seat": 2}));
+        assert_eq!((raised(&tapped, 1), raised(&tapped, 2)), (0, 1));
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        for (verb, args) in [
+            (Verb::WindowShow, json!({})),
+            (Verb::WindowHide, json!({})),
+            (Verb::ShellFocus, json!({"region": "modeline"})),
+            (Verb::ShellFocus, json!({})),
+        ] {
+            assert_eq!(raised(&ran(&first, verb, &args), 1), 1, "{}", verb.name());
+        }
+        let mut last = first;
+        window_mut(&mut last, 1).raised = super::RAISED_LAST;
+        let text = snapshot(&last);
+        assert_eq!(unkept(&text), Ok(last.clone()), "{text}");
+        assert_eq!(raised(&ran(&last, Verb::LeaderTap, &json!({})), 1), 0);
+    }
+
+    /// A tap on a window shown whose seat's keyboard was taken off it is
+    /// the first rule's.
+    ///
+    /// **The keyboard a window that lost the system's focus leaves on its
+    /// prompt line is on no prompt line focused** (§12.8): a window that says
+    /// it lost it puts the seat's keyboard on nothing (`shell.focus` with no
+    /// region), and a tap then focuses the window and its prompt line
+    /// rather than open the leader menu in a window that takes no key. Taken
+    /// off the window named, or the seat's own; a keyboard on another window,
+    /// given there since, is left where it is, and a seat the state holds
+    /// nothing of is not made.
+    #[test]
+    fn a_tap_on_a_window_its_seats_keyboard_was_taken_off_is_the_first_rules() {
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        for args in [json!({}), json!({"window": 1}), json!({"seat": 1})] {
+            let away = ran(&first, Verb::ShellFocus, &args);
+            assert_eq!(away.seats[&1].focus, None, "{args}");
+            assert!(window(&away, 1).shown, "{args}");
+            let tapped = ran(&away, Verb::LeaderTap, &json!({}));
+            assert!(
+                tapped.drawer.pages.is_empty() && !tapped.leader_open(),
+                "{args}: a tap on a window that lost the system's focus opened the menu"
+            );
+            assert_eq!(
+                tapped.seats[&1].focus,
+                Some(Focus {
+                    window: 1,
+                    region: Region::Prompt
+                }),
+                "{args}"
+            );
+            let menu = ran(&tapped, Verb::LeaderTap, &json!({}));
+            assert!(menu.leader_open(), "{args}: the next tap is rule 2's");
+        }
+        let opened = ran(&first, Verb::WindowOpen, &json!({}));
+        let elsewhere = ran(
+            &opened,
+            Verb::ShellFocus,
+            &json!({"window": 2, "region": "sidebar"}),
+        );
+        let late = ran(&elsewhere, Verb::ShellFocus, &json!({"window": 1}));
+        assert_eq!(
+            late.seats[&1].focus,
+            Some(Focus {
+                window: 2,
+                region: Region::Sidebar
+            }),
+            "a window that said it late took a keyboard given to another"
+        );
+        let nobody = ran(&first, Verb::ShellFocus, &json!({"seat": 3}));
+        assert_eq!(nobody.seats, first.seats, "a seat was made to hold nothing");
+    }
+
+    /// A tap on a window shown whose seat's keyboard was taken off it, its
+    /// leader menu left open, flips the menu: it is the menu's rule, and not
+    /// the first.
+    ///
+    /// **A menu open in the drawer of a window shown is seen** (§12.8), so
+    /// the menu's rule is asked first wherever the keyboard is: the next
+    /// page is sent to the other region and the seat's keyboard put on the
+    /// menu, the window raised, and the menu kept. The first rule's prompt
+    /// line is for a window shown behind another program with its menu
+    /// closed, which the test before holds.
+    #[test]
+    fn a_tap_on_a_window_its_seats_keyboard_was_taken_off_with_its_menu_open_flips_it() {
+        let first = ran(&State::default(), Verb::LeaderTap, &json!({}));
+        let menu = ran(&first, Verb::LeaderTap, &json!({}));
+        assert!(menu.leader_open(), "the menu opened");
+        let away = ran(&menu, Verb::ShellFocus, &json!({}));
+        assert_eq!(away.seats[&1].focus, None);
+        assert!(
+            away.leader_open(),
+            "taking the keyboard off closed the menu"
+        );
+        let tapped = ran(&away, Verb::LeaderTap, &json!({}));
+        assert!(tapped.leader_open(), "the tap closed the menu");
+        assert!(tapped.drawer.flipped, "the tap did not flip the menu");
+        assert_eq!(
+            tapped.seats[&1].focus,
+            Some(Focus {
+                window: 1,
+                region: Region::Drawer
+            })
+        );
+        assert!(
+            window(&tapped, 1).raised > window(&away, 1).raised,
+            "the tap raised no window"
         );
     }
 
@@ -4717,18 +5175,106 @@ mod tests {
         );
     }
 
+    /// A flow of small tasks is kept where it stands, and ends with its
+    /// sub-page.
+    ///
+    /// **On the page of the person's agents**, a settings page's topic known
+    /// wherever the registry holds `agents.list`, which a setting of no such
+    /// name is not. **`page.flow` keeps the task, the tasks done and the draft**, the tasks
+    /// done each once and in order whatever order they were named in; a task
+    /// past the bound, a control named twice or by what is no word and a
+    /// draft past its bytes are refused, the flow kept as it was; and going
+    /// into a sub-page, back from one, or Esc in the drawer ends it.
+    #[test]
+    fn a_pages_flow_is_kept_where_it_stands_and_ends_with_its_sub_page() {
+        let mut state = ran(
+            &State::default(),
+            Verb::PageOpen,
+            &json!({"kind": "settings", "topic": super::AGENTS, "in": "workspace"}),
+        );
+        let unknown = refused(
+            &State::default(),
+            Verb::PageOpen,
+            &json!({"kind": "settings", "topic": "agentz"}),
+        );
+        assert_eq!(said(&unknown).1, ErrorCode::KernelShellUnknown);
+        state = ran(&state, Verb::PageInto, &json!({"topic": "create"}));
+        let flowed = ran(
+            &state,
+            Verb::PageFlow,
+            &json!({"task": 3, "done": [2, 1, 2],
+                    "draft": [{"name": "label", "text": "Ana"}, {"name": "budget", "text": "9"}]}),
+        );
+        let page = page_of(&flowed, Kind::Settings);
+        assert_eq!(
+            flowed.pages[&page].flow,
+            Some(super::Flow {
+                task: 3,
+                done: vec![1, 2],
+                draft: vec![
+                    ("label".to_owned(), "Ana".to_owned()),
+                    ("budget".to_owned(), "9".to_owned()),
+                ],
+            })
+        );
+        let past = KERNEL.shell_flow_tasks_max + 1;
+        let long = "a".repeat(usize::try_from(KERNEL.shell_flow_bytes).expect("small"));
+        for args in [
+            json!({"task": past}),
+            json!({"task": 1, "done": [past]}),
+            json!({"task": 1, "draft": [{"name": "a b", "text": ""}]}),
+            json!({"task": 1, "draft": [{"name": "a", "text": ""}, {"name": "a", "text": ""}]}),
+            json!({"task": 1, "draft": [{"name": "a", "text": long}]}),
+        ] {
+            let refused = refused(&flowed, Verb::PageFlow, &args);
+            assert!(
+                matches!(
+                    said(&refused).1,
+                    ErrorCode::ValidationArgumentsInvalid | ErrorCode::KernelShellFull
+                ),
+                "{args}: {refused:?}"
+            );
+        }
+        for (verb, args) in [
+            (Verb::PageInto, json!({"topic": "grant"})),
+            (Verb::PageBack, json!({})),
+        ] {
+            let ended = ran(&flowed, verb, &args);
+            assert_eq!(ended.pages[&page].flow, None, "{}", verb.name());
+        }
+        let mut drawn = ran(
+            &State::default(),
+            Verb::PageOpen,
+            &json!({"kind": "settings", "topic": "mcp", "in": "drawer"}),
+        );
+        drawn = ran(&drawn, Verb::PageFlow, &json!({"in": "drawer", "task": 1}));
+        let page = page_of(&drawn, Kind::Settings);
+        assert!(drawn.pages[&page].flow.is_some());
+        let escaped = ran(&drawn, Verb::DrawerBack, &json!({}));
+        assert!(
+            escaped
+                .pages
+                .get(&page)
+                .is_none_or(|held| held.flow.is_none()),
+            "Esc in the drawer ends the flow with the page"
+        );
+    }
+
     /// A state of every part, as commands leave it, every field of it holding
     /// what the first run's does not.
     ///
     /// Two windows, the second hidden; a page in a window, scrolled, and two
-    /// in the drawer, one gone a sub-page deeper and the other the leader
-    /// menu, opened by a second tap and flipped by a third; the drawer
-    /// collapsed, sent toward itself and resized; the sidebar shown and the
-    /// footer hidden; a message expanded; the prompt asking for a parameter
-    /// with a draft no ASCII writes; seat 1's keyboard on the drawer the menu
-    /// opened in, which the prompt's asking keeps open though collapsed; and
-    /// seat 1's pointer and seat 3's keyboard each on something, seat 3
-    /// dragging.
+    /// in the drawer, one gone a sub-page deeper, holding a flow of small
+    /// tasks on its second task with its first done and a draft no ASCII
+    /// writes, and the other the leader menu, opened by a second tap and
+    /// flipped by a third; the drawer collapsed, sent toward itself and
+    /// resized; the sidebar shown and the footer hidden; a message expanded;
+    /// the prompt asking for a parameter with a draft no ASCII writes; seat
+    /// 1's keyboard on the drawer the menu opened in, which the prompt's
+    /// asking keeps open though collapsed; seat 1's pointer and seat 3's
+    /// keyboard each on something, seat 3 dragging; and the footer's
+    /// visibility, the language and the appearance each set to a word that is
+    /// not its default.
     fn varied() -> State {
         let mut state = State::default();
         for (verb, args) in [
@@ -4740,6 +5286,11 @@ mod tests {
             (Verb::PageOpen, json!({"kind": "help", "in": "drawer"})),
             (Verb::PageInto, json!({"in": "drawer", "topic": "cli"})),
             (Verb::PageScroll, json!({"to": 12})),
+            (
+                Verb::PageFlow,
+                json!({"in": "drawer", "task": 2, "done": [1],
+                       "draft": [{"name": "label", "text": "Ana's \u{1F600}"}]}),
+            ),
             (Verb::DrawerToward, json!({"region": "drawer"})),
             (Verb::DrawerResize, json!({"share": 40})),
             (Verb::SidebarShow, json!({})),
@@ -4847,10 +5398,12 @@ mod tests {
         assert_eq!(shown, [true, false], "a window shown and one hidden");
         assert!(windows.iter().any(|window| window.size.is_some()
             && window.place.is_some()
-            && window.focused.is_some()));
+            && window.focused.is_some()
+            && window.raised > 0));
         assert!(pages.values().any(|page| page.topic.is_some()));
         assert!(pages.values().any(|page| !page.trail.is_empty()));
         assert!(pages.values().any(|page| page.scroll > 0));
+        assert!(pages.values().any(|page| page.flow.is_some()));
         let seat = |id: u64| seats.get(&id).cloned().unwrap_or_default();
         let super::Seat {
             focus,
@@ -4889,6 +5442,7 @@ mod tests {
             topic: topic.map(str::to_owned),
             trail: Vec::new(),
             scroll: 0,
+            flow: None,
         }
     }
 
@@ -5137,6 +5691,81 @@ mod tests {
                 }),
             ),
             (
+                "a page's flow is on one of its tasks",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: KERNEL.shell_flow_tasks_max + 1,
+                        done: Vec::new(),
+                        draft: Vec::new(),
+                    });
+                }),
+            ),
+            (
+                "a page's flow has done each of its tasks once, in order",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: vec![2, 1],
+                        draft: Vec::new(),
+                    });
+                }),
+            ),
+            (
+                "a page's flow has done each of its tasks once, in order",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: vec![0],
+                        draft: Vec::new(),
+                    });
+                }),
+            ),
+            (
+                "a page's flow names each control once by a word, within its bound",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: Vec::new(),
+                        draft: vec![("a b".to_owned(), String::new())],
+                    });
+                }),
+            ),
+            (
+                "a page's flow names each control once by a word, within its bound",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: Vec::new(),
+                        draft: vec![("a".to_owned(), String::new()); 2],
+                    });
+                }),
+            ),
+            (
+                "a page's flow names each control once by a word, within its bound",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: Vec::new(),
+                        draft: (0..=KERNEL.shell_flow_tasks_max)
+                            .map(|at| (format!("c{at}"), String::new()))
+                            .collect(),
+                    });
+                }),
+            ),
+            (
+                "a page's flow holds its draft within its bytes",
+                Box::new(|state: &mut State| {
+                    page_mut(state, Kind::Help).flow = Some(super::Flow {
+                        task: 1,
+                        done: Vec::new(),
+                        draft: vec![(
+                            "a".to_owned(),
+                            "b".repeat(usize::try_from(KERNEL.shell_flow_bytes).expect("small")),
+                        )],
+                    });
+                }),
+            ),
+            (
                 "a page is the one of its kind and topic",
                 Box::new(|state: &mut State| {
                     let id = state.minted().expect("minted");
@@ -5310,6 +5939,68 @@ mod tests {
         );
     }
 
+    /// A state kept before a page held a flow of small tasks is set aside as
+    /// an earlier build's.
+    ///
+    /// **A field a page writes only while it holds one is still what the
+    /// state holds**: the build before `page.flow` kept its pages without
+    /// one, under shape 2, and reads a page holding one as no page it knows
+    /// — so this build names the state it writes by a shape of its own, and
+    /// a state of shape 2 is logged as that build's, never as one of this
+    /// build's own that breaks a rule; nor does a build of shape 2 log one
+    /// this build kept, holding a flow, as its own.
+    #[test]
+    fn a_state_kept_before_a_pages_flow_is_set_aside_as_an_earlier_builds() {
+        let mut earlier: serde_json::Value =
+            serde_json::from_str(&snapshot(&varied())).expect("the snapshot is JSON");
+        let pages = earlier["shell"]["pages"]
+            .as_array_mut()
+            .expect("the state holds its pages");
+        let flows = pages
+            .iter_mut()
+            .filter_map(|page| page.as_object_mut()?.remove("flow"))
+            .count();
+        assert_eq!(flows, 1, "the varied state's one page holding a flow");
+        earlier["shape"] = json!(2);
+        let found = unkept(&earlier.to_string()).expect_err("an earlier build's state");
+        assert_eq!(found, 2, "the shape it named");
+        assert_ne!(
+            i64::try_from(found).ok(),
+            Some(SHAPE),
+            "a state without a page's flow named this build's own shape"
+        );
+    }
+
+    /// A state kept before a window counted its raises is set aside as an
+    /// earlier build's.
+    ///
+    /// **A field a window writes only once a tap raised it is still what the
+    /// state holds**: the build before it kept its windows without one, under
+    /// shape 3, and reads a window holding one as no window it knows — so a
+    /// state of shape 3 is logged as that build's, never as one of this
+    /// build's own that breaks a rule.
+    #[test]
+    fn a_state_kept_before_a_windows_raises_is_set_aside_as_an_earlier_builds() {
+        let mut earlier: serde_json::Value =
+            serde_json::from_str(&snapshot(&varied())).expect("the snapshot is JSON");
+        let windows = earlier["shell"]["windows"]
+            .as_array_mut()
+            .expect("the state holds its windows");
+        let raised = windows
+            .iter_mut()
+            .filter_map(|window| window.as_object_mut()?.remove("raised"))
+            .count();
+        assert_eq!(raised, 1, "the varied state's one window a tap raised");
+        earlier["shape"] = json!(3);
+        let found = unkept(&earlier.to_string()).expect_err("an earlier build's state");
+        assert_eq!(found, 3, "the shape it named");
+        assert_ne!(
+            i64::try_from(found).ok(),
+            Some(SHAPE),
+            "a state without a window's raises named this build's own shape"
+        );
+    }
+
     /// A kept state of another shape, or not one this module writes, is set
     /// aside and never read as one.
     ///
@@ -5363,11 +6054,14 @@ mod tests {
                 items.push(first);
             }
             assert_ne!(twice.to_canonical(), shell, "{written}: one written twice");
+            // Named by this build's own shape, so it is the reading that
+            // refuses it, never the shape.
             assert_eq!(
                 unkept(
-                    &Value::object([("shape", Value::Integer(1)), ("shell", twice)]).to_canonical()
+                    &Value::object([("shape", Value::Integer(SHAPE)), ("shell", twice)])
+                        .to_canonical()
                 ),
-                Err(1),
+                Err(own),
                 "{written}: one written twice"
             );
         }
@@ -5391,6 +6085,9 @@ mod tests {
             let id = state.minted().expect("minted");
             state.windows.push(super::Window::new(id, true));
         }
+        for window in &mut state.windows {
+            window.raised = super::RAISED_LAST;
+        }
         for _ in 0..KERNEL.shell_pages_max {
             let id = state.minted().expect("minted");
             state.pages.insert(
@@ -5404,6 +6101,22 @@ mod tests {
                         usize::try_from(KERNEL.shell_trail_max).expect("small")
                     ],
                     scroll: u32::MAX,
+                    flow: Some(super::Flow {
+                        task: KERNEL.shell_flow_tasks_max,
+                        done: (1..=KERNEL.shell_flow_tasks_max).collect(),
+                        draft: (0..KERNEL.shell_flow_tasks_max)
+                            .map(|at| {
+                                let name = format!("{at:02}");
+                                let text = "\u{1}".repeat(
+                                    usize::try_from(KERNEL.shell_flow_bytes).expect("small")
+                                        / usize::try_from(KERNEL.shell_flow_tasks_max)
+                                            .expect("small")
+                                        - name.len(),
+                                );
+                                (name, text)
+                            })
+                            .collect(),
+                    }),
                 },
             );
             for window in &mut state.windows {
@@ -5504,12 +6217,13 @@ mod tests {
         let names: Vec<&str> = super::FACTS.iter().map(|(fact, _)| *fact).collect();
         assert_eq!(
             names,
-            ["draft", "focus", "hover", "place", "scroll", "size"]
+            ["draft", "flow", "focus", "hover", "place", "scroll", "size"]
         );
         assert_eq!(
             super::FACTS.map(|(_, verb)| verb),
             [
                 Verb::PromptSet,
+                Verb::PageFlow,
                 Verb::ShellFocus,
                 Verb::ShellHover,
                 Verb::WindowMove,

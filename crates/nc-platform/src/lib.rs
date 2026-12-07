@@ -36,8 +36,9 @@
 //! and the registration where there is one. The X server's is this crate's own
 //! client of the protocol, in safe Rust (`x11.rs`); Windows' is in
 //! `windows.rs` and macOS's, Carbon's hotkey calls, in `macos.rs`, which holds
-//! nothing else but what a hidden window is drawn and its page repainted by
-//! (below): the Objective-C runtime's messages, and `WebKit`'s
+//! nothing else but its reads of the keyboard layout ([`keyboard`]), by Carbon
+//! and Core Foundation, and what a hidden window is drawn and its page
+//! repainted by (below): the Objective-C runtime's messages, and `WebKit`'s
 //! `WKPageForceRepaint`, found by the dynamic linker's `dlsym`. Every
 //! decision of the three — which key, which modifiers, what a refusal means —
 //! is made in [`leader`], compiled on every system.
@@ -121,6 +122,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod clipboard;
+pub mod keyboard;
 pub mod leader;
 pub mod service;
 pub mod testing;
@@ -137,19 +139,20 @@ mod unix;
 )]
 mod windows;
 // **The other module that writes `unsafe`, and there is no third**: Carbon's
-// hotkey calls, the Objective-C runtime's messages to a window and its
-// webview and the dynamic linker's `dlsym` are C functions this module
-// declares itself, which makes each call `unsafe`; and so is the call of
-// `WebKit`'s `WKPageForceRepaint` through the address `dlsym` answers, handed
-// a box its completion takes back and frees. Admitted exactly as the Windows
-// half is, by this one attribute, and named beside it in the gate that
-// refuses `unsafe` everywhere else.
+// hotkey calls, its reads of the keyboard layout and Core Foundation's, the
+// Objective-C runtime's messages to a window and its webview and the dynamic
+// linker's `dlsym` are C functions this module declares itself, which makes
+// each call `unsafe`; and so is the call of `WebKit`'s `WKPageForceRepaint`
+// through the address `dlsym` answers, handed a box its completion takes
+// back and frees. Admitted exactly as the Windows half is, by this one
+// attribute, and named beside it in the gate that refuses `unsafe` everywhere
+// else.
 #[allow(
     unsafe_code,
-    reason = "Carbon's hotkey calls, the Objective-C runtime's messages, the dynamic linker's \
-              `dlsym` and `WebKit`'s `WKPageForceRepaint` it finds are `unsafe` to make, and \
-              this module is where they are made; each block says why its pointers are valid \
-              and what it frees"
+    reason = "Carbon's hotkey calls and its reads of the keyboard layout, Core Foundation's, \
+              the Objective-C runtime's messages, the dynamic linker's `dlsym` and `WebKit`'s \
+              `WKPageForceRepaint` it finds are `unsafe` to make, and this module is where \
+              they are made; each block says why its pointers are valid and what it frees"
 )]
 mod macos;
 // The X server's half of the Leader, in safe Rust. Compiled on every system,
@@ -470,6 +473,18 @@ pub mod system {
     /// in front. The suite says so in its own output, by the system's name,
     /// and the Linux job runs it.
     pub const A_TEST_PRESSES_A_KEY: bool = crate::imp::A_TEST_PRESSES_A_KEY;
+
+    /// Whether a test's thread here may read the keyboard layout's labels
+    /// ([`crate::keyboard::read`]): false on macOS.
+    ///
+    /// **What the part of the labels' suite that asks the system stands
+    /// aside for where it is false.** macOS reads its input sources on the
+    /// main thread alone, which a test's thread is not, so there the suite
+    /// says so in its own output, by the system's name, and the desktop's
+    /// suite, whose window reads them on its event loop's thread — the main
+    /// one — holds what they are; the Linux and Windows jobs ask them in the
+    /// suite itself.
+    pub const A_TEST_THREAD_READS_THE_LAYOUT: bool = crate::imp::A_TEST_THREAD_READS_THE_LAYOUT;
 }
 
 /// Whether [`sync_directory`] syncs anything here, and so can fail.
@@ -1336,11 +1351,11 @@ mod tests {
     #[test]
     fn linux_lacks_nothing_a_suite_stands_aside_for() {
         let expected = if cfg!(target_os = "linux") {
-            (Some("/dev/shm"), true, true, true, true, true)
+            (Some("/dev/shm"), true, true, true, true, true, true)
         } else if cfg!(windows) {
-            (None, false, false, false, true, false)
+            (None, false, false, false, true, false, true)
         } else {
-            (None, true, true, true, false, false)
+            (None, true, true, true, false, false, false)
         };
         assert_eq!(
             (
@@ -1349,7 +1364,8 @@ mod tests {
                 super::system::POSIX_SESSIONS,
                 super::system::NAMES_REACH_BY_LINKS,
                 super::system::A_TEST_PRESSES_A_HOTKEY,
-                super::system::A_TEST_PRESSES_A_KEY
+                super::system::A_TEST_PRESSES_A_KEY,
+                super::system::A_TEST_THREAD_READS_THE_LAYOUT
             ),
             expected,
             "what this system lacks for a suite is not what it is written to lack"

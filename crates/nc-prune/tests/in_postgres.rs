@@ -186,6 +186,7 @@ const LIMIT: TableLimit = TableLimit {
     name: "rows_over_time",
     database: nc_catalog::Database::Server,
     max_rows: Some(10),
+    per: None,
     prune_batch: Some(4),
     order_by: "at",
     strategy: Strategy::OldestFirst,
@@ -810,6 +811,7 @@ async fn a_dry_run_checks_the_names_it_would_write_into_the_statement() {
         name: "rows_over_time",
         database: nc_catalog::Database::Server,
         max_rows: Some(10),
+        per: None,
         prune_batch: Some(4),
         order_by: "no_such_column",
         strategy: Strategy::OldestFirst,
@@ -872,6 +874,7 @@ async fn a_caller_cannot_hand_this_crate_another_strategy() {
         strategy: nc_catalog::Strategy::OldestFirst,
         order_by: "sequence",
         max_rows: Some(0),
+        per: None,
         prune_batch: Some(1_000_000),
     };
     let refused = nc_prune::prune_these(&mut target, &[forged]).await;
@@ -895,6 +898,7 @@ async fn a_caller_cannot_hand_this_crate_another_strategy() {
         &[nc_catalog::TableLimit {
             order_by: "id",
             max_rows: Some(0),
+            per: None,
             prune_batch: Some(400_000),
             ..*declared
         }],
@@ -959,6 +963,7 @@ async fn every_refusal_this_crate_can_answer_is_driven() {
         strategy: nc_catalog::Strategy::OldestFirst,
         order_by: "at",
         max_rows: None,
+        per: None,
         prune_batch: None,
     };
     let refused = prune_these(&mut target, &[unbounded]).await;
@@ -1119,6 +1124,7 @@ async fn a_decoy_parent_is_not_a_door_into_the_table_that_inherits_from_it() {
         strategy: nc_catalog::Strategy::OldestFirst,
         order_by: "recorded",
         max_rows: Some(5),
+        per: None,
         prune_batch: Some(5),
     };
     // **Refused outright.** Asserting that the decoy's own rows are none, so
@@ -1434,6 +1440,7 @@ async fn a_caller_cannot_be_its_own_authority_for_a_catalog_table() {
         strategy: nc_catalog::Strategy::OldestFirst,
         order_by: "id",
         max_rows: Some(0),
+        per: None,
         prune_batch: Some(500_000),
     };
     let refused = nc_prune::prune_these_declared_by(&mut target, &[mine], &[mine], false).await;
@@ -1491,6 +1498,7 @@ async fn a_caller_cannot_be_its_own_authority_for_a_catalog_table() {
         strategy: nc_catalog::Strategy::OldestFirst,
         order_by: "at",
         max_rows: Some(0),
+        per: None,
         prune_batch: Some(4),
     };
     assert!(

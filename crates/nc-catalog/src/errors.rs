@@ -359,6 +359,10 @@ pub enum ErrorCode {
     KernelSurfaceUnknown,
     /// NC-KERN-0037 — A node of a surface was activated that runs nothing, is disabled, or was given an input it does not bind or cannot read
     KernelNotActivatable,
+    /// NC-KERN-0038 — A picture was asked for that no surface open now shows
+    KernelImageNotShown,
+    /// NC-KERN-0039 — A picture a surface shows is larger than a window draws, or of a kind it does not draw
+    KernelImageNotDrawn,
     /// NC-LOG-0001 — The central log store did not accept a batch
     LogUnreachable,
     /// NC-LOG-0002 — Log events were dropped because the queue was full
@@ -597,6 +601,8 @@ impl ErrorCode {
         Self::KernelSurfaceByAnAgent,
         Self::KernelSurfaceUnknown,
         Self::KernelNotActivatable,
+        Self::KernelImageNotShown,
+        Self::KernelImageNotDrawn,
         Self::LogUnreachable,
         Self::LogDropped,
         Self::PluginCapabilityDenied,
@@ -795,6 +801,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => "NC-KERN-0035",
             Self::KernelSurfaceUnknown => "NC-KERN-0036",
             Self::KernelNotActivatable => "NC-KERN-0037",
+            Self::KernelImageNotShown => "NC-KERN-0038",
+            Self::KernelImageNotDrawn => "NC-KERN-0039",
             Self::LogUnreachable => "NC-LOG-0001",
             Self::LogDropped => "NC-LOG-0002",
             Self::PluginCapabilityDenied => "NC-PLUG-0001",
@@ -994,6 +1002,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => "KERN",
             Self::KernelSurfaceUnknown => "KERN",
             Self::KernelNotActivatable => "KERN",
+            Self::KernelImageNotShown => "KERN",
+            Self::KernelImageNotDrawn => "KERN",
             Self::LogUnreachable => "LOG",
             Self::LogDropped => "LOG",
             Self::PluginCapabilityDenied => "PLUG",
@@ -1443,6 +1453,10 @@ impl ErrorCode {
             Self::KernelNotActivatable => {
                 "A node of a surface was activated that runs nothing, is disabled, or was given an input it does not bind or cannot read"
             }
+            Self::KernelImageNotShown => "A picture was asked for that no surface open now shows",
+            Self::KernelImageNotDrawn => {
+                "A picture a surface shows is larger than a window draws, or of a kind it does not draw"
+            }
             Self::LogUnreachable => "The central log store did not accept a batch",
             Self::LogDropped => "Log events were dropped because the queue was full",
             Self::PluginCapabilityDenied => {
@@ -1708,6 +1722,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => "error.kernel.surface-by-an-agent",
             Self::KernelSurfaceUnknown => "error.kernel.surface-unknown",
             Self::KernelNotActivatable => "error.kernel.not-activatable",
+            Self::KernelImageNotShown => "error.kernel.image-not-shown",
+            Self::KernelImageNotDrawn => "error.kernel.image-not-drawn",
             Self::LogUnreachable => "error.log.unreachable",
             Self::LogDropped => "error.log.dropped",
             Self::PluginCapabilityDenied => "error.plugin.capability-denied",
@@ -1907,6 +1923,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => Severity::Warning,
             Self::KernelSurfaceUnknown => Severity::Warning,
             Self::KernelNotActivatable => Severity::Warning,
+            Self::KernelImageNotShown => Severity::Warning,
+            Self::KernelImageNotDrawn => Severity::Warning,
             Self::LogUnreachable => Severity::Warning,
             Self::LogDropped => Severity::Warning,
             Self::PluginCapabilityDenied => Severity::Warning,
@@ -2106,6 +2124,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => false,
             Self::KernelSurfaceUnknown => false,
             Self::KernelNotActivatable => false,
+            Self::KernelImageNotShown => false,
+            Self::KernelImageNotDrawn => false,
             Self::LogUnreachable => true,
             Self::LogDropped => false,
             Self::PluginCapabilityDenied => false,
@@ -2305,6 +2325,8 @@ impl ErrorCode {
             Self::KernelSurfaceByAnAgent => &[],
             Self::KernelSurfaceUnknown => &[],
             Self::KernelNotActivatable => &[],
+            Self::KernelImageNotShown => &[],
+            Self::KernelImageNotDrawn => &[],
             Self::LogUnreachable => &[],
             Self::LogDropped => &[],
             Self::PluginCapabilityDenied => &[],

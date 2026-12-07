@@ -391,7 +391,10 @@ const ON_AN_X_SERVER_OF_ITS_OWN: bool = cfg!(target_os = "linux");
 /// **On Linux an `Xvfb` of the test's own**, reached by its abstract socket
 /// alone — no socket in `/tmp`, no network — so no window a test opens reaches
 /// the person's session: the child is handed `DISPLAY` naming it and no
-/// `WAYLAND_DISPLAY`, which GTK would choose over it, and a session bus
+/// `WAYLAND_DISPLAY`, which GTK would choose over it, `XDG_SESSION_TYPE`
+/// saying the session is X's — so a person's Wayland session, which a suite
+/// run inside it would hand on, is not taken for the child's
+/// (`crate::leader::delivery`, `crate::keyboard::read`) — and a session bus
 /// `disabled:`, so a webview's start never waits out D-Bus's timeout on a bus
 /// that does not answer — measured on a runner, 25 s at every start. **On
 /// macOS and Windows the session's own**, which the child keeps. It never
@@ -428,6 +431,7 @@ impl Display {
             environment: vec![
                 ("DISPLAY", Some(format!(":{number}"))),
                 ("WAYLAND_DISPLAY", None),
+                ("XDG_SESSION_TYPE", Some("x11".to_owned())),
                 ("DBUS_SESSION_BUS_ADDRESS", Some("disabled:".to_owned())),
             ],
         })
@@ -489,6 +493,39 @@ impl Display {
             .chain(held.iter().rev().map(|up| (3, *up, (0, 0))))
             .collect();
         self.faked(&inputs)
+    }
+
+    /// Puts each of `keys` down, in order, and lets none go, as a hand holds
+    /// keys before it presses another with them: through `XTEST`, as
+    /// [`Self::press`] presses a key. [`Self::up`] lets them go.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn down(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys.iter().map(|key| (2, *key, (0, 0))).collect();
+        self.faked(&inputs)
+    }
+
+    /// Lets each of `keys` go, in order, as [`Self::down`] put them down.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn up(&self, keys: &[u8]) -> io::Result<()> {
+        let inputs: Vec<(u8, u8, (i16, i16))> = keys.iter().map(|key| (3, *key, (0, 0))).collect();
+        self.faked(&inputs)
+    }
+
+    /// Moves this display's pointer to `at`, in the screen's pixels from its
+    /// corner, pressing nothing, as a hand brings its mouse over a control
+    /// before it presses it: through `XTEST`, as [`Self::click`] moves it.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn point(&self, at: (i16, i16)) -> io::Result<()> {
+        self.faked(&[(6, 0, at)])
     }
 
     /// Moves this display's pointer to `at`, in the screen's pixels from its
@@ -569,6 +606,86 @@ impl Display {
             }
         }
         Ok(None)
+    }
+
+    /// The window this display's keyboard is given to, by its X identifier,
+    /// as the server answers `GetInputFocus`: none where it is given to no
+    /// window of a client's — `None`, or `PointerRoot`, which sends each key
+    /// to the window under the pointer, as a server starts. **With no window
+    /// manager on the display**, which a test's own never has, a client's
+    /// window holds it only where its client asked for it.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses.
+    pub fn focus(&self) -> io::Result<Option<u32>> {
+        use std::io::Write as _;
+        let (mut stream, root) = self.dialed()?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        let focus = crate::x11::reply_to(&mut stream, 1, "the input focus")
+            .map_err(|refused| io::Error::other(refused.to_string()))?;
+        let window =
+            u32::from_le_bytes([focus.head[0], focus.head[1], focus.head[2], focus.head[3]]);
+        // `None` is 0 and `PointerRoot` 1; the root itself is no client's.
+        Ok((window > 1 && window != root).then_some(window))
+    }
+
+    /// Takes this display's keyboard from `window`, **as a person who leaves
+    /// it for the screen behind it does**: the pointer moved off it, to a
+    /// corner of the screen it does not cover, and the input focus given to
+    /// the screen's root window, at the server's own time — so the window is
+    /// told it lost the keyboard and [`Self::focus`] answers none, while a
+    /// grab on the root, as a registration of the Leader's is, still fires.
+    ///
+    /// **The pointer goes first**: the root holding the focus sends each key
+    /// to the window under the pointer, which GTK holds as the focus kept.
+    /// Answers once the server has made of it what it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, where `window` covers every
+    /// corner of the screen, and where the server refuses a request.
+    pub fn leave(&self, window: u32) -> io::Result<()> {
+        use std::io::Write as _;
+        let (mut stream, root) = self.dialed()?;
+        let mut box_of = |drawable: u32, asked: u16| -> io::Result<[i32; 4]> {
+            let mut geometry = vec![14, 0, 2, 0];
+            geometry.extend(drawable.to_le_bytes());
+            stream.write_all(&geometry)?;
+            let answered = crate::x11::reply_to(&mut stream, asked, "a window's geometry")
+                .map_err(|refused| io::Error::other(refused.to_string()))?;
+            let at = |from: usize| [answered.head[from], answered.head[from + 1]];
+            let border = i32::from(u16::from_le_bytes(at(12)));
+            Ok([
+                i32::from(i16::from_le_bytes(at(4))),
+                i32::from(i16::from_le_bytes(at(6))),
+                i32::from(u16::from_le_bytes(at(8))) + 2 * border,
+                i32::from(u16::from_le_bytes(at(10))) + 2 * border,
+            ])
+        };
+        let [left, top, width, height] = box_of(window, 1)?;
+        let [_, _, across, down] = box_of(root, 2)?;
+        let covered = |(x, y): (i32, i32)| {
+            (left..left + width).contains(&x) && (top..top + height).contains(&y)
+        };
+        let corner = [
+            (0, 0),
+            (across - 1, 0),
+            (0, down - 1),
+            (across - 1, down - 1),
+        ]
+        .into_iter()
+        .find(|corner| !covered(*corner))
+        .ok_or_else(|| io::Error::other("the window covers every corner of the screen"))?;
+        let at = |value: i32| i16::try_from(value).unwrap_or(i16::MAX);
+        self.point((at(corner.0), at(corner.1)))?;
+        // The focus reverting to none, the root, and the time `CurrentTime`.
+        let mut focus = vec![42, 0, 3, 0];
+        focus.extend(root.to_le_bytes());
+        focus.extend(0_u32.to_le_bytes());
+        stream.write_all(&focus)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 4)
     }
 
     /// Puts `window`'s corner at `at` and makes it `size`, in the screen's
@@ -652,6 +769,33 @@ impl Display {
         stream.write_all(&send)?;
         stream.write_all(&crate::x11::get_input_focus())?;
         carried_out(&mut stream, 4)
+    }
+
+    /// Sets the columns of the key numbered `keycode` to `keysyms`, **as a
+    /// keyboard layout set anew does**: `ChangeKeyboardMapping`, which the
+    /// server tells every client of, and whose map a client reading the
+    /// layout reads anew (`crate::keyboard`). Answers once the server has made
+    /// of it what it makes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`], as [`Self::press`] refuses, where `keysyms` holds more
+    /// columns than a key has, and where the server refuses the request.
+    pub fn map_key(&self, keycode: u8, keysyms: &[u32]) -> io::Result<()> {
+        use std::io::Write as _;
+        let too_many = || io::Error::other("more columns than a key has");
+        let per = u8::try_from(keysyms.len()).map_err(|_| too_many())?;
+        let units = u16::try_from(2 + keysyms.len()).map_err(|_| too_many())?;
+        let (mut stream, _) = self.dialed()?;
+        let mut change = vec![100, 1];
+        change.extend(units.to_le_bytes());
+        change.extend([keycode, per, 0, 0]);
+        for keysym in keysyms {
+            change.extend(keysym.to_le_bytes());
+        }
+        stream.write_all(&change)?;
+        stream.write_all(&crate::x11::get_input_focus())?;
+        carried_out(&mut stream, 2)
     }
 
     /// A connection to this display, its setup read, and its first screen's

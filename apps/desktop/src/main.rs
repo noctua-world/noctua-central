@@ -322,7 +322,9 @@ fn held_by(footer: &Exercised) -> [(bool, &'static str); 17] {
         ),
         (
             footer.held,
-            "a Leader holding Super, pressed as WebKitGTK reports it, was not heard held",
+            "a Leader holding Super, pressed as WebKitGTK reports it or told of by the window \
+             between the engine's blur and focus, was not heard held, or was once the window \
+             said a loss of the focus stood",
         ),
         (
             footer.lined,

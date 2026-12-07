@@ -1071,6 +1071,58 @@ mod tests {
         }
     }
 
+    /// The plugin runtime is held to a long-term-support line of wasmtime,
+    /// and the root manifest names the line it moves to next.
+    ///
+    /// **A line's own support ends too**: every twelfth major release is
+    /// one, backported for 24 months, and past that the first advisory
+    /// against it has no patch on it, so `cargo deny --locked check
+    /// advisories` fails on every system, as it did on the unsupported 49
+    /// line. The paragraph above the requirement once forbade leaving the
+    /// line to clear an audit, and named no way off it before its support
+    /// ended; so its major is held to be a multiple of twelve, and the
+    /// paragraph to name the next such line's first release as the one move
+    /// it plans, before this one leaves support.
+    #[test]
+    fn the_plugin_runtime_is_held_to_a_long_term_support_line_that_names_the_next() {
+        let manifest =
+            std::fs::read_to_string(root().join("Cargo.toml")).expect("the root manifest");
+        let lines: Vec<&str> = manifest.lines().collect();
+        let at = lines
+            .iter()
+            .position(|line| line.starts_with("wasmtime = { version = \""))
+            .expect("the root manifest requires wasmtime");
+        let major: u32 = lines[at]
+            .trim_start_matches("wasmtime = { version = \"")
+            .split('.')
+            .next()
+            .and_then(|major| major.parse().ok())
+            .expect("a requirement that names its major");
+        assert_eq!(
+            major % 12,
+            0,
+            "wasmtime {major} is no long-term-support line: every twelfth major release is one"
+        );
+        let above = lines[..at]
+            .iter()
+            .rev()
+            .take_while(|line| line.starts_with('#'))
+            .count();
+        let reasons = lines[at - above..at]
+            .iter()
+            .map(|line| line.trim_start_matches('#').trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let named = format!("{}.0.0", major + 12);
+        let leaves = format!("before {major} leaves support");
+        assert!(
+            reasons.contains(&named) && reasons.contains(&leaves),
+            "the root manifest's reasons for wasmtime {major} name no move to the next \
+             long-term-support line, `{named}`, `{leaves}`: past that, no patch on its line \
+             clears an advisory. They say: {reasons}"
+        );
+    }
+
     /// The features resolved for a registry package are those of its node,
     /// every version of it together, and never a workspace member's of the
     /// same name.

@@ -1045,7 +1045,8 @@ mod tests {
         assert_eq!(
             named.code(),
             Some(unbounded),
-            "a refusal was reported under a code its own sentence does not name, so one              fault reaches a log under two identities"
+            "a refusal was reported under a code its own sentence does not name, so one \
+             fault reaches a log under two identities"
         );
 
         // A sentence naming no code at all falls back — and the fallback is the
@@ -1098,6 +1099,7 @@ mod tests {
             strategy: nc_catalog::Strategy::OldestFirst,
             order_by: "sequence",
             max_rows: Some(10),
+            per: None,
             prune_batch: Some(1),
         };
         let text = super::prune_these(&mut nothing, &[journal])
@@ -1108,6 +1110,7 @@ mod tests {
         // And an entry that disagrees with what the catalog declares.
         let forged = TableLimit {
             max_rows: Some(1),
+            per: None,
             ..nc_catalog::TABLES[0]
         };
         let text = super::prune_these(&mut nothing, &[forged])
@@ -1345,6 +1348,7 @@ mod tests {
         strategy: Strategy::OldestFirst,
         order_by: "id",
         max_rows: Some(100),
+        per: None,
         prune_batch: Some(10),
     };
 
@@ -1354,6 +1358,7 @@ mod tests {
         strategy: Strategy::PolicyPack,
         order_by: "sequence",
         max_rows: None,
+        per: None,
         prune_batch: None,
     };
 
@@ -1372,6 +1377,7 @@ mod tests {
             strategy: Strategy::RefuseAtLimit,
             order_by: "id",
             max_rows: Some(3),
+            per: None,
             prune_batch: None,
         };
         const STRANGER: TableLimit = TableLimit {
@@ -1380,6 +1386,7 @@ mod tests {
             strategy: Strategy::OldestFirst,
             order_by: "id",
             max_rows: Some(1),
+            per: None,
             prune_batch: Some(1),
         };
         let mut rows = Rows::with("kept_by_a_plugin", 50);
@@ -1423,6 +1430,7 @@ mod tests {
             strategy: Strategy::OldestFirst,
             order_by: "id",
             max_rows: Some(1),
+            per: None,
             prune_batch: Some(1),
         };
         let mut rows = Rows::with("rows_of_the_local_file", 50);
@@ -1539,6 +1547,7 @@ mod tests {
             strategy: Strategy::OldestFirst,
             order_by: "id",
             max_rows: Some(1),
+            per: None,
             prune_batch: Some(1),
         };
         let mut rows = Rows::default();
@@ -1621,6 +1630,7 @@ mod tests {
             strategy: Strategy::OldestFirst,
             order_by: "id",
             max_rows: Some(2),
+            per: None,
             prune_batch: Some(500),
         };
         let mut rows = Rows::with("rows_a_test_created", 3);
@@ -1957,6 +1967,7 @@ mod tests {
             database: Database::Server,
             strategy: Strategy::OldestFirst,
             max_rows: Some(0),
+            per: None,
             prune_batch: Some(1_000_000),
             order_by: "sequence",
         };
@@ -1988,6 +1999,7 @@ mod tests {
                 strategy: Strategy::OldestFirst,
                 order_by: "sequence",
                 max_rows: Some(0),
+                per: None,
                 prune_batch: Some(1_000_000),
             }],
         )
@@ -2004,6 +2016,7 @@ mod tests {
                 strategy: Strategy::OldestFirst,
                 order_by: "sequence",
                 max_rows: Some(0),
+                per: None,
                 prune_batch: Some(1_000_000),
             }],
             &[TableLimit {
@@ -2012,6 +2025,7 @@ mod tests {
                 strategy: Strategy::OldestFirst,
                 order_by: "sequence",
                 max_rows: Some(0),
+                per: None,
                 prune_batch: Some(1_000_000),
             }],
             false,
@@ -2031,6 +2045,7 @@ mod tests {
                 strategy: Strategy::OldestFirst,
                 order_by: "version",
                 max_rows: Some(0),
+                per: None,
                 prune_batch: Some(500),
             }],
         )
@@ -2052,6 +2067,7 @@ mod tests {
             &[TableLimit {
                 order_by: "id",
                 max_rows: Some(0),
+                per: None,
                 prune_batch: Some(400_000),
                 ..*declared
             }],

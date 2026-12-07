@@ -177,12 +177,20 @@ impl Keybindings {
     }
 }
 
-/// The keys `effective` puts in force, as the kernel's settings answer them.
+/// The keys `effective` puts in force, as the kernel's settings answer them:
+/// **every warning they raise among them**, each beside its code, as the
+/// judge raised it (`NOCTUA.md §12.8`: a binding the system uses "is accepted
+/// with a warning that names the system shortcut").
 fn in_force(effective: &nc_channel::keys::Effective) -> nc_kernel::Keys {
     nc_kernel::Keys {
         leader: effective.leader,
         chord: effective.chord,
         tables: effective.tables.clone(),
+        warnings: effective
+            .warnings
+            .iter()
+            .map(|warned| (warned.code(), warned.warning))
+            .collect(),
     }
 }
 

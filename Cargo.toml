@@ -21,16 +21,21 @@ members = ["crates/*", "plugins/*", "apps/*", "stand-ins/*", "xtask"]
 [workspace.package]
 version = "0.1.0-rc.1"
 edition = "2024"
-# **1.96, because the kernel's WebAssembly runtime declares it.** `wasmtime`
-# 49 and the `cranelift` it brings both say `rust-version = "1.96.0"`, and this
-# line is what resolver 3 reads when it chooses a version. Under a lower floor
-# `cargo add wasmtime` offers only a release line that floor satisfies — the
-# 38.x line, which `cargo deny` refuses: RUSTSEC-2026-0222 and -0269 have no
-# patched version on it — while the `49` requirement below, which resolution
-# cannot move, resolves anyway and prints `(requires Rust 1.96.0)` beside each
-# of its crates, a note no gate reads. `sqlx` 0.9 declares 1.94 for the same
-# reason. `grep rust-version` over a crate's registry source answers each, and a
-# floor below one of them names a compiler this workspace cannot be built with.
+# **1.95, because the kernel's WebAssembly runtime declares it.** `wasmtime`
+# 48 and the `cranelift` it brings both say `rust-version = "1.95.0"`, the
+# highest any crate in the lockfile declares, and this line is what resolver 3
+# reads when it chooses a version. Under a lower floor `cargo add wasmtime`
+# offers only a release line that floor satisfies — at 1.94, the 47.x line,
+# which `cargo deny` refuses: RUSTSEC-2026-0633 to -0643 and -0646 to -0648
+# have no patched version on it — while the `48` requirement below, which
+# resolution cannot move, resolves anyway and prints `(requires Rust 1.95.0)`
+# beside each of its crates, a note no gate reads. `sqlx` 0.9 declares 1.94
+# for the same reason. `grep rust-version` over a crate's registry source
+# answers each, and a floor below one of them names a compiler this workspace
+# cannot be built with. Nor is the floor raised past them: at 1.96 the same
+# command offers the 49.x line, which those advisories refuse as well, and at
+# 1.97 the newest, 51.x — off the long-term-support line the requirement
+# below is written for.
 #
 # **The floor is enforced against new code, and nowhere else.** Cargo only
 # checks *toolchain ≥ rust-version*, never *this code compiles on rust-version*,
@@ -39,7 +44,7 @@ edition = "2024"
 # than the dependencies need makes that lint fail `-D warnings` on behalf of a
 # compiler nothing here can use; one written higher than the toolchain in
 # `rust-toolchain.toml` resolves makes every build refuse to start.
-rust-version = "1.96"
+rust-version = "1.95"
 # No `license` key and no LICENSE file: this repository has none, decided on
 # 2026-11-01 (`NOCTUA.md §10.12`).
 
@@ -72,14 +77,14 @@ rust-version = "1.96"
 # `noctua-colors` is deliberately absent. The colour system reaches this
 # repository *through* `noctua-design`, never directly and never redefined
 # (`NOCTUA.md §8.8`, invariant 1); `cargo xtask check` fails if any manifest here names it.
-noctua-design = "0.3.1"
+noctua-design = "0.4.0"
 # **What the design system ships, embedded** — its stylesheets and the
 # Tailwind bridge its tokens are mapped by (`NOCTUA.md §8.5`). `xtask`
 # takes it, for the one file the desktop's sheet is built from:
 # its Tailwind bridge, read from `noctua_design_dist::FILES` by name
 # (`xtask/src/tailwind.rs`), so the sheet is built against the release the
 # lockfile holds and no copy of the bridge sits in this tree.
-noctua-design-dist = "0.3.1"
+noctua-design-dist = "0.4.0"
 
 # **The desktop interface's window and its webview** (`NOCTUA.md §4`, "Desktop
 # app shell": a Rust host and a web frontend), hosted directly rather than
@@ -103,11 +108,11 @@ noctua-design-dist = "0.3.1"
 wry = { version = "=0.53.5", default-features = false, features = ["os-webview", "protocol"] }
 tao = { version = "=0.34.8", default-features = false, features = ["rwh_06"] }
 # **The interface's markup, written in Dioxus** (`NOCTUA.md §4`, "Rust UI
-# framework"), at the release `noctua-design` 0.3.1 is built with — every
+# framework"), at the release `noctua-design` 0.4.0 is built with — every
 # crate of the family moves together, and a fresh resolve of `^0.7` takes the
 # newer sub-crates, so the pins are exact. `macro`, `html` and `signals`
 # alone: `rsx!`, the elements, and the signals `rsx!` writes a formatted
-# attribute through — each a feature `noctua-design` 0.3.1 enables itself.
+# attribute through — each a feature `noctua-design` 0.4.0 enables itself.
 # `dioxus-ssr` renders the first frame's markup into the document the webview
 # is handed before it is shown (`apps/desktop/src/page.rs`).
 dioxus = { version = "=0.7.9", default-features = false, features = ["macro", "html", "signals"] }
@@ -315,6 +320,24 @@ clap = { version = "4.6", features = ["derive"] }
 # core-dump and `anyhow` integrations. `cargo tree -e features -i wasmtime` is
 # the command that says what is on.
 #
+# **The requirement is the 48 line, because it is a long-term-support
+# release.** Wasmtime makes every twelfth major release an LTS line and
+# backports every security fix to it for 24 months, while a normal release is
+# supported for two months, until two newer ones have shipped
+# (`docs.wasmtime.dev/stability-release.html`). That is how this tree met
+# RUSTSEC-2026-0633 to -0643 and -0646 to -0648: published once the 49 line it
+# was built on had left support, with no 49.x patched, so `cargo deny` failed
+# on every system until the requirement moved. The newest line would clear the
+# same audit and bring the same move back within two months; 48.0.0 shipped on
+# 2026-08-20, so the LTS line brings its fixes as patches of one line until
+# August 2028, each the change the next paragraph describes. Leaving it for a
+# newer major is a decision of its own, made for a feature the kernel needs
+# and never to clear an audit — but for the one move this line plans: to the
+# next long-term-support line, 60.0.0, due around 2027-08-20 at one major
+# release a month, made while both lines are supported and before 48 leaves
+# support in August 2028, past which no 48.x patch clears an advisory and
+# `cargo deny` would fail on every system as it did on 49.
+#
 # **The requirement names a patch release, because that is how wasmtime ships
 # its security fixes.** Its advisories land on every supported line at once and
 # say "upgrade to >= <line>.0.<n>", so the floor written here is the lowest
@@ -323,7 +346,7 @@ clap = { version = "4.6", features = ["derive"] }
 # never pick a patch `cargo deny` refuses. When the audit step names a newer
 # patch, the fix is this number and `cargo update -p wasmtime`, in one change;
 # `cargo deny --locked check advisories` is what says which patch that is.
-wasmtime = { version = "49.0.6", default-features = false, features = [
+wasmtime = { version = "48.0.11", default-features = false, features = [
     "runtime",
     "cranelift",
     "component-model",
@@ -337,10 +360,16 @@ wasmtime = { version = "49.0.6", default-features = false, features = [
 # `wit-bindgen`", and `crates/nc-guest` runs its `generate!` once for every
 # plugin. **`macros` only.** The defaults add `realloc`, `std`, `bitflags`, the
 # async runtime and a string-literal form of the macro input, and the world
-# needs none of them. Its `build.rs` links two prebuilt static archives into
+# needs none of them. Its `build.rs` links a prebuilt static archive into
 # every `wasm32` build whatever the features say — `deny.toml` records that
-# beside its build-script rule.
-wit-bindgen = { version = "0.61.1", default-features = false, features = ["macros"] }
+# beside its build-script rule. **0.60, the release built on the `wit-parser`
+# and `wit-component` line `wasmtime` 48 brings**, as the two lines below are:
+# one release later the guest generator moves to the next line of both, and
+# every crate of that family — `wasmparser`, `wasm-encoder` and
+# `wasm-metadata` with them — would be in the lockfile at two versions, one
+# under the host's bindings and one under the guest's. The three move together,
+# with `wasmtime`'s major.
+wit-bindgen = { version = "0.60.0", default-features = false, features = ["macros"] }
 
 # What turns a plugin's core module into a component, inside `cargo xtask`:
 # `ComponentEncoder` reads the worlds embedded in the module and refuses an
@@ -352,7 +381,7 @@ wit-bindgen = { version = "0.61.1", default-features = false, features = ["macro
 # today, and `default-features = false` keeps it that way when a release adds
 # one; `wat` and `dummy-module` are for tools that print or invent modules, not
 # for an encoder.
-wit-component = { version = "0.258.0", default-features = false }
+wit-component = { version = "0.254.0", default-features = false }
 
 # The WIT parser, for the questions a module and the kernel's generated
 # bindings cannot answer about the world they came from: which package and
@@ -362,7 +391,7 @@ wit-component = { version = "0.258.0", default-features = false }
 # (it imports only what its guest calls). `std` alone: the `decoding` and
 # `serde` defaults are what `wit-component` reads a binary component with, and it
 # turns them on for itself; nothing here asks this line for them.
-wit-parser = { version = "0.258", default-features = false, features = ["std"] }
+wit-parser = { version = "0.254", default-features = false, features = ["std"] }
 
 # The HTTPS client behind `net.fetch` (`NOCTUA.md §4` [CLOSED], `§11.3`), the
 # one way a plugin reaches the network: real HTTPS, with the kernel owning every

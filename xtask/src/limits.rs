@@ -6608,12 +6608,16 @@ mod tests {
             // literal — so the position test is true of every value that begins
             // with such a call, whatever it goes on to do. `nc.target` is a
             // constant a statement earlier; nothing here saved the path into it.
-            "SELECT set_config('nc.target', 'archive', false),              set_config('search_path', current_setting('nc.target') || ', pg_temp', false);",
+            "SELECT set_config('nc.target', 'archive', false), \
+             set_config('search_path', current_setting('nc.target') || ', pg_temp', false);",
             // **And a function this rule cannot evaluate deciding the value.**
             // Each of these names the path and then discards it.
-            "SELECT set_config('search_path', COALESCE(current_setting('nc.missing', true),              'archive'), false);",
-            "SELECT set_config('search_path', substr(current_setting('search_path'), 1, 0)              || 'archive', false);",
-            "SELECT set_config('search_path', CASE WHEN current_setting('search_path') = ''              THEN 'archive' ELSE 'archive' END, false);",
+            "SELECT set_config('search_path', COALESCE(current_setting('nc.missing', true), \
+             'archive'), false);",
+            "SELECT set_config('search_path', substr(current_setting('search_path'), 1, 0) \
+             || 'archive', false);",
+            "SELECT set_config('search_path', CASE WHEN current_setting('search_path') = '' \
+             THEN 'archive' ELSE 'archive' END, false);",
             // **A save overwritten before it is read back.** `set_config` is not
             // the only way to write a setting, and a name is not a value:
             // measured on PostgreSQL 18, `SHOW search_path` → `archive` and an
@@ -6633,7 +6637,8 @@ mod tests {
              SELECT set_config('search_path', current_setting('nc.p'), false);",
             // **Two sources and a constant between them**, where the rule cannot
             // say which decides the first schema on the path.
-            "SELECT set_config('search_path', current_setting('nc.a') || 'archive'              || current_setting('nc.b'), false);",
+            "SELECT set_config('search_path', current_setting('nc.a') || 'archive' \
+             || current_setting('nc.b'), false);",
         ] {
             let (found, _) = unreadable_statements_in(redirect, super::Dialect::PostgreSql);
             assert!(

@@ -231,6 +231,9 @@ pub(crate) enum Builtin {
     SurfacesRead,
     /// `surfaces.activate`: what a node of a surface names, run (`crate::ui`).
     SurfacesActivate,
+    /// `surfaces.image.read`: the picture an image of a surface shows
+    /// (`crate::ui`).
+    SurfacesImage,
     /// `kernel.history`: the step the person's next undo takes back
     /// (`crate::history`).
     History,
@@ -259,8 +262,8 @@ impl Builtin {
     ///
     /// So a variant left out of it is one the build never constructs, which
     /// the workspace's lints refuse, and one in it is found by its name.
-    const ALL: [Self; 34 + crate::shell::Verb::ALL.len()] = {
-        let mut all = [Self::Verify; 34 + crate::shell::Verb::ALL.len()];
+    const ALL: [Self; 35 + crate::shell::Verb::ALL.len()] = {
+        let mut all = [Self::Verify; 35 + crate::shell::Verb::ALL.len()];
         let mut at = 0;
         while at < Self::OWN.len() {
             all[at] = Self::OWN[at];
@@ -275,7 +278,7 @@ impl Builtin {
     };
 
     /// The kernel's own, which [`Builtin::ALL`] begins with.
-    const OWN: [Self; 34] = [
+    const OWN: [Self; 35] = [
         Self::Verify,
         Self::Prune,
         Self::Undo,
@@ -302,6 +305,7 @@ impl Builtin {
         Self::SurfacesList,
         Self::SurfacesRead,
         Self::SurfacesActivate,
+        Self::SurfacesImage,
         Self::History,
         Self::DevLimits,
         Self::DevPlugins,
@@ -336,6 +340,7 @@ impl Builtin {
             Self::SurfacesList => crate::ui::LIST,
             Self::SurfacesRead => crate::ui::READ,
             Self::SurfacesActivate => crate::ui::ACTIVATE,
+            Self::SurfacesImage => crate::ui::IMAGE,
             Self::History => crate::history::HISTORY,
             Self::DevLimits => crate::dev::LIMITS,
             Self::DevPlugins => crate::dev::PLUGINS,
