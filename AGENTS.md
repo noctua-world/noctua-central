@@ -2746,7 +2746,14 @@ registration it holds, which the suite alone reaches, on Linux, a window that he
 Leader of its own standing for Windows' and a Wayland session's, which no test runs —
 measured, with the loop waiting a quarter of a second for every window again, the suite
 failed 3 of 3 runs at the word that the keyboard left, which came 258 to 263 ms after the
-loss.
+loss; and that the loop acts on a loss only once `tao` has handed over every event it holds
+(`host::acts_on_a_loss`, in `Running::turned`), which no unit test reaches — the test of
+that predicate replays the loop in a closure of its own — nor any suite on Linux:
+measured, with the loop acting on a loss at every event again, every suite of
+`nc-desktop` passed under `Xvfb`, the benchmark's at the counts `--bench` takes as well,
+and on Windows' hosted runner, where a show hands a loss and a return over together, the
+benchmark's suite failed 1 of 45 runs, a race, and 6 of 6 with every note the window tells
+held 120 ms.
 
 ### A Markdown text is read by one closed subset, and nothing outside it reaches a page
 
