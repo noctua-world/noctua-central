@@ -81,8 +81,9 @@ const SOON: Duration = Duration::from_millis(10);
 /// [`SOON`], before the suite takes it as where the windows left it
 /// ([`stood`]): far past the note's round trip for which a window that acts
 /// on a loss of the system's focus at once holds it on no part, where that
-/// system reports the focus lost and taken again
-/// (`nc_desktop::host::away_after`), and past the order two desktops' words
+/// system reports the focus lost and taken again and the loop hands the two
+/// over apart (`nc_desktop::host::away_after`,
+/// `nc_desktop::host::acts_on_a_loss`), and past the order two desktops' words
 /// reach the daemon in — a few milliseconds on an idle machine, and under 25
 /// measured under 16 busy loops on 16 cores.
 const STOOD: Duration = Duration::from_millis(500);
@@ -352,8 +353,9 @@ fn keyboard_of(read: &Value) -> String {
 /// **A read the windows' words can still move is read until it stood**: a
 /// window that acts on a loss of the system's focus at once says the
 /// keyboard left it and then that it is back, a note's round trip apart,
-/// where its system reports the focus lost and taken again
-/// (`nc_desktop::host::away_after`); and two desktops of the same window
+/// where its system reports the focus lost and taken again and the loop hands
+/// the two over apart (`nc_desktop::host::away_after`,
+/// `nc_desktop::host::acts_on_a_loss`); and two desktops of the same window
 /// each say where the keyboard is, in an order their scheduling decides.
 fn stood(what: &str, read: &mut dyn FnMut() -> Value) -> Value {
     let deadline = Instant::now() + PATIENCE;
@@ -605,8 +607,9 @@ fn the_window_shows_hides_and_comes_back_from_its_daemon_with_a_second_seat() {
     // window, `GetInputFocus` naming none, and the window under the pointer
     // takes the keys, so the tap's ask makes the focus the window's own,
     // which GTK reports as the focus lost and taken again — the window then
-    // says the keyboard left it and is back, a note's round trip apart
-    // (`host::away_after`), and the state is read once it stood.
+    // says the keyboard left it and is back, a note's round trip apart, where
+    // its loop hands the two over apart (`host::away_after`,
+    // `host::acts_on_a_loss`), and the state is read once it stood.
     let ended = window.settled(quiet);
     run("shell.focus", none());
     window.settled(ended);

@@ -112,7 +112,7 @@ const SOON: Duration = Duration::from_millis(10);
 /// [`SOON`], before the suite takes it as the window left it ([`settled`]).
 ///
 /// Far past the few milliseconds after the X server's word that it holds the
-/// input focus in which a window that acts on a loss at once says the
+/// input focus in which a window that acts on a loss at once can say the
 /// keyboard left it and came back — back within ten milliseconds of the
 /// events that made it, measured under a load of about 1.8.
 const SETTLED: Duration = Duration::from_millis(500);
@@ -614,7 +614,7 @@ fn the_window_hears_its_own_leader_and_holds_the_focus_a_tap_gives_it() {
 /// waited, its keyboard still on the prompt line of a window shown. A second
 /// install of the suite's own, its window not told to ask for the Leader, as
 /// a test's install asks for nothing, over a daemon and on a display of its
-/// own; and since such a window says the keyboard left and came back as a
+/// own; and since such a window can say the keyboard left and came back as a
 /// show gives it the input focus, the state is read then once the keyboard
 /// has stood ([`settled`]).
 fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
@@ -654,7 +654,7 @@ fn a_window_that_hears_no_leader_of_its_own_says_its_keyboard_left_at_once(
     // `noctua leader` dispatch one, asked again while the kernel does not
     // run yet; it takes the input focus once its system holds it visible,
     // and the state is read once the keyboard has stood, past the word that
-    // it left and came back which that focus makes it say (`settled`).
+    // it left and came back which that focus can make it say (`settled`).
     let deadline = Instant::now() + PATIENCE;
     while let Err(refused) = ask(nc_ipc::leader::TAP, nc_ipc::leader::tap()) {
         assert!(

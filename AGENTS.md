@@ -2665,7 +2665,10 @@ hover, selection and drag.
   **a window that loses the system's focus says seat 1's keyboard left it**, but that
   loss (*And Windows gives the foreground back with no word*, under "What is deliberately
   not claimed"), `shell.focus` naming no part, which takes it off that window alone
-  (`host::away_said`): at once where the window hears no Leader of its own — on Windows
+  (`host::away_said`), once the loop has handed over every event it holds, so a loss and
+  a return handed over together — as Windows hands them over when it shows a window —
+  move nothing (`host::acts_on_a_loss`): at once where the window hears no Leader of its
+  own — on Windows
   the daemon hears it, and in a Wayland session the compositor's binding runs `noctua
   leader`, each dispatching the tap at once, so a loss that waited there left a tap
   within the wait rule 2's — and where its own registration hears it, once the loss has
@@ -2713,7 +2716,7 @@ line and opens no menu, the Leader pressed from the prompt line of the window ho
 focus opening the menu, and held with `Q`, its modifiers down first as a hand holds them,
 closing the page in front with no tap — then a second install's window, not told to ask,
 which hears no Leader of its own, its state read once the keyboard has stood half a
-second, past the word that it left and came back which the focus a show gives it makes
+second, past the word that it left and came back which the focus a show gives it can make
 it say, then left and saying the keyboard left well within a
 quarter of a second, and `leader.tap` dispatched then as the daemon dispatches it
 focusing its prompt line and opening no menu; the probe's exercise of the page in the
@@ -5992,7 +5995,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   that gives the focus to no window — as a server starts, and as it leaves the focus once
   the window that held it is gone — is reported by GTK as the focus lost and taken again,
   within half a millisecond on an idle machine and up to 18 ms under 16 busy loops on 16
-  cores, and said there as the keyboard leaving the window and coming back, a note's round
+  cores, and said there, where the loop hands the two over apart
+  (`host::acts_on_a_loss`), as the keyboard leaving the window and coming back, a note's round
   trip apart where no note of the window's is in flight: at a show, each time a suite's
   `Xvfb` gave a window just shown the input focus, and at a tap that raised a window the
   server had given the focus back to once a second desktop ended, while a tap that raised

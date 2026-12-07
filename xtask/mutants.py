@@ -12059,6 +12059,13 @@ WEAKENINGS = [
     ("desktop_host", "away_after", "a registration lost waits for no pair",
      "    if registered && !unheard {",
      "    if registered {"),
+    # **A loss is acted on once the loop has handed over every event it
+    # holds**: Windows says the focus taken, lost and taken again as it shows
+    # a window, and acted on as each came the pair was two notes after every
+    # show, the last able to undo a command that moved the keyboard since.
+    ("desktop_host", "acts_on_a_loss", "a loss and a return handed over together move nothing",
+     "    matches!(event, Event::MainEventsCleared)",
+     "    true || matches!(event, Event::MainEventsCleared)"),
     # **What a press of the Leader comes to is asked behind every fact the
     # window said before it**: a fact said while a note flies waits for that
     # note's answer, and a tap sent at once overtook the word that seat 1's

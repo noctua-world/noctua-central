@@ -1963,7 +1963,8 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 ///
 /// **So a window that waits for nothing says the keyboard left it, and came
 /// back, where its system reports the focus lost and taken again while the
-/// window holds it**: GTK reports that pair where the window asks for the
+/// window holds it, and the loop hands the two over apart**
+/// ([`acts_on_a_loss`]): GTK reports that pair where the window asks for the
 /// input focus it holds only as the one under the pointer of an X server that
 /// gives the focus to no window — as a server starts, and as it leaves the
 /// focus once the window that held it is gone. Measured under a suite's
@@ -1987,6 +1988,30 @@ pub const fn away_after(registered: bool, unheard: bool) -> Duration {
     } else {
         Duration::ZERO
     }
+}
+
+/// Whether the loop, handed `event`, acts on a loss of the system's focus
+/// that waits ([`SystemFocus::stood`]): once `tao` has handed over every
+/// event it holds (`Event::MainEventsCleared`), so a loss and a return it
+/// hands over together move nothing.
+///
+/// **Windows says the focus lost and taken again as it shows a window**:
+/// the window's activation is said as the focus taken, `wry` then moves the
+/// keyboard into the webview at `WM_SETFOCUS`, which `tao` says as the focus
+/// lost, and `tao`'s own answer to that message as the focus taken again —
+/// three events made in the call that shows the window and handed over
+/// together after it, in every one of the 103 shows logged on the hosted
+/// runner. Acted on as each came, the loss said seat 1's keyboard left and
+/// the return said it back where the page holds it, two notes after every
+/// show, the second shown over the state until the daemon took it: a show by
+/// `window.show` with the keyboard put on the modeline while the window was
+/// hidden was drawn with it on the prompt line, in a pull request's run of
+/// 24bf9e5's benchmark, and in 6 of 6 runs of its suite there with every
+/// note held 120 ms — in none of 12 with the loss acted on so, and no show of
+/// 36 said either word.
+#[must_use]
+pub const fn acts_on_a_loss<T>(event: &Event<'_, T>) -> bool {
+    matches!(event, Event::MainEventsCleared)
 }
 
 /// What the window tells its page once a loss of the system's focus stood
@@ -2034,8 +2059,9 @@ impl SystemFocus {
     /// `now`: what the window acts on at once — the focus taken, where no
     /// loss waits; nothing for a loss, which waits `wait` where the window
     /// held the focus ([`away_after`]) — due at once where that is nothing,
-    /// and acted on in the same turn of the loop (`Running::turned`) — nor
-    /// for the focus taken back while a loss waits, which ends the wait.
+    /// and acted on once the loop has handed over every event it holds
+    /// (`Running::turned`, [`acts_on_a_loss`]) — nor for the focus taken back
+    /// while a loss waits, which ends the wait.
     pub fn told(&mut self, focused: bool, now: Instant, wait: Duration) -> Option<Focusing> {
         if !focused {
             if self.held && self.lost.is_none() {
@@ -5487,8 +5513,9 @@ impl Running<'_> {
 
     /// One turn of the event loop, and what the loop does next.
     ///
-    /// `event` taken, a loss of the system's focus that stood acted on
-    /// ([`SystemFocus::stood`]), the focus a show or a tap owes asked where
+    /// `event` taken, a loss of the system's focus that stood acted on once
+    /// `tao` has handed over every event it holds ([`SystemFocus::stood`],
+    /// [`acts_on_a_loss`]), the focus a show or a tap owes asked where
     /// the system holds the window visible now, the alert line looked at,
     /// the pages read where the window follows its daemon, and the window
     /// drawn again, reading nothing, where a grant a page lists has passed
@@ -5501,9 +5528,12 @@ impl Running<'_> {
     /// machine that slept through its time — by the thread that wakes it,
     /// told that moment ([`woken_at`]), since on Linux nothing else would.
     fn turned(&mut self, opened: &mut Opened, event: Event<'_, Arrived>) -> ControlFlow {
+        let cleared = acts_on_a_loss(&event);
         self.on(opened, event);
-        let stood = self.system_focus.stood(Instant::now(), &mut self.leader);
-        self.focusing(opened, stood);
+        if cleared {
+            let stood = self.system_focus.stood(Instant::now(), &mut self.leader);
+            self.focusing(opened, stood);
+        }
         self.focus_if_owed(opened, false);
         self.look(opened);
         if self.follows() {
@@ -6811,6 +6841,65 @@ pub(crate) mod tests {
         assert_eq!(focus.stood(at, &mut leader), Some(Focusing::Lost(None)));
         assert!(!focus.holds());
         assert_eq!(focus.due(), None);
+    }
+
+    /// A loss of the system's focus is acted on once the loop has handed over
+    /// every event it holds, so a loss and a return handed over together move
+    /// nothing, and a loss handed over alone stands at once.
+    ///
+    /// **Windows says the focus taken, lost and taken again as it shows a
+    /// window**, the three handed over together after the call that showed
+    /// it: acted on as each came, the loss and the return were two notes
+    /// after every show, the last able to come after a command that moved
+    /// the keyboard since.
+    #[test]
+    fn a_loss_and_a_return_handed_over_together_move_nothing() {
+        use super::{Focusing, SystemFocus, acts_on_a_loss};
+        use core::time::Duration;
+        use tao::event::{Event, StartCause};
+        let at = std::time::Instant::now();
+        assert!(acts_on_a_loss(&Event::<()>::MainEventsCleared));
+        for other in [
+            Event::<()>::NewEvents(StartCause::Poll),
+            Event::UserEvent(()),
+            Event::RedrawEventsCleared,
+        ] {
+            assert!(!acts_on_a_loss(&other), "{other:?}");
+        }
+        // Each turn: what the system said of the focus, and the event handed
+        // over — a window's own event stood in for by a user event, since a
+        // window's identifier is the system's to make.
+        let acted = |turns: &[(Option<bool>, Event<'static, ()>)]| {
+            let (mut focus, mut leader) = (SystemFocus::default(), crate::keys::Leader::default());
+            let mut acted = Vec::new();
+            for (told, event) in turns {
+                acted.extend(told.and_then(|focused| focus.told(focused, at, Duration::ZERO)));
+                if acts_on_a_loss(event) {
+                    acted.extend(focus.stood(at, &mut leader));
+                }
+            }
+            acted
+        };
+        assert_eq!(
+            acted(&[
+                (Some(true), Event::UserEvent(())),
+                (Some(false), Event::UserEvent(())),
+                (Some(true), Event::UserEvent(())),
+                (None, Event::MainEventsCleared),
+            ]),
+            [Focusing::Taken],
+            "a show on Windows"
+        );
+        assert_eq!(
+            acted(&[
+                (Some(true), Event::UserEvent(())),
+                (None, Event::MainEventsCleared),
+                (Some(false), Event::UserEvent(())),
+                (None, Event::MainEventsCleared),
+            ]),
+            [Focusing::Taken, Focusing::Lost(None)],
+            "a loss handed over alone"
+        );
     }
 
     /// A press of the Leader is judged with the system's focus: a hold where
