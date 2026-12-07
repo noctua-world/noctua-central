@@ -6009,10 +6009,7 @@ rather than anything decided for the project, and each is a maintainer's to reop
   engine passed them to the page as a blur and a focus only on a machine under load, a
   few milliseconds apart. Not taken: a release reported by the registration, which neither
   Windows' hotkey nor the portal reports, so no caller of `nc_platform::leader` is told
-  one; a window that ignores every loss around a press, which would miss a real one; and
-  a loss with no wait acted on only at the end of the loop's batch of events, which
-  would hide the pair only where the system happened to report it in one batch, as
-  nothing promises.
+  one; and a window that ignores every loss around a press, which would miss a real one.
 - **What a press of the Leader comes to waits behind the facts the window said before
   it** (`host::Behind`): where a fact said before it waits for a note, the tap is asked
   once notes carry every such fact — one of each name to a note, the earliest said first
