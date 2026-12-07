@@ -2128,6 +2128,42 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     window.until("the prompt asking for hide's window", |line| {
         word(line, "keyboard") == "prompt"
     });
+    // **The window holds that ask before Enter is pressed**: it puts the
+    // keyboard on the prompt as hide is chosen, and the ask comes back from
+    // the daemon after, so an Enter pressed between the two sends nothing the
+    // window knows the prompt asks about — the window still shown in a
+    // pull request's run of 3701c32. Read off the state, and then a draw of
+    // the window's past it: a message the info line says once the state
+    // holds the ask is markup the window never drew, which it draws only
+    // having taken every state before it.
+    let asks_for_hide = |read: &Value| {
+        field_of(read, "shell")
+            .and_then(|shell| field_of(&shell, "prompt"))
+            .and_then(|prompt| field_of(&prompt, "asking"))
+            .and_then(|asking| field_of(&asking, "command"))
+            == Some(Value::text("window.hide"))
+    };
+    let deadline = Instant::now() + PATIENCE;
+    while !asks_for_hide(&ask("shell.read", none()).expect("the state read")) {
+        assert!(
+            Instant::now() < deadline,
+            "the prompt never asked for hide's window"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
+    let drawn: Vec<String> = window
+        .heard
+        .iter()
+        .map(|line| word(line, "drawn").to_owned())
+        .collect();
+    ask(
+        "info.say",
+        Value::object([("text", Value::text("hide asks for its window"))]),
+    )
+    .expect("a message said");
+    window.until("a draw past the prompt's ask", |line| {
+        !drawn.iter().any(|seen| seen == word(line, "drawn"))
+    });
     display.press(&[Display::ENTER]).expect("Enter sends hide");
     let shown_in_state =
         |ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>| match field_of(
