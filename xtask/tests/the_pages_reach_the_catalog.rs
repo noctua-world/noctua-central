@@ -1963,7 +1963,7 @@ static PROSE: [(&str, &str); 3932] = [
     ),
     (
         "cli.md",
-        "Does what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round.",
+        "Does what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round. On Windows, a window of the interface that Windows put back in front with no word to it, once the window in front ended, and that took the focus there itself, is told of its next loss of that focus by nothing: a tap from another program then brings it forward and, where its keyboard was on the prompt line and the menu closed, opens the leader menu.",
     ),
     ("cli.md", "Categories: none"),
     (
@@ -1985,7 +1985,7 @@ static PROSE: [(&str, &str); 3932] = [
     ),
     (
         "cli.md",
-        "Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário.",
+        "Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário. No Windows, uma janela da interface que o Windows trouxe de volta para a frente sem lhe dizer nada, quando a janela da frente terminou, e que tomou o foco ali por conta própria, não é avisada da próxima vez que perde esse foco: um toque vindo de outro programa então a traz para a frente e, se o teclado estava na linha do prompt com o menu fechado, abre o menu do Leader.",
     ),
     ("cli.md", "Categories: none"),
     (
@@ -3886,7 +3886,7 @@ static PROSE: [(&str, &str); 3932] = [
     ),
     (
         "cli.md",
-        "Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it loses the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.",
+        "Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it says it lost the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.",
     ),
     ("cli.md", "Categories: none"),
     (
@@ -3913,7 +3913,7 @@ static PROSE: [(&str, &str); 3932] = [
     ),
     (
         "cli.md",
-        "Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando perde o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.",
+        "Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando diz que perdeu o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.",
     ),
     ("cli.md", "Categories: none"),
     (
@@ -6696,14 +6696,14 @@ static PROSE: [(&str, &str); 3932] = [
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"leader_tap\",\"description\":\"Do what one tap of the Leader key does in the interface.\\n\\nDoes what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"leader_tap\",\"description\":\"Do what one tap of the Leader key does in the interface.\\n\\nDoes what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round. On Windows, a window of the interface that Windows put back in front with no word to it, once the window in front ended, and that took the focus there itself, is told of its next loss of that focus by nothing: a tap from another program then brings it forward and, where its keyboard was on the prompt line and the menu closed, opens the leader menu.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "In `pt-BR`:"),
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"leader_tap\",\"description\":\"Fazer o que um toque da tecla Leader faz na interface.\\n\\nFaz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"leader_tap\",\"description\":\"Fazer o que um toque da tecla Leader faz na interface.\\n\\nFaz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário. No Windows, uma janela da interface que o Windows trouxe de volta para a frente sem lhe dizer nada, quando a janela da frente terminou, e que tomou o foco ali por conta própria, não é avisada da próxima vez que perde esse foco: um toque vindo de outro programa então a traz para a frente e, se o teclado estava na linha do prompt com o menu fechado, abre o menu do Leader.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "## `limits.prune`"),
@@ -7266,14 +7266,14 @@ static PROSE: [(&str, &str); 3932] = [
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"shell_focus\",\"description\":\"Give a seat's keyboard to a part of an interface window.\\n\\nMoves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it loses the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"shell_focus\",\"description\":\"Give a seat's keyboard to a part of an interface window.\\n\\nMoves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it says it lost the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "In `pt-BR`:"),
     ("mcp-tools.md", "```json"),
     (
         "mcp-tools.md",
-        "{\"name\":\"shell_focus\",\"description\":\"Levar o teclado de um assento para uma parte de uma janela da interface.\\n\\nMove o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando perde o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
+        "{\"name\":\"shell_focus\",\"description\":\"Levar o teclado de um assento para uma parte de uma janela da interface.\\n\\nMove o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando diz que perdeu o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"window\":{\"type\":\"integer\",\"minimum\":1},\"region\":{\"type\":\"string\",\"enum\":[\"workspace\",\"drawer\",\"prompt\",\"sidebar\",\"info\",\"modeline\"]}},\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true}}",
     ),
     ("mcp-tools.md", "```"),
     ("mcp-tools.md", "## `shell.hover`"),
