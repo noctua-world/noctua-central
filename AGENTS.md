@@ -5473,7 +5473,10 @@ chord held, which a test may not send or ask there: that part stands aside on ma
 by the gate beside its verdict, and the Linux and Windows jobs ask it; and on Windows, a
 layout switched after the registration, which leaves the
 chord at the virtual key the old one had. Whether the Leader was tapped or held is the
-window's to decide (`NOCTUA.md §12.8`), and who pressed it is nobody's to know.
+window's to decide where its own registration hears the Leader, X11 and macOS; on
+Windows, where the registration is the daemon's, and in a Wayland session, where the
+compositor's binding runs `noctua leader`, every press is a tap (`NOCTUA.md §12.8`). Who
+pressed it is nobody's to know.
 
 ### Error codes are append-only, and a ledger in the tree is what holds them
 
