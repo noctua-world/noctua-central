@@ -1562,10 +1562,15 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         !window_of(&run("shell.read", none())).0,
         "the state still shows the window it closed"
     );
+    // The tap is rule 1's, and shows the window with the keyboard on the
+    // prompt line in one move of the state, said on the line that says it
+    // shown: a call putting the keyboard there after it would move nothing,
+    // and be owed no line to wait for.
     run("leader.tap", none());
-    printed.until("its window shown again", |line| {
-        says(line, "shown=1") && shows(line, "workspace")
-    });
+    printed.until(
+        "its window shown again, its keyboard on the prompt",
+        |line| says(line, "shown=1") && shows(line, "workspace") && says(line, "keyboard=prompt"),
+    );
 
     // **A surface of many pictures holds back nothing the window asks**
     // (§12.10): a gallery of [`PICTURES`] pictures, each read by the window
@@ -1575,13 +1580,6 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     // asked, each within [`LET_THROUGH`]. Read in the order the window asks
     // everything else, they stood in front of both for seconds.
     run("prompt.set", draft(""));
-    run(
-        "shell.focus",
-        Value::object([("region", Value::text("prompt"))]),
-    );
-    printed.until("its keyboard on the prompt", |line| {
-        says(line, "keyboard=prompt")
-    });
     display
         .point((150, 100))
         .expect("the pointer in the window");
