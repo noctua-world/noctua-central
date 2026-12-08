@@ -271,6 +271,7 @@ impl Desktop {
         let handed = nc_platform::process::Handed {
             input: Some(secret.as_bytes()),
             environment: &pairs,
+            ..nc_platform::process::Handed::default()
         };
         match nc_platform::process::spawn_detached(
             &self.executable,

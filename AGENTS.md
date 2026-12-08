@@ -2517,12 +2517,15 @@ that call by a `window.show` it runs while the call still waits, which the journ
 before the call is answered (`dev.journal.read`) — the first declined by Escape and the
 second confirmed by the pointer and run, the daemon killed,
 the alert line counted down, the daemon restored by the window as a restorer starts it —
-with the variables that name a display taken away, so the desktop it starts is started
-only on the display the first daemon's window announced as it retired (`Asker::runs_in`,
-which `host::asks_in_turn` hands what the window runs in) — and the first daemon's window retired
-once the second's attached; then that daemon ended with no mark, as a crash leaves it, the line's
+with the variables that name a display taken out of what the window starts (`host::started`),
+so the desktop it starts is started only on the display the first daemon's window announced as
+it retired (`Asker::runs_in`, which `host::asks_in_turn` hands what the window runs in) — and
+the first daemon's window retired once the second's attached, every desktop asking for the
+Leader as a real install's does (`host::ASKS_FOR_THE_LEADER`) and the Leader then showing the
+second's window; then that daemon ended with no mark, as a crash leaves it, the line's
 restore now pressed by the pointer starting it through the install's CLI's `start` before the
-countdown would, and after an explicit stop the line saying *stopped*, offering start and
+countdown would, the Leader showing the window of the desktop it started in its turn, and after
+an explicit stop the line saying *stopped*, offering start and
 counting nothing down, no daemon restored past the countdown, and start pressed starting one —
 the CLI a script of the suite's that refuses any verb but `start` and, once a daemon still
 stopping has let the profile go, as `noctua start` waits for, takes the mark away and starts
@@ -2649,9 +2652,10 @@ hover, selection and drag.
   or closed included — it shows the window and puts the keyboard on the prompt. Every tap
   shows the footer, as `NOCTUA.md §12.3` says. **It never hides the interface**, and a
   menu no one sees never keeps it from showing it. **And every tap raises the seat's
-  window**, a count the state keeps for each window, so the window that shows it takes the
-  system's focus at a tap that leaves it shown as at one that shows it
-  (`host::takes_the_focus` in `apps/desktop/src/host.rs`), asked once its system holds it
+  window**, a count the state keeps for each window, so the window takes the system's
+  focus at a tap that leaves it shown as at every show — a tap's, `window.show`'s, a held
+  call's, or the first of a desktop started over a state that shows its window
+  (`host::takes_the_focus` in `apps/desktop/src/host.rs`) — asked once its system holds it
   visible, since on Linux `tao` drops a focus asked of a window GTK has not shown yet
   (`host::focus_owed`) — on Windows the daemon hears the hotkey, so the window learns of a
   tap from the state alone — and at nothing else: on Windows its webview is built to take
@@ -2664,7 +2668,8 @@ hover, selection and drag.
   (`host::taken_in_front`), and is told of its next loss of it by nothing — and
   **a window that loses the system's focus says seat 1's keyboard left it**, but that
   loss (*And Windows gives the foreground back with no word*, under "What is deliberately
-  not claimed"), `shell.focus` naming no part, which takes it off that window alone
+  not claimed") and the one each hide makes, whose keyboard the state keeps for the
+  window's next show, `shell.focus` naming no part, which takes it off that window alone
   (`host::away_said`), once the loop has handed over every event it holds, so a loss and
   a return handed over together — as Windows hands them over when it shows a window —
   move nothing (`host::acts_on_a_loss`): at once where the window hears no Leader of its
@@ -5471,7 +5476,10 @@ chord held, which a test may not send or ask there: that part stands aside on ma
 by the gate beside its verdict, and the Linux and Windows jobs ask it; and on Windows, a
 layout switched after the registration, which leaves the
 chord at the virtual key the old one had. Whether the Leader was tapped or held is the
-window's to decide (`NOCTUA.md §12.8`), and who pressed it is nobody's to know.
+window's to decide where its own registration hears the Leader, X11 and macOS; on
+Windows, where the registration is the daemon's, and in a Wayland session, where the
+compositor's binding runs `noctua leader`, every press is a tap (`NOCTUA.md §12.8`). Who
+pressed it is nobody's to know.
 
 ### Error codes are append-only, and a ledger in the tree is what holds them
 
@@ -5987,6 +5995,53 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hand — is asked for at its next start. Not taken: a daemon on
   Linux or macOS that asks, which would hold a grab past the X server it was made on, or
   need the main thread's run loop the daemon does not turn.
+- **A desktop asks the system for the Leader once, as it starts, and a chord a window of
+  Noctua's own still holds refuses it as another program's** (`listened` in
+  `apps/desktop/src/host.rs`): on X11 the server answers a second client's grab of a chord
+  the first holds `BadAccess`, which `nc_platform::leader` says as `Refused::Taken`, so the
+  window says `[NC-CHAN-0020]` on the info line — another program uses the Leader's keys,
+  to be freed there or another Leader chosen — and asks for the chord again only once the
+  Leader is changed (`host::rebind`). **Where the window's
+  alert line restores its daemon it is not met**: what the line starts — the countdown's
+  restorer and the install's CLI — is started with the variables that name a display taken
+  out of it (`host::started`), so the daemon started starts its desktop only where the
+  window it replaces announces it runs as it retires, and that window gives the chord back
+  as its loop ends, before its own window is let go, while the desktop started asks for it
+  once its own window is made — 105 to 109 ms later, measured on an idle machine in 9 of 9
+  restores. `apps/desktop/tests/the_window_answers_what_waits.rs` holds it by a press of the
+  Leader after the countdown's restore and after restore now, and by its restorer, which
+  marks any start that names a display. Started with the window's display, the daemon
+  restored started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that
+  window's next reach of a daemon retired it, and the Leader reached nothing once that
+  window had ended — 6 of 6 runs under 16 busy loops, and 1 of 1 on an idle machine with
+  that window's next reach planted 9 s on. **It is met where a daemon starts
+  with a display of its own**: one `noctua start` starts from a terminal of the graphical
+  session while a window of the daemon before it runs, and one a service manager restores
+  where the session gave that manager its display — the desktop it starts as its kernel
+  serves is refused the chord where it asked before the window it replaces retired, and
+  the Leader reaches nothing once that window has ended, until a desktop is started again
+  or the Leader is changed. **And where a person runs a second desktop by hand** beside
+  the one the daemon started: the second is refused the chord the first holds, and says
+  so on the info line both windows draw, again at each reach of its daemon, though the
+  first's registration hears every press — the program the line names is Noctua's own
+  window, and neither freeing the keys nor choosing another Leader is the remedy. On macOS,
+  where a daemon starts its desktop as its kernel serves whatever names a display, whether
+  Carbon refuses a chord another application holds is not claimed (`nc_platform::leader`);
+  on Windows the daemon holds the chord, which ends with it. Not taken: a registration
+  refused as taken asked for again within a bound, at the pace X11's regrab has, and a
+  refusal left unsaid while a desktop the daemon started runs — each new mechanism, and
+  the owner's to decide.
+- **A hold of the Leader is heard only where the window's own registration hears it** —
+  X11 and macOS (`listened` in `apps/desktop/src/host.rs`). On Windows the daemon hears
+  the hotkey (`apps/daemon/src/leader.rs`), and in a Wayland session the compositor's
+  binding runs `noctua leader`: each dispatches `nc_ipc::leader::TAP` at every press, the
+  window holds no registration and is told of no press, and its page never sees the
+  chord, so every press there is a tap and no `Leader+` or `Leader+Chord+` binding is
+  reached — the catalog's `q` and arrows held with the Leader among them, and any chord a
+  person sets: the Leader held with the keyboard on the prompt line and `q` pressed opens
+  the leader menu and closes no page (`NOCTUA.md §12.8`, §12.9). Not taken: a listener
+  that tells the window of each press instead of tapping, which is new mechanism and the
+  owner's to decide.
 - **The desktop tells a tap from a hold of the Leader its registration heard by bounds,
   not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): where
   its own registration hears the Leader — X11 and macOS — a loss of the system's focus is
@@ -6028,6 +6083,25 @@ rather than anything decided for the project, and each is a maintainer's to reop
   flight at once, which would leave the daemon's answer to each no longer saying which
   facts it took; and every ask the window makes held so — a tap is the one ask measured
   overtaking a fact that decides it, the kernel reading its rule off the seat's focus.
+- **A fact the window said is held over the state until a watch answers past the revision
+  the window held when the daemon's answer to its note came** (`mirror::Mirror::told`),
+  and that answer names no revision of its own, coming on another connection than the
+  watch. So a state moved after that revision and before the note — by another seat, the
+  CLI, an agent, another desktop, or a note of the window's own before it — that a watch
+  answers after the note's answer is drawn until the watch that holds the note's fact: the
+  keyboard a person moved can go back for that moment to where the older state held it,
+  and a key capture pressed then stops listening, to be pressed again. Measured, a second
+  seat's pointer moved at once after a press on a capture made
+  `apps/desktop/tests/the_window_draws_its_pages.rs` meet it in 2 of 36 runs under 16 busy
+  loops, and in 1 of 1 on an idle machine with the watch answers that moved that pointer
+  held 150 ms on their way to the window; the suite waits it out by moving that pointer
+  only once the state holds the keyboard where the press put it (`until_listening`), which
+  passed 2 of 2 so. Not taken: a note's answer naming
+  the revision the note moved the state to, so a fact is held to it — a change of the
+  protocol's `noted` answer, on a revision the daemon takes in after the kernel has answered
+  the note — or a fact held until a watch shows it, as the prompt's draft is
+  (`footer::Typed`), which keeps a fact over a state another change set back to the value
+  before it until that part moves again.
 - **A note is decided, not journaled**: each fact is decided as its command would be by
   the probe that journals nothing, so a refused note leaves no entry, and the interface's
   frame-rate changes are in no audit row. Not taken: a journal row for each — one fsynced
@@ -6242,12 +6316,24 @@ rather than anything decided for the project, and each is a maintainer's to reop
   holds it in —
   the state holds a seat's keyboard by window, not by desktop, and a desktop that said its
   keyboard back at every move to nothing while it holds the focus would undo `shell.focus`
-  naming no part. That the system grants the focus a tap asks for — Windows' rules on
-  the foreground window, macOS' on an application's activation — is the system's; on Windows
-  `the_window_follows_its_daemon.rs` reads it by the selection a list takes only in a window
-  that holds the focus, on Linux `the_window_hears_its_own_leader.rs` reads it as the X
-  server's input focus on the window a tap showed, under an `Xvfb` with no window manager,
-  and on macOS no test reads it. **And Windows gives the foreground
+  naming no part. That the system grants the focus a tap asks for — macOS' rules on an
+  application's activation — is the system's, but on Windows it is not left to Windows'
+  rules on the foreground window: `tao`, asked for the focus (`Running::focus_if_owed` in
+  `apps/desktop/src/host.rs`), answers a foreground refused — as those rules refuse it to
+  a process that did not receive the last input, which a hotkey the daemon hears is not
+  to the desktop — by sending a left Alt pressed and let go through `SendInput`, which
+  reaches the program in front, and asking again, read in `tao` 0.34.8 and not run; what
+  the program in front makes of that Alt is not claimed. **And a desktop started again
+  over a state that shows its window takes the focus at that show**, with no tap — the
+  one the daemon starts at once after a crash, and the one a daemon restored starts —
+  since a show owes the focus whatever made it (`host::takes_the_focus`): a desktop that
+  crashed while its window was shown behind another program comes back in front within a
+  second and takes the keyboard from the program being typed in. Not taken: a show that
+  owes no focus where no tap or command asked for it. On Windows
+  `the_window_follows_its_daemon.rs` reads the grant by the selection a list takes only in
+  a window that holds the focus, on Linux `the_window_hears_its_own_leader.rs` reads it as
+  the X server's input focus on the window a tap showed, under an `Xvfb` with no window
+  manager, and on macOS no test reads it. **And Windows gives the foreground
   back with no word**: once a second desktop that had taken it ended, Windows put the first
   window back in front with its own handle holding the keyboard and told it nothing — no
   activation and no focus, read on the hosted runner with the activation and focus

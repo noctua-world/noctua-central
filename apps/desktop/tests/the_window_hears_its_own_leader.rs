@@ -297,19 +297,23 @@ fn keyboard_of(read: &Value) -> Option<Value> {
 /// holding it on none, within [`PATIENCE`]; the suite fails naming `what`
 /// otherwise.
 ///
-/// **A window that acts on a loss of the system's focus at once says the
+/// **A window that acts on a loss of the system's focus at once can say the
 /// keyboard left it as a show gives it that focus, and then that it is
-/// back** (`nc_desktop::host::away_after`): GTK reports the focus taken, lost
-/// and taken again within half a millisecond as this suite's `Xvfb` gives a
-/// window just shown the input focus, so where no note of the window's is in
-/// flight the state holds the keyboard on no part for a note's round trip, a
-/// few milliseconds after the X server says the window holds that focus. The
-/// state read once then held the keyboard on none in 4 of 30 runs under a
-/// load of about 1.8 — and in 3 of 3 with the word that it is back planted
-/// 300 ms late and the read 50 ms late, where read so the suite passed 3 of
-/// 3. Read until it has stood, that pair is said and answered before the
-/// suite takes the focus away, so the word that the keyboard left that it
-/// times next is the one its own loss makes.
+/// back, where its loop hands the two over apart**
+/// (`nc_desktop::host::away_after`, `nc_desktop::host::acts_on_a_loss`): GTK
+/// reports the focus taken, lost and taken again within half a millisecond
+/// as this suite's `Xvfb` gives a window just shown the input focus, so where
+/// no note of the window's is in flight the state can hold the keyboard on no
+/// part for a note's round trip, a few milliseconds after the X server says
+/// the window holds that focus; a loss and a return the loop hands over
+/// together move nothing, and neither word is said. Before a loss was acted
+/// on only once the loop had handed over every event it held, the state read
+/// once then held the keyboard on none in 4 of 30 runs under a load of about
+/// 1.8 — and in 3 of 3 with the word that it is back planted 300 ms late and
+/// the read 50 ms late, where read so the suite passed 3 of 3. Read until it
+/// has stood, whatever pair is said is said and answered before the suite
+/// takes the focus away, so the word that the keyboard left that it times
+/// next is the one its own loss makes.
 fn settled(what: &str, read: &mut dyn FnMut() -> Value) -> Value {
     let deadline = Instant::now() + PATIENCE;
     let mut stood: Option<(Instant, Value)> = None;

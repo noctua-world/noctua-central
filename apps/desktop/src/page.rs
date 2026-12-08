@@ -214,8 +214,10 @@ pub const DRAFT: &str = "draft";
 /// where a box scrolled it above the page or left of it — a switch by its
 /// group, `*` after it where it is on, and a key
 /// capture by its name and the chord in force, then `/` and the
-/// chord it draws instead where it draws the one it recorded, and `=refused`
-/// while a refusal stands on it — then the prompt's send control as `send`,
+/// chord it draws instead where it draws the one it recorded, `=refused`
+/// while a refusal stands on it, and `=listening` while it listens — the
+/// design system's `data-nd-listening`, before which its script takes no key
+/// pressed on it — then the prompt's send control as `send`,
 /// and the alert line's control as `alert=`, the word of what the line says
 /// (`data-noctua-alert`), its offer and whether it counts down, each by the
 /// middle of it; and every seat's state, by the element it is on.
@@ -1017,7 +1019,8 @@ pub const SCRIPT: &str = r"(() => {
       const drew = (capture) => {
         const recorded = capture.querySelector(':scope > input[type=hidden]');
         return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + recorded.value : '')
-          + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '');
+          + (capture.getAttribute('data-nd-refused') === 'true' ? '=refused' : '')
+          + (capture.hasAttribute('data-nd-listening') ? '=listening' : '');
       };
       const pageable = [...Array.from(root.querySelectorAll(PAGES + ' :is([role=option][data-nd-value], [data-nd-action^=\x22page:\x22], ' + TOGGLE + ', .nd-key-capture-control)'))
         .filter(rendered).map((one) => {
@@ -1477,11 +1480,12 @@ pub(crate) mod tests {
             "if (toggle) say('action ' + toggle.getAttribute('data-nd-group'));",
             "one.matches(TOGGLE) ? one.getAttribute('data-nd-group') + \
              (one.getAttribute('aria-checked') === 'true' ? '*' : '')",
-            // A key capture by what it draws: the chord it recorded, and a
-            // refusal standing on it.
+            // A key capture by what it draws: the chord it recorded, a
+            // refusal standing on it, and whether it listens.
             "return (capture.hasAttribute('data-nd-captured') && recorded ? '/' + \
              recorded.value : '')\n          + (capture.getAttribute('data-nd-refused') === \
-             'true' ? '=refused' : '');",
+             'true' ? '=refused' : '')\n          + \
+             (capture.hasAttribute('data-nd-listening') ? '=listening' : '');",
             // A page drawing an entry whole beside its list, by whether that
             // column and its start stand in view.
             "const column = page.querySelector('[data-noctua-whole]');",

@@ -28,8 +28,11 @@
 //! **What is reported is that the chord went down, once for each time it
 //! does.** Neither Windows' registration nor the portal reports the key going
 //! up, so nothing here says whether the Leader was tapped or held: that is
-//! decided in the window, from the key events it is sent once it has the
-//! focus (`§12.8`). A key that repeats while held is one press on every
+//! decided in the window where its own registration hears the Leader — X11
+//! and macOS — from the key events it is sent once it has the focus. On
+//! Windows, where the registration is the daemon's, and in a Wayland
+//! session, where the compositor's binding runs `noctua leader`, every press
+//! is a tap (`§12.8`). A key that repeats while held is one press on every
 //! system: by `MOD_NOREPEAT` on Windows, by Carbon's own rule on macOS, and on
 //! X11 by the grabs being let go until the key is up.
 //!

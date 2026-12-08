@@ -2817,7 +2817,7 @@ In `en`:
 shell.focus — Move a seat's focus
 Give a seat's keyboard to a part of an interface window.
 
-Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it says it lost the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.
+Moves the keyboard focus of one seat — the system's own unless you name another — to a part of a window: its workspace area, the drawer, the prompt line, the sidebar, the info line or the modeline. Every window of the interface follows it. Naming no part takes the seat's keyboard off the window, as a window does when it says it lost the system's focus, so the next Leader tap focuses the window and its prompt line rather than open the leader menu, or, with the menu left open in a window shown, sends the next page opened to the other region. A keyboard on a drawer that shows nothing open goes back to the prompt line, whichever command left the drawer so.
 
 Categories: none
 Tags: focus, keyboard, seat, interface, move focus
@@ -2838,7 +2838,7 @@ In `pt-BR`:
 shell.focus — Mover o foco de um assento
 Levar o teclado de um assento para uma parte de uma janela da interface.
 
-Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando diz que perdeu o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.
+Move o foco do teclado de um assento — o do próprio sistema, a menos que você indique outro — para uma parte de uma janela: a área de trabalho, a gaveta, a linha do prompt, a barra lateral, a linha de informações ou a linha de modo. Todas as janelas da interface acompanham. Sem indicar nenhuma parte, tira o teclado do assento da janela, como faz uma janela quando diz que perdeu o foco do sistema, e o próximo toque da tecla Leader foca a janela e a linha do prompt em vez de abrir o menu do Leader, ou, com o menu deixado aberto numa janela à vista, manda a próxima página aberta para a outra região. Um teclado numa gaveta que não mostra nada aberto volta para a linha do prompt, seja qual for o comando que a deixou assim.
 
 Categories: none
 Tags: foco, teclado, assento, interface, mudar o foco
