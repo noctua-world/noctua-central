@@ -19,7 +19,10 @@
 //! the system's registration reports the Leader going down and never up, so a
 //! press heard while the window does not have the keyboard is a tap at once —
 //! it shows the interface (`leader.tap`) — and one the window has the keyboard
-//! for begins a hold, as a press the page itself saw does. While the Leader's
+//! for begins a hold, as a press the page itself saw does: the window keeps
+//! the keyboard while a loss of it waits to stand (`crate::host::SystemFocus`),
+//! so a press heard then begins a hold, which is a tap once the loss stands
+//! ([`Leader::blurred`], `NOCTUA.md §12.8`). While the Leader's
 //! modifiers stay down, each other key is a key pressed with the Leader held,
 //! run at once by the binding of its table — the chord modifier held as well
 //! makes it the other table's — and the menu is never opened; once they are
@@ -40,9 +43,11 @@
 //!
 //! **Decided here, where `NOCTUA.md` is silent**: the Leader is held while its
 //! modifiers are, whether or not its own key still is, since a hand lets the
-//! key go first; a key pressed with the Leader's modifiers no longer all down
-//! ends the hold, a tap where nothing else was pressed; and the window losing
-//! the keyboard ends a hold with no tap.
+//! key go first; and a key pressed with the Leader's modifiers no longer all
+//! down ends the hold, a tap where nothing else was pressed. **And the window
+//! losing the keyboard ends a hold with no tap, but for one a press began
+//! while that loss waited to stand, which is a tap once it stands**
+//! ([`Leader::blurred`], `NOCTUA.md §12.8`, §12.9).
 //!
 //! **A key is drawn by the label its layout gives it** ([`Keymap::label`]):
 //! the keyboard layout's own labels, as `nc_platform::keyboard` read them
