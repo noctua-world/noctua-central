@@ -179,6 +179,10 @@ const MARGIN: (i16, i16) = (8, 8);
 /// holds to move.
 const READ_EVERY: Duration = Duration::from_millis(50);
 
+/// How often the window is made to say what it shows again while the suite
+/// waits for what a page draws with no state moving ([`Desktop::asking`]).
+const ASKED_EVERY: Duration = Duration::from_millis(250);
+
 /// How long what the daemon holds is watched not moving after a key the
 /// window must record nothing for: well past the time a press it records
 /// takes to be written and said, which the suite's own steps measured under
@@ -278,22 +282,60 @@ impl Desktop {
     /// everything it printed, otherwise.
     fn within(&mut self, patience: Duration, what: &str, wanted: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + patience;
+        while let Some(line) = self.next_by(deadline) {
+            if wanted(&line) {
+                return line;
+            }
+        }
+        panic!(
+            "the window never showed {what} within {patience:?}; it printed:\n{}",
+            self.heard.join("\n")
+        )
+    }
+
+    /// The first line it prints from now on of what it shows that `wanted`
+    /// holds of, within [`PATIENCE`], the window made to say what it shows
+    /// again by `again` every [`ASKED_EVERY`]; the suite fails naming `what`,
+    /// with everything it printed, otherwise.
+    ///
+    /// **For what a page draws by itself**: the window is asked what it shows
+    /// as what it is told moves — the state, a page's read — and never as its
+    /// page draws alone.
+    fn asking(
+        &mut self,
+        what: &str,
+        wanted: impl Fn(&str) -> bool,
+        again: &mut dyn FnMut(),
+    ) -> String {
+        let deadline = Instant::now() + PATIENCE;
+        while Instant::now() < deadline {
+            again();
+            let turn = (Instant::now() + ASKED_EVERY).min(deadline);
+            while let Some(line) = self.next_by(turn) {
+                if wanted(&line) {
+                    return line;
+                }
+            }
+            // Ended before its turn: the window is gone.
+            if Instant::now() < turn {
+                break;
+            }
+        }
+        panic!(
+            "the window never showed {what} within {PATIENCE:?}; it printed:\n{}",
+            self.heard.join("\n")
+        )
+    }
+
+    /// The next line it prints of what it shows, before `by`: none where it
+    /// prints none by then, or has ended.
+    fn next_by(&mut self, by: Instant) -> Option<String> {
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.lines.recv_timeout(left) {
-                Ok(line) => {
-                    let witnessed = line.starts_with("noctua-desktop: witnessed ");
-                    self.heard.push(line.clone());
-                    if witnessed && wanted(&line) {
-                        return line;
-                    }
-                }
-                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
-                    panic!(
-                        "the window never showed {what} within {patience:?}; it printed:\n{}",
-                        self.heard.join("\n")
-                    )
-                }
+            let left = by.saturating_duration_since(Instant::now());
+            let line = self.lines.recv_timeout(left).ok()?;
+            self.heard.push(line.clone());
+            if line.starts_with("noctua-desktop: witnessed ") {
+                return Some(line);
             }
         }
     }
@@ -305,6 +347,52 @@ fn word<'a>(line: &'a str, name: &str) -> &'a str {
     line.split(' ')
         .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
         .unwrap_or("")
+}
+
+/// Whether the witnessed line `line` says the key capture found by `found`
+/// listens.
+///
+/// It says the design system's `data-nd-listening`, which its script sets
+/// once a press on the capture's control made it listen, and before which it
+/// takes no key: a key pressed a fixed 50 ms after the press could reach it
+/// before it listened, under load — an Escape stopping nothing, and a key
+/// recording nothing.
+fn listens(line: &str, found: &str) -> bool {
+    control_at(line, &format!("{found}=listening")).is_some()
+}
+
+/// The first line `window` prints of the key capture found by `found`
+/// listening ([`listens`]).
+///
+/// A capture that starts listening moves no state, and a press on one that
+/// has the keyboard already moves none either, so the window is made to say
+/// what it shows by a second seat's pointer, which no step here reads, moved
+/// onto a target and off it in turn through `ask` — and left on none.
+fn until_listening(
+    window: &mut Desktop,
+    ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
+    found: &str,
+) -> String {
+    let mut hover = |on: bool| {
+        let mut moved = vec![("seat", Value::Integer(2)), ("by", Value::text("pointer"))];
+        if on {
+            moved.push(("target", Value::text("elsewhere")));
+        }
+        ask("shell.hover", Value::object(moved)).expect("a second seat's pointer moved");
+    };
+    let mut on = false;
+    let line = window.asking(
+        &format!("the key capture {found} listening"),
+        |line| listens(line, found),
+        &mut || {
+            on = !on;
+            hover(on);
+        },
+    );
+    if on {
+        hover(false);
+    }
+    line
 }
 
 /// How many rows the workspace area's page lists, where the witnessed line
@@ -1559,7 +1647,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // is not the one recorded, since nothing listens for it any more.
     let said_before = message_of(&ask("shell.read", none()).expect("the state read"));
     display.click(capture).expect("the pointer's press");
-    std::thread::sleep(READ_EVERY);
+    until_listening(&mut window, &mut ask, held);
     display
         .press(&[Display::ESCAPE])
         .expect("Escape pressed while the capture listens");
@@ -1585,7 +1673,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // A press on it listens again, the chord pressed is what it records, and
     // the setting writes it.
     display.click(capture).expect("the pointer's press");
-    std::thread::sleep(READ_EVERY);
+    until_listening(&mut window, &mut ask, held);
     display
         .chord(&[CONTROL, ALT], KEY_K)
         .expect("the chord pressed");
@@ -1632,7 +1720,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     // info line: a Leader holding its channel's chord modifier.
     let capture = control_at(&drawn, recorded).expect("the key capture");
     display.click(capture).expect("the pointer's press");
-    std::thread::sleep(READ_EVERY);
+    until_listening(&mut window, &mut ask, recorded);
     display
         .chord(&[ALT, SHIFT], KEY_K)
         .expect("the chord pressed");
@@ -1789,7 +1877,7 @@ fn the_window_draws_its_settings_help_and_dev_pages_and_writes_a_setting() {
     display
         .click(control_at(&adding, "capture=w.keys.add=").expect("the capture that adds"))
         .expect("the pointer's press");
-    std::thread::sleep(READ_EVERY);
+    until_listening(&mut window, &mut ask, "capture=w.keys.add=");
     display
         .press(&[KEY_J])
         .expect("the key pressed on the capture");
