@@ -154,11 +154,11 @@ noctua-dev agents.grant --agent <agent> --feature naming --minutes 1440 --reason
   the daemon started, and ends in 0 once confirmed, in 15 with `NC-KERN-0034` once
   declined, and in 14 with `NC-KERN-0033` when nobody answered within
   `confirmation_ttl_ms`. With no Noctua window attached it is refused at once, in 4 with
-  `NC-KERN-0032`. **Until this checkout builds the desktop interface**, still to
-  come in Stage 16, its install has no window to start, so MCP cannot be
-  switched on in it at all: no command line, script or agent switches it on, by design,
-  and there is no way around the window to offer. Switching it off, `--on=false`, never
-  waits.
+  `NC-KERN-0032`. **Only that confirmation switches MCP on**: no command line,
+  script or agent does, by design, and there is no way around the window to offer.
+  On a development install the window is the desktop interface `dev --install`
+  installs, which the daemon starts hidden and the development channel's Leader
+  shows. Switching it off, `--on=false`, never waits.
 - `agents.create` answers the agent's identifier, the `<agent>` every later command
   names. Its budget is what each of its sessions may spend: one for each call it sends,
   each timer of its tree that fires and each event of its tree that is delivered.

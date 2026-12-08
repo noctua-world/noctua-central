@@ -59,8 +59,8 @@
 //! a registered command shows its display name and its line, any other
 //! target as it was said.
 //!
-//! **Not drawn yet**, and why: the realm and the person, which the modeline
-//! draws once several realms are held at once (Stage 24); online, since no
+//! **Not drawn yet**, and why: the realm and the person, since no realm exists
+//! before Stage 22 and the plan draws them on every page in Stage 24; online, since no
 //! realm's server exists before Stage 22 — the modeline shows the connection
 //! as offline, the only state there is without one; the focused page's identity, since no
 //! page declares one until pages are drawn. **Its own words are the
@@ -2010,7 +2010,7 @@ mod tests {
             "the realm and the person acting,",
             Held::Partly(
                 the_modelines_end_is_the_channel_the_connection_and_the_drawer,
-                "the realm and the person, drawn once several realms are held at once (Stage 24)",
+                "the realm and the person, which the plan draws on every page (Stage 24)",
             ),
         ),
         (
