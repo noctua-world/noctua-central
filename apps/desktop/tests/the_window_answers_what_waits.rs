@@ -785,19 +785,23 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         .expect("the restorer is written");
     }
     // **The install's CLI, as the alert line's offer runs it**: `start`, which
-    // waits for a daemon still stopping to let the profile go and takes the
+    // first leaves a file at `cli_ran`, so a step can tell when it ran — the
+    // countdown's restore runs the daemon alone and leaves none — then waits
+    // for a daemon still stopping to let the profile go and takes the
     // `stopped` mark away, in a child of its own ([`as_the_cli_starts`]),
     // then starts the daemon as a restorer does, the restorer above — and
     // refuses any other verb.
     let starter = nc_ipc::alert::Run::start(layout);
+    let cli_ran = installed.root().join("cli-ran");
     {
         use std::io::Write as _;
         let mut script = nc_platform::create_private_executable(&starter.program).expect("the CLI");
         write!(
             script,
-            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\n{STARTS}=1 '{restorer}' {restored} || exit 1\n\
-             exec '{restorer}' {restored}\n",
+            "#!/bin/sh\n[ \"$*\" = {} ] || exit 2\n: > '{ran}'\n\
+             {STARTS}=1 '{restorer}' {restored} || exit 1\nexec '{restorer}' {restored}\n",
             nc_ipc::alert::START,
+            ran = cli_ran.display(),
             restorer = restorer.program.display(),
             restored = nc_ipc::alert::RESTORED
         )
@@ -1717,9 +1721,28 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
             })
     });
     let (.., restore_now) = alert_of(&offering).expect("the line's control");
+    assert!(
+        !cli_ran.exists(),
+        "the install's CLI ran before restore now"
+    );
     display
         .click(restore_now)
         .expect("the pointer's press on restore now");
+    // **Held to what the press does**: the install's CLI run before the
+    // countdown would end, measured from the stop, before the window even
+    // heard of it. The daemon that CLI starts, a debug build, and the desktop
+    // it starts in its turn are not held to the countdown: in six runs under
+    // 16 to 32 busy loops the window was shown again 6.5 to 16.6 s after the
+    // stop, past the countdown in four, the CLI having run 103 to 158 ms
+    // after it.
+    while !cli_ran.exists() {
+        assert!(
+            lost_again.elapsed()
+                < Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
+            "restore now waited for the countdown: the install's CLI had not run when it ended"
+        );
+        std::thread::sleep(READ_EVERY);
+    }
     // Attached and shown, before the next step stops this daemon in its turn
     // and presses the line's control: a window that loses its daemon before
     // it read the state showing it stays hidden, its line drawn where no
@@ -1727,11 +1750,6 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.until(
         "the daemon started by restore now, its desktop attached and its window shown",
         |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
-    );
-    assert!(
-        lost_again.elapsed()
-            < Duration::from_millis(nc_catalog::DAEMON.interface_restore_countdown_ms),
-        "restore now waited for the countdown"
     );
     assert!(!layout.stopped.is_file(), "the start left the mark");
 
