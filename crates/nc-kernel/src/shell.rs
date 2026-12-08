@@ -432,6 +432,16 @@ pub(crate) struct Window {
     /// system's focus (§12.8), which a window told only that it is shown
     /// cannot tell from its staying so.
     raised: u64,
+    /// The token of a compositor's activation the last tap that raised it
+    /// came with (`nc_platform::leader::ACTIVATION_VARIABLE`), which the
+    /// window hands the system as it takes the focus that raise owes it: none
+    /// where that tap came with none.
+    ///
+    /// **Good for that one raise, and kept nowhere**: `shell.read` and a
+    /// watch answer it, and the store is never handed it ([`snapshot`]), so
+    /// a state read back holds none — a compositor honours a token once, for
+    /// seconds, and a state restored is one no tap raised.
+    activation: Option<String>,
 }
 
 /// The last count of a window's raises, the last whole number canonical JSON
@@ -450,6 +460,7 @@ impl Window {
             pages: Vec::new(),
             focused: None,
             raised: 0,
+            activation: None,
         }
     }
 }
@@ -999,7 +1010,8 @@ impl Verb {
             | Self::PagePrevious => &[WINDOW],
             Self::WindowMove => &[WINDOW, X, Y],
             Self::WindowResize => &[WINDOW, WIDTH, HEIGHT],
-            Self::LeaderTap | Self::SidebarCycle => &[SEAT],
+            Self::LeaderTap => &[SEAT, ACTIVATION],
+            Self::SidebarCycle => &[SEAT],
             Self::PageOpen => &[KIND, TOPIC, IN, WINDOW],
             Self::PageClose | Self::PageBack | Self::PageFocus => &[PAGE, IN, WINDOW],
             Self::PageInto => &[PAGE, IN, WINDOW, TOPIC],
@@ -1015,6 +1027,8 @@ impl Verb {
 
 /// The seat a command acts for: the system's own, `1`, unless it names another.
 const SEAT: &str = "seat";
+/// The token of a compositor's activation a Leader tap came with.
+const ACTIVATION: &str = "activation";
 /// The window a command acts on.
 const WINDOW: &str = "window";
 /// The part of a window a seat's keyboard goes to, or where pages open.
@@ -1844,9 +1858,20 @@ impl Change<'_> {
     /// open in a window shown is seen.
     fn leader_tap(&mut self) -> Result<(), Refusal> {
         let seat = self.seat()?;
+        let activation = match self.optional_text(ACTIVATION)? {
+            None => None,
+            Some(token) if nc_platform::leader::is_activation(token) => Some(token.to_owned()),
+            Some(_) => {
+                return Err(invalid(format!(
+                    "`{ACTIVATION}` is not one to {} printable characters of ASCII with no \
+                     space",
+                    nc_platform::leader::ACTIVATION_MAX
+                )));
+            }
+        };
         let window = self.state.current(seat);
         let shown = self.state.window(window)?.shown;
-        self.state.window_mut(window)?.raise();
+        self.state.window_mut(window)?.raise(activation);
         // A hidden footer appears when the Leader is pressed, whichever rule
         // the tap follows.
         self.state.footer = true;
@@ -2472,14 +2497,16 @@ impl Window {
         }
     }
 
-    /// Raised once more by a Leader tap: its count the next, zero past
-    /// [`RAISED_LAST`].
-    const fn raise(&mut self) {
+    /// Raised once more by a Leader tap that came with the token of a
+    /// compositor's activation `activation`, or none: its count the next,
+    /// zero past [`RAISED_LAST`], and the token that raise's own.
+    fn raise(&mut self, activation: Option<String>) {
         self.raised = if self.raised >= RAISED_LAST {
             0
         } else {
             self.raised + 1
         };
+        self.activation = activation;
     }
 }
 
@@ -2576,12 +2603,19 @@ fn maybe(fields: &mut Vec<(&'static str, Value)>, name: &'static str, text: Opti
 }
 
 impl State {
-    /// The state as `shell.read` answers it and the store keeps it.
+    /// The state as `shell.read` answers it and a watch is told it.
     pub(crate) fn to_value(&self) -> Value {
+        self.value(false)
+    }
+
+    /// The state as `shell.read` answers it, or, where it is `kept`, as the
+    /// store keeps it: every field but a window's token of a compositor's
+    /// activation, which is kept nowhere.
+    fn value(&self, kept: bool) -> Value {
         let mut info = vec![("expanded", Value::Bool(self.expanded))];
         maybe(&mut info, "message", self.message.as_deref());
         Value::object([
-            ("windows", self.windows_value()),
+            ("windows", self.windows_value(kept)),
             ("pages", self.pages_value()),
             ("drawer", self.drawer_value()),
             (
@@ -2600,8 +2634,10 @@ impl State {
         ])
     }
 
-    /// The windows, as the state writes them.
-    fn windows_value(&self) -> Value {
+    /// The windows, as the state writes them: each with the token of a
+    /// compositor's activation its last raise came with, unless they are
+    /// `kept`.
+    fn windows_value(&self, kept: bool) -> Value {
         Value::Array(
             self.windows
                 .iter()
@@ -2624,6 +2660,9 @@ impl State {
                     }
                     if window.raised > 0 {
                         fields.push(("raised", count(window.raised)));
+                    }
+                    if !kept {
+                        maybe(&mut fields, "activation", window.activation.as_deref());
                     }
                     Value::object(fields)
                 })
@@ -3092,6 +3131,13 @@ impl Window {
         let size = fields.pair("width", "height").ok()?;
         let place = fields.pair("x", "y").ok()?;
         let raised = fields.optional_id("raised").ok()?.unwrap_or(0);
+        let activation = fields.optional_text("activation").ok()?;
+        if activation
+            .as_deref()
+            .is_some_and(|token| !nc_platform::leader::is_activation(token))
+        {
+            return None;
+        }
         fields.done()?;
         Some(Self {
             id,
@@ -3101,6 +3147,7 @@ impl Window {
             pages,
             focused,
             raised,
+            activation,
         })
     }
 }
@@ -3383,11 +3430,12 @@ impl<'a> Fields<'a> {
     }
 }
 
-/// The state as the store keeps it: its shape, and it.
+/// The state as the store keeps it: its shape, and it, with no window's
+/// token of a compositor's activation (`Window::activation`).
 pub(crate) fn snapshot(state: &State) -> String {
     Value::object([
         ("shape", Value::Integer(SHAPE)),
-        ("shell", state.to_value()),
+        ("shell", state.value(true)),
     ])
     .to_canonical()
 }
@@ -4072,6 +4120,90 @@ mod tests {
         let text = snapshot(&last);
         assert_eq!(unkept(&text), Ok(last.clone()), "{text}");
         assert_eq!(raised(&ran(&last, Verb::LeaderTap, &json!({})), 1), 0);
+    }
+
+    /// A tap's token of a compositor's activation is the window's it raised,
+    /// for that raise alone, and kept nowhere.
+    ///
+    /// **Each tap writes its own**: the window the tap raised holds the
+    /// token it came with, and the next tap that came with none leaves it
+    /// none, so a window never hands the system a token an earlier raise was
+    /// handed. `shell.read` and a watch answer it, the store is never handed
+    /// it, and a state read back holds none. A token that is not one, by
+    /// `nc_platform::leader::is_activation`, is refused, and the state left
+    /// as it was.
+    #[test]
+    fn a_taps_token_is_its_raises_alone_and_kept_nowhere() {
+        let token = "dGVzdA0123456789abcdefABCDEF0123";
+        let tapped = ran(
+            &State::default(),
+            Verb::LeaderTap,
+            &json!({"activation": token}),
+        );
+        assert_eq!(window(&tapped, 1).activation.as_deref(), Some(token));
+        let read = tapped.to_value().to_canonical();
+        assert!(
+            read.contains(&format!("\"activation\":\"{token}\"")),
+            "{read}"
+        );
+        assert_eq!(
+            State::from_value(&tapped.to_value()).as_ref(),
+            Some(&tapped),
+            "what is read is not read back as itself"
+        );
+        let text = snapshot(&tapped);
+        assert!(
+            !text.contains(token),
+            "the store was handed the token: {text}"
+        );
+        let mut restored = tapped.clone();
+        window_mut(&mut restored, 1).activation = None;
+        assert_eq!(unkept(&text), Ok(restored), "{text}");
+        let again = ran(&tapped, Verb::LeaderTap, &json!({}));
+        assert_eq!(window(&again, 1).raised, 2);
+        assert_eq!(
+            window(&again, 1).activation,
+            None,
+            "an earlier raise's token"
+        );
+        let opened = ran(&tapped, Verb::WindowOpen, &json!({}));
+        let there = ran(
+            &opened,
+            Verb::ShellFocus,
+            &json!({"seat": 2, "window": 2, "region": "prompt"}),
+        );
+        let other = ran(
+            &there,
+            Verb::LeaderTap,
+            &json!({"seat": 2, "activation": "second"}),
+        );
+        assert_eq!(
+            (
+                window(&other, 1).activation.as_deref(),
+                window(&other, 2).activation.as_deref()
+            ),
+            (Some(token), Some("second")),
+            "a tap's token went to a window it did not raise"
+        );
+        let longer = "a".repeat(nc_platform::leader::ACTIVATION_MAX + 1);
+        for not_one in ["", "a b", "a\nb", "\u{e9}", longer.as_str()] {
+            let refusal = refused(&tapped, Verb::LeaderTap, &json!({"activation": not_one}));
+            assert_eq!(
+                said(&refusal),
+                (RefusalKind::Invalid, ErrorCode::ValidationArgumentsInvalid),
+                "{not_one:?}"
+            );
+        }
+        let refusal = refused(&tapped, Verb::LeaderTap, &json!({"activation": 7}));
+        assert_eq!(refusal.kind(), RefusalKind::Invalid);
+        let mut edited = tapped.to_value().to_canonical();
+        edited = edited.replace(token, "a b");
+        let value = nc_canon::parse(&edited).expect("the edited state is canonical");
+        assert_eq!(
+            State::from_value(&value),
+            None,
+            "a token that is not one was read"
+        );
     }
 
     /// A tap on a window shown whose seat's keyboard was taken off it is

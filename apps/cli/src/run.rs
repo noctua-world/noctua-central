@@ -239,8 +239,10 @@ async fn answered(found: &Found, json: bool, env: &Env, asked: Asked) -> Result<
 /// one that names no display, as on macOS, on Windows or at a console,
 /// announces nothing; the daemon reached, never started, so a person's stop
 /// stands and a stopped daemon ends the run in exit 9; the environment
-/// announced; and the tap dispatched as the person, a refusal of it ending
-/// the run as a command's does. **`--announce` taps nothing**: it answers
+/// announced; and the tap dispatched as the person, with the token of a
+/// compositor's activation `env` was handed where it is one
+/// (`nc_ipc::leader::tap_with`), a refusal of it ending the run as a
+/// command's does. **`--announce` taps nothing**: it answers
 /// `{"announced":true}` once the environment is announced, and
 /// `{"announced":false}` with no daemon reached where it names no display.
 async fn tapped(found: &Found, json: bool, env: &Env, tap: bool) -> Result<Outcome, Failure> {
@@ -269,7 +271,7 @@ async fn tapped(found: &Found, json: bool, env: &Env, tap: bool) -> Result<Outco
     dispatched(
         &mut connection,
         nc_ipc::leader::TAP,
-        nc_ipc::leader::tap(),
+        nc_ipc::leader::tap_with(env.activation()),
         json,
     )
     .await
@@ -1019,10 +1021,12 @@ mod tests {
     /// **In the order a compositor's binding needs**: an environment naming
     /// an X display, a Wayland display and its runtime directory — and an
     /// authority file set to nothing, which names none — is announced as
-    /// those three, then `leader.tap` is dispatched with no argument, its
-    /// answer one document under `--json`; an environment naming no display,
-    /// as on macOS, on Windows or at a console, announces nothing and still
-    /// taps; a tap the kernel denies ends in exit 3. One naming a display
+    /// those three, then `leader.tap` is dispatched with the token of its
+    /// activation the compositor handed it, its answer one document under
+    /// `--json`; a token that is not one is dropped and the tap still made,
+    /// with no argument; an environment naming no display, as on macOS, on
+    /// Windows or at a console, announces nothing and still taps; a tap the
+    /// kernel denies ends in exit 3. One naming a display
     /// beside a path the protocol refuses is refused with exit 2 before any
     /// daemon is reached, and a daemon that does not answer ends the run in
     /// 9.
@@ -1040,6 +1044,7 @@ mod tests {
                 connections: vec![
                     vec![Answer::Displayed, Answer::Result(tapped.clone())],
                     vec![Answer::Result(tapped.clone())],
+                    vec![Answer::Result(tapped.clone())],
                     vec![Answer::Refused(refusal(
                         ErrorCode::PolicyDenied,
                         RefusalKind::Denied,
@@ -1053,6 +1058,7 @@ mod tests {
                 "WAYLAND_DISPLAY" => Some("wayland-1"),
                 "XDG_RUNTIME_DIR" => Some("/run/user/1000"),
                 "XAUTHORITY" => Some(""),
+                "XDG_ACTIVATION_TOKEN" => Some("dGVzdA0123"),
                 _ => None,
             }
             .map(str::to_owned)
@@ -1063,6 +1069,9 @@ mod tests {
             outcome.stdout,
             format!("{}\n", Value::object([("ok", tapped)]).to_canonical())
         );
+        let not_one = Env::of(|name| (name == "XDG_ACTIVATION_TOKEN").then(|| "a b".to_owned()));
+        let outcome = super::run(&argv(&["leader"]), &installed.found, &not_one);
+        assert_eq!(outcome.exit, Exit::Success, "{outcome:?}");
         let outcome = super::run(&argv(&["leader"]), &installed.found, &english());
         assert_eq!(outcome.exit, Exit::Success, "{outcome:?}");
         let outcome = super::run(&argv(&["leader"]), &installed.found, &english());
@@ -1077,9 +1086,13 @@ mod tests {
             ("XDG_RUNTIME_DIR", "/run/user/1000"),
         ])
         .expect("an environment");
+        let handed = Request::Dispatch {
+            command: "leader.tap".to_owned(),
+            args: Value::object([("activation", Value::text("dGVzdA0123"))]),
+        };
         assert_eq!(
             daemon.heard(),
-            [Request::Display(announced), tap(), tap(), tap()]
+            [Request::Display(announced), handed, tap(), tap(), tap()]
         );
         let unreadable = Env::of(|name| {
             match name {

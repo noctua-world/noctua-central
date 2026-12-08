@@ -107,6 +107,18 @@ noctua-design-dist = "0.4.0"
 # `stand-ins/` (`[patch.crates-io]`, below).
 wry = { version = "=0.53.5", default-features = false, features = ["os-webview", "protocol"] }
 tao = { version = "=0.34.8", default-features = false, features = ["rwh_06"] }
+# **GTK 3's bindings, for the one call `tao` does not make**: a window handed
+# the token a Wayland compositor gave the Leader's binding
+# (`gtk_window_set_startup_id`, `nc_platform::webview::activated`), without
+# which a window the binding showed takes no keyboard where the compositor
+# leaves a window in full screen in front (`NOCTUA.md §12.8`). Taken directly
+# because `tao` hands out GTK's window, `WindowExtUnix::gtk_window`, and
+# re-exports nothing to call it with; not written here, because the call is
+# GTK's C, which no crate but `nc-platform`'s `windows.rs` and `macos.rs` may
+# reach (`unsafe_code`). Already in the graph at this version, under `tao`
+# and `wry`, both of which take it with no feature, so it adds no package and
+# no feature; Linux only, and pinned with `tao`, whose window it is.
+gtk = { version = "=0.18.2", default-features = false }
 # **The interface's markup, written in Dioxus** (`NOCTUA.md §4`, "Rust UI
 # framework"), at the release `noctua-design` 0.4.0 is built with — every
 # crate of the family moves together, and a fresh resolve of `^0.7` takes the

@@ -216,6 +216,11 @@ pub struct Window {
     /// than the one last read is a tap the window takes the system's focus
     /// at, shown already or not (`NOCTUA.md §12.8`).
     pub raised: u64,
+    /// The token of a compositor's activation the last tap that raised it
+    /// came with, which the window hands the system as it takes the focus
+    /// that raise owes it (`nc_platform::webview::activated`): none where
+    /// that tap came with none.
+    pub activation: Option<String>,
 }
 
 /// A page, as the daemon holds it.
@@ -669,7 +674,17 @@ impl Window {
             size: fields.pair("width", "height")?,
             place: fields.pair("x", "y")?,
             raised: fields.optional_id("raised")?.unwrap_or(0),
+            activation: fields.optional_text("activation")?,
         };
+        if let Some(token) = &window.activation
+            && !nc_platform::leader::is_activation(token)
+        {
+            return Err(Unread(format!(
+                "a window's `activation` is `{}`, which is not a token of a compositor's \
+                 activation",
+                token.escape_debug()
+            )));
+        }
         fields.done()?;
         Ok(window)
     }
@@ -1709,6 +1724,7 @@ pub(crate) mod tests {
                         ("x", Value::Integer(-20)),
                         ("y", Value::Integer(40)),
                         ("raised", Value::Integer(7)),
+                        ("activation", Value::text("dGVzdA0123")),
                     ]),
                     Value::object([
                         ("id", Value::Integer(2)),
@@ -1873,7 +1889,13 @@ pub(crate) mod tests {
             (Some((800, 600)), Some((-20, 40)))
         );
         assert_eq!(first.raised, 7, "the count of its raises");
+        assert_eq!(
+            first.activation.as_deref(),
+            Some("dGVzdA0123"),
+            "the token its last raise came with"
+        );
         assert_eq!((shell.windows[1].id, shell.windows[1].raised), (2, 0));
+        assert_eq!(shell.windows[1].activation, None);
         let settings = &shell.pages[&3];
         assert_eq!(settings.kind, Kind::Settings);
         assert_eq!(settings.topic.as_deref(), Some("mcp"));
@@ -2077,6 +2099,9 @@ pub(crate) mod tests {
             (&["windows", "0"], "focused", Value::Integer(-1)),
             (&["windows", "0"], "raised", Value::Integer(-1)),
             (&["windows", "0"], "raised", Value::text("7")),
+            (&["windows", "0"], "activation", Value::Integer(7)),
+            (&["windows", "0"], "activation", Value::text("a b")),
+            (&["windows", "0"], "activation", Value::text("")),
             (&["pages", "0"], "kind", Value::text("terminal")),
             (&["pages", "0"], "scroll", Value::Integer(-1)),
             (&["pages", "0"], "scroll", Value::Integer(1 << 32)),

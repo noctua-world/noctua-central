@@ -572,9 +572,9 @@ pub const COMMANDS: &[Command] = &[
         resource_selector: "feature:interface",
         reversibility: Reversibility::Read,
         mutating: false,
-        args_schema: "{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4}},\"additionalProperties\":false}",
+        args_schema: "{\"type\":\"object\",\"properties\":{\"seat\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4},\"activation\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":256}},\"additionalProperties\":false}",
         keybindings: &[],
-        arguments: &["seat"],
+        arguments: &["seat", "activation"],
     },
     Command {
         name: "limits.prune",

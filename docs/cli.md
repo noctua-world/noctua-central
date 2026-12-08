@@ -34,7 +34,7 @@ Arguments follow a command's name: `--<name> <value>`, `--<name>=<value>`, `--<b
 | `status` | say how this channel's daemon is, or why it does not answer |
 | `mcp` | serve an MCP client on standard input and output as the agent named, once MCP is switched on in this channel: its tools are the commands that agent's session may dispatch, each decided as the agent and for its person, and standard output carries the protocol alone |
 | `checkouts` | list the development checkouts installed beside this one, and choose the one `noctua-dev` reaches and whose CLI's path is copied: with a terminal and no `--json`, in a picker filtered by typing; or by its digest |
-| `leader` | tap this channel's Leader, as a Wayland compositor's key binding runs it: the graphical environment this runs in is announced to the daemon where it names a display, then `leader.tap` is dispatched, showing the interface or opening the leader menu; a stopped daemon is left stopped. With `--announce`, the environment is announced and nothing is tapped, as the unit a graphical session starts does |
+| `leader` | tap this channel's Leader, as a Wayland compositor's key binding runs it: the graphical environment this runs in is announced to the daemon where it names a display, then `leader.tap` is dispatched, showing the interface or opening the leader menu, with the token of its activation the compositor handed this, which the window hands the system to take the keyboard; a stopped daemon is left stopped. With `--announce`, the environment is announced and nothing is tapped, as the unit a graphical session starts does |
 
 ## Exit codes
 
@@ -1243,7 +1243,7 @@ In `en`:
 leader.tap — Tap the Leader
 Do what one tap of the Leader key does in the interface.
 
-Does what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round. On Windows, a window of the interface that Windows put back in front with no word to it, once the window in front ended, and that took the focus there itself, is told of its next loss of that focus by nothing: a tap from another program then brings it forward and, where its keyboard was on the prompt line and the menu closed, opens the leader menu.
+Does what a tap of the Leader does: it shows the interface and its footer, or brings forward an interface shown behind another program, and puts the keyboard on the prompt line; tapped again there, it opens the leader menu in the drawer; and tapped while the menu is open in a window shown, it sends the next page opened to the other region — the drawer instead of the workspace area, or the other way round. On Windows, a window of the interface that Windows put back in front with no word to it, once the window in front ended, and that took the focus there itself, is told of its next loss of that focus by nothing: a tap from another program then brings it forward and, where its keyboard was on the prompt line and the menu closed, opens the leader menu. On Wayland, the token the compositor hands its key binding is passed on with the tap, and the window the tap raises hands it to the system to take the keyboard.
 
 Categories: none
 Tags: leader, leader key, shortcut, menu, interface
@@ -1254,6 +1254,7 @@ Usage:
 
 Arguments:
   --seat <whole number, from 1 to 4>
+  --activation <text, from 1 to 256 characters>
 ```
 
 In `pt-BR`:
@@ -1262,7 +1263,7 @@ In `pt-BR`:
 leader.tap — Tocar a tecla Leader
 Fazer o que um toque da tecla Leader faz na interface.
 
-Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário. No Windows, uma janela da interface que o Windows trouxe de volta para a frente sem lhe dizer nada, quando a janela da frente terminou, e que tomou o foco ali por conta própria, não é avisada da próxima vez que perde esse foco: um toque vindo de outro programa então a traz para a frente e, se o teclado estava na linha do prompt com o menu fechado, abre o menu do Leader.
+Faz o que um toque da tecla Leader faz: mostra a interface e o rodapé, ou traz para a frente uma interface mostrada atrás de outro programa, e leva o teclado para a linha do prompt; tocada de novo ali, abre o menu do Leader na gaveta; e tocada com o menu aberto numa janela à vista, manda a próxima página aberta para a outra região — a gaveta em vez da área de trabalho, ou o contrário. No Windows, uma janela da interface que o Windows trouxe de volta para a frente sem lhe dizer nada, quando a janela da frente terminou, e que tomou o foco ali por conta própria, não é avisada da próxima vez que perde esse foco: um toque vindo de outro programa então a traz para a frente e, se o teclado estava na linha do prompt com o menu fechado, abre o menu do Leader. No Wayland, o token que o compositor entrega ao atalho segue com o toque, e a janela que o toque levanta o entrega ao sistema para tomar o teclado.
 
 Categories: none
 Tags: leader, tecla leader, atalho, menu, interface
@@ -1273,6 +1274,7 @@ Usage:
 
 Arguments:
   --seat <whole number, from 1 to 4>
+  --activation <text, from 1 to 256 characters>
 ```
 
 ## `limits.prune`

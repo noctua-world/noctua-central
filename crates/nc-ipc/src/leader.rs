@@ -56,6 +56,28 @@ pub fn tap() -> Value {
     Value::object(Vec::<(&str, Value)>::new())
 }
 
+/// The argument a tap hands on the token of a compositor's activation in
+/// (`nc_platform::leader::ACTIVATION_VARIABLE`), which the window the tap
+/// raises hands the system as it asks for the focus.
+pub const ACTIVATION: &str = "activation";
+
+/// The arguments a press a compositor's binding ran `noctua leader` for is
+/// dispatched with: [`tap`]'s, and the token of the compositor's activation
+/// the binding was handed, `activation`, where it is one
+/// (`nc_platform::leader::is_activation`).
+///
+/// **A token that is not one is dropped here, and the tap still made**: the
+/// kernel refuses a tap that names one, and a press refused for a token the
+/// person never sees would show nothing at all, where without the token the
+/// window is shown and asks for the focus on its own.
+#[must_use]
+pub fn tap_with(activation: Option<&str>) -> Value {
+    match activation.filter(|token| nc_platform::leader::is_activation(token)) {
+        Some(token) => Value::object([(ACTIVATION, Value::text(token))]),
+        None => tap(),
+    }
+}
+
 /// The process of an install that asks the system for the channel's Leader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listener {
@@ -183,11 +205,41 @@ mod tests {
     fn a_press_is_a_tap_of_the_systems_own_seat() {
         assert_eq!(super::TAP, "leader.tap");
         assert_eq!(super::tap().to_canonical(), "{}");
+        assert_eq!(super::tap_with(None), super::tap());
         assert!(
             nc_catalog::COMMANDS
                 .iter()
                 .any(|command| command.name == super::TAP),
             "the catalog declares no `leader.tap`"
+        );
+    }
+
+    /// A press a binding ran `noctua leader` for hands on the token of the
+    /// compositor's activation it was handed, under the argument the catalog
+    /// declares for `leader.tap`; a token that is not one is dropped, and the
+    /// tap is still made.
+    #[test]
+    fn a_bindings_press_hands_on_its_token_and_drops_one_that_is_not() {
+        assert_eq!(
+            super::tap_with(Some("dGVzdA0123")).to_canonical(),
+            r#"{"activation":"dGVzdA0123"}"#
+        );
+        for not_one in ["", "a b", "a\nb", "é"] {
+            assert_eq!(super::tap_with(Some(not_one)), super::tap(), "{not_one:?}");
+        }
+        let declared = nc_catalog::COMMANDS
+            .iter()
+            .find(|command| command.name == super::TAP)
+            .expect("the catalog declares `leader.tap`");
+        let rule = format!(
+            r#""{}":{{"type":"string","minLength":1,"maxLength":{}}}"#,
+            super::ACTIVATION,
+            nc_platform::leader::ACTIVATION_MAX
+        );
+        assert!(
+            declared.args_schema.contains(&rule),
+            "the catalog's `{}` is not the token's rule, {rule}",
+            super::ACTIVATION
         );
     }
 

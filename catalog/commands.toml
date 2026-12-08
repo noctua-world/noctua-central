@@ -780,7 +780,7 @@ resource_selector = "feature:interface"
 reversibility = "read"
 mutating = false
 args_schema = """
-{"type":"object","properties":{"seat":{"type":"integer","minimum":1,"maximum":4}},"additionalProperties":false}"""
+{"type":"object","properties":{"seat":{"type":"integer","minimum":1,"maximum":4},"activation":{"type":"string","minLength":1,"maxLength":256}},"additionalProperties":false}"""
 
 [[command]]
 name = "page.open"

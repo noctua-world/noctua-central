@@ -214,6 +214,39 @@ pub fn delivery(variable: &dyn Fn(&str) -> Option<OsString>) -> Result<Delivery,
     delivery_on(crate::clipboard::SYSTEM, variable)
 }
 
+/// The variable a Wayland compositor hands a program it runs the token of
+/// its activation in (`xdg-activation-v1`), which `noctua leader` passes on
+/// with its tap.
+///
+/// **Without it a window a binding showed may not take the focus.** A
+/// Wayland compositor gives a window the keyboard where it is asked with a
+/// token it holds valid, and a program a key binding runs is handed one —
+/// measured on niri 26.04, whose `spawn` hands a token it honours for ten
+/// seconds, once. A window that asks with a token of its own making, as GTK
+/// does with none handed it, asks with the serial of the last input the
+/// window had, which a window shown from hiding never had: niri refuses that
+/// token, and gave a window it mapped the focus by a rule of its own that
+/// leaves a window in full screen in front, so a tap over a video in full
+/// screen put the window out of sight with the keyboard on the video.
+pub const ACTIVATION_VARIABLE: &str = "XDG_ACTIVATION_TOKEN";
+
+/// The longest token of a compositor's activation [`is_activation`] holds
+/// one, in bytes.
+pub const ACTIVATION_MAX: usize = 256;
+
+/// Whether `token` is one a compositor's activation token is read as: one to
+/// [`ACTIVATION_MAX`] bytes, each a printable character of ASCII other than
+/// a space.
+///
+/// **The protocol leaves a token's form to the compositor**: niri writes 32
+/// characters of letters and digits, and others a name with `/`, `_` or `-`
+/// in it. This rule holds what a token is handed to the system as, a C
+/// string, and the one form the kernel keeps and the window hands on.
+#[must_use]
+pub fn is_activation(token: &str) -> bool {
+    (1..=ACTIVATION_MAX).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
 /// What each system calls a physical key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Physical {
@@ -729,8 +762,9 @@ mod tests {
     use nc_schema::keys::{Chord, Key, Leader, Modifier, Modifiers};
 
     use super::{
-        Call, Delivery, Refused, carbon_modifiers, delivery_on, guarded, guarded_once, physical,
-        refused_by_carbon, refused_by_windows, windows_modifiers,
+        ACTIVATION_MAX, Call, Delivery, Refused, carbon_modifiers, delivery_on, guarded,
+        guarded_once, is_activation, physical, refused_by_carbon, refused_by_windows,
+        windows_modifiers,
     };
     use crate::clipboard::System;
 
@@ -1199,6 +1233,36 @@ mod tests {
                 delivery,
                 "{variables:?}"
             );
+        }
+    }
+
+    /// A compositor's activation token is read as one where it is one to
+    /// `ACTIVATION_MAX` printable characters of ASCII, and never where it is
+    /// empty, longer, or holds a space, a control or a character past ASCII.
+    #[test]
+    fn an_activation_token_is_one_to_the_most_printable_characters() {
+        let longest = "a".repeat(ACTIVATION_MAX);
+        for token in [
+            "a",
+            "dGVzdA0123456789abcdefABCDEF0123",
+            "gnome-shell/Terminal/2-1-host_TIME123",
+            "!~",
+            longest.as_str(),
+        ] {
+            assert!(is_activation(token), "{token:?}");
+        }
+        let longer = "a".repeat(ACTIVATION_MAX + 1);
+        for token in [
+            "",
+            longer.as_str(),
+            "a b",
+            "a\tb",
+            "a\nb",
+            "a\0b",
+            "a\u{7f}",
+            "é",
+        ] {
+            assert!(!is_activation(token), "{token:?}");
         }
     }
 

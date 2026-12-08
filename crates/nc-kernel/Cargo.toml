@@ -44,7 +44,9 @@ nc-local.workspace = true
 # A writing of a blob created private, and the blobs' directory made durable
 # after a rename, as each system does both (`NOCTUA.md §2.7`): the directory
 # itself is judged by `nc_local::blob_directory`, which stands on the same
-# crate.
+# crate. And the one rule a compositor's activation token a Leader tap came
+# with is held to (`nc_platform::leader::is_activation`), which the CLI that
+# hands it on and the window that hands it to the system read too.
 nc-platform.workspace = true
 # A unit is a Snowflake and a realm or a principal an opaque identifier, taken
 # typed. The kernel never builds either from text: it reaches the central log,

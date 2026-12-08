@@ -38,9 +38,11 @@ use crate::exit::Exit;
 pub const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
 
 /// What the CLI reads of its environment: the language it answers in, whether
-/// it runs at a terminal, the tools the clipboard is reached through, and the
-/// graphical environment it runs in, which `noctua leader` announces — never a
-/// location of the install's, which is the install's own to say (`§17.1`).
+/// it runs at a terminal, the tools the clipboard is reached through, the
+/// graphical environment it runs in, which `noctua leader` announces, and the
+/// token of a compositor's activation it was handed, which `noctua leader`
+/// passes on with its tap — never a location of the install's, which is the
+/// install's own to say (`§17.1`).
 ///
 /// **At no terminal, and with no clipboard, unless the binary says so**: what
 /// [`Env::of`] makes, as a suite does, opens no picker and copies nothing.
@@ -51,6 +53,10 @@ pub struct Env {
     /// The value of each of the variables a graphical environment is
     /// announced by (`nc_ipc::Graphical::NAMES`), in that order.
     graphical: [Option<String>; 4],
+    /// The value of `nc_platform::leader::ACTIVATION_VARIABLE`: the token of
+    /// its activation a Wayland compositor hands a program its key binding
+    /// runs.
+    activation: Option<String>,
     /// Whether standard input and standard output are both a terminal.
     terminal: bool,
     /// The tools a text is put on the clipboard with, in the order they are
@@ -60,13 +66,15 @@ pub struct Env {
 
 impl Env {
     /// The environment `variable` answers for, asked of each of
-    /// [`LOCALE_VARIABLES`] and of each variable a graphical environment is
-    /// announced by.
+    /// [`LOCALE_VARIABLES`], of each variable a graphical environment is
+    /// announced by, and of the one a compositor's activation token is
+    /// handed in.
     #[must_use]
     pub fn of(variable: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             locale: LOCALE_VARIABLES.map(&variable),
             graphical: nc_ipc::Graphical::NAMES.map(&variable),
+            activation: variable(nc_platform::leader::ACTIVATION_VARIABLE),
             terminal: false,
             clipboard: Vec::new(),
         }
@@ -97,6 +105,13 @@ impl Env {
     #[must_use]
     pub fn clipboard(&self) -> &[nc_platform::clipboard::Tool] {
         &self.clipboard
+    }
+
+    /// The token of a compositor's activation this was handed, as it was
+    /// handed: `nc_ipc::leader::tap_with` drops one that is not one.
+    #[must_use]
+    pub fn activation(&self) -> Option<&str> {
+        self.activation.as_deref()
     }
 
     /// Each variable of the graphical environment this runs in that is set
