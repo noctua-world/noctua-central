@@ -2649,9 +2649,10 @@ hover, selection and drag.
   or closed included — it shows the window and puts the keyboard on the prompt. Every tap
   shows the footer, as `NOCTUA.md §12.3` says. **It never hides the interface**, and a
   menu no one sees never keeps it from showing it. **And every tap raises the seat's
-  window**, a count the state keeps for each window, so the window that shows it takes the
-  system's focus at a tap that leaves it shown as at one that shows it
-  (`host::takes_the_focus` in `apps/desktop/src/host.rs`), asked once its system holds it
+  window**, a count the state keeps for each window, so the window takes the system's
+  focus at a tap that leaves it shown as at every show — a tap's, `window.show`'s, a held
+  call's, or the first of a desktop started over a state that shows its window
+  (`host::takes_the_focus` in `apps/desktop/src/host.rs`) — asked once its system holds it
   visible, since on Linux `tao` drops a focus asked of a window GTK has not shown yet
   (`host::focus_owed`) — on Windows the daemon hears the hotkey, so the window learns of a
   tap from the state alone — and at nothing else: on Windows its webview is built to take
@@ -2664,7 +2665,8 @@ hover, selection and drag.
   (`host::taken_in_front`), and is told of its next loss of it by nothing — and
   **a window that loses the system's focus says seat 1's keyboard left it**, but that
   loss (*And Windows gives the foreground back with no word*, under "What is deliberately
-  not claimed"), `shell.focus` naming no part, which takes it off that window alone
+  not claimed") and the one each hide makes, whose keyboard the state keeps for the
+  window's next show, `shell.focus` naming no part, which takes it off that window alone
   (`host::away_said`), once the loop has handed over every event it holds, so a loss and
   a return handed over together — as Windows hands them over when it shows a window —
   move nothing (`host::acts_on_a_loss`): at once where the window hears no Leader of its
@@ -5987,6 +5989,17 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hand — is asked for at its next start. Not taken: a daemon on
   Linux or macOS that asks, which would hold a grab past the X server it was made on, or
   need the main thread's run loop the daemon does not turn.
+- **A hold of the Leader is heard only where the window's own registration hears it** —
+  X11 and macOS (`listened` in `apps/desktop/src/host.rs`). On Windows the daemon hears
+  the hotkey (`apps/daemon/src/leader.rs`), and in a Wayland session the compositor's
+  binding runs `noctua leader`: each dispatches `nc_ipc::leader::TAP` at every press, the
+  window holds no registration and is told of no press, and its page never sees the
+  chord, so every press there is a tap and no `Leader+` or `Leader+Chord+` binding is
+  reached — the catalog's `q` and arrows held with the Leader among them, and any chord a
+  person sets: the Leader held with the keyboard on the prompt line and `q` pressed opens
+  the leader menu and closes no page (`NOCTUA.md §12.8`, §12.9). Not taken: a listener
+  that tells the window of each press instead of tapping, which is new mechanism and the
+  owner's to decide.
 - **The desktop tells a tap from a hold of the Leader its registration heard by bounds,
   not by the release**, which no system's registration reports (`NOCTUA.md §12.8`): where
   its own registration hears the Leader — X11 and macOS — a loss of the system's focus is
@@ -6242,12 +6255,24 @@ rather than anything decided for the project, and each is a maintainer's to reop
   holds it in —
   the state holds a seat's keyboard by window, not by desktop, and a desktop that said its
   keyboard back at every move to nothing while it holds the focus would undo `shell.focus`
-  naming no part. That the system grants the focus a tap asks for — Windows' rules on
-  the foreground window, macOS' on an application's activation — is the system's; on Windows
-  `the_window_follows_its_daemon.rs` reads it by the selection a list takes only in a window
-  that holds the focus, on Linux `the_window_hears_its_own_leader.rs` reads it as the X
-  server's input focus on the window a tap showed, under an `Xvfb` with no window manager,
-  and on macOS no test reads it. **And Windows gives the foreground
+  naming no part. That the system grants the focus a tap asks for — macOS' rules on an
+  application's activation — is the system's, but on Windows it is not left to Windows'
+  rules on the foreground window: `tao`, asked for the focus (`Running::focus_if_owed` in
+  `apps/desktop/src/host.rs`), answers a foreground refused — as those rules refuse it to
+  a process that did not receive the last input, which a hotkey the daemon hears is not
+  to the desktop — by sending a left Alt pressed and let go through `SendInput`, which
+  reaches the program in front, and asking again, read in `tao` 0.34.8 and not run; what
+  the program in front makes of that Alt is not claimed. **And a desktop started again
+  over a state that shows its window takes the focus at that show**, with no tap — the
+  one the daemon starts at once after a crash, and the one a daemon restored starts —
+  since a show owes the focus whatever made it (`host::takes_the_focus`): a desktop that
+  crashed while its window was shown behind another program comes back in front within a
+  second and takes the keyboard from the program being typed in. Not taken: a show that
+  owes no focus where no tap or command asked for it. On Windows
+  `the_window_follows_its_daemon.rs` reads the grant by the selection a list takes only in
+  a window that holds the focus, on Linux `the_window_hears_its_own_leader.rs` reads it as
+  the X server's input focus on the window a tap showed, under an `Xvfb` with no window
+  manager, and on macOS no test reads it. **And Windows gives the foreground
   back with no word**: once a second desktop that had taken it ended, Windows put the first
   window back in front with its own handle holding the keyboard and told it nothing — no
   activation and no focus, read on the hosted runner with the activation and focus

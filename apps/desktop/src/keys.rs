@@ -25,6 +25,14 @@
 //! makes it the other table's — and the menu is never opened; once they are
 //! let go, a hold in which no other key went down was a tap.
 //!
+//! **Only where the window's own registration hears the Leader** — X11 and
+//! macOS. On Windows the daemon hears the hotkey, and in a Wayland session
+//! the compositor's binding runs `noctua leader`: each dispatches
+//! `leader.tap` at every press, the window is told of no press and its page
+//! never sees the chord, so every press there is a tap and no `Leader+` or
+//! `Leader+Chord+` binding is reached. Holds there would need the listener
+//! to tell the window of each press instead of tapping, which is not built.
+//!
 //! **What each press runs** ([`Act`]): a tap is `leader.tap`, as the CLI's
 //! `noctua leader` and the daemon's listener dispatch it, and every other
 //! press the command its binding names, dispatched as the person — so a key

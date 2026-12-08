@@ -1708,9 +1708,11 @@ impl Change<'_> {
     ///
     /// **A window that says it lost the system's focus puts the seat's
     /// keyboard on nothing** (`NOCTUA.md §12.8`): the prompt line it leaves
-    /// the page's keyboard on is no prompt line focused, so a tap there is
-    /// rule 1's and focuses the window and its prompt line, never opening the
-    /// menu in a window that takes no key. A loss its window does not say —
+    /// the page's keyboard on is no prompt line focused, so a tap there, its
+    /// menu closed, is rule 1's and focuses the window and its prompt line,
+    /// never opening the menu in a window that takes no key — and with the
+    /// menu left open there, in a window shown, the menu's, which flips it,
+    /// since nothing here closes the menu. A loss its window does not say —
     /// on Windows, the next after a focus it took in front at its own ask —
     /// leaves the keyboard where it was. Taken off one window alone, so a
     /// window that says so late takes no keyboard another window has been

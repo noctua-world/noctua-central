@@ -5711,6 +5711,16 @@ impl Running<'_> {
     /// window whose page held the keyboard already left it on nothing once
     /// the menu closed, in 3 of 6 runs of the window's suite on the hosted
     /// runner of Windows, and in none of 12 with this.
+    ///
+    /// **On Windows `tao` answers a foreground refused with synthetic
+    /// input** (read in `tao` 0.34.8, not run here): its `set_focus` asks
+    /// `SetForegroundWindow`, and where Windows refuses it — as its rules do
+    /// a process that did not receive the last input, and a hotkey the
+    /// daemon hears is no input of the desktop's — sends a left Alt pressed
+    /// and let go through `SendInput`, which reaches the program in front,
+    /// and asks again. So the grant is not left to Windows' rules on the
+    /// foreground window there, and what the program in front makes of that
+    /// synthetic key is not claimed.
     fn focus_if_owed(&mut self, opened: &Opened, showed: bool) {
         let (ask, owed) = focus_owed(
             self.owed,
