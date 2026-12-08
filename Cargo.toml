@@ -54,12 +54,14 @@ rust-version = "1.95"
 # dependency is added in the change that first needs it, with the paragraph that
 # justifies it (`NOCTUA.md §2.3`).
 #
-# **One is the second kind today, so "every entry is used" is not a claim this
-# table makes.** `noctua-design` is Stage 16's: it is declared here so that the
-# crate taking it writes one line rather than a version, which is the whole point
-# of this table, and what it is not is resolved — `cargo` never builds it at all.
-# `check` says which form it is declared in — a release, a path whose manifest
-# is there, or a tag — and never "resolves", for exactly that reason.
+# **None is the second kind today.** `noctua-design` was, declared before the
+# desktop interface existed so that the crate taking it would write one line
+# rather than a version; `nc-desktop` has taken it since Stage 16, and cargo
+# builds it. So cargo's `unused_workspace_dependencies` is allowed nowhere and
+# warns of an entry no member takes: an entry of the second kind is written
+# down here, and that lint allowed in `[workspace.lints.cargo]` with why, in the
+# change that declares it. `check` says which form the design system is
+# declared in — a release, a path whose manifest is there, or a tag.
 #
 # Pinned as minor-compatible: `cargo xtask check` fails on a dirty lockfile, so
 # an upgrade is always a deliberate, reviewed change rather than something that
@@ -538,16 +540,11 @@ nc-cli = { path = "apps/cli" }
 # reach a kernel only through the daemon's endpoint (`NOCTUA.md §12.1`).
 nc-daemon = { path = "apps/daemon" }
 
-# **One cargo lint is allowed, for the reason the dependency table gives.**
-# Since Rust 1.100 cargo warns by default about a workspace dependency no
-# member takes (`unused_workspace_dependencies`), and `noctua-design` is one on
-# purpose: Stage 16's, declared so the crate taking it writes one line, and
-# read by `cargo xtask check` to find the design system. The table above
-# already says "every entry is used" is not a claim it makes; this says the
-# same to cargo. The allow goes when a member takes `noctua-design`, so that
-# the lint holds every entry again.
-[workspace.lints.cargo]
-unused_workspace_dependencies = "allow"
+# **No cargo lint is allowed.** Since Rust 1.100 cargo warns by default about a
+# workspace dependency no member takes (`unused_workspace_dependencies`), which
+# was allowed here while `noctua-design` was one; `nc-desktop` took it in Stage
+# 16, so the lint holds every entry of the dependency table again, as that
+# table's paragraph says.
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

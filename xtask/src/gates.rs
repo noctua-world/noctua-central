@@ -8771,9 +8771,9 @@ pub(crate) fn the_workspace_lints(root: &Path) -> Result<Vec<(String, String)>, 
     // ```
     //
     // `[workspace.lints.cargo]` is live on stable since Rust 1.100, which warns
-    // by default about a workspace dependency no member takes; the one cargo
-    // lint switched off through it is pinned with the others, so a second
-    // allow there is seen like any other. Leaving out
+    // by default about a workspace dependency no member takes; no cargo lint
+    // is switched off through it, and the lints are pinned, so an allow there
+    // is seen like any other. Leaving out
     // `rustdoc` is not inert: two lines in the root manifest,
     //
     // ```toml
@@ -11152,10 +11152,6 @@ mod tests {
         assert_eq!(
             declared,
             [
-                (
-                    "cargo::unused_workspace_dependencies".to_owned(),
-                    "allow".to_owned()
-                ),
                 ("clippy::all".to_owned(), "warn".to_owned()),
                 ("clippy::pedantic".to_owned(), "warn".to_owned()),
                 (
@@ -11167,7 +11163,7 @@ mod tests {
                 ("rust::unsafe_code".to_owned(), "forbid".to_owned()),
             ],
             "`[workspace.lints]` moved. Every gate in this crate that reasons about lints \
-             rests on these seven, and a member opting in to nothing is a member with no \
+             rests on these six, and a member opting in to nothing is a member with no \
              lints at all — `unsafe_code = \"forbid\"` cannot be overridden at crate \
              level, so its absence is the one nothing else can see"
         );
