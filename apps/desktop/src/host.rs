@@ -3207,7 +3207,23 @@ pub(crate) fn now_ms() -> u64 {
 /// Starts what the alert line runs, `run`, detached, as its spawner starts
 /// the daemon of `layout`'s install: its standard error the daemon's own
 /// file, made new and private, in a log directory made private where it is
-/// not there.
+/// not there — **and the variables that name a display taken out of this
+/// window's environment** (`nc_ipc::Graphical::DISPLAYS`), as a service
+/// manager outside the graphical session starts a daemon.
+///
+/// **So the daemon it starts starts no desktop as its kernel serves**, while
+/// this window still holds the Leader's chord: it starts one where this
+/// window, its secret refused at its next reach, announces it runs as it
+/// retires ([`crate::client::Asker::runs_in`]), the chord given back as the
+/// window's loop ends. Started with this window's display, the countdown's
+/// restore started a desktop that asked for the chord up to a heartbeat
+/// before this window retired, which an X server refuses as another
+/// client's — said on the info line as another program's — and the Leader
+/// then reached nothing once this window had ended: in 6 of 6 runs under 16
+/// busy loops, and in 1 of 1 with this window's next reach planted 9 s on,
+/// which passed with the variables taken out. Taken out, the desktop started
+/// asked for the chord 105 to 109 ms after this window let it go, measured on
+/// an idle machine in 9 of 9 restores.
 ///
 /// # Errors
 ///
@@ -3231,7 +3247,10 @@ pub fn started(
         &run.program,
         run.arguments,
         standard_error,
-        nc_platform::process::Handed::default(),
+        nc_platform::process::Handed {
+            removed: &nc_ipc::Graphical::DISPLAYS,
+            ..nc_platform::process::Handed::default()
+        },
     )
 }
 
@@ -6307,6 +6326,9 @@ impl Running<'_> {
 
 /// The line a test's install prints when its window retires: its secret was
 /// another daemon's, and the daemon answering starts a desktop of its own.
+///
+/// **Printed once the window has given the Leader's chord back**, before its
+/// own window is let go.
 pub const RETIRED: &str = "retired";
 
 /// What the event loop does next: it ends for a window that retired, wakes
@@ -6500,13 +6522,16 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| *flow = running.turned(&mut opened, event));
+    // **The chord given back first**, before the window and its webview are
+    // let go: a window that retired announced where it runs, and the desktop
+    // that starts there asks for the chord as soon as its own window is made.
+    drop(running.held.take());
     if running.standing == Standing::Retired
         && let Some(witness) = running.witness.as_mut()
     {
         witness(RETIRED);
     }
     drop(opened);
-    drop(running.held.take());
     Ok(())
 }
 

@@ -63,11 +63,18 @@
 //!
 //! **The daemon restored is this binary too**: the install's daemon, where
 //! the alert line's countdown starts it, is a script that runs this suite's
-//! binary told to restore, as `noctua-daemon --restored` does — **with no
-//! display of its own**, the variables that name one taken away, as a daemon
-//! a service manager restores outside the graphical session has none: the
-//! desktop it starts is started only where the window it retired announced
-//! it runs.
+//! binary told to restore, as `noctua-daemon --restored` does, in the
+//! environment the window starts it with (`nc_desktop::host::started`) —
+//! **with no display of its own**, since the window takes the variables that
+//! name one out of what it starts: the desktop it starts is started only
+//! where the window it retired announced it runs. **And every desktop asks
+//! for the Leader as a real install's does**
+//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`), so the Leader pressed once a
+//! daemon was restored shows the window of the desktop that daemon started:
+//! started with the window's display, a restored daemon started its desktop
+//! as its kernel served, while the window it would retire still held the
+//! chord, and the X server refused that desktop the chord, which reached
+//! nothing once the window that held it ended.
 //!
 //! **It stands aside where a test may press no key** — on macOS and Windows
 //! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
@@ -185,6 +192,40 @@ const LET_THROUGH: Duration = Duration::from_millis(1_000);
 /// `P`, as an X server numbers it: the Linux kernel's code for the key,
 /// plus 8.
 const KEY_P: u8 = 33;
+
+/// The keys a keyboard's left Control, Alt, Shift and Super are, and its
+/// Space, as an X server numbers them: the Linux kernel's codes for the keys,
+/// plus 8 — what the Leader is pressed with ([`leader_keys`]).
+const CONTROL: u8 = 37;
+/// The left Alt.
+const ALT: u8 = 64;
+/// The left Shift.
+const SHIFT: u8 = 50;
+/// The left Super.
+const SUPER: u8 = 133;
+/// Space.
+const SPACE: u8 = 65;
+
+/// The keys `leader` is pressed with on an X server: its modifiers, held in
+/// its order, and its key.
+fn leader_keys(leader: nc_schema::keys::Leader) -> (Vec<u8>, u8) {
+    use nc_schema::keys::{Key, Modifier};
+    let held = leader
+        .modifiers()
+        .into_iter()
+        .map(|modifier| match modifier {
+            Modifier::Control => CONTROL,
+            Modifier::Alt => ALT,
+            Modifier::Shift => SHIFT,
+            Modifier::Super => SUPER,
+        })
+        .collect();
+    let key = match leader.key() {
+        Key::Space => SPACE,
+        other => panic!("a Leader on a key this suite does not press: {other:?}"),
+    };
+    (held, key)
+}
 
 /// What a desktop the daemon started prints, read from the file the daemon
 /// gave it as its standard error, from where the last reading ended — and
@@ -442,6 +483,57 @@ fn message_of(read: &Value) -> String {
     {
         Some(Value::Text(message)) => message.clone(),
         _ => String::new(),
+    }
+}
+
+/// The window the desktop `printed` is of hidden, through `run`, and the
+/// Leader pressed on `display` by `keys` ([`leader_keys`]): the window shown
+/// by the press, and the info line saying nothing of the chord taken — that
+/// desktop, started `after` what the step names, having been granted the
+/// chord its registration asked for.
+fn the_leader_shows_it(
+    display: &Display,
+    printed: &mut Printed,
+    run: &mut dyn FnMut(&str, Value) -> Value,
+    (held, key): (&[u8], u8),
+    after: &str,
+) {
+    printed.fresh();
+    run("window.hide", none());
+    printed.until(&format!("its window hidden {after}"), |line| {
+        says(line, "shown=0")
+    });
+    let taken = nc_catalog::ErrorCode::ChannelLeaderTaken.code();
+    let said = message_of(&run("shell.read", none()));
+    assert!(
+        !said.contains(taken),
+        "the desktop started {after} was refused the Leader's chord: {said}"
+    );
+    display.chord(held, key).expect("the Leader pressed");
+    printed.until(&format!("its window shown by the Leader {after}"), |line| {
+        says(line, "shown=1")
+    });
+}
+
+/// What a desktop printed to `file` — its standard error, opened before the
+/// daemon made the file anew for the next — read until it says it retired
+/// (`nc_desktop::host::RETIRED`), within [`PATIENCE`]; the suite fails naming
+/// `what` otherwise.
+fn until_retired(file: &mut std::fs::File, what: &str) {
+    let deadline = Instant::now() + PATIENCE;
+    let mut said = String::new();
+    while !said
+        .lines()
+        .any(|line| line == format!("noctua-desktop: {}", nc_desktop::host::RETIRED))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "{what} never retired; it printed last:\n{said}"
+        );
+        std::thread::sleep(READ_EVERY);
+        file.seek(std::io::SeekFrom::Start(0)).expect("read again");
+        said.clear();
+        file.read_to_string(&mut said).expect("what it printed");
     }
 }
 
@@ -723,7 +815,9 @@ fn switching_mcp_on(
 /// the state then says. The daemon killed is said lost, counted down and
 /// restored by the window, with no display of its own; and the window the
 /// first daemon started announces where it runs and retires, and the second
-/// starts its own there, which attaches in its turn.
+/// starts its own there, which attaches in its turn and whose window the
+/// Leader shows — as it does that of the desktop of the daemon restore now
+/// starts.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -770,16 +864,26 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         std::fs::copy(built, &desktop).expect("the desktop is copied beside the manifest");
     }
     // **The install's daemon, as the alert line's countdown starts it**: this
-    // binary, told to restore, naming no display.
+    // binary, told to restore, in the environment the window starts it with
+    // — which names no display, the window having taken it out. Where it
+    // names one all the same, the script leaves a file at `named` first,
+    // which the suite holds absent: the daemon then starts its desktop as its
+    // kernel serves, and whether that desktop asks for the chord before the
+    // window it replaces lets it go is a race this suite's daemon mostly
+    // leaves unrun — its kernel serves only once it has loaded the reference
+    // plugin, and by then that window has mostly reached it, been refused and
+    // retired (passed with a display handed, 1 of 1 run on an idle machine).
     let restorer = nc_ipc::alert::Run::restorer(layout);
+    let named = installed.root().join("restored-with-a-display");
     {
         use std::io::Write as _;
         let mut script =
             nc_platform::create_private_executable(&restorer.program).expect("the restorer");
         write!(
             script,
-            "#!/bin/sh\nunset DISPLAY WAYLAND_DISPLAY XAUTHORITY\n{RESTORES}=1 exec '{}' --exact \
-             {NAME} --nocapture --test-threads=1\n",
+            "#!/bin/sh\n[ -z \"$DISPLAY$WAYLAND_DISPLAY\" ] || : > '{}'\n{RESTORES}=1 exec '{}' \
+             --exact {NAME} --nocapture --test-threads=1\n",
+            named.display(),
             this.display()
         )
         .expect("the restorer is written");
@@ -814,6 +918,13 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         .map(|(name, value)| (name.as_str(), value.as_os_str()))
         .collect();
     handed.push((SERVES, installed.executable.as_os_str()));
+    // Every desktop asks for the Leader, as a real install's does: each
+    // inherits it from the daemon that starts it, and that daemon from the
+    // window whose alert line started it.
+    handed.push((
+        nc_desktop::host::ASKS_FOR_THE_LEADER,
+        std::ffi::OsStr::new("1"),
+    ));
     let mut daemon = installed.spawn_as(
         &this,
         &["--exact", NAME, "--nocapture", "--test-threads=1"],
@@ -1681,21 +1792,22 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         second.instance, first.instance,
         "the daemon the window restored is not a new start"
     );
-    let deadline = Instant::now() + PATIENCE;
-    let mut said = String::new();
-    while !said
-        .lines()
-        .any(|line| line == format!("noctua-desktop: {}", nc_desktop::host::RETIRED))
-    {
-        assert!(
-            Instant::now() < deadline,
-            "the first daemon's desktop never retired; it printed last:\n{said}"
-        );
-        std::thread::sleep(READ_EVERY);
-        old.seek(std::io::SeekFrom::Start(0)).expect("read again");
-        said.clear();
-        old.read_to_string(&mut said).expect("what it printed");
-    }
+    until_retired(&mut old, "the first daemon's desktop");
+    assert!(
+        !named.exists(),
+        "the window started the countdown's restorer with a display named"
+    );
+    // **The Leader shows the window of the desktop the daemon restored
+    // started**: asked for once the window it replaced had given the chord
+    // back, so its registration was granted it.
+    let (held, key) = leader_keys(nc_channel::keys::effective(&found).leader);
+    the_leader_shows_it(
+        &display,
+        &mut printed,
+        &mut run,
+        (&held, key),
+        "by the daemon the countdown restored",
+    );
 
     // **Restored on demand** (§12.17, acceptance criterion 8): the daemon
     // restored, ended with no mark written — as a crash leaves it — is said
@@ -1723,6 +1835,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         !cli_ran.exists(),
         "the install's CLI ran before restore now"
     );
+    let mut restoring =
+        std::fs::File::open(&layout.desktop_err).expect("the second desktop's standard error");
     display
         .click(restore_now)
         .expect("the pointer's press on restore now");
@@ -1750,6 +1864,20 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         |line| says(line, "shown=1") && says(line, "attached=1") && !shows(line, "alert"),
     );
     assert!(!layout.stopped.is_file(), "the start left the mark");
+    // **And the Leader shows the window of the desktop that daemon started**,
+    // the install's CLI having been started as the countdown's restorer is.
+    until_retired(&mut restoring, "the second daemon's desktop");
+    assert!(
+        !named.exists(),
+        "the window started the install's CLI with a display named"
+    );
+    the_leader_shows_it(
+        &display,
+        &mut printed,
+        &mut run,
+        (&held, key),
+        "by the daemon restore now started",
+    );
 
     // **After an explicit stop it says stopped, offers start and counts
     // nothing down** (§12.17): the daemon stopped, its mark written first as
@@ -1797,6 +1925,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
         |line| says(line, "attached=1") && !shows(line, "alert"),
     );
     assert!(!layout.stopped.is_file(), "start left the mark");
+    assert!(
+        !named.exists(),
+        "the window started the install's CLI with a display named"
+    );
 
     // The daemon started is stopped as the suite leaves, and the display's
     // end ends the window that outlives it.

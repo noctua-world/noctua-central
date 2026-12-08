@@ -368,8 +368,8 @@ impl Drop for Detached {
 }
 
 /// What a process started detached is handed beside its arguments: the bytes
-/// its standard input reads before it ends, and the variables set in its
-/// environment over the ones it inherits.
+/// its standard input reads before it ends, the variables taken out of the
+/// environment it inherits, and the variables set in it over the rest.
 ///
 /// **Nothing, by default**: a standard input that is null, and this process's
 /// environment as it is — how a daemon is started.
@@ -378,6 +378,9 @@ pub struct Handed<'a> {
     /// What the child's standard input holds, written whole and then closed,
     /// so the child reads it to its end; none leaves the input null.
     pub input: Option<&'a [u8]>,
+    /// Each variable taken out of what the child inherits from this process,
+    /// by its name; one [`Handed::environment`] sets is set even so.
+    pub removed: &'a [&'a str],
     /// Each variable set in the child's environment, by its name, over what
     /// it inherits from this process.
     pub environment: &'a [(&'a str, &'a str)],
@@ -386,8 +389,8 @@ pub struct Handed<'a> {
 /// Starts `executable` with `arguments`, detached from this process: its
 /// standard input what `handed` says — null, or a pipe holding its bytes —
 /// its standard output null, its standard error `standard_error`, its
-/// environment this process's with `handed`'s variables set over it, and none
-/// of this process's own handles.
+/// environment this process's with `handed`'s variables taken out of it and
+/// set over it, and none of this process's own handles.
 ///
 /// **Detached as each system detaches one**: on Unix the leader of a process
 /// group of its own (`process_group(0)`), so no signal a terminal sends this
@@ -421,6 +424,9 @@ pub fn spawn_detached(
     use std::io::Write as _;
     keep_standard_handles_from_children()?;
     let mut command = std::process::Command::new(executable);
+    for name in handed.removed {
+        command.env_remove(name);
+    }
     command
         .args(arguments)
         .envs(handed.environment.iter().copied())
@@ -1194,14 +1200,19 @@ mod tests {
     /// The variable a child handed its environment reads.
     const HANDED_VARIABLE: &str = "NC_PLATFORM_HANDED";
 
+    /// A variable this test inherits wherever it runs, which a child is
+    /// handed taken out.
+    const INHERITED: &str = "PATH";
+
     /// A child started detached reads what it was handed to its end, and the
-    /// variables set over its environment.
+    /// variables taken out of its environment and set over it.
     ///
     /// **Its input is the bytes handed, whole, then the end**: a child handed
     /// 32 bytes — every value a byte holds among them, a NUL and a newline
     /// too — reads exactly those and then the end of its input, never waiting
     /// on a writer; its variable is the value handed. Handed nothing, its
-    /// input is null, read to its end at once, and the variable is unset.
+    /// input is null, read to its end at once, the variable is unset, and
+    /// [`INHERITED`] is inherited; handed that one taken out, it has none.
     /// Each child says what it read on one line of its standard error, and
     /// ends.
     #[test]
@@ -1218,7 +1229,12 @@ mod tests {
                 .read_to_end(&mut input)
                 .expect("the input is read to its end");
             let variable = std::env::var(HANDED_VARIABLE).unwrap_or_else(|_| "unset".to_owned());
-            let line = format!("handed\t{}\t{variable}\n", nc_hex(&input));
+            let inherited = if std::env::var_os(INHERITED).is_some() {
+                "inherited"
+            } else {
+                "taken"
+            };
+            let line = format!("handed\t{}\t{variable}\t{inherited}\n", nc_hex(&input));
             std::io::stderr()
                 .write_all(line.as_bytes())
                 .expect("the report is written");
@@ -1232,10 +1248,21 @@ mod tests {
                 super::Handed {
                     input: Some(&input),
                     environment: &[(HANDED_VARIABLE, "the-desktop")],
+                    ..super::Handed::default()
                 },
-                format!("handed\t{}\tthe-desktop", nc_hex(&input)),
+                format!("handed\t{}\tthe-desktop\tinherited", nc_hex(&input)),
             ),
-            (super::Handed::default(), "handed\t\tunset".to_owned()),
+            (
+                super::Handed::default(),
+                "handed\t\tunset\tinherited".to_owned(),
+            ),
+            (
+                super::Handed {
+                    removed: &[INHERITED],
+                    ..super::Handed::default()
+                },
+                "handed\t\tunset\ttaken".to_owned(),
+            ),
         ] {
             let scratch = Scratch::new("handed");
             let error_file = scratch.0.join("handed.err");
