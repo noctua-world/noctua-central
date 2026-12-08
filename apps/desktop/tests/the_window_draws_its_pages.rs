@@ -362,17 +362,24 @@ fn listens(line: &str, found: &str) -> bool {
 }
 
 /// The first line `window` prints of the key capture found by `found`
-/// listening ([`listens`]).
+/// listening ([`listens`]), called once the capture is pressed.
 ///
-/// A capture that starts listening moves no state, and a press on one that
-/// has the keyboard already moves none either, so the window is made to say
-/// what it shows by a second seat's pointer, which no step here reads, moved
-/// onto a target and off it in turn through `ask` — and left on none.
+/// Every line read off the window before the call is set aside first: one
+/// printed while the capture listened at an earlier press says it listens as
+/// well, and taken, it let the key be pressed before this press made the
+/// capture listen. A capture that starts listening moves no state, and a
+/// press on one that has the keyboard already moves none either, so the
+/// window is made to say what it shows by a second seat's pointer, which no
+/// step here reads, moved onto a target and off it in turn through `ask` —
+/// and left on none.
 fn until_listening(
     window: &mut Desktop,
     ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
     found: &str,
 ) -> String {
+    while let Ok(line) = window.lines.try_recv() {
+        window.heard.push(line);
+    }
     let mut hover = |on: bool| {
         let mut moved = vec![("seat", Value::Integer(2)), ("by", Value::text("pointer"))];
         if on {
