@@ -6044,6 +6044,25 @@ rather than anything decided for the project, and each is a maintainer's to reop
   flight at once, which would leave the daemon's answer to each no longer saying which
   facts it took; and every ask the window makes held so — a tap is the one ask measured
   overtaking a fact that decides it, the kernel reading its rule off the seat's focus.
+- **A fact the window said is held over the state until a watch answers past the revision
+  the window held when the daemon's answer to its note came** (`mirror::Mirror::told`),
+  and that answer names no revision of its own, coming on another connection than the
+  watch. So a state moved after that revision and before the note — by another seat, the
+  CLI, an agent, another desktop, or a note of the window's own before it — that a watch
+  answers after the note's answer is drawn until the watch that holds the note's fact: the
+  keyboard a person moved can go back for that moment to where the older state held it,
+  and a key capture pressed then stops listening, to be pressed again. Measured, a second
+  seat's pointer moved at once after a press on a capture made
+  `apps/desktop/tests/the_window_draws_its_pages.rs` meet it in 2 of 36 runs under 16 busy
+  loops, and in 1 of 1 on an idle machine with the watch answers that moved that pointer
+  held 150 ms on their way to the window; the suite waits it out by moving that pointer
+  only once the state holds the keyboard where the press put it (`until_listening`), which
+  passed 2 of 2 so. Not taken: a note's answer naming
+  the revision the note moved the state to, so a fact is held to it — a change of the
+  protocol's `noted` answer, on a revision the daemon takes in after the kernel has answered
+  the note — or a fact held until a watch shows it, as the prompt's draft is
+  (`footer::Typed`), which keeps a fact over a state another change set back to the value
+  before it until that part moves again.
 - **A note is decided, not journaled**: each fact is decided as its command would be by
   the probe that journals nothing, so a refused note leaves no entry, and the interface's
   frame-rate changes are in no audit row. Not taken: a journal row for each — one fsynced

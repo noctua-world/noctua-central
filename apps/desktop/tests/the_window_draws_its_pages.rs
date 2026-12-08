@@ -372,6 +372,18 @@ fn listens(line: &str, found: &str) -> bool {
 /// window is made to say what it shows by a second seat's pointer, which no
 /// step here reads, moved onto a target and off it in turn through `ask` —
 /// and left on none.
+///
+/// **That pointer is moved only once the state holds seat 1's keyboard in the
+/// workspace area**, where every capture here is and where the press put it:
+/// a move the daemon takes while the window's word that the keyboard went
+/// there is still on its way moves the state ahead of that word, and a watch
+/// answering that state after the daemon's answer to the word is drawn over
+/// it for a moment — the keyboard put back where it was before the press,
+/// which stops the capture listening. Moved at once, the pointer did that in
+/// 2 of 36 runs under 16 busy loops, and in 1 of 1 on an idle machine with
+/// each watch answer that moved it held 150 ms on its way to the window —
+/// with this wait, 2 of 2 passed so (AGENTS.md, "What is deliberately not
+/// claimed").
 fn until_listening(
     window: &mut Desktop,
     ask: &mut dyn FnMut(&str, Value) -> Result<Value, nc_ipc::Refusal>,
@@ -379,6 +391,20 @@ fn until_listening(
 ) -> String {
     while let Ok(line) = window.lines.try_recv() {
         window.heard.push(line);
+    }
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let read = ask("shell.read", none()).expect("the state read");
+        if keyboard_of(&read).as_deref() == Some("workspace") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the press on the key capture {found} never put seat 1's keyboard in the workspace \
+             area: {:?}",
+            keyboard_of(&read)
+        );
+        std::thread::sleep(READ_EVERY);
     }
     let mut hover = |on: bool| {
         let mut moved = vec![("seat", Value::Integer(2)), ("by", Value::text("pointer"))];
@@ -583,6 +609,22 @@ fn labelled(line: &str) -> Vec<&str> {
 fn field_of(value: &Value, name: &str) -> Option<Value> {
     match value {
         Value::Object(fields) => fields.get(name).cloned(),
+        _ => None,
+    }
+}
+
+/// The part seat 1's keyboard is on, by its word, as `shell.read` answers it
+/// in `read`; none where the state holds it on no part.
+fn keyboard_of(read: &Value) -> Option<String> {
+    match field_of(read, "shell").and_then(|shell| field_of(&shell, "seats")) {
+        Some(Value::Array(ref seats)) => seats
+            .iter()
+            .find(|seat| field_of(seat, "seat") == Some(Value::Integer(1)))
+            .and_then(|seat| field_of(seat, "focus"))
+            .and_then(|focus| match field_of(&focus, "region") {
+                Some(Value::Text(ref region)) => Some(region.clone()),
+                _ => None,
+            }),
         _ => None,
     }
 }
