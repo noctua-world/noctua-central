@@ -59,9 +59,10 @@
 //! a registered command shows its display name and its line, any other
 //! target as it was said.
 //!
-//! **Not drawn yet**, and why: the realm and the person, since no realm
-//! exists before Stage 22 — the modeline shows the connection as offline,
-//! the only state there is without one; the focused page's identity, since no
+//! **Not drawn yet**, and why: the realm and the person, since no realm exists
+//! before Stage 22 and the plan draws them on every page in Stage 24; online, since no
+//! realm's server exists before Stage 22 — the modeline shows the connection
+//! as offline, the only state there is without one; the focused page's identity, since no
 //! page declares one until pages are drawn. **Its own words are the
 //! interface's texts** ([`crate::text`]): the footer's name and the info
 //! line's for a screen reader, the channel's and the connection's words, a
@@ -1842,7 +1843,12 @@ mod tests {
         (
             "12.3",
             "The corners are squares as tall ",
-            Held::By(the_corners_do_nothing_yet),
+            Held::Partly(
+                the_corners_do_nothing_yet,
+                "the corners' shape: not square as built, a rail being as wide as one line is \
+                 tall and half as wide again — a departure §12.3's as-built paragraph names for \
+                 the owner to keep or veto",
+            ),
         ),
         (
             "12.3",
@@ -2004,7 +2010,7 @@ mod tests {
             "the realm and the person acting,",
             Held::Partly(
                 the_modelines_end_is_the_channel_the_connection_and_the_drawer,
-                "the realm and the person, once realms exist (Stage 22)",
+                "the realm and the person, which the plan draws on every page (Stage 24)",
             ),
         ),
         (
@@ -2367,7 +2373,8 @@ mod tests {
             Held::Partly(
                 crate::pages::tests::the_live_log_is_followed_from_where_its_last_answer_ended,
                 "the central log, read from its own store where the stack exists (§15.4), which \
-                 no page reads yet: the live log is this machine's own ring",
+                 no page reads yet: the live log is this machine's own ring, and the central \
+                 log reaches the page once the realm's stack is deployed (Stage 22)",
             ),
         ),
         (
@@ -2698,6 +2705,334 @@ mod tests {
             "a bullet of a section Stage 16 builds changed: each is a row of `BULLETS`, held by \
              a test, or said to be the design system's, still to come or claiming nothing"
         );
+    }
+
+    /// What a row of `BULLETS` says arrives later, or why it claims nothing:
+    /// the text of its `Held`, where it has one.
+    const fn said_of(held: Held) -> Option<&'static str> {
+        match held {
+            Held::Partly(_, said)
+            | Held::ElsewherePartly(_, _, said)
+            | Held::Design(said)
+            | Held::Later(said)
+            | Held::Unclaimed(said) => Some(said),
+            Held::By(_) | Held::Elsewhere(_, _) => None,
+        }
+    }
+
+    /// The text of the section `section` of `reference`, from its `### `
+    /// heading to the next `### ` or `## `, its whitespace made single
+    /// spaces, so a phrase the prose wraps is read whole.
+    fn section_text(reference: &str, section: &str) -> String {
+        let mut inside = false;
+        let mut text = Vec::new();
+        for line in reference.lines() {
+            if line.starts_with("### ") || line.starts_with("## ") {
+                inside = line
+                    .strip_prefix("### ")
+                    .and_then(|heading| heading.split(' ').next())
+                    == Some(section);
+                continue;
+            }
+            if inside {
+                text.push(line);
+            }
+        }
+        text.join(" ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Every section of `NOCTUA.md` that `BULLETS` answers to and that writes
+    /// a departure as built has a row of `BULLETS` saying it, and every row
+    /// saying one is in a section that writes it — so no bullet the build
+    /// departs from is said held whole.
+    ///
+    /// **§12.3 wrote that the corners are not square, as built — a departure
+    /// for the owner to keep or veto — while its bullet's row said it was
+    /// held whole** by a test that reads the corners empty and nothing of
+    /// their shape. So each side is read for the word `departure`, as the
+    /// reference writes every departure and as the rows of §12.7 and §12.14
+    /// say theirs: in a section's text with its whitespace made single, and
+    /// in a row's said text. **Read so and no other way**: a departure
+    /// written without the word is not read, nor one written in a section
+    /// that `BULLETS` does not answer to.
+    #[test]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test that cannot read the reference says so on the harness's own output, \
+                  as every skip of this tree's is said"
+    )]
+    fn a_departure_written_in_a_section_is_said_by_a_row_of_that_section() {
+        let rows: std::collections::BTreeSet<&str> = BULLETS
+            .iter()
+            .filter(|(_, _, held)| said_of(*held).is_some_and(|said| said.contains("departure")))
+            .map(|(section, _, _)| *section)
+            .collect();
+        assert!(!rows.is_empty(), "no row of `BULLETS` says a departure");
+        let Some(workspace) = workspace() else {
+            println!(
+                "skipped: this repository is in no workspace's `repos/` (§3.5), so the \
+                 departures `NOCTUA.md` writes were not read"
+            );
+            return;
+        };
+        let reference = std::fs::read_to_string(workspace.join("NOCTUA.md"))
+            .expect("the workspace's NOCTUA.md is readable");
+        let written: std::collections::BTreeSet<&str> = SECTIONS
+            .iter()
+            .copied()
+            .filter(|section| section_text(&reference, section).contains("departure"))
+            .collect();
+        assert_eq!(
+            written, rows,
+            "the sections of `NOCTUA.md` that write a departure, left, and those with a row of \
+             `BULLETS` saying one, right: a bullet the build departs from is held partly, and \
+             its row says the departure"
+        );
+    }
+
+    /// The stages after this one that `text` names: each the number written
+    /// after the word `Stage`, its punctuation taken off either side.
+    fn later_stages(text: &str) -> std::collections::BTreeSet<u32> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        words
+            .windows(2)
+            .filter(|pair| pair[0].trim_start_matches(|c: char| !c.is_alphanumeric()) == "Stage")
+            .filter_map(|pair| {
+                pair[1]
+                    .trim_end_matches(|c: char| !c.is_ascii_digit())
+                    .parse()
+                    .ok()
+            })
+            .filter(|stage| *stage > 16)
+            .collect()
+    }
+
+    /// Each stage of `plan`, by its number: the lines from the heading that
+    /// opens `## Stage <n> — ` to the next `## `.
+    fn stages_of(plan: &str) -> std::collections::BTreeMap<u32, Vec<&str>> {
+        let mut stages = std::collections::BTreeMap::new();
+        let mut current: Option<u32> = None;
+        for line in plan.lines() {
+            if line.starts_with("## ") {
+                current = line
+                    .strip_prefix("## Stage ")
+                    .and_then(|rest| rest.split_once(" — "))
+                    .and_then(|(number, _)| number.parse().ok());
+                if let Some(stage) = current {
+                    stages.insert(stage, Vec::new());
+                }
+                continue;
+            }
+            if let Some(lines) = current.and_then(|stage| stages.get_mut(&stage)) {
+                lines.push(line);
+            }
+        }
+        stages
+    }
+
+    /// The bold opening of the block in which the plan says what Stage 16
+    /// hands a stage.
+    const HANDED: &str = "**What Stage 16 hands this stage.**";
+
+    /// What Stage 16 hands the stage of `lines`.
+    ///
+    /// The lines from [`HANDED`] to the next block a stage is handed or the
+    /// next `### `, whitespace made single — empty where it hands nothing.
+    fn handed_to(lines: &[&str]) -> String {
+        let Some(start) = lines.iter().position(|line| line.starts_with(HANDED)) else {
+            return String::new();
+        };
+        let end = lines[start + 1..]
+            .iter()
+            .position(|line| line.starts_with("**What Stage ") || line.starts_with("### "))
+            .map_or(lines.len(), |end| start + 1 + end);
+        lines[start..end]
+            .join(" ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The text a row of `BULLETS` says for the bullet of `section` opening
+    /// with `opening`.
+    fn said_for(section: &str, opening: &str) -> String {
+        BULLETS
+            .iter()
+            .find(|(at, opens, _)| *at == section && opens.starts_with(opening))
+            .and_then(|(_, _, held)| said_of(*held))
+            .map_or_else(
+                || panic!("`BULLETS` says something for {section} {opening}"),
+                str::to_owned,
+            )
+    }
+
+    /// Each stage after this one a row of `BULLETS` names is a stage of the
+    /// plan that Stage 16 hands something to, and the plan's criterion 5 —
+    /// every bullet a test — names those stages and no other; the row of the
+    /// realm and the person names the stage whose scope draws them in the
+    /// modeline, and the live log's row the stage the central log is handed
+    /// to.
+    ///
+    /// **Criterion 5 said the realm and the person were Stage 22's, as the
+    /// row did, while Stage 22's hand-off gave them to Stage 24**, whose
+    /// scope draws them; **and the central log on the live-log page was
+    /// handed to no stage at all**. So the stages are read off each side, in
+    /// these forms and no others: in a row's said text and in criterion 5's
+    /// row, the line opening `| 5 |` after the plan's heading of the twelve,
+    /// the number after the word `Stage`; a stage by its `## Stage <n> — `
+    /// heading, to the next `## `; what Stage 16 hands it by [`HANDED`]; the
+    /// stage that draws the realm and the person as the one whose text
+    /// says `the realm and the person shown in the modeline`; and the
+    /// central log's as the one whose hand-off names `central log`. A stage
+    /// named in other words is not read.
+    #[test]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test that cannot read the plan says so on the harness's own output, as \
+                  every skip of this tree's is said"
+    )]
+    fn the_later_stages_the_rows_name_are_the_plans() {
+        let named: std::collections::BTreeSet<u32> = BULLETS
+            .iter()
+            .filter_map(|(_, _, held)| said_of(*held))
+            .flat_map(later_stages)
+            .collect();
+        assert!(!named.is_empty(), "no row of `BULLETS` names a later stage");
+        let realm = said_for("12.5", "the realm and the person acting");
+        let central = said_for("12.16", "Live logs");
+        let Some(workspace) = workspace() else {
+            println!(
+                "skipped: this repository is in no workspace's `repos/` (§3.5), so the stages \
+                 the plan hands Stage 16's bullets to were not read"
+            );
+            return;
+        };
+        let plan = std::fs::read_to_string(workspace.join("NOCTUA-PLAN.md"))
+            .expect("the workspace's NOCTUA-PLAN.md is readable");
+        let lines: Vec<&str> = plan.lines().collect();
+        let twelve = lines
+            .iter()
+            .position(|line| line.starts_with("### The twelve, as the code cites them"))
+            .expect("the plan writes Stage 16's criteria as the code cites them");
+        let fifth = lines[twelve..]
+            .iter()
+            .find(|line| line.starts_with("| 5 |"))
+            .expect("the plan's twelve hold a fifth criterion");
+        assert_eq!(
+            later_stages(fifth),
+            named,
+            "the stages criterion 5 names, left, and those the rows of `BULLETS` name, right"
+        );
+        let stages = stages_of(&plan);
+        for stage in &named {
+            let handed = stages.get(stage).map(|lines| handed_to(lines));
+            assert!(
+                handed.is_some_and(|handed| !handed.is_empty()),
+                "a row of `BULLETS` names Stage {stage}, and the plan says nothing Stage 16 \
+                 hands it"
+            );
+        }
+        let drawing: std::collections::BTreeSet<u32> = stages
+            .iter()
+            .filter(|(_, lines)| {
+                lines
+                    .join(" ")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("the realm and the person shown in the modeline")
+            })
+            .map(|(stage, _)| *stage)
+            .collect();
+        assert_eq!(
+            drawing.len(),
+            1,
+            "the stages whose text says the realm and the person are shown in the modeline: \
+             {drawing:?}"
+        );
+        assert_eq!(
+            drawing,
+            later_stages(&realm),
+            "the stage whose scope draws the realm and the person in the modeline, left, and \
+             the one their row names, right"
+        );
+        let logging: std::collections::BTreeSet<u32> = stages
+            .iter()
+            .filter(|(_, lines)| handed_to(lines).contains("central log"))
+            .map(|(stage, _)| *stage)
+            .collect();
+        assert_eq!(
+            logging.len(),
+            1,
+            "the stages Stage 16 hands the central log to: {logging:?}"
+        );
+        assert_eq!(
+            logging,
+            later_stages(&central),
+            "the stage Stage 16 hands the central log to, left, and the one the live log's row \
+             names, right"
+        );
+    }
+
+    /// Every stage of the plan still to come names the protocol this build
+    /// speaks wherever it names one by number, written as `` `PROTOCOL` ``
+    /// or `` `nc_ipc::PROTOCOL` ``, then whitespace — a line's wrap among it —
+    /// and the number. Read so and no other way — a protocol named in words
+    /// is not read — and in the stages alone, so the table of the completed
+    /// stages keeps the number each spoke.
+    ///
+    /// **Stage 19 was told that the daemon and the CLI speak `PROTOCOL` 3**
+    /// once Stage 16 had made it 4 and given it a third speaker, this desktop.
+    #[test]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test that cannot read the plan says so on the harness's own output, as \
+                  every skip of this tree's is said"
+    )]
+    fn the_plans_stages_name_the_protocol_this_build_speaks() {
+        let Some(workspace) = workspace() else {
+            println!(
+                "skipped: this repository is in no workspace's `repos/` (§3.5), so the protocol \
+                 the plan names was not read"
+            );
+            return;
+        };
+        let plan = std::fs::read_to_string(workspace.join("NOCTUA-PLAN.md"))
+            .expect("the workspace's NOCTUA-PLAN.md is readable");
+        let mut named = Vec::new();
+        for (stage, lines) in stages_of(&plan) {
+            let text = lines
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            for written in ["`PROTOCOL` ", "`nc_ipc::PROTOCOL` "] {
+                for (at, _) in text.match_indices(written) {
+                    let number: String = text[at + written.len()..]
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
+                    if let Ok(number) = number.parse::<u32>() {
+                        named.push((stage, number));
+                    }
+                }
+            }
+        }
+        assert!(
+            !named.is_empty(),
+            "no stage of the plan names the protocol by number"
+        );
+        for (stage, number) in named {
+            assert_eq!(
+                number,
+                nc_ipc::PROTOCOL,
+                "Stage {stage} of the plan names `PROTOCOL` {number}, and this build speaks {}",
+                nc_ipc::PROTOCOL
+            );
+        }
     }
 
     /// What `AGENTS.md` says of the alert line's control is what the suite

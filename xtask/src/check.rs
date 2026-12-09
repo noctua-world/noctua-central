@@ -631,11 +631,12 @@ fn the_design_system_is_reached(root: &Path, failures: &mut Vec<String>) {
     {
         Ok(Dependency::Path(path)) => {
             if root.join(&path).join("Cargo.toml").is_file() {
-                // **`is_file`, and the message says so.** Nothing here resolves
-                // the dependency — no member takes `noctua-design`, so cargo
-                // never builds it and it is not in `Cargo.lock` at all. What
-                // this checks is that the path `Cargo.toml` names is there,
-                // which is what catches a clone made outside `repos/`.
+                // **`is_file`, and the message says so.** This step resolves
+                // nothing — cargo does, since `nc-desktop` takes
+                // `noctua-design`, and refuses the workspace when the path
+                // holds no crate. What this checks is that the path
+                // `Cargo.toml` names is there, and it says so by name, which is
+                // what catches a clone made outside `repos/`.
                 ui::ok(&format!("the design system's manifest is at {path}"));
             } else if workspace_above(root).is_none() {
                 // **Its own sentence, because the shared one is false here.**
@@ -2889,8 +2890,8 @@ fn the_database_sorts_the_way_it_was_initialised(stack: Stack, failures: &mut Ve
 /// Which of the packages resolved from outside this repository are strangers.
 ///
 /// **Its own function so a test can hand it a graph.** `cargo metadata` on this
-/// tree answers *nothing* here: the design system sits in
-/// `[workspace.dependencies]` and no member takes it, so `outside` is empty and
+/// tree answers *nothing* here: the design system is taken from crates.io, a
+/// registry's crate and no path package, so `outside` is empty and
 /// no mutation anywhere in this loop can change any outcome against the real
 /// graph. The hatch — the one list that lets a package through — would be
 /// decided by nothing, which is question four asked of this step: *does the
@@ -2976,8 +2977,8 @@ fn the_same_place(one: &Path, other: &Path) -> bool {
 /// edit said.
 fn nothing_is_built_from_outside_this_repository(root: &Path, failures: &mut Vec<String>) {
     // `NOCTUA.md §10.11`: the design system is reached by path while it and this
-    // repository are edited together, and becomes a tagged git dependency at
-    // its own stage. Nothing else may.
+    // repository are edited together, and is otherwise a release from
+    // crates.io, which is no path package. Nothing else may.
     const REACHED_BY_PATH_FROM_OUTSIDE: [(&str, &str); 1] = [(
         "noctua-design",
         "repos/noctua-design/crates/noctua-design/Cargo.toml",
@@ -18575,7 +18576,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
     /// The one list that lets a package through, and the hole it could be.
     ///
     /// **The hatch, decided here.** `outside` is empty today — the design
-    /// system sits in `[workspace.dependencies]` and no member takes it — so
+    /// system is taken from crates.io, a registry's crate and no path one — so
     /// against the real tree every mutation of the loop that consumes it leaves
     /// every outcome unchanged, and `check passed` says so. A gate whose verdict
     /// cannot change
@@ -20414,7 +20415,7 @@ mod the_frozen_path_rule {
         ("desktop/commands.rs", 42, 6),
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 13, 2),
-        ("desktop/footer.rs", 105, 5),
+        ("desktop/footer.rs", 115, 5),
         ("desktop/host.rs", 352, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
@@ -20638,7 +20639,7 @@ mod the_frozen_path_rule {
         ("xtask/dev.rs", 91, 8),
         ("xtask/docs.rs", 8, 1),
         ("xtask/every_generated_value_is_compared.rs", 30, 8),
-        ("xtask/gates.rs", 318, 33),
+        ("xtask/gates.rs", 319, 33),
         ("xtask/history.rs", 115, 3),
         ("xtask/limits.rs", 176, 59),
         ("xtask/local.rs", 83, 8),
@@ -26619,7 +26620,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28280;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28296;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26638,7 +26639,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9858;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9874;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26655,7 +26656,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3394;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3400;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26689,7 +26690,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37923;
+    const THE_REARRANGEMENTS_JUDGED: usize = 37956;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26743,7 +26744,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1368 of 37,923 are accepted by the first-line
+    /// rules the gates apply: **1368 of 37,956 are accepted by the first-line
     /// rule alone, and 1066 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26776,7 +26777,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3394 of
+    /// this tree offers, **3400 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
