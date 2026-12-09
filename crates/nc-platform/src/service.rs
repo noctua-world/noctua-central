@@ -427,6 +427,8 @@ fn shown(text: &str) -> String {
 /// started detached — the desktop interface a daemon starts — outlives it, as
 /// the interface outlives its daemon's absence (`NOCTUA.md §11.1`); under
 /// systemd's default every process of the unit's group would go with it.
+/// Until the unit is unregistered, which signals what is left in its group
+/// ([`Registrar::unregister`]).
 ///
 /// **A service the graphical session starts is a run, not a daemon**
 /// ([`Wanted::WithTheGraphicalSession`]): `Type=oneshot`, ordered after
@@ -1460,6 +1462,12 @@ impl Registrar {
     /// part of the way to unregistered, and the manager still knowing the name
     /// once the bound has passed is the one refusal.
     ///
+    /// **What a stop left running goes with the registration**: on systemd,
+    /// whose unit stops its program alone, every process left in the unit's
+    /// group is signalled once it is stopped — the desktop a daemon started
+    /// among them — since a group that holds one keeps the unit loaded
+    /// whatever else lets it go.
+    ///
     /// **A unit systemd's running units still want is let go by one reload,
     /// and only a real install's.** The links [`Registrar::enable`] makes are
     /// read as the user's manager starts, and from then on `default.target`
@@ -1775,11 +1783,29 @@ impl Registrar {
     /// It is asked before the definition, in `directory`, is removed: on systemd
     /// the links [`Registrar::enable`] made go first, which a unit never enabled
     /// answers with nothing done.
+    ///
+    /// **On systemd, what the stop left in the unit's group is signalled
+    /// after it** (`SIGTERM`): the unit's `KillMode=process` ([`systemd_unit`])
+    /// stops its program alone, and the desktop a daemon started stays in
+    /// the unit's group, which keeps the unit loaded with its file gone and
+    /// nothing wanting it — measured with systemd 260: a development
+    /// install's unit, inactive, held by the 48 tasks of its desktop, was
+    /// let go within half a second of them being signalled, and not in the
+    /// bound [`Registrar::unregister`] waits without it. A unit with nothing
+    /// left refuses the kill, which is read as nothing to do, as the stop of
+    /// a unit already stopped is.
     fn to_stop(&self, name: &str, directory: &Path) -> Vec<Vec<OsString>> {
         match self.manager {
             Manager::Systemd => vec![
                 self.on_systemds_links("disable", name, directory),
                 words(["--user", "stop", name]),
+                words([
+                    "--user",
+                    "kill",
+                    "--kill-whom=all",
+                    "--signal=SIGTERM",
+                    name,
+                ]),
             ],
             Manager::Launchd => vec![words(["bootout", &self.target(name)])],
             Manager::TaskScheduler => vec![
@@ -3447,18 +3473,29 @@ mod tests {
                 unit
             ])]
         );
+        // **What a stop left in the unit's group signalled after it**, which
+        // keeps the unit loaded otherwise.
+        let left = words([
+            "--user",
+            "kill",
+            "--kill-whom=all",
+            "--signal=SIGTERM",
+            unit,
+        ]);
         assert_eq!(
             systemd.to_stop(unit, persistent),
             [
                 words(["--user", "disable", "--no-reload", unit]),
-                words(["--user", "stop", unit])
+                words(["--user", "stop", unit]),
+                left.clone()
             ]
         );
         assert_eq!(
             systemd.to_stop(unit, &volatile),
             [
                 words(["--user", "disable", "--no-reload", "--runtime", unit]),
-                words(["--user", "stop", unit])
+                words(["--user", "stop", unit]),
+                left
             ]
         );
         assert_eq!(
@@ -4001,12 +4038,47 @@ mod tests {
                 return;
             }
             drop(instances);
+            if mode == "leave" {
+                leave_a_process();
+            }
             if mode == "wait" {
                 let until = Instant::now() + A_CHILD_WAITS_AT_MOST;
                 while scratch.is_dir() && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }
+        }
+
+        /// This program started again, in `wait`, with what it was handed
+        /// else, and left running as this one ends: **a daemon leaving the
+        /// desktop it started**, which a unit's `KillMode=process` keeps in the
+        /// unit's group once its program is gone.
+        ///
+        /// **It never panics**, as [`be_a_scratch_service`] does not: a child
+        /// that cannot be started is one the test waiting for it says so of.
+        fn leave_a_process() {
+            let Ok(program) = std::env::current_exe() else {
+                return;
+            };
+            let arguments = std::env::args().skip(1).map(|argument| {
+                if argument.starts_with(CHILD) {
+                    format!("{CHILD}wait")
+                } else {
+                    argument
+                }
+            });
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a scratch service's program starting itself again, its streams \
+                          going nowhere, as the desktop a daemon starts outlives it"
+            )]
+            let started = std::process::Command::new(program)
+                .args(arguments)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            drop(started);
         }
 
         /// One scratch service, taken away however the test leaves.
@@ -4489,6 +4561,46 @@ mod tests {
                 .unwrap_or_else(|error| panic!("`{name}` was not started: {error}"));
             scratch.wait_for(started + 1, &name, ASKED_TO_START_WITHIN);
             scratch.unregister();
+        }
+
+        /// A scratch service whose program left a process of its own as it
+        /// exited 0, as a daemon leaves the desktop it started, is let go at
+        /// its unregistration — and on systemd what it left goes with it.
+        ///
+        /// **systemd holds a unit loaded while its group holds a process**:
+        /// the unit's `KillMode=process` stops its program alone, so what the
+        /// program started stays in the unit's group, which kept the unit
+        /// loaded with its file gone and nothing wanting it — and the
+        /// registration refused as still known (`Error::StillRegistered`), at
+        /// a development install over one whose daemon had started its desktop
+        /// (Stage 16's end-to-end run). Under the other managers what was
+        /// left is no part of the registration, and ends with its scratch.
+        #[test]
+        fn a_service_whose_program_left_a_process_is_let_go_with_what_it_left() {
+            if let Some((mode, scratch, carried)) = as_a_scratch_service() {
+                be_a_scratch_service(&mode, &scratch, &carried);
+                return;
+            }
+            let mut scratch = Scratch::new();
+            let name = scratch.register(
+                "a_service_whose_program_left_a_process_is_let_go_with_what_it_left",
+                "leave",
+            );
+            let left = scratch.wait_for(2, &name, WITHIN)[1].0;
+            scratch.counted_once(&name, |now| !now.running(), "down after it exited 0");
+            scratch.unregister();
+            if MANAGER == Manager::Systemd {
+                let alive = PathBuf::from(format!("/proc/{left}"));
+                let until = Instant::now() + WITHIN;
+                while alive.exists() {
+                    assert!(
+                        Instant::now() < until,
+                        "`{name}` was unregistered and the process its program left, \
+                         {left}, outlived it by {WITHIN:?}"
+                    );
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
         }
 
         /// A unit that wants a scratch service and stays active, as a user

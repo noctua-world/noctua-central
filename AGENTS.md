@@ -4420,7 +4420,13 @@ directory is linked there alone (`--runtime`); `unregister` takes the links away
 restart after a crash, end the program's process and leave what it started detached — the
 desktop interface a daemon starts — running, where systemd's default would end every
 process of the unit's group; the generator's text says so, and no scratch service
-measures it (below).
+measures it (below). **What a stop left goes with the unregistration**: a group that still
+holds a process keeps its unit loaded with its file gone and nothing wanting it, so
+`unregister` signals every process left in the unit's group once it is stopped — a
+development install over one whose daemon had started its desktop was refused as still
+known until it did (Stage 16's end-to-end run), and
+`a_service_whose_program_left_a_process_is_let_go_with_what_it_left` holds it with a
+program that leaves a process of its own as it exits 0.
 launchd starts at login the agents in the folder `Manager::loaded_at_login` names, and
 Task Scheduler a task by its logon trigger. **One reload lets an enabled unit go, and only
 a real install's**: once the user's manager has read a unit's link, at a login or a boot,
