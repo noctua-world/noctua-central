@@ -3021,6 +3021,42 @@ pub fn raised(mirror: &Mirror) -> Option<u64> {
         .map(|window| window.raised)
 }
 
+/// The token of a compositor's activation the last tap that raised this
+/// process's window came with, as the state `mirror` holds it says: what the
+/// window hands the system as it takes the focus that tap owes it
+/// (`nc_platform::webview::activated`), and nothing where the tap came with
+/// none or the daemon has not answered.
+#[must_use]
+pub fn handed(mirror: &Mirror) -> Option<String> {
+    mirror
+        .shell()
+        .and_then(this_window)
+        .and_then(|window| window.activation.clone())
+}
+
+/// The token a window hands the system as it asks for the focus a show owes
+/// it, from the state `mirror`: the one the state holds for its window where
+/// a tap raised it (`tapped`), or where this show is the first to owe this
+/// process's window the focus (`first`) — and none otherwise, so a later ask
+/// never hands one an earlier tap came with.
+///
+/// **The first show hands it whatever owes the focus**, since a desktop's
+/// first read of the state is no tap ([`raised_since`]): a tap that reached
+/// the daemon before a desktop started in a dead one's place had read the
+/// state showed that desktop's window with no token, which niri 26.04 left
+/// out of sight with the keyboard on a program in full screen — measured at
+/// Stage 16's end-to-end run, after a kill and after `start`. A token kept
+/// from a tap long before is one the compositor refuses, which leaves the ask
+/// as one with no token.
+#[must_use]
+pub fn to_hand(mirror: &Mirror, tapped: bool, first: bool) -> Option<String> {
+    if tapped || first {
+        handed(mirror)
+    } else {
+        None
+    }
+}
+
 /// What the event loop asks of the daemon, on the asking thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
@@ -4779,6 +4815,15 @@ struct Running<'said> {
     /// Since when a show or a tap owes the window the system's focus, until
     /// it is asked ([`focus_owed`]).
     owed: Option<Instant>,
+    /// The token of a compositor's activation the tap that owes the window
+    /// the system's focus came with — or the one the state held, at the
+    /// first show that owes it ([`to_hand`]) — handed the system as the focus
+    /// is asked and dropped with what is owed ([`Running::focus_if_owed`]).
+    handed: Option<String>,
+    /// Whether a show or a tap has owed this window the system's focus since
+    /// the process started: the first that does hands the token the state
+    /// holds, whatever raised the window ([`to_hand`]).
+    owed_once: bool,
     /// Where seat 1's keyboard is in the page, as far as the window knows:
     /// where it last put it, or where the page last said it went — kept
     /// while the state holds it in no part of this window, so a window that
@@ -5416,6 +5461,8 @@ impl Running<'_> {
         let (showed, owes) = apply(opened, self.showing, tapped);
         if owes {
             self.owed = Some(Instant::now());
+            self.handed = to_hand(&self.mirror, tapped, !self.owed_once);
+            self.owed_once = true;
         }
         self.focus_if_owed(opened, showed);
         if showed {
@@ -5718,6 +5765,16 @@ impl Running<'_> {
     /// one and the system holds the window visible now ([`focus_owed`]) —
     /// `showed` where this turn of the loop showed it.
     ///
+    /// **With the token of a compositor's activation the tap came with**
+    /// ([`handed`]), handed the system first (`nc_platform::webview::activated`):
+    /// a window a Wayland compositor's binding showed, asking with no token
+    /// but GTK's own, was left out of sight on niri with the keyboard on a
+    /// program in full screen, and handed the binding's token it took the
+    /// focus (`NOCTUA.md §12.8`) — and at the first show of this process, the
+    /// one the state holds, whatever raised the window ([`to_hand`]). Dropped
+    /// where what is owed is, so a later ask never hands one an earlier tap
+    /// came with.
+    ///
     /// **Where the system is read for whether the window is in front**
     /// (`nc_platform::webview::in_front`, Windows), a window found in front
     /// while it acts as one that lost the focus takes it — never at the ask
@@ -5748,7 +5805,15 @@ impl Running<'_> {
             Instant::now(),
         );
         self.owed = owed;
+        let handed = if owed.is_none() {
+            self.handed.take()
+        } else {
+            None
+        };
         if ask {
+            if let Some(token) = handed.as_deref() {
+                nc_platform::webview::activated(&opened.window, token);
+            }
             opened.window.set_focus();
             if let Some(front) = nc_platform::webview::in_front(&opened.window)
                 && taken_in_front(front, self.system_focus.holds(), showed)
@@ -6493,6 +6558,8 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
         system_focus: SystemFocus::default(),
         left: false,
         owed: None,
+        handed: None,
+        owed_once: false,
         placed: None,
         taps: None,
         unheard,
@@ -6673,7 +6740,10 @@ pub(crate) mod tests {
     /// focused only by a tap that showed it, so the menu the tap opened in it
     /// took no key. The tap is the count of the window's raises moving in
     /// the state — read off the state's first window, and none where nothing
-    /// was read before, as after a daemon was reached anew.
+    /// was read before, as after a daemon was reached anew. **The first show
+    /// of a desktop hands the token the state holds all the same**, since the
+    /// tap that raised the window may have reached the daemon before the
+    /// desktop first read the state.
     #[test]
     fn a_window_takes_the_focus_where_a_tap_raised_it_shown_already_or_not() {
         use super::{raised, raised_since, takes_the_focus};
@@ -6709,10 +6779,49 @@ pub(crate) mod tests {
         mirror
             .watched(Changed {
                 revision: 1,
-                state: Some(kept),
+                state: Some(kept.clone()),
             })
             .expect("the state is read");
         assert_eq!(raised(&mirror), Some(5));
+        assert_eq!(
+            super::handed(&mirror),
+            None,
+            "a tap that came with no token"
+        );
+        if let nc_canon::Value::Object(top) = &mut kept
+            && let Some(nc_canon::Value::Object(shell)) = top.get_mut("shell")
+            && let Some(nc_canon::Value::Array(windows)) = shell.get_mut("windows")
+            && let Some(nc_canon::Value::Object(first)) = windows.first_mut()
+        {
+            first.insert("raised".to_owned(), nc_canon::Value::Integer(6));
+            first.insert("activation".to_owned(), nc_canon::Value::text("dGVzdA0123"));
+        }
+        mirror
+            .watched(Changed {
+                revision: 2,
+                state: Some(kept),
+            })
+            .expect("the state is read");
+        assert_eq!(
+            (raised(&mirror), super::handed(&mirror).as_deref()),
+            (Some(6), Some("dGVzdA0123")),
+            "the token the tap that raised the window came with"
+        );
+        assert_eq!(
+            super::to_hand(&mirror, true, false).as_deref(),
+            Some("dGVzdA0123"),
+            "a tap's own"
+        );
+        assert_eq!(
+            super::to_hand(&mirror, false, true).as_deref(),
+            Some("dGVzdA0123"),
+            "the first show of a desktop started after the tap, which reads it as no tap"
+        );
+        assert_eq!(
+            super::to_hand(&mirror, false, false),
+            None,
+            "a later show no tap raised"
+        );
     }
 
     /// A window that lost the system's focus says seat 1's keyboard left it,

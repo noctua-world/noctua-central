@@ -330,6 +330,7 @@ pub(crate) mod tests {
                 size: None,
                 place: None,
                 raised: 0,
+                activation: None,
             }],
             pages,
             drawer: Drawer {

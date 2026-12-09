@@ -102,9 +102,9 @@
 //! gone then, and its kernel with it, so the line is decided where the
 //! interface still is.
 //!
-//! # What protocol 4 gained while Stage 16 is built
+//! # What protocol 4 gained while Stage 16 built it
 //!
-//! **Protocol 4 is unreleased while Stage 16 is built, and three messages
+//! **Protocol 4 was unreleased while Stage 16 built it, and three messages
 //! joined it under the same number**: `attach`, by which the desktop the
 //! daemon started proves it is that one, and `confirm` and `decline`, by
 //! which that desktop alone answers a call held for the person's
@@ -120,7 +120,9 @@
 //! **This is the one exception to a new message, or a new meaning, being a
 //! new number**, and `AGENTS.md` writes it beside the rule (*an IPC
 //! message*): it holds only for a protocol no release carries, and only until
-//! the Stage that builds it closes. **What it costs** is a development
+//! the Stage that builds it closes — for 4, Stage 16's close, after which a
+//! message 4 gains, or a meaning one of its messages changes, is a new
+//! number. **What it costs** is a development
 //! install whose daemon was built from an earlier commit of protocol 4 than
 //! its client: the two pass the handshake, and then the daemon closes the
 //! connection at the first message it does not read, or reads a message as

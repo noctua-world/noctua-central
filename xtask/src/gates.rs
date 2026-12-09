@@ -7627,6 +7627,75 @@ mod the_unsafe_rule {
         }
     }
 
+    /// Every crate `dioxus` takes in `Cargo.lock` is named in the `dioxus`
+    /// row of `AGENTS.md`'s dependencies, and in `NOCTUA.md §4`'s "Rust UI
+    /// framework" where this repository is in its workspace.
+    ///
+    /// **Both said the desktop takes `dioxus` with its macro, its elements
+    /// and its signals, and neither named `subsecond`** — Dioxus's
+    /// hot-patching runtime, which `dioxus` takes whatever its features and
+    /// which loads a library through `libloading` — **nor `dioxus-stores`**,
+    /// and `NOCTUA.md` said "alone" beside the hooks the design system turns
+    /// on. So the crates are read off the lockfile, as cargo resolved them for
+    /// the features this tree turns on — the `dependencies` of the package
+    /// named `dioxus`, each name before any version — and each text is read
+    /// for each name written `` `name` ``. Read so and no other way: a crate
+    /// a text names otherwise is not read, and what those crates take in turn
+    /// is not asked for.
+    #[test]
+    fn the_dioxus_row_names_every_crate_dioxus_takes() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let read = |named: &std::path::Path| {
+            std::fs::read_to_string(named)
+                .unwrap_or_else(|error| panic!("`{}` is readable: {error}", named.display()))
+        };
+        let lockfile: toml::Value =
+            toml::from_str(&read(&root.join("Cargo.lock"))).expect("the lockfile is TOML");
+        let taken: Vec<&str> = lockfile
+            .get("package")
+            .and_then(toml::Value::as_array)
+            .and_then(|packages| {
+                packages.iter().find(|package| {
+                    package.get("name").and_then(toml::Value::as_str) == Some("dioxus")
+                })
+            })
+            .and_then(|package| package.get("dependencies"))
+            .and_then(toml::Value::as_array)
+            .expect("the lockfile holds `dioxus` and what it takes")
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .map(|taken| taken.split(' ').next().unwrap_or(taken))
+            .collect();
+        assert!(taken.len() > 1, "`dioxus` was read as taking {taken:?}");
+        let manual = read(&root.join("AGENTS.md"));
+        let mut texts = vec![(
+            "the `dioxus` row of `AGENTS.md`",
+            lines_of(&manual, "AGENTS.md", "| `dioxus`, `dioxus-ssr` |", "").concat(),
+        )];
+        if let Some(workspace) = crate::sections::workspace_of(root) {
+            let reference = read(&workspace.join("NOCTUA.md"));
+            texts.push((
+                "the \"Rust UI framework\" row of `NOCTUA.md §4`",
+                lines_of(&reference, "NOCTUA.md", "| Rust UI framework |", "").concat(),
+            ));
+        } else {
+            println!(
+                "skipped: this repository is in no workspace's `repos/` (§3.5), so `NOCTUA.md`'s \
+                 row was not read"
+            );
+        }
+        for (named, text) in &texts {
+            let left_out: Vec<&&str> = taken
+                .iter()
+                .filter(|name| !text.contains(&format!("`{name}`")))
+                .collect();
+            assert!(
+                left_out.is_empty(),
+                "{named} leaves out {left_out:?}, which `dioxus` takes in `Cargo.lock`"
+            );
+        }
+    }
+
     /// The functions `code` brings in from under the path `under`: each name
     /// a `use` of a path there brings in, or a path there ends in, holding a
     /// lower-case letter — since Win32 writes its constants and its
@@ -8702,9 +8771,9 @@ pub(crate) fn the_workspace_lints(root: &Path) -> Result<Vec<(String, String)>, 
     // ```
     //
     // `[workspace.lints.cargo]` is live on stable since Rust 1.100, which warns
-    // by default about a workspace dependency no member takes; the one cargo
-    // lint switched off through it is pinned with the others, so a second
-    // allow there is seen like any other. Leaving out
+    // by default about a workspace dependency no member takes; no cargo lint
+    // is switched off through it, and the lints are pinned, so an allow there
+    // is seen like any other. Leaving out
     // `rustdoc` is not inert: two lines in the root manifest,
     //
     // ```toml
@@ -11083,10 +11152,6 @@ mod tests {
         assert_eq!(
             declared,
             [
-                (
-                    "cargo::unused_workspace_dependencies".to_owned(),
-                    "allow".to_owned()
-                ),
                 ("clippy::all".to_owned(), "warn".to_owned()),
                 ("clippy::pedantic".to_owned(), "warn".to_owned()),
                 (
@@ -11098,7 +11163,7 @@ mod tests {
                 ("rust::unsafe_code".to_owned(), "forbid".to_owned()),
             ],
             "`[workspace.lints]` moved. Every gate in this crate that reasons about lints \
-             rests on these seven, and a member opting in to nothing is a member with no \
+             rests on these six, and a member opting in to nothing is a member with no \
              lints at all — `unsafe_code = \"forbid\"` cannot be overridden at crate \
              level, so its absence is the one nothing else can see"
         );

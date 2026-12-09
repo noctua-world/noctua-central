@@ -19,9 +19,10 @@
 //! names for one thing.
 //!
 //! The **in-app** developer pages `§15.3` also requires are a different artifact
-//! with a different host: they are the dev pages of the desktop interface
-//! (`NOCTUA.md §12.16`), which arrives in Stage 16. This surface is what a developer can read
-//! before then, and it is the source those pages will render.
+//! with a different host: the help and dev pages of the desktop interface
+//! (`NOCTUA.md §12.16`), built in Stage 16, which render these pages and author
+//! nothing — an install has no `docs/`, so `nc-pages` compiles every page
+//! written here into the binary (`NOCTUA.md §15.3`, as built).
 
 use std::path::Path;
 

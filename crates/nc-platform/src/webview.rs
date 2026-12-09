@@ -251,6 +251,41 @@ pub fn in_front(window: &tao::window::Window) -> Option<bool> {
     }
 }
 
+/// `window`, shown, handed the token of a compositor's activation that came
+/// with the Leader's tap that raised it (`crate::leader::ACTIVATION_VARIABLE`),
+/// so the system gives it the keyboard and brings it in front: through GTK on
+/// Linux, nothing elsewhere, where no such token is handed a program.
+///
+/// **GTK hands it to the compositor at once** (`gtk_window_set_startup_id`):
+/// on Wayland, for a window GTK holds shown, it activates the window's
+/// surface by it (`xdg_activation_v1.activate`), which a compositor honours
+/// for a token it holds valid; on X11 it names the window's startup, which no
+/// tap of this tree hands a token to. A window not shown yet is handed
+/// nothing, since GTK hands on a token only for a window it holds shown —
+/// which is why the desktop calls this where it asks for the focus, once the
+/// system holds the window visible. A token that is not one
+/// (`crate::leader::is_activation`) is handed nothing, since GTK takes it as
+/// a C string.
+///
+/// **Asking for the focus after it is still the caller's**: GTK's own ask, with
+/// no token left, makes one of its own, which a compositor that honoured the
+/// first answers by nothing.
+pub fn activated(window: &tao::window::Window, token: &str) {
+    if !crate::leader::is_activation(token) {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::GtkWindowExt as _;
+        use tao::platform::unix::WindowExtUnix as _;
+        window.gtk_window().set_startup_id(token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+    }
+}
+
 /// A window kept hidden, drawn once out of sight before its first show, on
 /// macOS — so its first drawing can be made before its first show rather
 /// than at it — until [`Unseen::ended`] puts it away as it was.
