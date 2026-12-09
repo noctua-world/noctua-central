@@ -4054,6 +4054,11 @@ mod tests {
         /// desktop it started**, which a unit's `KillMode=process` keeps in the
         /// unit's group once its program is gone.
         ///
+        /// **Detached as the daemon detaches its desktop**
+        /// ([`crate::process::spawn_detached`]): launchd ends what is left in
+        /// a job's own process group once the job's program exits, and the
+        /// desktop is in a group of its own.
+        ///
         /// **It never panics**, as [`be_a_scratch_service`] does not: a child
         /// that cannot be started is one the test waiting for it says so of.
         fn leave_a_process() {
@@ -4072,13 +4077,14 @@ mod tests {
                 reason = "a scratch service's program starting itself again, its streams \
                           going nowhere, as the desktop a daemon starts outlives it"
             )]
-            let started = std::process::Command::new(program)
+            let mut command = std::process::Command::new(program);
+            command
                 .args(arguments)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-            drop(started);
+                .stderr(std::process::Stdio::null());
+            crate::imp::detached(&mut command);
+            drop(command.spawn());
         }
 
         /// One scratch service, taken away however the test leaves.
