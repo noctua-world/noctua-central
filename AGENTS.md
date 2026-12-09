@@ -4420,7 +4420,13 @@ directory is linked there alone (`--runtime`); `unregister` takes the links away
 restart after a crash, end the program's process and leave what it started detached — the
 desktop interface a daemon starts — running, where systemd's default would end every
 process of the unit's group; the generator's text says so, and no scratch service
-measures it (below).
+measures it (below). **What a stop left goes with the unregistration**: a group that still
+holds a process keeps its unit loaded with its file gone and nothing wanting it, so
+`unregister` signals every process left in the unit's group once it is stopped — a
+development install over one whose daemon had started its desktop was refused as still
+known until it did (Stage 16's end-to-end run), and
+`a_service_whose_program_left_a_process_is_let_go_with_what_it_left` holds it with a
+program that leaves a process of its own as it exits 0.
 launchd starts at login the agents in the folder `Manager::loaded_at_login` names, and
 Task Scheduler a task by its logon trigger. **One reload lets an enabled unit go, and only
 a real install's**: once the user's manager has read a unit's link, at a login or a boot,
@@ -6405,10 +6411,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   the window measured is the release profile's alone. **The hosted runners do not hold
   every target, and say so by name** (`bench::UNHELD_ON_A_HOSTED_RUNNER`, the house rule's
   named exception). The rows were chosen from the runs of the gate on them read here —
-  twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
-  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
-  request's run of 802c6b9, its pull request edited once both had run, and none of a later
-  commit — first from the two of 9bf24ef alone, which left out the key step on macOS,
+  twenty-six a system, the push and the pull request's runs of 2d0a333, 2f4973f, 9bf24ef,
+  3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44, 802c6b9, cdccd85 and d46c634, the
+  push run of c241ec0, a merge into `dev`, and a second pull request's run of 802c6b9, its
+  pull request edited once both had run, and none of a later commit — first from the two of 9bf24ef alone, which left out the key step on macOS,
   sitting at its limit; each row is a target that runner missed in one of them, with no
   root this tree's code was found to hold, saying the numbers of the runs it was written
   from, each named by its commit, and a hosted run that misses a target not
@@ -6439,7 +6445,8 @@ rather than anything decided for the project, and each is a maintainer's to reop
   e363a44 by putting it away only once `WebKit` says its repaint of the page was presented,
   and the two runs of e363a44 held it, its median at 50.2 and 48.6 ms and its 95th
   percentile at 65.1 and 67.6, and the three of 802c6b9, at 27.9, 39.4 and 54.4 ms and at
-  43.8, 48.4 and 72.3. **Windows**: cold starts at 3.06,
+  43.8, 48.4 and 72.3, and the five of cdccd85, d46c634 and c241ec0, at 31.4, 31.4, 31.9,
+  40.1 and 38.2 ms and at 36.8, 38.4, 40.3, 48.6 and 47.5. **Windows**: cold starts at 3.06,
   3.90, 3.87 and 3.81 s, the first of five each time, its webview made 2.4 to 3.4 s after
   the window started — `WebView2` starting for the install's new folder after the gate's
   other suites — against 0.3 to 0.5 s for the four after it, and 0.4 to 0.9 s for a first
@@ -6464,7 +6471,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their
   windows loaded 107 and 108 ms before that command, so each slow one took a show's time,
   and the shows of that run slow too, at 120.5 ms at the 95th percentile and up to 421.4, its
-  reopenings after a close up to 402.5. The eight runs of 81590e0, ab76cb9, 016c42f and
+  reopenings after a close up to 402.5; and, written from the pull requests' runs of cdccd85
+  and d46c634 and the push run of c241ec0, a reopening at 334.0, 302.7 and 288.2 ms at the
+  95th percentile, held at 93.2 and 107.2 in the push runs of cdccd85 and d46c634 — the code
+  of d46c634 that of c241ec0 on Windows — and at 196.0 in the push run of e363a44: its
+  median at 71.7, 78.4 and 66.1; in the first two of those runs its slow ones spread through
+  the run, seven at 299.3 to 629.3 ms and eleven at 209.7 to 642.5 against 58.6 to 94.5 and
+  58.6 to 183.9 for the rest, and in the third every show and reopening, taken in turn, slow
+  from its 67th reopening on, 1109.7 and 3330.0 ms among them, after 66 at 52.3 to 181.2,
+  its reopenings after a crash then held; and the shows of those runs past their row too, at
+  359.7, 312.0 and 247.9 at the 95th percentile — on a path d46c634 changed nothing of on
+  Windows, cdccd85 only by a patch release of serde, and c241ec0 by that and the token a
+  show hands, which a window there takes none of. The eight runs of 81590e0, ab76cb9, 016c42f and
   f19e4e6, after most rows were written, missed the targets of those rows again on macOS —
   its slowest cold start of five at 2.41 to 5.35 s, most of the five past 2 s in each run,
   each window's document loading 1.3 to 2.5 s after its webview was made and the first frame
@@ -6485,11 +6503,27 @@ rather than anything decided for the project, and each is a maintainer's to reop
   five at 2.32 and 4.67 s, the frame of a filter step at 43 ms and of a registries step at 17
   and 38, and on Windows first cold starts at 3.23, 5.73 and 3.79 s, the slowest's webview
   made 4.99 s after its window started, and the frame of a filter step at 22.4 ms — past the
-  numbers its row says at 4.67 s, at 43 and 38 ms, at 5.73 s and at 22.4 ms.
+  numbers its row says at 4.67 s, at 43 and 38 ms, at 5.73 s and at 22.4 ms. The five runs
+  of cdccd85, d46c634 and c241ec0 missed them again in the same shape, each miss said not
+  applicable: on Linux the frame of a registries step at 17 ms in three, 27 in one and 20
+  in one, and of a filter step at 24 in one and 19 in one; on macOS its slowest cold start
+  of five at 2.15, 4.24, 4.67, 4.28 and 3.37 s, the first in each of the first four, its
+  window's document loading 1.26 to 2.17 s after its webview was made, the frame of a key at
+  18, 17 and 17 ms, of a filter step at 20, 24, 28 and 31, of a registries step at 17, 23,
+  25, 27 and 25 and of a focus change at 17, 18 and 17; and on Windows first cold starts at
+  3.40, 4.84, 2.76, 8.62 and 4.91 s — the slowest's window started 2.91 s after its daemon
+  and its webview made 5.21 s after that — against 0.68 to 1.81 s for the four after each
+  but in the run of c241ec0, whose second took 3.40 s, its kernel answering 2.16 s after
+  its daemon started; the frame of a filter step at 25.7, 23.2, 32.1 and 18.8 ms and of a
+  registries step at 20.8, 20.0 and 20.0, a show at 359.7, 312.0 and 247.9 ms at the 95th
+  percentile and a reopening after a crash at 266.0 and 568.4 — past the numbers its row
+  says on Linux at 27 and 24 ms, on macOS at 4.24, 4.67 and 4.28 s, at 28 and 31 ms, at 27
+  and at 18, and on Windows at 4.84, 8.62 and 4.91 s, at 25.7, 23.2, 32.1 and 18.8 ms, at
+  359.7, 312.0 and 247.9 and at 266.0 and 568.4.
   **Every other target held on every runner in every one of those runs but three, each with
   its root in the code, and so judged there and not written**: the reopening after a crash
   on macOS (above), its first root fixed in c15f948 and its second in e363a44, past its
-  target at the median in seven of the twenty-one runs and at the 95th percentile in fifteen;
+  target at the median in seven of the twenty-six runs and at the 95th percentile in fifteen;
   and on Linux, in both runs of 2d0a333, the reopening after a crash, at 453 and 401 ms at
   the median and 499 and 438 at the 95th percentile, `WebKitGTK`'s compositing then on (the
   benchmark, above), and in one of them a cold start, at 3.33 s, whose numbers match a
@@ -6515,10 +6549,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   and macOS in all three, with every row that missed said not applicable, and on Windows in
   the push run and the first pull request's run, and failed on Windows in the second pull
   request's run at the 95th percentile of the reopening after a crash alone, a target then
-  not written.
+  not written. In the five runs of cdccd85, d46c634 and c241ec0 the gate passed on Linux in
+  all five, with every row that missed said not applicable, on macOS in both runs of
+  cdccd85 and the run of c241ec0, and on Windows in the push runs of cdccd85 and d46c634; it
+  failed on macOS in both runs of d46c634 at a test that commit added, whose scratch service
+  left a process launchd ended with the job — the test's own defect, fixed in c3da445 — and
+  on Windows in both pull requests' runs and the run of c241ec0 at the reopening's 95th
+  percentile alone, a target then not written. The Windows job of the pull
+  request's run of cdccd85 was run again before the table was reopened, and held it: a
+  sample taken again, which the house rule forbids, so what it measured is not read here.
   **And a miss of a row there is caught nowhere else unless a real machine of that system
   runs the gate**: this project runs `cargo xtask check --bench` on Linux, which judges
-  Linux's two rows, and no Mac and no Windows machine, so the ten rows written for macOS
+  Linux's two rows, and no Mac and no Windows machine, so the eleven rows written for macOS
   and Windows are judged by no gate at all — a regression in one of them passes the hosted
   runner as not applicable, with no ceiling — until a person runs the gate on one. Every
   number written above but the ones named as the hosted runners', in their runs of the gate
@@ -8508,9 +8550,10 @@ measured and said, its samples and its phases with it, and a miss of it is said 
 applicable on this hosted runner` beside what that runner measured of it
 (`ui::unheld`), rather than failing the gate. **A row is a target that runner missed in a
 hosted run of the gate, with no root in the code found**, read across the runs its commits
-name — twenty-one a system, the push and the pull request's runs of 2d0a333, 2f4973f,
-9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and 802c6b9 and a second pull
-request's run of 802c6b9, and none of a later commit — each
+name — twenty-six a system, the push and the pull request's runs of 2d0a333, 2f4973f,
+9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44, 802c6b9, cdccd85 and d46c634,
+the push run of c241ec0, a merge into `dev`, and a second pull request's run of 802c6b9,
+and none of a later commit — each
 saying the numbers of the runs it was
 written from, each named by its commit, and where the time went. The rows were first chosen from the two runs of 9bf24ef alone, which left out
 macOS's key step sitting at its limit — a coin flip of a gate — and named a reopening after
@@ -8531,11 +8574,21 @@ percentile against 58.9 in the two runs of 802c6b9 before it, the same code, and
 101.5 in the eighteen runs before them — its two slow reopenings each a window loaded before
 the Leader's command and shown 237.0 and 279.7 ms after it, and shows and reopenings after a
 close of that run slow too, up to 421.4 and 402.5 ms — with no root in the code found, so
-written from that run; and its samples of that reopening are held to pass the hosted runner,
-as are those of the registries step in the push run of 81590e0 and of the show in the push
-run of e363a44, and those alone (`MISSED_UNWRITTEN`, in `xtask/src/bench.rs`): each a
-target a run after the first rows were written missed while no row wrote it, with no root
-in the code found, and whose row was then written from that run — not what the runs of
+written from that run. The five runs of cdccd85, d46c634 and c241ec0 missed one more not
+written: the reopening on Windows in both pull requests' runs and in the push run of
+c241ec0, at 334.0, 302.7 and 288.2 ms at the 95th percentile against 93.2 and 107.2 in the
+push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows — its slow
+ones spread through the first two of those runs and filling the last third of the other,
+and the shows of those runs past their row too, at 359.7, 312.0 and 247.9 ms — with no root
+in the code found, d46c634 changing nothing of its path on Windows, cdccd85 only a patch
+release of serde and c241ec0 that and the token a show hands, which a window there takes
+none of, so written from those runs. Their samples of that reopening
+are held to pass the hosted runner, as are those of the reopening after a crash in the
+second pull request's run of 802c6b9, of the registries step in the push run of 81590e0 and
+of the show in the push run of e363a44, and those alone (`MISSED_UNWRITTEN`, in
+`xtask/src/bench.rs`): each a target a run after the first rows were written missed while
+no row wrote it, with no root in the code found, and whose row was then written from that
+run — not what the runs of
 2d0a333, 2f4973f and 9bf24ef missed before any row was written, nor the reopening after a
 crash on macOS that the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6 missed, its
 root in the code. **A target that
@@ -8564,7 +8617,8 @@ counting the runs read and naming the targets of each runner after the table mov
 claim the hosted runs measured false lived on in the texts beside the one corrected — so
 `the_hosted_runs_read_are_counted_and_named_alike_everywhere` holds every passage counting
 the runs read a system to the runs `HOSTED_RUNS_READ` gives its commits — a push run and a
-pull request's of each, and a second pull request's of 802c6b9 — every list of them to
+pull request's of each but c241ec0's push run alone, and a second pull request's of
+802c6b9 — every list of them to
 all of them and no count of runs to a span since a moment, each such count to its commits —
 a list after it, or the first and the last before it — and none to every run there has
 been, which the runs of the commit that writes it make false once they end, and every row's `run` and `runs`
