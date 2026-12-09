@@ -294,9 +294,10 @@ pub(crate) struct Unheld {
 /// judges them — this project runs that gate on Linux alone, so a row of
 /// macOS's or Windows' is judged by no gate until a Mac or a Windows machine
 /// runs it. **A row is a target that runner missed in a hosted CI run of the
-/// gate read for this table — twenty-one a system, of 2d0a333, 2f4973f,
-/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44 and
-/// 802c6b9, a push run and a pull request's of each and a second pull
+/// gate read for this table — twenty-six a system, of 2d0a333, 2f4973f,
+/// 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6, e363a44, 802c6b9,
+/// cdccd85, d46c634 and c241ec0, a push run and a pull request's of each
+/// but c241ec0, a merge into `dev` with a push run alone, and a second pull
 /// request's of 802c6b9, and none of a later commit — with no root in the
 /// code found**, saying the numbers of the runs it was
 /// written from; a target with a root found is fixed and judged, never
@@ -306,9 +307,11 @@ pub(crate) struct Unheld {
 /// e363a44; a target that held in every run is never written; a hosted run
 /// that misses a target not written reopens the table, as the registries
 /// step on Windows did in the push run of 81590e0, its show in the push run
-/// of e363a44 and its reopening after a crash in the second pull request's
-/// run of 802c6b9; and no target's number is another here.
-pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 12] = [
+/// of e363a44, its reopening after a crash in the second pull request's
+/// run of 802c6b9 and its reopening in the pull requests' runs of cdccd85
+/// and d46c634 and the push run of c241ec0; and no target's number is
+/// another here.
+pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 13] = [
     Unheld {
         system: nc_platform::clipboard::System::Linux,
         scenario: "filter",
@@ -380,6 +383,12 @@ pub(crate) const UNHELD_ON_A_HOSTED_RUNNER: [Unheld; 12] = [
         scenario: "crash",
         statistic: Statistic::P95,
         measured: "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their windows loaded 107 and 108 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
+    },
+    Unheld {
+        system: nc_platform::clipboard::System::Windows,
+        scenario: "reopen",
+        statistic: Statistic::P95,
+        measured: "334.0 ms in the pull request's run of cdccd85, 302.7 in the pull request's run of d46c634 and 288.2 in the push run of c241ec0, their medians 71.7, 78.4 and 66.1 and their reopenings 58.6 to 629.3, 58.6 to 642.5 and 52.3 to 3330.0 ms — the slow ones spread through the first and the second, seven of them at 299.3 to 629.3 ms and eleven of them at 209.7 to 642.5, and in the third every step from its 67th reopening and its 68th show on slow, shows and reopenings taken in turn, 1109.7 and 3330.0 ms among them, after its first 66 at 52.3 to 181.2 — and their shows at 359.7, 312.0 and 247.9 at the 95th percentile, past the show's row too; against 93.2 and 107.2 (held) in the push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows, and 196.0 (held) in the push run of e363a44; a reopening there is the Leader's command through the daemon to the first frame of a window a close put away, a show's path, which d46c634 changed nothing of on Windows, cdccd85 only by a patch release of serde, and c241ec0 by that and the token a show hands, which a window there takes none of",
     },
 ];
 
@@ -1549,7 +1558,7 @@ mod tests {
     /// missed before any row was written, nor the reopening after a crash
     /// on macOS that the eight runs of 81590e0, ab76cb9, 016c42f and f19e4e6
     /// missed, its root in the code: neither is said not applicable.
-    const MISSED_UNWRITTEN: [(&str, nc_platform::clipboard::System, &str, &[&str]); 3] = [
+    const MISSED_UNWRITTEN: [(&str, nc_platform::clipboard::System, &str, &[&str]); 6] = [
         (
             "the push run of 81590e0, job 143136253263",
             nc_platform::clipboard::System::Windows,
@@ -1585,6 +1594,42 @@ mod tests {
             "crash",
             &[
                 "32.7 33.7 38.0 96.7 35.3 39.5 49.7 239.5 36.1 39.8 286.5 40.3 35.6 41.9 36.9 34.0 34.1 69.0 43.7 36.5",
+            ],
+        ),
+        (
+            "the pull request's run of cdccd85, job 147941094150",
+            nc_platform::clipboard::System::Windows,
+            "reopen",
+            &[
+                "69.8 81.7 71.8 71.4 74.6 69.2 74.4 80.2 84.6 75.5 75.6 65.9 77.6 74.3 75.9 72.0 94.5 77.4 74.6 88.4",
+                "567.3 76.3 629.3 69.7 71.7 72.0 65.5 73.7 90.0 69.1 75.9 71.8 73.7 69.7 72.8 92.3 412.8 74.2 69.0 78.9",
+                "66.2 73.4 70.6 90.7 75.9 71.0 74.4 73.3 66.3 334.0 60.3 58.8 64.4 473.4 61.6 63.7 60.8 74.9 62.4 59.6",
+                "86.2 79.6 64.7 63.2 78.1 65.1 64.2 88.1 68.4 68.4 68.9 64.8 65.5 68.6 64.3 62.3 63.7 66.1 71.7 68.1",
+                "67.3 69.4 61.7 58.6 64.1 80.3 70.9 67.5 71.0 71.5 299.3 67.1 71.9 72.0 75.8 375.3 86.0 70.6 81.7 70.6",
+            ],
+        ),
+        (
+            "the pull request's run of d46c634, job 148034516107",
+            nc_platform::clipboard::System::Windows,
+            "reopen",
+            &[
+                "60.2 63.6 58.6 80.6 96.7 64.0 151.5 66.2 63.0 68.3 67.0 68.3 60.4 183.8 156.4 402.5 183.9 62.5 78.4 141.9",
+                "361.5 67.3 95.9 66.0 636.3 78.9 76.8 86.6 68.1 69.7 76.0 71.1 88.6 64.0 73.1 99.1 78.0 123.5 68.1 642.5",
+                "98.7 100.9 85.5 84.1 64.2 68.2 70.7 217.7 124.4 302.7 175.4 93.8 125.3 472.6 220.9 209.7 151.8 102.0 65.9 90.4",
+                "102.4 74.8 109.4 126.6 128.2 98.1 74.7 77.3 72.9 86.4 75.0 95.8 96.3 71.2 67.9 76.5 70.2 73.5 89.6 79.4",
+                "69.9 74.4 68.5 89.2 79.2 214.4 77.7 70.5 219.9 71.3 67.8 75.5 85.4 66.0 82.2 70.9 69.7 79.9 68.8 61.4",
+            ],
+        ),
+        (
+            "the push run of c241ec0, job 148053404186",
+            nc_platform::clipboard::System::Windows,
+            "reopen",
+            &[
+                "54.4 53.9 52.4 52.9 54.7 57.1 55.4 57.7 52.3 64.9 59.6 53.9 53.7 71.9 58.4 60.2 58.3 64.6 58.6 71.0",
+                "60.2 62.7 58.3 56.6 58.0 58.2 61.7 63.4 80.1 62.2 62.7 66.1 181.2 66.3 74.7 65.7 62.6 59.5 60.0 58.7",
+                "61.6 75.3 66.5 71.4 62.1 57.8 70.0 56.1 62.8 74.5 55.1 54.9 56.9 67.3 66.1 59.5 58.1 56.4 59.1 74.2",
+                "56.4 76.4 55.1 74.0 73.8 69.3 116.9 155.1 250.9 1109.7 139.6 117.1 202.2 261.4 105.1 3330.0 195.7 166.3 190.4 249.8",
+                "291.1 151.9 115.0 238.2 108.4 182.8 604.6 146.2 166.5 191.6 288.2 186.5 176.9 358.6 52.4 65.9 229.5 186.3 242.5 86.8",
             ],
         ),
     ];
@@ -1928,8 +1973,9 @@ mod tests {
     ///
     /// A push run and a pull request's of each, and a second pull request's
     /// of 802c6b9: its pull request was edited once both had run, and an
-    /// edit runs the gate again (`.github/workflows/ci.yml`).
-    const HOSTED_RUNS_READ: [(&str, usize, usize); 10] = [
+    /// edit runs the gate again (`.github/workflows/ci.yml`). And a push run
+    /// alone of c241ec0, a merge into `dev`, which no pull request ran.
+    const HOSTED_RUNS_READ: [(&str, usize, usize); 13] = [
         ("2d0a333", 1, 1),
         ("2f4973f", 1, 1),
         ("9bf24ef", 1, 1),
@@ -1940,6 +1986,9 @@ mod tests {
         ("f19e4e6", 1, 1),
         ("e363a44", 1, 1),
         ("802c6b9", 1, 2),
+        ("cdccd85", 1, 1),
+        ("d46c634", 1, 1),
+        ("c241ec0", 1, 0),
     ];
 
     /// How many runs of [`HOSTED_RUNS_READ`] were read on each system.
@@ -2231,7 +2280,8 @@ mod tests {
     /// system — a
     /// number of them followed by `a system` — counts the runs
     /// [`HOSTED_RUNS_READ`] gives its commits, a push run and a pull
-    /// request's of each and a second pull request's of 802c6b9; a list of
+    /// request's of each but c241ec0's push run alone, and a second pull
+    /// request's of 802c6b9; a list of
     /// runs between that count and the next dash names every one of them;
     /// no passage counts runs since a moment rather than naming them; and
     /// **every such count is bounded by its commits** — a list after it, or
@@ -2505,9 +2555,10 @@ mod tests {
     /// **Words no other row's account says**: a show was named by `show`
     /// alone, which the Windows account's registries step says of the shows
     /// of its push run, so an account that left the show's row out passed.
-    const NAMED_BY: [(&str, &str); 7] = [
+    const NAMED_BY: [(&str, &str); 8] = [
         ("cold", "cold start"),
         ("show", "a show at"),
+        ("reopen", "a reopening at"),
         ("key", "key"),
         ("filter", "filter step"),
         ("registries", "registries step"),
