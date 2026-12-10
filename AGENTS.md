@@ -6038,35 +6038,45 @@ rather than anything decided for the project, and each is a maintainer's to reop
   window says `[NC-CHAN-0020]` on the info line — another program uses the Leader's keys,
   to be freed there or another Leader chosen — and asks for the chord again only once the
   Leader is changed (`host::rebind`). **Where the window's
-  alert line restores its daemon it is not met**: what the line starts — the countdown's
-  restorer and the install's CLI — is started with the variables that name a display taken
-  out of it (`host::started`), so the daemon started starts its desktop only where the
-  window it replaces announces it runs as it retires, and that window gives the chord back
-  as its loop ends, before its own window is let go, while the desktop started asks for it
-  once its own window is made — 105 to 109 ms later, measured on an idle machine in 9 of 9
-  restores. `apps/desktop/tests/the_window_answers_what_waits.rs` holds it by a press of the
-  Leader after the countdown's restore and after restore now, and by its restorer, which
-  marks any start that names a display. Started with the window's display, the daemon
+  alert line starts its daemon itself it is not met**: what the line starts — the
+  countdown's restorer, and the install's CLI for restore now and start — is started with
+  the variables that name a display taken out of it (`host::started`), and that CLI starts
+  the daemon itself where no restorer is registered for the install, so on Linux the
+  daemon started there starts its desktop only where the window it replaces announces it
+  runs, which that window does only once it has retired and given the chord back
+  (`host::given_back_then`, `client::announce`), whatever either process takes to start.
+  `apps/desktop/tests/the_window_answers_what_waits.rs` holds it by a press of the Leader
+  after the countdown's restore and after restore now — 3 of 3 runs on an idle machine and
+  6 of 6 under 16 busy loops — and by its restorer, which marks any start that names a
+  display; its stand-in for the CLI starts the daemon itself, as an install with no
+  restorer registered does. Started with the window's display, the daemon
   restored started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that
   window's next reach of a daemon retired it, and the Leader reached nothing once that
   window had ended — 6 of 6 runs under 16 busy loops, and 1 of 1 on an idle machine with
   that window's next reach planted 9 s on. **It is met where a daemon starts
-  with a display of its own**: one `noctua start` starts from a terminal of the graphical
-  session while a window of the daemon before it runs, and one a service manager restores
-  where the session gave that manager its display — the desktop it starts as its kernel
-  serves is refused the chord where it asked before the window it replaces retired, and
-  the Leader reaches nothing once that window has ended, until a desktop is started again
-  or the Leader is changed. **And where a person runs a second desktop by hand** beside
-  the one the daemon started: the second is refused the chord the first holds, and says
+  with a display of its own**, while a window of the daemon before it runs: one a service
+  manager starts or restores where the session gave that manager its display — and on an
+  install whose restorer is registered, a development install's as every install's is to
+  be (`NOCTUA.md §17.3`), the line's restore now and start are such starts, the CLI they run
+  asking the manager to start the daemon, which then runs in the manager's environment and
+  not the CLI's; and one `noctua start` starts from a terminal, which on such an install
+  goes through the manager too, the terminal's environment deciding nothing, and on one
+  with no restorer registered starts the daemon itself, with the display of a terminal of
+  the graphical session. On X11 the desktop such a daemon starts as its kernel serves is
+  refused the chord where it asked before the window it replaces retired, and the Leader
+  reaches nothing once that window has ended, until a desktop is started again or the
+  Leader is changed; no suite starts a daemon through a manager from the line.
+  **And where a person runs a second desktop by hand** beside the one the daemon started: the second is refused the chord the first holds, and says
   so on the info line both windows draw, again at each reach of its daemon, though the
   first's registration hears every press — the program the line names is Noctua's own
   window, and neither freeing the keys nor choosing another Leader is the remedy. On macOS,
   where a daemon starts its desktop as its kernel serves whatever names a display, whether
   Carbon refuses a chord another application holds is not claimed (`nc_platform::leader`);
   on Windows the daemon holds the chord, which ends with it. Not taken: a registration
-  refused as taken asked for again within a bound, at the pace X11's regrab has, and a
-  refusal left unsaid while a desktop the daemon started runs — each new mechanism, and
-  the owner's to decide.
+  refused as taken asked for again within a bound, at the pace X11's regrab has, a
+  daemon's unit that takes the variables naming a display out of what the manager starts,
+  and a refusal left unsaid while a desktop the daemon started runs — each new mechanism,
+  and the owner's to decide.
 - **A hold of the Leader is heard only where the window's own registration hears it** —
   X11 and macOS (`listened` in `apps/desktop/src/host.rs`). On Windows the daemon hears
   the hotkey (`apps/daemon/src/leader.rs`), and in a Wayland session the compositor's

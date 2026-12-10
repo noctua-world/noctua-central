@@ -3260,8 +3260,10 @@ pub(crate) fn now_ms() -> u64 {
 /// window's environment** (`nc_ipc::Graphical::DISPLAYS`), as a service
 /// manager outside the graphical session starts a daemon.
 ///
-/// **So the daemon it starts starts no desktop as its kernel serves**, while
-/// this window still holds the Leader's chord: it starts one where this
+/// **So a daemon it starts itself starts no desktop as its kernel serves**,
+/// while this window still holds the Leader's chord — the countdown's,
+/// `--restored`, and the CLI's `start` where no restorer is registered for
+/// the install, which starts the daemon itself: it starts one where this
 /// window, its secret refused at its next reach, retires and announces it
 /// runs — once it has given the chord back ([`given_back_then`]). Started
 /// with this window's display, the countdown's restore started a desktop that
@@ -3271,6 +3273,15 @@ pub(crate) fn now_ms() -> u64 {
 /// ended: in 6 of 6 runs under 16 busy loops, and in 1 of 1 with this
 /// window's next reach planted 9 s on, which passed with the variables taken
 /// out.
+///
+/// **Not one the CLI asks a service manager for**: where the install's
+/// restorer is registered, as a development install's is, the CLI's `start`
+/// — restore now's and start's alike — asks the manager, which starts the
+/// daemon in the manager's own environment and not in this one, with the
+/// display the graphical session gave that manager. That daemon starts its
+/// desktop as its kernel serves, as one the manager restores does, and on
+/// X11 that desktop is refused the chord where it asks before this window
+/// retires, as the countdown's was when started with this window's display.
 ///
 /// # Errors
 ///
