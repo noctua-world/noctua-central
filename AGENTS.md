@@ -6018,10 +6018,12 @@ rather than anything decided for the project, and each is a maintainer's to reop
   where no window in full screen is in front**: a compositor raises a window and gives it
   the keyboard on a token it handed the binding that ran `noctua leader`
   (`nc_platform::webview::activated`), and a `window.show` or a call held for the person
-  comes with none. So on niri 26.04, with a program in full screen holding the keyboard, a
-  held call shows the window behind that program, and the call waits there until a tap
-  raises the window or the wait lapses, refused as unconfirmed (`NOCTUA.md §12.8`; seen at
-  Stage 16's end-to-end run).
+  comes with none — but at a desktop's first show, which hands the token the state holds
+  whatever raised the window (`host::owe`); a stale one, kept from a tap long before, the
+  compositor refuses, which leaves that show as one with no token. So on niri 26.04, with a
+  program in full screen holding the keyboard, a held call shows the window behind that
+  program, and the call waits there until a tap raises the window or the wait lapses,
+  refused as unconfirmed (`NOCTUA.md §12.8`; seen at Stage 16's end-to-end run).
 - **The daemon asks for the Leader on Windows alone, and the Windows row was read, not
   run**: the daemon's interactive session and `RegisterHotKey`'s thread are read from the
   system's documentation and from how `cargo xtask dev --install` registers the daemon, and
