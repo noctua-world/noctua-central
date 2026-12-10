@@ -3057,6 +3057,19 @@ pub fn to_hand(mirror: &Mirror, tapped: bool, first: bool) -> Option<String> {
     }
 }
 
+/// The token a show that owes this process's window the focus hands.
+///
+/// It is read from the state `mirror` ([`to_hand`]), and `owed_once` —
+/// whether a show has owed the window the system's focus since the process
+/// started — is set by it: the first such show hands the state's token
+/// whatever raised the window, a later one only where a tap raised it
+/// (`tapped`).
+pub fn owe(owed_once: &mut bool, mirror: &Mirror, tapped: bool) -> Option<String> {
+    let first = !*owed_once;
+    *owed_once = true;
+    to_hand(mirror, tapped, first)
+}
+
 /// What the event loop asks of the daemon, on the asking thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
@@ -4822,7 +4835,7 @@ struct Running<'said> {
     handed: Option<String>,
     /// Whether a show or a tap has owed this window the system's focus since
     /// the process started: the first that does hands the token the state
-    /// holds, whatever raised the window ([`to_hand`]).
+    /// holds, whatever raised the window ([`owe`]).
     owed_once: bool,
     /// Where seat 1's keyboard is in the page, as far as the window knows:
     /// where it last put it, or where the page last said it went — kept
@@ -5461,8 +5474,7 @@ impl Running<'_> {
         let (showed, owes) = apply(opened, self.showing, tapped);
         if owes {
             self.owed = Some(Instant::now());
-            self.handed = to_hand(&self.mirror, tapped, !self.owed_once);
-            self.owed_once = true;
+            self.handed = owe(&mut self.owed_once, &self.mirror, tapped);
         }
         self.focus_if_owed(opened, showed);
         if showed {
@@ -6821,6 +6833,59 @@ pub(crate) mod tests {
             super::to_hand(&mirror, false, false),
             None,
             "a later show no tap raised"
+        );
+    }
+
+    /// Only a desktop's first owed show hands the state's token untapped.
+    ///
+    /// The first show that owes the window the system's focus hands the
+    /// token the state holds though no tap raised it; a later show no tap
+    /// raised hands none, and a tap hands its own whenever it comes — a
+    /// first show that was a tap's among them, after which an untapped one
+    /// hands none.
+    #[test]
+    fn only_a_desktops_first_owed_show_hands_the_states_token_untapped() {
+        use super::owe;
+        let mut kept = crate::mirror::tests::as_watched(state(&[true, false]));
+        if let nc_canon::Value::Object(top) = &mut kept
+            && let Some(nc_canon::Value::Object(shell)) = top.get_mut("shell")
+            && let Some(nc_canon::Value::Array(windows)) = shell.get_mut("windows")
+            && let Some(nc_canon::Value::Object(first)) = windows.first_mut()
+        {
+            first.insert("raised".to_owned(), nc_canon::Value::Integer(6));
+            first.insert("activation".to_owned(), nc_canon::Value::text("dGVzdA0123"));
+        }
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(kept),
+            })
+            .expect("the state is read");
+        let token = Some("dGVzdA0123");
+        let mut owed_once = false;
+        for (tapped, hands, what) in [
+            (false, token, "the first show, which no tap raised"),
+            (false, None, "a later show no tap raised"),
+            (true, token, "a tap's own"),
+            (false, None, "a show after the tap, which no tap raised"),
+        ] {
+            assert_eq!(
+                owe(&mut owed_once, &mirror, tapped).as_deref(),
+                hands,
+                "{what}"
+            );
+        }
+        let mut owed_once = false;
+        assert_eq!(
+            owe(&mut owed_once, &mirror, true).as_deref(),
+            token,
+            "a first show a tap raised"
+        );
+        assert_eq!(
+            owe(&mut owed_once, &mirror, false),
+            None,
+            "a show after a first one a tap raised"
         );
     }
 
