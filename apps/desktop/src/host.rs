@@ -3260,19 +3260,22 @@ pub(crate) fn now_ms() -> u64 {
 /// window's environment** (`nc_ipc::Graphical::DISPLAYS`), as a service
 /// manager outside the graphical session starts a daemon.
 ///
-/// **So a daemon it starts itself starts no desktop as its kernel serves**,
-/// while this window still holds the Leader's chord — the countdown's,
-/// `--restored`, and the CLI's `start` where no restorer is registered for
-/// the install, which starts the daemon itself: it starts one where this
-/// window, its secret refused at its next reach, retires and announces it
-/// runs — once it has given the chord back ([`given_back_then`]). Started
-/// with this window's display, the countdown's restore started a desktop that
-/// asked for the chord up to a heartbeat before this window retired, which an
-/// X server refuses as another client's — said on the info line as another
-/// program's — and the Leader then reached nothing once this window had
-/// ended: in 6 of 6 runs under 16 busy loops, and in 1 of 1 with this
-/// window's next reach planted 9 s on, which passed with the variables taken
-/// out.
+/// **So, on Linux, a daemon it starts itself starts no desktop as its kernel
+/// serves**, while this window still holds the Leader's chord — the
+/// countdown's, `--restored`, and the CLI's `start` where no restorer is
+/// registered for the install, which starts the daemon itself: it starts one
+/// where this window, its secret refused at its next reach, retires and
+/// announces it runs — once it has given the chord back ([`given_back_then`]).
+/// Started with this window's display, the countdown's restore started a
+/// desktop that asked for the chord up to a heartbeat before this window
+/// retired, which an X server refuses as another client's — said on the info
+/// line as another program's — and the Leader then reached nothing once this
+/// window had ended: in 6 of 6 runs under 16 busy loops, and in 1 of 1 with
+/// this window's next reach planted 9 s on, which passed with the variables
+/// taken out. On macOS and Windows a daemon starts its desktop as its kernel
+/// serves whatever its variables name: on macOS, whether Carbon refuses a
+/// chord this window still holds is not claimed, and on Windows the daemon
+/// holds the chord, not this window.
 ///
 /// **Not one the CLI asks a service manager for**: where the install's
 /// restorer is registered, as a development install's is, the CLI's `start`
