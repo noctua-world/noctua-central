@@ -2493,9 +2493,10 @@ the window's showing (`over::answered`, `over::stood`), and sends `Confirm` or `
 binding, list, control, plugin's surface or dispatched command reaches it, and the second
 press of a double press, a key held from before, or a press under way when a question
 appears answers nothing. A held switch of MCP to on is asked the same way, without the
-mark. **A secret a daemon refuses was another daemon's**: the desktop lets it go,
-announces the graphical environment it runs in where that names a display
-(`Asker::runs_in`), so the daemon answering starts its own there, and ends
+mark. **A secret a daemon refuses was another daemon's**: the desktop lets it go, gives
+the Leader's chord back and only then announces the graphical environment it runs in
+where that names a display (`host::given_back_then`, `client::announce`), so the daemon
+answering starts its own there, and ends
 (`Standing::Retired`, `host::flow_of`); a daemon reached anew is reached on a connection
 made again (`Asker::renew`), so the refusal is met at once and not at the next request a
 person happens to cause. **Before an undo it runs, the window says what the undo takes
@@ -2503,9 +2504,9 @@ back** (`Asker::run`, `host::SHOWN_BEFORE`): `kernel.history`'s next step, and t
 that made it, on the info line, then the undo — held over a scripted daemon by
 `what_the_window_runs_says_the_undo_first_and_its_refusal_after` in
 `apps/desktop/tests/following_the_daemon.rs`, with
-`a_request_whose_connection_was_found_dead_is_asked_once_more` and
-`an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refused` beside
-it. `apps/desktop/tests/the_window_answers_what_waits.rs` holds the rest with a real
+`a_request_whose_connection_was_found_dead_is_asked_once_more`,
+`an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refused` and
+`a_window_that_retired_announces_where_it_runs_on_a_connection_of_its_own` beside it. `apps/desktop/tests/the_window_answers_what_waits.rs` holds the rest with a real
 daemon starting the shipped binary and real keys and a real pointer pressed on a display
 of the test's own (`nc_platform::testing::Display::press`, `click`): the window shown for
 a call held while it was hidden, the keyboard on the question, the question inside the
@@ -2527,7 +2528,7 @@ second confirmed by the pointer and run, the daemon killed,
 the alert line counted down, the daemon restored by the window as a restorer starts it —
 with the variables that name a display taken out of what the window starts (`host::started`),
 so the desktop it starts is started only on the display the first daemon's window announced as
-it retired (`Asker::runs_in`, which `host::asks_in_turn` hands what the window runs in) — and
+it retired (`client::announce`, once the chord was given back, `host::given_back_then`) — and
 the first daemon's window retired once the second's attached, every desktop asking for the
 Leader as a real install's does (`host::ASKS_FOR_THE_LEADER`) and the Leader then showing the
 second's window; then that daemon ended with no mark, as a crash leaves it, the line's

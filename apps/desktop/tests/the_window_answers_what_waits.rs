@@ -814,10 +814,10 @@ fn switching_mcp_on(
 /// the window staying there; asked by the system to close, it is hidden as
 /// the state then says. The daemon killed is said lost, counted down and
 /// restored by the window, with no display of its own; and the window the
-/// first daemon started announces where it runs and retires, and the second
-/// starts its own there, which attaches in its turn and whose window the
-/// Leader shows — as it does that of the desktop of the daemon restore now
-/// starts.
+/// first daemon started retires and, the chord given back, announces where it
+/// runs, and the second starts its own there, which attaches in its turn and
+/// whose window the Leader shows — as it does that of the desktop of the
+/// daemon restore now starts.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -1765,9 +1765,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.until("its alert line", |line| shows(line, "alert"));
 
     // **Counted down and restored by the window**, as a restorer starts the
-    // daemon; the first daemon's window, its secret refused, announces the
-    // display it runs in and retires, and the daemon restored — naming no
-    // display of its own — starts a desktop of its own there, which attaches.
+    // daemon; the first daemon's window, its secret refused, retires, gives
+    // the chord back and then announces the display it runs in, and the
+    // daemon restored — naming no display of its own — starts a desktop of
+    // its own there, which attaches.
     let retired = Printed::at(&layout.desktop_err).path.clone();
     let mut old = std::fs::File::open(&retired).expect("the first desktop's standard error");
     // **Attached and shown**, as the state it restored says: a desktop says

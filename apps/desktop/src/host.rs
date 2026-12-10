@@ -116,7 +116,7 @@
 //! connection it was lent, and the read that draws a held call's question
 //! and the answer to one never wait behind it, nor does what the window asks
 //! after them. A window whose secret a daemon refuses was another daemon's:
-//! it announces where it runs and ends.
+//! it gives the Leader's chord back, then announces where it runs, and ends.
 //! **Before an undo, the info line says what it takes back**
 //! ([`SHOWN_BEFORE`], `crate::client::Asker::run`): `kernel.history`'s next
 //! step, and the agent that made it.
@@ -3262,17 +3262,15 @@ pub(crate) fn now_ms() -> u64 {
 ///
 /// **So the daemon it starts starts no desktop as its kernel serves**, while
 /// this window still holds the Leader's chord: it starts one where this
-/// window, its secret refused at its next reach, announces it runs as it
-/// retires ([`crate::client::Asker::runs_in`]), the chord given back as the
-/// window's loop ends. Started with this window's display, the countdown's
-/// restore started a desktop that asked for the chord up to a heartbeat
-/// before this window retired, which an X server refuses as another
-/// client's — said on the info line as another program's — and the Leader
-/// then reached nothing once this window had ended: in 6 of 6 runs under 16
-/// busy loops, and in 1 of 1 with this window's next reach planted 9 s on,
-/// which passed with the variables taken out. Taken out, the desktop started
-/// asked for the chord 105 to 109 ms after this window let it go, measured on
-/// an idle machine in 9 of 9 restores.
+/// window, its secret refused at its next reach, retires and announces it
+/// runs — once it has given the chord back ([`given_back_then`]). Started
+/// with this window's display, the countdown's restore started a desktop that
+/// asked for the chord up to a heartbeat before this window retired, which an
+/// X server refuses as another client's — said on the info line as another
+/// program's — and the Leader then reached nothing once this window had
+/// ended: in 6 of 6 runs under 16 busy loops, and in 1 of 1 with this
+/// window's next reach planted 9 s on, which passed with the variables taken
+/// out.
 ///
 /// # Errors
 ///
@@ -3501,9 +3499,6 @@ async fn asks_in_turn(
     secrets: &std::sync::mpsc::Receiver<nc_ipc::Secret>,
 ) {
     let mut asker = Asker::new(found);
-    // What a window whose secret is refused announces, so the daemon
-    // answering starts its own desktop where this one ran.
-    asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
     let mut standing = asker.standing();
     let mut next = std::collections::VecDeque::new();
     let mut aside: Vec<Aside> = Vec::new();
@@ -4858,7 +4853,8 @@ struct Running<'said> {
     /// each moment ([`woken_at`]), and the moment told it last ([`to_tell`]).
     waking: (std::sync::mpsc::Sender<Instant>, Option<Instant>),
     /// The Leader this window asked the system for, held on this thread, the
-    /// event loop's, until the loop has ended or a setting changed it.
+    /// event loop's, until the window retired, the loop has ended or a
+    /// setting changed it.
     held: Option<nc_platform::leader::Held>,
     /// The count of writes of the keybinding configuration the keys in force
     /// were read at (`Mirror::keys`).
@@ -6035,6 +6031,11 @@ impl Running<'_> {
             }
             Arrived::Standing(standing) => {
                 self.standing = standing;
+                if standing == Standing::Retired {
+                    // Given back at once, as the loop ends here: where this
+                    // window runs is announced only after it was.
+                    drop(self.held.take());
+                }
                 if standing == Standing::Attached {
                     // A call whose reading was lost with the connection is
                     // read again on the one attached now.
@@ -6401,11 +6402,38 @@ impl Running<'_> {
     }
 }
 
+/// Gives the Leader's chord `held` back, where it is still held, and only then runs `announce`.
+///
+/// **So a window that retired announces where it runs only once it holds the
+/// chord no longer**: the daemon answering starts a desktop there as soon as
+/// it hears, which asks for the chord as soon as its own window is made, and
+/// a chord this window still held was refused it — an X server refuses a grab
+/// another client holds, and nothing asks for it again. Announced first, that
+/// desktop was granted the chord only while this window's loop ended faster
+/// than the new desktop started.
+pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
+    drop(held.take());
+    announce();
+}
+
+/// Announces where this window runs to the daemon of `found`'s install.
+///
+/// A window that retired asks it once its loop has ended, on a runtime of its
+/// own, with the environment this process runs in
+/// ([`crate::client::environment`]). A daemon that does not take it starts its
+/// desktop at the next press of the Leader.
+fn announced(found: &Found) {
+    if let Ok(runtime) = runtime() {
+        let environment = crate::client::environment(&|name| std::env::var_os(name));
+        let _ = runtime.block_on(crate::client::announce(found, environment));
+    }
+}
+
 /// The line a test's install prints when its window retires: its secret was
 /// another daemon's, and the daemon answering starts a desktop of its own.
 ///
-/// **Printed once the window has given the Leader's chord back**, before its
-/// own window is let go.
+/// **Printed once the window has given the Leader's chord back** and
+/// announced where it runs, before its own window is let go.
 pub const RETIRED: &str = "retired";
 
 /// What the event loop does next: it ends for a window that retired, wakes
@@ -6601,13 +6629,17 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| *flow = running.turned(&mut opened, event));
-    // **The chord given back first**, before the window and its webview are
-    // let go: a window that retired announced where it runs, and the desktop
-    // that starts there asks for the chord as soon as its own window is made.
-    drop(running.held.take());
-    if running.standing == Standing::Retired
-        && let Some(witness) = running.witness.as_mut()
-    {
+    // **The chord given back first**, before a window that retired announces
+    // where it runs and before the window and its webview are let go: the
+    // desktop that starts there asks for the chord as soon as its own window
+    // is made.
+    let retired = running.standing == Standing::Retired;
+    given_back_then(&mut running.held, || {
+        if retired {
+            announced(&running.found);
+        }
+    });
+    if retired && let Some(witness) = running.witness.as_mut() {
         witness(RETIRED);
     }
     drop(opened);
@@ -9032,6 +9064,35 @@ pub(crate) mod tests {
         );
         assert_eq!(same, None);
         assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+    }
+
+    /// A window that retired gives the Leader's chord back before it announces where it runs.
+    ///
+    /// One whose chord was given back already, as the loop gives it back on
+    /// hearing the window retired, announces all the same.
+    #[test]
+    fn a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        /// A registration that says when it is given back.
+        struct Noted(Rc<RefCell<Vec<&'static str>>>);
+        /// Says it was given back.
+        impl Drop for Noted {
+            /// Writes down that it was given back.
+            fn drop(&mut self) {
+                self.0.borrow_mut().push("given back");
+            }
+        }
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let mut held = Some(Noted(Rc::clone(&said)));
+        super::given_back_then(&mut held, || said.borrow_mut().push("announced"));
+        assert!(held.is_none(), "the chord is held no longer");
+        assert_eq!(*said.borrow(), ["given back", "announced"]);
+        super::given_back_then(&mut held, || said.borrow_mut().push("announced again"));
+        assert_eq!(
+            *said.borrow(),
+            ["given back", "announced", "announced again"]
+        );
     }
 
     /// The loop wakes for a followed page as it wakes for the alert line:
