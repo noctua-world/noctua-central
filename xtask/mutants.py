@@ -10904,7 +10904,7 @@ WEAKENINGS = [
      "                self.on_systemds_links(\"disable\", name, directory),\n",
      ""),
     ("platform_service", "to_stop", "an unregistration signals what the stop left in the unit's group",
-     "                words([\n                    \"--user\",\n                    \"kill\",\n                    \"--kill-whom=all\",\n                    \"--signal=SIGTERM\",\n                    name,\n                ]),\n",
+     "                words([\"--user\", \"kill\", \"--signal=SIGTERM\", name]),\n",
      ""),
     ("platform_service", "lingered", "lingering already kept is never asked for again",
      "    if answer.succeeded && answer.out.trim() == \"yes\" {",

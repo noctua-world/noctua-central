@@ -1799,13 +1799,7 @@ impl Registrar {
             Manager::Systemd => vec![
                 self.on_systemds_links("disable", name, directory),
                 words(["--user", "stop", name]),
-                words([
-                    "--user",
-                    "kill",
-                    "--kill-whom=all",
-                    "--signal=SIGTERM",
-                    name,
-                ]),
+                words(["--user", "kill", "--signal=SIGTERM", name]),
             ],
             Manager::Launchd => vec![words(["bootout", &self.target(name)])],
             Manager::TaskScheduler => vec![
@@ -3475,13 +3469,7 @@ mod tests {
         );
         // **What a stop left in the unit's group signalled after it**, which
         // keeps the unit loaded otherwise.
-        let left = words([
-            "--user",
-            "kill",
-            "--kill-whom=all",
-            "--signal=SIGTERM",
-            unit,
-        ]);
+        let left = words(["--user", "kill", "--signal=SIGTERM", unit]);
         assert_eq!(
             systemd.to_stop(unit, persistent),
             [
