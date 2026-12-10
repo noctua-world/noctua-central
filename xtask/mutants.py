@@ -15078,16 +15078,16 @@ ELSEWHERE = {
     "local_agents": ["cargo", "test", "-q", "-p", "nc-local", "--", "agents::"],
     # Each system's privacy, by its own crate's tests first, and then — in
     # `ALSO_RUN` — by the local database's suites that stand on it. **All of
-    # the crate but the three tests that register a real service**, which judge
+    # the crate but the five tests that register a real service**, which judge
     # no clause of these files and would register units with the developer's
-    # manager three times for each operator.
+    # manager five times for each operator.
     "platform": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_unix": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_testing": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_process": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     # **The service manager's module, by its own tests alone**: the
     # generators' texts, the escaping, the readers and the commands — and not
-    # the three that register a real service, which judge none of its clauses.
+    # the five that register a real service, which judge none of its clauses.
     "platform_service": ["cargo", "test", "-q", "-p", "nc-platform", "--", "service::", "--skip", "with_the_manager"],
     "platform_clipboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "clipboard::"],
     # **Not the test that asks this system itself**, which on Linux starts a

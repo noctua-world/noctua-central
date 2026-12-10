@@ -4427,7 +4427,12 @@ holds a process keeps its unit loaded with its file gone and nothing wanting it,
 development install over one whose daemon had started its desktop was refused as still
 known until it did (Stage 16's end-to-end run), and
 `a_service_whose_program_left_a_process_is_let_go_with_what_it_left` holds it with a
-program that leaves a process of its own as it exits 0.
+program that leaves a process of its own as it exits 0. A signal to end is not an end, so
+what it left is killed where the manager still knows the unit `KILLED_AFTER`, 5 s, into
+the unregistration's 20 s, and a unit still known past those says each process its group
+still holds (`Error::StillRegistered`);
+`a_service_whose_program_left_a_process_deaf_to_sigterm_is_let_go_with_it` holds it with a
+process left that ignores `SIGTERM`.
 launchd starts at login the agents in the folder `Manager::loaded_at_login` names, and
 Task Scheduler a task by its logon trigger. **One reload lets an enabled unit go, and only
 a real install's**: once the user's manager has read a unit's link, at a login or a boot,
@@ -4486,8 +4491,9 @@ reload, a unit still wanted once its file is gone read from systemd's own answer
 reloaded away only where a login reads it, lingering asked for only where logind does not
 keep it and its refusal said in its words, and how each manager says an instance ended,
 launchd's last exit code an end only once its state is `not running` and never beside a
-start it has counted and not yet run — by
-the three scratch services in `with_the_manager`, run on
+start it has counted and not yet run, and on systemd what a signal to end left killed and a
+unit still known said with what its group holds — by
+the five scratch services in `with_the_manager`, run on
 Linux, macOS and Windows in CI: one killed and restored as a new instance, read through the
 manager's own counter and the instance's record of itself, having been handed its
 arguments character for character through the format's escaping, and registered over in
@@ -4496,10 +4502,14 @@ with its instance still the one running, and on Windows killed past a repetition
 while it ran and read as down until the next, a status Windows writes in English agreeing
 with the last result at every wait; one that exits 0 left down, or started again by Task
 Scheduler's repetition, then started when asked within twenty seconds, which no
-repetition meets; one that a started scratch unit wants, on systemd, unregistered as still
+repetition meets; one whose program leaves a process of its own as it exits 0, as a daemon
+leaves the desktop it started, let go at its unregistration, and on systemd that process
+ended with it by the signal to end, before anything is killed; one whose program leaves
+such a process that ignores `SIGTERM`, let go all the same, and on systemd that process
+ended with it; one that a started scratch unit wants, on systemd, unregistered as still
 wanted — stopped, its file gone — and forgotten once that unit goes; and each gone from the
 manager once unregistered, its definition with it — and by the operators over
-`nc-platform`'s sources in `xtask/mutants.py`, whose commands skip the three that
+`nc-platform`'s sources in `xtask/mutants.py`, whose commands skip the five that
 register.
 
 **Not answered:** a process running as the same user, which can rewrite or remove any
