@@ -6486,8 +6486,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   of d46c634 that of c241ec0 on Windows — and at 196.0 in the push run of e363a44: its
   median at 71.7, 78.4 and 66.1; in the first two of those runs its slow ones spread through
   the run, seven at 299.3 to 629.3 ms and eleven at 209.7 to 642.5 against 58.6 to 94.5 and
-  58.6 to 183.9 for the rest, and in the third every show and reopening, taken in turn, slow
-  from its 67th reopening on, 1109.7 and 3330.0 ms among them, after 66 at 52.3 to 181.2,
+  58.6 to 183.9 for the rest, and in the third, shows and reopenings taken in turn, every
+  step from its 67th reopening to its 94th slow, at 91.8 to 3330.0 ms with 1109.7 among
+  them, and of the steps after them only the ones from its 97th reopening to its 99th, at
+  186.3 to 271.7, the rest back at 52.4 to 86.8, against 52.3 to 87.4 for every step before
+  its 67th reopening but its 31st show, at 346.9, and its 33rd reopening, at 181.2,
   its reopenings after a crash then held; and the shows of those runs past their row too, at
   359.7, 312.0 and 247.9 at the 95th percentile — on a path d46c634 changed nothing of on
   Windows, cdccd85 only by a patch release of serde, and c241ec0 by that and the token a
@@ -8587,8 +8590,9 @@ written from that run. The five runs of cdccd85, d46c634 and c241ec0 missed one 
 written: the reopening on Windows in both pull requests' runs and in the push run of
 c241ec0, at 334.0, 302.7 and 288.2 ms at the 95th percentile against 93.2 and 107.2 in the
 push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows — its slow
-ones spread through the first two of those runs and filling the last third of the other,
-and the shows of those runs past their row too, at 359.7, 312.0 and 247.9 ms — with no root
+ones spread through the first two of those runs and, in the other, every step from its 67th
+reopening to its 94th and, of the steps after them, the ones from its 97th reopening to its
+99th, and the shows of those runs past their row too, at 359.7, 312.0 and 247.9 ms — with no root
 in the code found, d46c634 changing nothing of its path on Windows, cdccd85 only a patch
 release of serde and c241ec0 that and the token a show hands, which a window there takes
 none of, so written from those runs. Their samples of that reopening
