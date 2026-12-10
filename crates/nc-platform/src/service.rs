@@ -1531,7 +1531,7 @@ impl Registrar {
     /// whose unit stops its program alone, every process left in the unit's
     /// group is signalled once it is stopped — the desktop a daemon started
     /// among them — since a group that holds one keeps the unit loaded
-    /// whatever else lets it go; and what is still there [`KILLED_AFTER`]
+    /// whatever else lets it go; and what is still there `KILLED_AFTER`
     /// into the bound is killed, once, since a process stopped, traced or
     /// deaf to that signal outlives it.
     ///
