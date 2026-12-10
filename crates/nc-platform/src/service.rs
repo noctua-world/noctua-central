@@ -1791,9 +1791,12 @@ impl Registrar {
     /// nothing wanting it — measured with systemd 260: a development
     /// install's unit, inactive, held by the 48 tasks of its desktop, was
     /// let go within half a second of them being signalled, and not in the
-    /// bound [`Registrar::unregister`] waits without it. A unit with nothing
-    /// left refuses the kill, which is read as nothing to do, as the stop of
-    /// a unit already stopped is.
+    /// bound [`Registrar::unregister`] waits without it. A unit still loaded
+    /// with nothing left in its group takes the kill and signals nothing —
+    /// without `--fail`, a kill that signals nothing is no error — and one
+    /// already let go refuses it as not loaded: both are nothing to do, as
+    /// the stop of a unit already stopped is, and the unregistration reads
+    /// no step's answer.
     fn to_stop(&self, name: &str, directory: &Path) -> Vec<Vec<OsString>> {
         match self.manager {
             Manager::Systemd => vec![
