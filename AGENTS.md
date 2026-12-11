@@ -4518,7 +4518,7 @@ keep it and its refusal said in its words, and how each manager says an instance
 launchd's last exit code an end only once its state is `not running` and never beside a
 start it has counted and not yet run, and on systemd what a signal to end left killed and a
 unit still known said with what its group holds — by
-the five scratch services in `with_the_manager`, run on
+the scratch services in `with_the_manager`, run on
 Linux, macOS and Windows in CI: one killed and restored as a new instance, read through the
 manager's own counter and the instance's record of itself, having been handed its
 arguments character for character through the format's escaping, and registered over in
@@ -4534,7 +4534,7 @@ such a process that ignores `SIGTERM`, let go all the same, and on systemd that 
 ended with it; one that a started scratch unit wants, on systemd, unregistered as still
 wanted — stopped, its file gone — and forgotten once that unit goes; and each gone from the
 manager once unregistered, its definition with it — and by the operators over
-`nc-platform`'s sources in `xtask/mutants.py`, whose commands skip the five that
+`nc-platform`'s sources in `xtask/mutants.py`, whose commands skip those that
 register.
 
 **Not answered:** a process running as the same user, which can rewrite or remove any
