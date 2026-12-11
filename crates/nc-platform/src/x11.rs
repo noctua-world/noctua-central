@@ -3905,6 +3905,10 @@ pub(crate) mod served {
     }
 
     /// Serves one connection until its client closes it.
+    ///
+    /// **Each request is put among those heard and answered under the lock
+    /// [`Server::send`] takes**, so what a test sends once it has seen a
+    /// request heard reaches the client after that request's answer.
     fn serve(
         mut stream: Pipe,
         heard: &Mutex<Vec<Vec<u8>>>,
@@ -3937,7 +3941,9 @@ pub(crate) mod served {
             let opcode = request[0];
             // The keycode a request about one key names, beside its length.
             let named = request.get(4).copied().unwrap_or(0);
+            let mut answering = writer.lock().expect("unpoisoned");
             heard.lock().expect("unpoisoned").push(request);
+            let mut send = |message: &[u8]| answering.write_all(message);
             match opcode {
                 119 => {
                     if answers.unasked == Unasked::Strays {
