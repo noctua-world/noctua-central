@@ -2499,7 +2499,16 @@ where that names a display (`host::given_back_then`, `client::announce`), so the
 answering starts its own there, and ends
 (`Standing::Retired`, `host::flow_of`); a daemon reached anew is reached on a connection
 made again (`Asker::renew`), so the refusal is met at once and not at the next request a
-person happens to cause. **Before an undo it runs, the window says what the undo takes
+person happens to cause. **A command whose attach meets the refusal retires the window
+before that command is waited for** (`host::standing_told`, called in `Waiting::ran` as
+soon as the attach is answered, as well as after each thing asked): the window gives the
+chord back and announces while the daemon answering still holds the command, so a call of
+the window's own that daemon holds for the person is confirmed in the desktop the
+announcement starts, and is not refused once the daemon's wait for a confirmation lapses
+— held by
+`a_command_whose_attach_retired_the_window_is_confirmable_by_the_desktop_it_announced` in
+`apps/desktop/src/host.rs`, against a daemon in the test that refuses every attach and
+holds the command until a display is announced. **Before an undo it runs, the window says what the undo takes
 back** (`Asker::run`, `host::SHOWN_BEFORE`): `kernel.history`'s next step, and the agent
 that made it, on the info line, then the undo — held over a scripted daemon by
 `what_the_window_runs_says_the_undo_first_and_its_refusal_after` in
@@ -2560,6 +2569,12 @@ macOS and Windows, where no test may press a key in a window on a display of its
   a hand's or a same-user process's synthetic one alike;
 - a desktop whose daemon is gone before any daemon answers it: it holds the old secret
   until a daemon refuses it, and only then retires (below);
+- a command whose attach retired the window, written to the daemon before the window's
+  process ends: the window's loop ends, gives the chord back, announces on a connection of
+  its own and lets its window go while the asking thread writes that command's request on
+  the connection it was lent, and nothing waits for that write. The announcement's own
+  connection and handshake come first in practice, and no suite measures the two against
+  each other;
 - a process number handed out again: the process half compares the number the system
   named at the connection's other end as it was accepted, never when that process
   started, so a process that read the secret, connected, handed the connection to another
