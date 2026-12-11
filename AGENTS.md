@@ -782,7 +782,7 @@ fails a gate a minute or two later.
 | a name the system sees | a field of `Layout` in `crates/nc-channel/src/lib.rs`, derived in `layout` and in the table of that crate's header | a line of `parts` in `crates/nc-channel/tests/the_names_are_disjoint.rs`, which destructures `Layout` without `..` and does not compile until the field is read — what it reads is held apart from every other install's name, case-folded; a name the whole machine shares carries the user and is a row of `MACHINE_WIDE` there too, unless it is a checkout's stack's, which is the checkout's; its spelling is written out in `each_name_is_spelled_as_the_crate_header_writes_it`; a relocated install's must carry its namespace and lie under its root, or be `None` as the update feed and the stack are; and nothing outside the crate spells one — `cargo xtask dev` names its stack's project and binds its ports through `Checkout::stack`, and `POSTGRES_PORT` or `LOGS_PORT` only moves a port |
 | a restorer's shape | its generator in `crates/nc-platform/src/service.rs` — `systemd_unit`, `launchd_plist` or `task_xml` — and the table of restorers in that module's header | the generator's text is written out whole in the module's tests, and every character its format reads specially is escaped there or refused when the service is described; what each restorer does is measured, not assumed, so a change to one is measured again on its system's runner by the scratch services in `with_the_manager` in the same file — the test binary registered under this checkout's test prefix, killed, and read back through the manager's own counters — and `NOCTUA.md §17.3` says what each system's restorer is |
 | a way a system reads the keyboard layout's labels, or a change to one | `crates/nc-platform/src/keyboard.rs` for what is decided — which key prints a character (`prints`), what a system's answer is as a label (`label_of`), what a session that tells no layout is answered — and the system's half for the call alone: `x11.rs` (`session::labels`, over the Leader's own client), `windows.rs` and `macos.rs` (`layout_texts`) | the halves decide nothing, as the Leader's halves decide nothing: a decision is a function of `keyboard.rs` or `x11.rs` with its unit test and its operator in `xtask/mutants.py`; **a legacy keysym is a row of `LEGACY_KEYSYMS` copied from xorgproto's `keysymdef.h`, never from memory**, its approximate mappings left out; and **macOS reads its input sources on the main thread alone**, so the desktop asks on its event loop's thread, every system's, and `nc-platform`'s suite stands aside there by `nc_platform::system::A_TEST_THREAD_READS_THE_LAYOUT`, a row of `ANNOUNCES_WHAT_THE_SYSTEM_LACKS` and `THE_SUITES_A_SYSTEM_STANDS_ASIDE` in `xtask/src/check.rs`, while `apps/desktop/tests/the_window_draws_its_pages.rs` sets a key anew on its display (`Display::map_key`) and reads the window's labels off its witness (`labelled`). The desktop holds the labels in its `Keymap` (`apps/desktop/src/keys.rs`), reads them again only where keys come to be shown (`relabelled` in `apps/desktop/src/host.rs`), and tells the page them for the design system's capture (`navigator.keyboard.getLayoutMap`, `SCRIPT` in `apps/desktop/src/page.rs`) |
-| a way a system delivers the Leader, or a change to one | `crates/nc-platform/src/leader.rs` for what is decided — which delivery a session has, which key and modifiers, what a refusal means — and the system's half for the call alone: `x11.rs`, `windows.rs` or `macos.rs` | the halves decide nothing, so the Linux job tests and mutates every decision: a flag, a code or an error a system names is a function or a constant of `leader.rs` with its unit test and its operator in `xtask/mutants.py`. A registration takes a `Leader`, reports presses alone, and gives the chord back when dropped; a chord another program holds is `Refused::Taken`, on every system; and a registration that stops delivering while it is held tells its caller so through `on_lost`, which X11 alone has cause to call — a path that ends the reading thread without telling is a defect, whatever ended it. `unsafe` is written in `windows.rs` and `macos.rs` and nowhere else (invariant 17), each block under its `// SAFETY:` comment; `x11.rs` is safe Rust, every request it sends held to its bytes by a test, every length it reads held to a bound before it is read, and its connection driven end to end by the server written beside its tests, on every system, and on Linux by a real `Xvfb`, which `this_system_grants_the_chord_hears_it_and_gives_it_back` starts and never stands aside for. **No test of a half is written under a `cfg`**, which the gate reads as a test hidden: the session is generic over its connection so every system compiles and runs its tests, the one test that asks the system itself branches on `clipboard::SYSTEM` at run time, and a test that needs a socket that is a file asks `served::sockets` — the one module of helpers written per system, holding no test — which answers nothing where there is none, the test then holding that system to its own refusal. Every wait of a session is a field of `session::Pace`, so a test shortens one rather than sleeping through it, and a test of a registration that might never return asks on a thread of its own and fails by its wait, since `xtask/mutants.py` plants exactly that. Wayland has no registration: its delivery is the compositor's binding running `noctua leader`, and the GlobalShortcuts portal is not built (**What is deliberately not claimed**). Which process of an install asks for the Leader on each system is `nc_ipc::leader::listener_on`'s — the daemon on Windows (`apps/daemon/src/leader.rs`), the desktop interface on Linux and macOS, on its event loop's thread (`listened` in `apps/desktop/src/host.rs`) — every press is `nc_ipc::leader::TAP` dispatched as the person, and every refusal is `nc_ipc::leader::refusal`'s code, told rather than dropped; a listener changed for a system is a row of that module's header table, of `the_daemon_listens_on_windows_and_the_desktop_elsewhere`, and of `NOCTUA.md §12.8`'s table. `NOCTUA.md §12.8` says what each system does, and changes in the same edit |
+| a way a system delivers the Leader, or a change to one | `crates/nc-platform/src/leader.rs` for what is decided — which delivery a session has, which key and modifiers, what a refusal means — and the system's half for the call alone: `x11.rs`, `windows.rs` or `macos.rs` | the halves decide nothing, so the Linux job tests and mutates every decision: a flag, a code or an error a system names is a function or a constant of `leader.rs` with its unit test and its operator in `xtask/mutants.py`. A registration takes a `Leader`, reports presses alone, and gives the chord back when dropped; a chord another program holds is `Refused::Taken`, on every system — on X11 told through `on_lost` once it was asked for again for `ASKED_AGAIN_FOR`, the registration answered at once; and a registration that stops delivering while it is held tells its caller so through `on_lost`, which X11 alone has cause to call — a path that ends the reading thread without telling is a defect, whatever ended it. `unsafe` is written in `windows.rs` and `macos.rs` and nowhere else (invariant 17), each block under its `// SAFETY:` comment; `x11.rs` is safe Rust, every request it sends held to its bytes by a test, every length it reads held to a bound before it is read, and its connection driven end to end by the server written beside its tests, on every system, and on Linux by a real `Xvfb`, which `this_system_grants_the_chord_hears_it_and_gives_it_back` starts and never stands aside for. **No test of a half is written under a `cfg`**, which the gate reads as a test hidden: the session is generic over its connection so every system compiles and runs its tests, the one test that asks the system itself branches on `clipboard::SYSTEM` at run time, and a test that needs a socket that is a file asks `served::sockets` — the one module of helpers written per system, holding no test — which answers nothing where there is none, the test then holding that system to its own refusal. Every wait of a session is a field of `session::Pace`, so a test shortens one rather than sleeping through it, and a test of a registration that might never return asks on a thread of its own and fails by its wait, since `xtask/mutants.py` plants exactly that. Wayland has no registration: its delivery is the compositor's binding running `noctua leader`, and the GlobalShortcuts portal is not built (**What is deliberately not claimed**). Which process of an install asks for the Leader on each system is `nc_ipc::leader::listener_on`'s — the daemon on Windows (`apps/daemon/src/leader.rs`), the desktop interface on Linux and macOS, on its event loop's thread (`listened` in `apps/desktop/src/host.rs`) — every press is `nc_ipc::leader::TAP` dispatched as the person, and every refusal is `nc_ipc::leader::refusal`'s code, told rather than dropped; a listener changed for a system is a row of that module's header table, of `the_daemon_listens_on_windows_and_the_desktop_elsewhere`, and of `NOCTUA.md §12.8`'s table. `NOCTUA.md §12.8` says what each system does, and changes in the same edit |
 | a kernel limit | `[kernel]` in `catalog/limits.toml`, and a field of `KernelLimits` in `crates/nc-catalog-compiler/src/model.rs` with its row in `KernelLimits::each` | every limit is required and above zero, and one that bounds another is held to it where both are written, with a case in `crates/nc-catalog-compiler/tests/the_gates_fire.rs` at the boundary (`check_kernel` in the compiler's `load.rs`, `check_kernel_interface` for the interface's, and `check_daemon_ipc` for one a frame carries — `commands_per_plugin` × `entry_bytes` × 2 at most half of `ipc_frame_max_bytes`); `xtask/tests/the_registry_reaches_the_code.rs` compares every field by name, so a new one is a line there as well, and `docs/limits.md` publishes it with its unit. A plugin's manifest may lower only what `Lowering` in `crates/nc-kernel/src/limits.rs` names, and never raise it |
 | an IPC message | `crates/nc-ipc/src/message.rs` — a variant of `Request` or `Answer`, or a message of the handshake — and the module header of `crates/nc-ipc/src/lib.rs` | its encoding and its reading in the same file, the reading **strict**: every field it holds taken by `Fields` and `done()` refusing the rest, so a field an older build does not read is a refusal rather than a value dropped in silence; a message the handshake reads names the protocol first, and a change of what an existing message means is a new `PROTOCOL`, never the same number, as is a request an older daemon would read as malformed — with one exception, written in the crate's header where it is used: **a protocol no release carries may gain a message, or change what one of its own means, under its number until the Stage that builds it closes**, as 4 did while Stage 16 built it — Stage 16's close fixed it, so a message 4 gains, or a meaning one of its messages changes, is a new `PROTOCOL` — and what that costs is a development daemon installed from an earlier commit of the protocol, which passes the handshake and then closes the connection at the first message it does not read — or reads one as that earlier commit meant it, as a daemon of 4 built before its notes were applied holds a note rather than applying it and answers a watch without the interface's state — until `cargo xtask dev --install` replaces both ends; a request is an arm of both matches over `Request` in `apps/daemon/src/server.rs` — the person's `answer`, and `a_sessions`, which refuses a session everything but its tools and its dispatches — and of the test over every request beside them, and of `unread_as` in `crates/nc-ipc/src/client.rs` when it is an answer; a case in `crates/nc-ipc/tests/` that sends it through a real `serve` and `connect`, and one that sends it malformed by hand through `nc_ipc::frame`. Whatever the daemon answers is held to `ipc_frame_max_bytes`, which the compiler holds above the kernel's `payload_bytes` and the envelope of 64 KiB `crates/nc-catalog-compiler/src/load.rs` names, so an answer that may grow without bound — the registry, a status — is refused to the daemon before anything of it is sent (`NC-IPC-0016`), its request still waiting for an answer the daemon can send instead, and never a frame cut short |
 | a daemon limit | `[daemon]` in `catalog/limits.toml`, and a field of `DaemonLimits` in `crates/nc-catalog-compiler/src/model.rs` with its row in `DaemonLimits::each` | every limit is required and above zero, and one that must keep a bound outside its table is held to it where it is written (`check_daemon`, `check_daemon_ipc` and `check_daemon_interface` in the compiler's `load.rs`, with a failing case in `crates/nc-catalog-compiler/tests/the_gates_fire.rs` at the boundary): `mark_lease_ms` below the day past which a minter reads a mark as corrupt, `ipc_frame_max_bytes` at least the kernel's `payload_bytes` and the frame's envelope, `ipc_silent_after_ms` above two `ipc_heartbeat_ms`, `ipc_connections_max` at most 252, what a Windows pipe's instances hold with one waiting and one past the bound, `sessions_max` below `ipc_connections_max`, so the person always finds a connection no MCP client holds, and what an interface asks beside the channel's own bounds (`check_daemon_interface`): `ipc_watch_wait_ms` below `ipc_silent_after_ms`, so a watcher that went away keeps its connection no longer than a silent client keeps one, `ipc_note_max_bytes` with the frame's envelope at most `ipc_frame_max_bytes`, and as many values of `ipc_display_value_max_bytes` as an announced environment names variables (`DISPLAY_VALUES`), every byte written as two, with the envelope at most a frame as well, and the schedule beside the kernel's bounds (`check_daemon_schedule`): `pump_every_ms` at most `timer_min_interval_ms`, `sweep_every_ms` at most `blob_orphan_grace_ms`, and `stop_drain_ms` at least `dispatch_deadline_ms`; and the CLI's process control beside the daemon's own (`check_daemon_control`): `start_within_ms` above `ipc_handshake_ms`, and `stop_within_ms` at least twice `stop_drain_ms`; and the one bound only the desktop interface reads, `interface_answer_after_ms`, is held below a tenth of `[kernel] confirmation_ttl_ms` by a constant assertion beside its reader (`apps/desktop/src/over.rs`), so a held call is answerable long before its wait ends. `xtask/tests/the_registry_reaches_the_code.rs` compares every field by name and counts them, `xtask/tests/every_generated_value_is_compared.rs` counts the generated surface, and `docs/limits.md` publishes it under **Daemon** with its unit, whose prose `xtask/tests/the_pages_reach_the_catalog.rs` pins. The daemon, `crates/nc-ipc`, the CLI's process control and the desktop interface read `nc_catalog::DAEMON` and take no value of the type from a caller |
@@ -5377,13 +5377,17 @@ hook or event tap is set, and no permission of the person's is asked for. A sess
 cannot be identified is refused (`Refused::NoSession`) and nothing is asked; a Wayland
 session is refused as having no registration (`Refused::ByBinding`), whatever X display it
 also names, since Xwayland's grabs are not global; and a chord another program holds is
-refused as `Refused::Taken` — X11's `BadAccess`, Windows' `ERROR_HOTKEY_ALREADY_REGISTERED`,
-Carbon's `eventHotKeyExistsErr` — never shared and never taken from it. The key is a place on
-the board, asked of each system by that place from one table the compiler holds to the
-vocabulary. What is reported is that the chord went down, once for each time it does, and
-never that it went up; dropping the registration gives the chord back; and a registration
-that stops delivering while it is held says so, once, through `on_lost` — on X11, the one
-system where one can, when the server goes away or the chord is lost to another client.
+refused as `Refused::Taken` — Windows' `ERROR_HOTKEY_ALREADY_REGISTERED` and Carbon's
+`eventHotKeyExistsErr` at once, and X11's `BadAccess` only once the chord was asked for
+again for `ASKED_AGAIN_FOR`, five seconds, the registration answered at once and holding
+nothing until the server grants it — never shared and never taken from it. The key is a
+place on the board, asked of each system by that place from one table the compiler holds
+to the vocabulary. What is reported is that the chord went down, once for each time it
+does, and never that it went up; dropping the registration gives the chord back; and a
+registration that stops delivering while it is held says so, once, through `on_lost` — on
+X11, the one system where one can, when the server goes away, the chord is lost to another
+client, or another client kept it for as long as it was asked for again as it was first
+grabbed.
 
 On X11 the client is this crate's own, in safe Rust: it dials the display `DISPLAY` names
 on this machine's sockets — `:N` or `unix:N`, or a socket's path read as X's own libraries
@@ -5416,7 +5420,13 @@ held key is one press and the keys pressed with it reach the window that has the
 Where the server answers that another client was granted the chord meanwhile, whatever part
 of it was granted to this one is let go and the chord is asked for again, every quarter of a
 second and twenty times in all, after which the connection is closed and the caller is told
-the chord is lost.
+the chord is lost. **So is a chord another client holds as it is first grabbed**: the
+registration is answered at once, and the thread that then reads its presses lets go
+whatever part of the chord was granted and asks for it again at that pace
+(`session::taken_then_read`) — `ASKED_AGAIN_FOR` in all, two of `ipc_heartbeat_ms` or more,
+since the holder may be a window of Noctua's own that retires and holds the chord until its
+next reach of a daemon (**What is deliberately not claimed**) — and tells the caller
+`Refused::Taken` where the last try is refused as the first was.
 
 **Enforced by** the unit tests of `crates/nc-platform/src/leader.rs` — the delivery from
 each system and environment, every key's code in each system's own list written out in that
@@ -5437,7 +5447,9 @@ read from the map, and the connection driven
 end to end against a server written beside the tests at the other end of a connection made
 in memory, which keeps every byte it was sent and runs on every system
 (`a_chord_is_grabbed_pressed_once_and_let_go`, `a_key_the_server_repeats_while_held_is_one_press`,
-`a_chord_another_client_holds_is_refused_as_taken`,
+`a_chord_another_client_holds_is_refused_as_taken`, where the holder never lets go and the
+registration, answered at once, asks again at the pace's times and is told `Taken` once,
+`a_chord_another_client_holds_as_it_is_grabbed_is_granted_once_let_go`,
 `a_chord_taken_while_the_key_was_down_is_asked_for_again`,
 `a_chord_another_client_keeps_is_lost_and_its_loss_is_told`,
 `a_server_gone_with_the_chord_held_is_a_loss_told`, and
@@ -5455,7 +5467,7 @@ something listening at the abstract name of its path, which answers once the fil
 (`a_socket_file_nothing_listens_at_is_not_gone_round_by_an_abstract_name`), a socket
 dialled as another account refused, and a `DISPLAY` that is not a text refused as
 unreadable; the figures written here — five seconds, a quarter of a second, twenty times —
-by `the_usual_pace_is_the_one_written_down`; by
+and `ASKED_AGAIN_FOR`, their product, by `the_usual_pace_is_the_one_written_down`; by
 `this_system_grants_the_chord_hears_it_and_gives_it_back` in `leader.rs`, which every
 system runs against what it has — on Linux a real `Xvfb`, started with no socket in
 `/tmp` and spoken to only where no file is at its display's path there, since a display is
@@ -5464,8 +5476,12 @@ after the first is heard all the same, the panic caught by the registration; the
 heard once, held past the server's repeat and with Caps Lock
 on; a chord short of a modifier, with one more or on another key is not heard, pressed
 once the grabs are made again and followed by a press that is; a key pressed with the
-Leader held reaches a window that has the focus; a second registration is refused as taken
-while the key is up and granted while it is down, after which the first has the chord back
+Leader held reaches a window that has the focus; a second registration asked for while the
+key is up is answered at once and asks again — at a pace of 50 ms twenty times — granted
+once the holder lets the chord go within that bound, its press heard and no loss told, and
+told it is taken only once the bound has passed where the holder keeps it
+(`a_real_server_asks_again_for_a_chord_another_client_holds`); a second registration is
+granted while the key is down, after which the first has the chord back
 when the second lets it go and is told of its loss when the second keeps it; a dropped
 registration is given back; a registration left idle past the bound on its answers still
 hears the chord and is told of no loss; a server killed is a loss told, where what the loss
@@ -5491,7 +5507,10 @@ which is for as long as the Leader is held, because kept they fire again for eac
 and take the keyboard from the window each time, so a program that asks for the chord then
 is granted it and not refused, and keeps it if it does not let it go within the five
 seconds this client asks again — `Refused::Taken` is the answer only while the holder's key
-is up, and "held" means until `on_lost` says otherwise; **a modifier map changed after the
+is up, and "held" means until `on_lost` says otherwise; **a chord another client holds as
+it is first grabbed and keeps past `ASKED_AGAIN_FOR`** — a retiring window of Noctua's own
+among them, where its next reach of a daemon comes later than that — which leaves this
+registration told it is taken and holding nothing; **a modifier map changed after the
 registration**: the masks are read once, and the `MappingNotify` that tells of a change is
 dropped with every event that is not the Leader's press, so where a later `xmodmap` or
 layout moves Alt, Super or Num Lock to another modifier the grabs stay on the old map's
@@ -5499,7 +5518,8 @@ bits and no loss is told, until the registration is dropped and made again; a di
 named by a path that is not absolute, which X's libraries read after `unix:` and this
 refuses; an X server that does not
 number its keys as Linux's do; on macOS, whether the system refuses a chord another
-application registered, which was not measured, and a press itself and the refusal of a
+application registered, which was not measured — and a chord it refuses is refused at
+once, never asked for again as X11's is — and a press itself and the refusal of a
 chord held, which a test may not send or ask there: that part stands aside on macOS, named
 by the gate beside its verdict, and the Linux and Windows jobs ask it; and on Windows, a
 layout switched after the registration, which leaves the
@@ -6033,14 +6053,35 @@ rather than anything decided for the project, and each is a maintainer's to reop
   hand — is asked for at its next start. Not taken: a daemon on
   Linux or macOS that asks, which would hold a grab past the X server it was made on, or
   need the main thread's run loop the daemon does not turn.
-- **A desktop asks the system for the Leader once, as it starts, and a chord a window of
-  Noctua's own still holds refuses it as another program's** (`listened` in
-  `apps/desktop/src/host.rs`): on X11 the server answers a second client's grab of a chord
-  the first holds `BadAccess`, which `nc_platform::leader` says as `Refused::Taken`, so the
-  window says `[NC-CHAN-0020]` on the info line — another program uses the Leader's keys,
-  to be freed there or another Leader chosen — and asks for the chord again only once the
-  Leader is changed (`host::rebind`). **Where the window's
-  alert line starts its daemon itself it is not met**: what the line starts — the
+- **On X11 a desktop asks again for a Leader's chord another client holds, for five
+  seconds, and says it refused only once they pass** (decided for Stage 16; `listened` in
+  `apps/desktop/src/host.rs`, `nc_platform::leader::ASKED_AGAIN_FOR`): a desktop asks the
+  system for the Leader as it starts, and again only once the Leader is changed
+  (`host::rebind`), and where the X server answers its grab `BadAccess` — another client
+  holds the chord — the registration is answered at once, holding nothing, and the chord
+  is asked for again every quarter of a second, twenty times (`x11::session::TRIED_EVERY`,
+  `TRIES`), the pace and the bound a chord taken while the Leader's key was down is asked
+  for again at. Only where that passes without the chord is the window told
+  `Refused::Taken`, through the registration's loss, and says `[NC-CHAN-0020]` on the info
+  line — another program uses the Leader's keys, to be freed there or another Leader
+  chosen — again at each reach of its daemon. **The bound is two of `ipc_heartbeat_ms` or
+  more**, held by a const assertion beside `listened`: the first heartbeat is the overlap
+  it closes — a window of Noctua's own that retires holds the chord until its next reach
+  of a daemon, a heartbeat at most after the daemon replacing it answers — and the second
+  is margin for a loaded machine: that window's turn of its loop, the release, and the
+  asking desktop's next try. **The overlap comes where a daemon starts its desktop as its
+  kernel serves** while a window of the daemon before it runs: one a service manager
+  starts or restores where the session gave that manager its display — and on an install
+  whose restorer is registered, a development install's as every install's is to be
+  (`NOCTUA.md §17.3`), the alert line's restore now and start are such starts, the CLI
+  they run asking the manager to start the daemon, which then runs in the manager's
+  environment and not the CLI's; and one `noctua start` starts from a terminal, which on
+  such an install goes through the manager too, the terminal's environment deciding
+  nothing, and on one with no restorer registered starts the daemon itself, with the
+  display of a terminal of the graphical session. The desktop such a daemon starts asks
+  for the chord the retiring window still holds, and asks again until that window, retired
+  at its next reach of a daemon, gives it back, with nothing said. **Where the window's
+  alert line starts its daemon itself no overlap comes**: what the line starts — the
   countdown's restorer, and the install's CLI for restore now and start — is started with
   the variables that name a display taken out of it (`host::started`), and that CLI starts
   the daemon itself where no restorer is registered for the install, so on Linux the
@@ -6051,34 +6092,41 @@ rather than anything decided for the project, and each is a maintainer's to reop
   after the countdown's restore and after restore now — 3 of 3 runs on an idle machine and
   6 of 6 under 16 busy loops — and by its restorer, which marks any start that names a
   display; its stand-in for the CLI starts the daemon itself, as an install with no
-  restorer registered does. Started with the window's display, the daemon
-  restored started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that
-  window's next reach of a daemon retired it, and the Leader reached nothing once that
-  window had ended — 6 of 6 runs under 16 busy loops, and 1 of 1 on an idle machine with
-  that window's next reach planted 9 s on. **It is met where a daemon starts
-  with a display of its own**, while a window of the daemon before it runs: one a service
-  manager starts or restores where the session gave that manager its display — and on an
-  install whose restorer is registered, a development install's as every install's is to
-  be (`NOCTUA.md §17.3`), the line's restore now and start are such starts, the CLI they run
-  asking the manager to start the daemon, which then runs in the manager's environment and
-  not the CLI's; and one `noctua start` starts from a terminal, which on such an install
-  goes through the manager too, the terminal's environment deciding nothing, and on one
-  with no restorer registered starts the daemon itself, with the display of a terminal of
-  the graphical session. On X11 the desktop such a daemon starts as its kernel serves is
-  refused the chord where it asked before the window it replaces retired, and the Leader
-  reaches nothing once that window has ended, until a desktop is started again or the
-  Leader is changed; no suite starts a daemon through a manager from the line.
-  **And where a person runs a second desktop by hand** beside the one the daemon started: the second is refused the chord the first holds, and says
-  so on the info line both windows draw, again at each reach of its daemon, though the
-  first's registration hears every press — the program the line names is Noctua's own
-  window, and neither freeing the keys nor choosing another Leader is the remedy. On macOS,
-  where a daemon starts its desktop as its kernel serves whatever names a display, whether
-  Carbon refuses a chord another application holds is not claimed (`nc_platform::leader`);
-  on Windows the daemon holds the chord, which ends with it. Not taken: a registration
-  refused as taken asked for again within a bound, at the pace X11's regrab has, a
-  daemon's unit that takes the variables naming a display out of what the manager starts,
-  and a refusal left unsaid while a desktop the daemon started runs — each new mechanism,
-  and the owner's to decide.
+  restorer registered does. Started with the window's display, before a chord refused so
+  was asked for again, the daemon restored started its desktop as its kernel served, up to
+  `ipc_heartbeat_ms` before that window's next reach of a daemon retired it, and the
+  Leader reached nothing once that window had ended — 6 of 6 runs under 16 busy loops, and
+  1 of 1 on an idle machine with that window's next reach planted 9 s on. **No suite runs
+  the overlap whole**: none starts a daemon through a manager, from the line or from a
+  terminal, while a window of the daemon before it holds the chord; the asking again is
+  held by `nc_platform`'s suite, against a server written beside it and against `Xvfb` at
+  a pace of 50 ms twenty times (`a_real_server_asks_again_for_a_chord_another_client_holds`),
+  and the order in which a retiring window gives the chord back and announces by the
+  desktop's.
+  A window that gives the chord back later than the bound — its next reach of a daemon
+  more than five seconds after the new desktop asked, on a machine under load — leaves
+  the refusal said and the Leader reaching nothing once that window has ended, until a
+  desktop is started again or the Leader is changed. **And where a person runs a second
+  desktop by hand** beside the one the daemon started, the second asks for the chord the
+  first holds for five seconds, is refused it, and says so on the info line both windows
+  draw, again at each reach of its daemon, though the first's registration hears every
+  press — the program the line names is Noctua's own window, and neither freeing the keys
+  nor choosing another Leader is the remedy. On Windows the daemon holds the chord, which
+  ends with it. Not taken: a daemon's unit that takes the variables naming a display out
+  of what the manager starts, and a refusal left unsaid while a desktop the daemon started
+  runs — each new mechanism, and the owner's to decide.
+- **On macOS a chord another application holds is not asked for again**: Carbon answers
+  `eventHotKeyExistsErr` at once where it refuses, whether it refuses a chord another
+  application holds is not claimed (`nc_platform::leader`), and asking again would need
+  timers on the main thread's run loop. A daemon there starts its desktop as its kernel
+  serves whatever names a display — the countdown's restore and every start alike — so a
+  desktop started while a window of the daemon before it still holds the chord may be
+  refused it, said on the info line as another program's, and the Leader then reaches
+  nothing once that window has ended, until a desktop is started again or the Leader is
+  changed. No runner presses the Leader on a Mac, and the list kept by hand at the
+  Stage's close has a chord another application holds set as the Leader there not yet
+  run. Not taken: a registration on macOS asked for again, for a refusal not shown to
+  happen.
 - **A hold of the Leader is heard only where the window's own registration hears it** —
   X11 and macOS (`listened` in `apps/desktop/src/host.rs`). On Windows the daemon hears
   the hotkey (`apps/daemon/src/leader.rs`), and in a Wayland session the compositor's

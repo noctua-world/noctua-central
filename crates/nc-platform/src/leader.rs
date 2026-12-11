@@ -111,7 +111,8 @@
 //! - **macOS refusing a chord another application registered.** Carbon
 //!   answers `eventHotKeyExistsErr` where it refuses; whether it refuses a
 //!   chord another application holds, or delivers to one of the two, is the
-//!   system's and was not measured. A chord macOS keeps for itself — a
+//!   system's and was not measured, and a chord it refuses is refused at once,
+//!   not asked for again as X11's is. A chord macOS keeps for itself — a
 //!   symbolic hotkey — is registered without complaint and never delivered;
 //!   `nc_schema::keys` warns of those it knows.
 //! - **A process of this user's**, which on every system can register the

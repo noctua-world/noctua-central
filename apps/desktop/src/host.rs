@@ -3275,8 +3275,8 @@ pub(crate) fn now_ms() -> u64 {
 /// this window's next reach planted 9 s on, which passed with the variables
 /// taken out. On macOS and Windows a daemon starts its desktop as its kernel
 /// serves whatever its variables name: on macOS, whether Carbon refuses a
-/// chord this window still holds is not claimed, and on Windows the daemon
-/// holds the chord, not this window.
+/// chord this window still holds is not claimed, and one it refuses is not
+/// asked for again; on Windows the daemon holds the chord, not this window.
 ///
 /// **Not one the CLI asks a service manager for**: where the install's
 /// restorer is registered, as a development install's is, the CLI's `start`
