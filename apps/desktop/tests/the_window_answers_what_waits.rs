@@ -69,12 +69,11 @@
 //! name one out of what it starts: the desktop it starts is started only
 //! where the window it retired announced it runs. **And every desktop asks
 //! for the Leader as a real install's does**
-//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`), so the Leader pressed once a
-//! daemon was restored shows the window of the desktop that daemon started:
-//! started with the window's display, a restored daemon started its desktop
-//! as its kernel served, while the window it would retire still held the
-//! chord, and the X server refused that desktop the chord, which reached
-//! nothing once the window that held it ended.
+//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`): the Leader pressed once a
+//! daemon was restored shows the window of the desktop that daemon started,
+//! and the press holds only that the Leader reaches that window. That the
+//! daemon was started with no display named is held by the mark the
+//! restorer's script leaves where one is.
 //!
 //! **It stands aside where a test may press no key** — on macOS and Windows
 //! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
