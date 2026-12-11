@@ -2505,9 +2505,9 @@ soon as the attach is answered, as well as after each thing asked): the window g
 chord back and announces without waiting for that command. The daemon answering holds a
 call for the person only while its own desktop is attached (`apps/daemon/src/server.rs`):
 there the window's call waits for the person in that desktop, up to `confirmation_ttl_ms`, and
-the window gives the chord back meanwhile: that desktop asks for it again for five seconds
-only, and a chord kept past them leaves it refused and the Leader reaching nothing once the
-window ends; with none of its own attached, that daemon refuses the call at once as
+the window gives the chord back meanwhile: on X11 that desktop asks for it again for five
+seconds only, and a chord kept past them leaves it refused and the Leader reaching nothing
+once the window ends; with none of its own attached, that daemon refuses the call at once as
 unconfirmed — `NC-KERN-0006`, or `NC-KERN-0032` for a switch of MCP to on — as it refuses
 any, and nothing waits — held by
 `a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command` in

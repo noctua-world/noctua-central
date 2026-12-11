@@ -3454,10 +3454,11 @@ impl Tells for EventLoopProxy<Arrived> {
 /// holds for the person, which it does only while its own desktop is
 /// attached, waits there until the person answers, for up to the catalog's
 /// `confirmation_ttl_ms` — far longer than the five seconds that desktop
-/// asks for the chord again (`nc_platform::leader::ASKED_AGAIN_FOR`). With
-/// no desktop of its own attached, that daemon refuses such a command at once
-/// as unconfirmed, as it refuses any — `NC-KERN-0032` for a switch of MCP to
-/// on, and `NC-KERN-0006` for the rest.
+/// asks for the chord again on X11
+/// (`nc_platform::leader::ASKED_AGAIN_FOR`). With no desktop of its own
+/// attached, that daemon refuses such a command at once as unconfirmed, as
+/// it refuses any — `NC-KERN-0032` for a switch of MCP to on, and
+/// `NC-KERN-0006` for the rest.
 fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
     if asker.standing() != *told {
         *told = asker.standing();
