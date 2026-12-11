@@ -20417,7 +20417,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 14, 2),
         ("desktop/footer.rs", 115, 5),
-        ("desktop/host.rs", 361, 17),
+        ("desktop/host.rs", 362, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -20599,7 +20599,7 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 16, 11),
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/keyboard.rs", 22, 2),
-        ("nc-platform/leader.rs", 56, 8),
+        ("nc-platform/leader.rs", 57, 8),
         ("nc-platform/lib.rs", 126, 27),
         ("nc-platform/macos.rs", 36, 31),
         ("nc-platform/process.rs", 54, 15),
@@ -20608,7 +20608,7 @@ mod the_frozen_path_rule {
         ("nc-platform/unix.rs", 108, 4),
         ("nc-platform/webview.rs", 15, 5),
         ("nc-platform/windows.rs", 159, 15),
-        ("nc-platform/x11.rs", 241, 39),
+        ("nc-platform/x11.rs", 244, 39),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
         ("nc-policy/cases.rs", 10, 13),
         ("nc-policy/lib.rs", 103, 20),
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28344;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28361;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26640,7 +26640,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9881;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9878;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26657,7 +26657,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3404;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3403;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26674,7 +26674,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [619, 68, 117, 123, 139];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [618, 68, 117, 123, 139];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26691,7 +26691,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 38040;
+    const THE_REARRANGEMENTS_JUDGED: usize = 38069;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26709,7 +26709,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1369;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1368;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26745,8 +26745,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1369 of 38,040 are accepted by the first-line
-    /// rule alone, and 1066 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1368 of 38,069 are accepted by the first-line
+    /// rule alone, and 1065 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26767,7 +26767,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **619 ascending sorts, 68 descending, 117
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **618 ascending sorts, 68 descending, 117
     /// swaps, 123 rotations and 139 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26778,7 +26778,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3404 of
+    /// this tree offers, **3403 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39422,7 +39422,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4281] = [
+    static OPERATORS: [(&str, &str, &str); 4283] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -52938,6 +52938,16 @@ mod the_meta_gate {
             "platform_x11",
             "regrab",
             "a chord granted in part is let go before it is asked for again",
+        ),
+        (
+            "platform_x11",
+            "over",
+            "a chord another client holds as it is first grabbed is asked for again",
+        ),
+        (
+            "platform_x11",
+            "taken_then_read",
+            "a chord found taken as it is first grabbed is told lost only once it was asked for again",
         ),
         (
             "platform_x11",

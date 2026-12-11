@@ -3266,7 +3266,8 @@ pub(crate) fn now_ms() -> u64 {
 /// registered for the install, which starts the daemon itself: it starts one
 /// where this window, its secret refused at its next reach, retires and
 /// announces it runs — once it has given the chord back ([`given_back_then`]).
-/// Started with this window's display, the countdown's restore started a
+/// Started with this window's display, before a chord another program holds
+/// was asked for again ([`listened`]), the countdown's restore started a
 /// desktop that asked for the chord up to a heartbeat before this window
 /// retired, which an X server refuses as another client's — said on the info
 /// line as another program's — and the Leader then reached nothing once this
@@ -3283,8 +3284,10 @@ pub(crate) fn now_ms() -> u64 {
 /// daemon in the manager's own environment and not in this one, with the
 /// display the graphical session gave that manager. That daemon starts its
 /// desktop as its kernel serves, as one the manager restores does, and on
-/// X11 that desktop is refused the chord where it asks before this window
-/// retires, as the countdown's was when started with this window's display.
+/// X11 that desktop, where it asks for the chord before this window retires,
+/// asks for it again until this window, retired at its next reach of a
+/// daemon, has given it back: a heartbeat at most, and the chord is asked
+/// for again for two or more ([`listened`]).
 ///
 /// # Errors
 ///
@@ -3877,6 +3880,10 @@ pub const fn reads_the_keys_again(read: u64, said: u64) -> bool {
 /// `held` holds replaced by what asking came to, `ask` — and what the info
 /// line is then to say of it; nothing, and nothing asked, where the Leader is
 /// the same (`NOCTUA.md §12.15`).
+///
+/// **On X11 a new chord another program holds is held, and nothing said of
+/// it yet**: it is asked for again, and said, as at the window's start, only
+/// once that has passed without it ([`listened`]).
 pub fn rebind<H>(
     held: &mut Option<H>,
     (from, to): (nc_schema::keys::Leader, nc_schema::keys::Leader),
@@ -3928,11 +3935,34 @@ fn labels_read() -> nc_platform::keyboard::Labels {
     nc_platform::keyboard::read(&|name| std::env::var_os(name))
 }
 
+/// On X11 a chord another program holds as the window asks for it is asked
+/// for again for two of a connection's beats, `ipc_heartbeat_ms`, or longer.
+///
+/// **The first beat is the overlap this closes**: a window of Noctua's own
+/// that retires as a desktop replacing it starts holds the chord until its
+/// next reach of a daemon, a beat at most after that daemon answers — where
+/// the daemon is one a service manager starts with the session's display,
+/// which starts its desktop as its kernel serves. The second is margin for a
+/// loaded machine: that window's turn of its loop, the release, and the
+/// asking window's next try.
+const _: () = assert!(
+    nc_platform::leader::ASKED_AGAIN_FOR.as_millis()
+        >= 2 * nc_catalog::DAEMON.ipc_heartbeat_ms as u128
+);
+
 /// Asks this system for the Leader of `keymap`, for the install `found`,
 /// where its desktop is the listener: what is held for as long as the window
 /// runs, and what the info line is to say where nothing is — the refusal,
 /// or the binding a compositor delivers it by. A press, and a registration
 /// lost, reach the loop through `proxy`.
+///
+/// **On X11 a chord another program holds is no refusal yet**: the
+/// registration is held, asking for the chord again for
+/// `nc_platform::leader::ASKED_AGAIN_FOR`, and the info line says nothing of
+/// it unless that has passed without the chord, when its loss reaches the
+/// loop through `proxy` as `[NC-CHAN-0020]`. So a window this one replaces,
+/// which holds the chord until its next reach of a daemon retires it, hands
+/// it over with nothing said. On macOS the refusal is said at once.
 fn listened(
     found: &Found,
     keymap: &Keymap,
@@ -6422,9 +6452,10 @@ impl Running<'_> {
 /// chord no longer**: the daemon answering starts a desktop there as soon as
 /// it hears, which asks for the chord as soon as its own window is made, and
 /// a chord this window still held was refused it — an X server refuses a grab
-/// another client holds, and nothing asks for it again. Announced first, that
-/// desktop was granted the chord only while this window's loop ended faster
-/// than the new desktop started.
+/// another client holds. Announced first, that desktop was granted the chord
+/// only while this window's loop ended faster than the new desktop started;
+/// that desktop now asks for a chord refused so again for a bound
+/// ([`listened`]), and the order holds without it.
 pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
     drop(held.take());
     announce();

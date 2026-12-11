@@ -73,6 +73,14 @@
 //! and registers again. Windows and macOS keep a registration until it is
 //! given back, and never call it.
 //!
+//! **And on X11 a chord another program holds as it is registered is asked
+//! for again before it is refused**: the [`Held`] is answered at once,
+//! holding nothing yet, the chord is asked for every quarter of a second for
+//! [`ASKED_AGAIN_FOR`], and where it was never granted `on_lost` is told
+//! [`Refused::Taken`] then. The program may be a window of Noctua's own
+//! that retires as the desktop replacing it starts, and holds the chord
+//! until its next reach of a daemon.
+//!
 //! # What this answers (`§2.4`)
 //!
 //! - **What is taken is one chord, and never a bare key.** [`register`] takes
@@ -82,9 +90,9 @@
 //! - **A session that cannot be identified is refused** ([`Refused::NoSession`]):
 //!   with no display named, nothing is guessed and nothing is asked.
 //! - **A chord another program holds is refused, typed** ([`Refused::Taken`]),
-//!   and never shared or taken from it: X11's `BadAccess` to the grab,
-//!   Windows' `ERROR_HOTKEY_ALREADY_REGISTERED`, Carbon's
-//!   `eventHotKeyExistsErr`.
+//!   and never shared or taken from it: X11's `BadAccess` to the grab, told
+//!   once the chord was asked for again for [`ASKED_AGAIN_FOR`], Windows'
+//!   `ERROR_HOTKEY_ALREADY_REGISTERED`, Carbon's `eventHotKeyExistsErr`.
 //! - **Dropping the [`Held`] gives the chord back**: `UngrabKey` and the
 //!   connection closed, `UnregisterHotKey`, `UnregisterEventHotKey` with the
 //!   handler removed.
@@ -654,6 +662,17 @@ impl Native {
     }
 }
 
+/// How long, on X11, a chord another program holds as it is registered is
+/// asked for again before [`register`] tells its caller it is taken: every
+/// quarter of a second, twenty times — five seconds, the pace and the bound
+/// a chord taken while the Leader's key was down is asked for again at.
+///
+/// **Long enough for a window of Noctua's own to give the chord back**: one
+/// that retires holds it until its next reach of a daemon, and the desktop
+/// that replaces it asks for the chord as it starts.
+pub const ASKED_AGAIN_FOR: core::time::Duration =
+    crate::x11::session::TRIED_EVERY.saturating_mul(crate::x11::session::TRIES);
+
 /// Asks this system for `leader`, in the session the environment `variable`
 /// reads names, and calls `on_press` each time the chord goes down.
 ///
@@ -661,20 +680,26 @@ impl Native {
 /// module's on X11 and Windows, on the main thread's run loop on macOS —
 /// where this is called on the main thread — and never the key going up.
 ///
+/// **On X11 a chord another program holds is asked for again, not refused**:
+/// the [`Held`] is answered at once, holding nothing until the server grants
+/// the chord, which is asked for for [`ASKED_AGAIN_FOR`] before `on_lost` is
+/// told it is taken. Windows and macOS refuse it at once.
+///
 /// **`on_lost` is called at most once, and on X11 alone**, from the thread
-/// the presses arrive on, when the chord stops being this process's with the
-/// [`Held`] still held: with [`Refused::Taken`] when another program was
-/// granted the chord while the Leader's key was down and kept it past the
-/// five seconds it is asked for again, and with [`Refused::Failed`] when the
-/// server went away. No press follows it. Dropping the [`Held`] is not a
-/// loss, and calls nothing.
+/// the presses arrive on, when the chord stops being this process's, or is
+/// never granted it, with the [`Held`] still held: with [`Refused::Taken`]
+/// when another program held the chord as it was registered and kept it for
+/// [`ASKED_AGAIN_FOR`], or was granted it while the Leader's key was down and
+/// kept it past the five seconds it is asked for again, and with
+/// [`Refused::Failed`] when the server went away. No press follows it.
+/// Dropping the [`Held`] is not a loss, and calls nothing.
 ///
 /// # Errors
 ///
 /// [`Refused::NoSession`] when the session cannot be identified;
 /// [`Refused::ByBinding`] in a Wayland session, which has no registration;
-/// [`Refused::Taken`] when another program holds the chord; and
-/// [`Refused::Failed`] when the system could not be asked.
+/// [`Refused::Taken`] when another program holds the chord, on Windows and
+/// macOS; and [`Refused::Failed`] when the system could not be asked.
 pub fn register(
     leader: Leader,
     variable: &dyn Fn(&str) -> Option<OsString>,
