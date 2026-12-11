@@ -3287,9 +3287,9 @@ pub(crate) fn now_ms() -> u64 {
 /// X11 that desktop, where it asks for the chord before this window retires,
 /// asks for it again until this window, retired at its next reach of a
 /// daemon, has given it back: a heartbeat at most, and the chord is asked
-/// for again for two or more ([`listened`]). Where the session gave that
-/// manager none, that daemon too starts no desktop as its kernel serves, and
-/// starts one where this window retires and announces it runs.
+/// for again for two or more ([`listened`]). On Linux, where the session gave
+/// that manager none, that daemon too starts no desktop as its kernel
+/// serves, and starts one where this window retires and announces it runs.
 ///
 /// # Errors
 ///
