@@ -3446,19 +3446,16 @@ impl Tells for EventLoopProxy<Arrived> {
 /// is.
 ///
 /// **Told as soon as a request has made it so, and not only once what was
-/// asked has ended** ([`Waiting::ran`]): a window whose attach a command's
-/// connection had refused was told it retired only once that command was
-/// answered, so it gave the Leader's chord back and announced where it runs
-/// only then. A command the daemon answering holds for the person, which it
-/// does only while its own desktop is attached, waits there until the
-/// person answers, for up to the catalog's `confirmation_ttl_ms` — far
-/// longer than the five seconds that desktop asks for the chord again
-/// (`nc_platform::leader::ASKED_AGAIN_FOR`), so a person slower than those
-/// left the chord refused it, and the Leader reaching nothing once this
-/// window had ended. With no desktop of its own attached, that daemon
-/// refuses such a command at once as unconfirmed, as it refuses any —
-/// `NC-KERN-0032` for a switch of MCP to on, and `NC-KERN-0006` for the
-/// rest.
+/// asked has ended** ([`Waiting::ran`]), so a window whose attach a command's
+/// connection had refused gives the Leader's chord back and announces where
+/// it runs without waiting for that command. A command the daemon answering
+/// holds for the person, which it does only while its own desktop is
+/// attached, waits there until the person answers, for up to the catalog's
+/// `confirmation_ttl_ms` — far longer than the five seconds that desktop
+/// asks for the chord again (`nc_platform::leader::ASKED_AGAIN_FOR`). With
+/// no desktop of its own attached, that daemon refuses such a command at once
+/// as unconfirmed, as it refuses any — `NC-KERN-0032` for a switch of MCP to
+/// on, and `NC-KERN-0006` for the rest.
 fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
     if asker.standing() != *told {
         *told = asker.standing();
@@ -6526,11 +6523,9 @@ impl Running<'_> {
 /// **So a window that retired announces where it runs only once it holds the
 /// chord no longer**: the daemon answering starts a desktop there as soon as
 /// it hears, which asks for the chord as soon as its own window is made, and
-/// a chord this window still held was refused it — an X server refuses a grab
-/// another client holds. Announced first, that desktop was granted the chord
-/// only while this window's loop ended faster than the new desktop started;
-/// that desktop now asks for a chord refused so again for a bound
-/// (`listened`), and the order holds without it.
+/// an X server refuses a grab another client holds; refused, that desktop
+/// asks for the chord again every quarter of a second, for a bound
+/// (`listened`).
 pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
     drop(held.take());
     announce();
