@@ -6120,8 +6120,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   holds only that the Leader reaches the window of the desktop that daemon started**, and
   not that no overlap came: a desktop that asked while the retiring window held the chord
   asks again with nothing said, and is granted it at its first try after that window gave
-  it back, which the press waits for, so an overlap shorter than `ASKED_AGAIN_FOR` passes
-  it. At 676d646, before a chord refused so was asked for again, the press held the order
+  it back. The step waits for the giving back (`until_retired`, which reads `RETIRED`), not
+  for that try, which comes up to a quarter of a second later (`x11::session::TRIED_EVERY`);
+  so an overlap shorter than `ASKED_AGAIN_FOR` passes the press, unless the press lands
+  before that try, where it meets no grab, the window is not shown and the step fails. At
+  676d646, before a chord refused so was asked for again, the press held the order
   as well — 3 of 3 runs on an idle machine and 6 of 6 under 16 busy loops. Started with
   the window's display, before a chord refused so was asked for again, the daemon restored
   started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that window's

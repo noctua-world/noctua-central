@@ -494,10 +494,12 @@ fn message_of(read: &Value) -> String {
 /// **Not that its registration was granted the chord at once.** On X11 one
 /// refused it while the window it replaced still held it asks again for
 /// `nc_platform::leader::ASKED_AGAIN_FOR` with nothing said, and is granted
-/// it at its first try after that window gave it back, which the step has
-/// waited for ([`until_retired`]) before this; so an overlap shorter than that
-/// passes here. That none comes is held by the restorer's mark of a start
-/// that names a display, and by
+/// it at its first try after that window gave it back. The step has waited
+/// for the giving back ([`until_retired`]) before this, and not for that
+/// try, which comes up to a quarter of a second later; so an overlap shorter
+/// than that bound passes here, unless the press lands before the try, where
+/// it meets no grab and the window is never shown. That none comes is held
+/// by the restorer's mark of a start that names a display, and by
 /// `a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs`
 /// among the host's tests.
 fn the_leader_shows_it(
