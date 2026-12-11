@@ -545,7 +545,12 @@ ipc_frame_max_bytes = 2_097_152
 ipc_handshake_ms = 5_000
 # How long either side of a connection stays silent before it sends a ping:
 # each side speaks at least this often, so the other can tell a peer that is
-# waiting from one that is gone.
+# waiting from one that is gone. At most half of the five seconds a desktop on
+# X11 asks again for a Leader's chord another client holds
+# (`nc_platform::leader::ASKED_AGAIN_FOR`), which the desktop interface holds
+# it to: a window of Noctua's own that retires gives the chord back at its
+# next reach of a daemon, a heartbeat at most after the daemon replacing it
+# answers, and the second heartbeat is margin for a loaded machine.
 ipc_heartbeat_ms = 2_000
 # How long a peer may be silent before the connection to it is dropped. More
 # than two heartbeats, which the compiler holds it to, so a peer that missed
