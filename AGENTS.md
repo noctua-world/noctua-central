@@ -6126,16 +6126,9 @@ rather than anything decided for the project, and each is a maintainer's to reop
   it back. The step waits for the giving back (`until_retired`, which reads `RETIRED`), not
   for that try, which comes up to a quarter of a second later (`x11::session::TRIED_EVERY`);
   so an overlap shorter than `ASKED_AGAIN_FOR` passes the press, unless the press lands
-  before that try, where it meets no grab, the window is not shown and the step fails. At
-  676d646, before a chord refused so was asked for again, the press held the order
-  as well — 3 of 3 runs on an idle machine and 6 of 6 under 16 busy loops. Started with
-  the window's display, before a chord refused so was asked for again, the daemon restored
-  started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that window's
-  next reach of a daemon retired it, and the Leader reached nothing once that window had
-  ended — 6 of 6 runs under 16 busy loops, and 1 of 1 on an idle machine with that
-  window's next reach planted 9 s on. **No suite runs
-  the overlap whole**: none starts a daemon through a manager, from the line or from a
-  terminal, while a window of the daemon before it holds the chord; the asking again is
+  before that try, where it meets no grab, the window is not shown and the step fails. **No
+  suite runs the overlap whole**: none starts a daemon through a manager, from the line or
+  from a terminal, while a window of the daemon before it holds the chord; the asking again is
   held by `nc_platform`'s suite, against a server written beside it and against `Xvfb` at
   a pace of 50 ms twenty times (`a_real_server_asks_again_for_a_chord_another_client_holds`),
   and the order in which a retiring window gives the chord back and announces by the
