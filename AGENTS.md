@@ -5499,8 +5499,10 @@ after the first is heard all the same, the panic caught by the registration; the
 heard once, held past the server's repeat and with Caps Lock
 on; a chord short of a modifier, with one more or on another key is not heard, pressed
 once the grabs are made again and followed by a press that is; a key pressed with the
-Leader held reaches a window that has the focus; a second registration asked for while the
-key is up is answered at once and asks again — at a pace of 50 ms twenty times — granted
+Leader held reaches a window that has the focus; a registration made through `register`
+while another holds the chord is not said granted, and is once the other lets it go
+(`a_real_server_says_a_registration_granted_once_the_holder_lets_go`); a second
+registration asked for while the key is up is answered at once and asks again — at a pace of 50 ms twenty times — granted
 once the holder lets the chord go within that bound, said granted only then, its press heard
 and no loss told, and
 told it is taken only once the bound has passed where the holder keeps it

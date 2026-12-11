@@ -10465,6 +10465,9 @@ WEAKENINGS = [
     ("platform_leader", "is_activation", "a token is at most the longest one",
      "    (1..=ACTIVATION_MAX).contains(&token.len())",
      "    (1..).contains(&token.len())"),
+    ("platform_leader", "granted", "an X11 registration is said granted only once the chord is",
+     "            Registration::X11(grabbed) => grabbed.granted(),",
+     "            Registration::X11(_) => true,"),
     ("platform_x11", "parse", "a display on another machine is never dialled",
      "            _ => Err(unreadable()),",
      "            _ => Ok(Self { path: None, number }),"),
@@ -15120,9 +15123,10 @@ ELSEWHERE = {
     "platform_service": ["cargo", "test", "-q", "-p", "nc-platform", "--", "service::", "--skip", "with_the_manager"],
     "platform_clipboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "clipboard::"],
     # **Not the test that asks this system itself**, which on Linux starts a
-    # real X server: it decides one clause the others do not — that a
-    # registration guards the function it is handed — and is in `ALSO_RUN`
-    # for that, run only where these let a weakening through.
+    # real X server: it decides two clauses the others do not — that a
+    # registration guards the function it is handed, and that one still
+    # asking for the chord is not said granted — and is in `ALSO_RUN` for
+    # them, run only where these let a weakening through.
     "platform_leader": ["cargo", "test", "-q", "-p", "nc-platform", "--", "leader::", "--skip", "this_system_grants"],
     "platform_x11": ["cargo", "test", "-q", "-p", "nc-platform", "--", "x11::"],
     "platform_keyboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "keyboard::"],
@@ -15311,7 +15315,9 @@ ALSO_RUN = {
     # **The registration itself, against a real X server.** That `register`
     # hands the system a function with its panics caught is seen only where a
     # press arrives through one: the unit tests hold the guard, and this the
-    # registration that applies it. It needs `Xvfb` on `PATH`.
+    # registration that applies it. And `Held::granted` is asked of a `Held`,
+    # which on Linux only a registration with a real X server makes. It
+    # needs `Xvfb` on `PATH`.
     "platform_leader": ["cargo", "test", "-q", "-p", "nc-platform", "--", "this_system_grants"],
     # **The suite the CLI's grammar is excused by**: every catalog and
     # reference-plugin schema read from a command line, which the module's own

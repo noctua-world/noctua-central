@@ -5588,13 +5588,15 @@ pub(crate) mod served {
     /// [`a_real_server_asks_again_for_a_chord_another_client_holds`],
     /// [`a_real_server_delivers_the_chord`],
     /// [`a_real_server_gone_is_a_loss_told_and_a_panic_in_the_telling_goes_no_further`],
-    /// [`a_real_server_grants_a_chord_held_down_and_tells_its_loss`]
+    /// [`a_real_server_grants_a_chord_held_down_and_tells_its_loss`],
+    /// [`a_real_server_says_a_registration_granted_once_the_holder_lets_go`]
     /// and [`a_real_server_is_sent_the_cookie_of_this_users_file`] hold.
     pub(crate) fn a_real_server_grants_the_chord_hears_it_and_gives_it_back() {
         a_real_server_asks_again_for_a_chord_another_client_holds();
         a_real_server_delivers_the_chord();
         a_real_server_gone_is_a_loss_told_and_a_panic_in_the_telling_goes_no_further();
         a_real_server_grants_a_chord_held_down_and_tells_its_loss();
+        a_real_server_says_a_registration_granted_once_the_holder_lets_go();
         a_real_server_is_sent_the_cookie_of_this_users_file();
     }
 
@@ -5798,6 +5800,34 @@ pub(crate) mod served {
         keyboard.chord(&[caps], tap);
         std::thread::sleep(SETTLED);
         drop(held);
+        let _ = server.0.kill();
+    }
+
+    /// Against a real X server, a registration made through
+    /// [`crate::leader::register`] while another holds the chord is not said
+    /// granted, and is said granted once the other lets the chord go.
+    fn a_real_server_says_a_registration_granted_once_the_holder_lets_go() {
+        let (mut server, named) = a_real_server(&[]);
+        let holder = register_on(&named)
+            .0
+            .expect("a real server grants the chord");
+        let asking = register_on(&named)
+            .0
+            .expect("answered at once, the chord another client holds asked again");
+        assert!(
+            !asking.granted(),
+            "and not said granted while the other keeps the chord"
+        );
+        drop(holder);
+        let let_go = Instant::now();
+        while !asking.granted() && let_go.elapsed() < SOON {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            asking.granted(),
+            "and said granted once the other let it go"
+        );
+        drop(asking);
         let _ = server.0.kill();
     }
 
