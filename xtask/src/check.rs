@@ -20599,7 +20599,7 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 16, 11),
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/keyboard.rs", 22, 2),
-        ("nc-platform/leader.rs", 57, 8),
+        ("nc-platform/leader.rs", 58, 9),
         ("nc-platform/lib.rs", 126, 27),
         ("nc-platform/macos.rs", 36, 31),
         ("nc-platform/process.rs", 54, 15),
@@ -20608,7 +20608,7 @@ mod the_frozen_path_rule {
         ("nc-platform/unix.rs", 108, 4),
         ("nc-platform/webview.rs", 15, 5),
         ("nc-platform/windows.rs", 159, 15),
-        ("nc-platform/x11.rs", 244, 39),
+        ("nc-platform/x11.rs", 245, 40),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
         ("nc-policy/cases.rs", 10, 13),
         ("nc-policy/lib.rs", 103, 20),
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28382;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28388;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26640,7 +26640,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9889;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9895;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26657,7 +26657,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3407;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3409;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26691,7 +26691,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 38089;
+    const THE_REARRANGEMENTS_JUDGED: usize = 38101;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26745,7 +26745,7 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1366 of 38,089 are accepted by the first-line
+    /// rules the gates apply: **1366 of 38,101 are accepted by the first-line
     /// rule alone, and 1063 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
@@ -26778,7 +26778,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3407 of
+    /// this tree offers, **3409 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39422,7 +39422,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4286] = [
+    static OPERATORS: [(&str, &str, &str); 4288] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -52958,6 +52958,16 @@ mod the_meta_gate {
             "platform_x11",
             "taken_then_read",
             "a chord granted once it was asked for again is waited on with no bound",
+        ),
+        (
+            "platform_x11",
+            "granted",
+            "a registration is said granted only once the server granted the chord",
+        ),
+        (
+            "platform_x11",
+            "taken_then_read",
+            "a chord asked for again is said granted once a try is",
         ),
         (
             "platform_x11",

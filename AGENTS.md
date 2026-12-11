@@ -5399,7 +5399,8 @@ also names, since Xwayland's grabs are not global; and a chord another program h
 refused as `Refused::Taken` — Windows' `ERROR_HOTKEY_ALREADY_REGISTERED` and Carbon's
 `eventHotKeyExistsErr` at once, and X11's `BadAccess` only once the chord was asked for
 again for `ASKED_AGAIN_FOR`, five seconds, the registration answered at once and holding
-nothing until the server grants it — never shared and never taken from it. The key is a
+nothing until the server grants it, which `Held::granted` says — never shared and never
+taken from it. The key is a
 place on the board, asked of each system by that place from one table the compiler holds
 to the vocabulary. What is reported is that the chord went down, once for each time it
 does, and never that it went up; dropping the registration gives the chord back; and a
@@ -5467,7 +5468,8 @@ end to end against a server written beside the tests at the other end of a conne
 in memory, which keeps every byte it was sent and runs on every system
 (`a_chord_is_grabbed_pressed_once_and_let_go`, `a_key_the_server_repeats_while_held_is_one_press`,
 `a_chord_another_client_holds_is_refused_as_taken`, where the holder never lets go and the
-registration, answered at once, asks again at the pace's times and is told `Taken` once,
+registration, answered at once, asks again at the pace's times, is told `Taken` once and is
+never said granted,
 `a_chord_another_client_holds_as_it_is_grabbed_is_granted_once_let_go`,
 `a_chord_taken_while_the_key_was_down_is_asked_for_again`,
 `a_chord_another_client_keeps_is_lost_and_its_loss_is_told`,
@@ -5497,7 +5499,8 @@ on; a chord short of a modifier, with one more or on another key is not heard, p
 once the grabs are made again and followed by a press that is; a key pressed with the
 Leader held reaches a window that has the focus; a second registration asked for while the
 key is up is answered at once and asks again — at a pace of 50 ms twenty times — granted
-once the holder lets the chord go within that bound, its press heard and no loss told, and
+once the holder lets the chord go within that bound, said granted only then, its press heard
+and no loss told, and
 told it is taken only once the bound has passed where the holder keeps it
 (`a_real_server_asks_again_for_a_chord_another_client_holds`); a second registration is
 granted while the key is down, after which the first has the chord back
@@ -6184,7 +6187,10 @@ rather than anything decided for the project, and each is a maintainer's to reop
   at that word, while a tap the window does not hear — `noctua leader` run within that
   quarter of a second, by hand or by a binding on another chord — is judged with the
   keyboard still on the window, rule 2's; elsewhere a loss is acted on at once
-  (`host::away_after`), and a tap dispatched before the window's word reaches the daemon
+  (`host::away_after`) — on X11 as well while the window's registration still asks for a
+  chord another client held as it was registered, which holds no grab that could fire until
+  it is granted (`nc_platform::leader::Held::granted`), the holder hearing each press — and
+  a tap dispatched before the window's word reaches the daemon
   — read back within 20 ms of the loss under `Xvfb` — is judged so too, while the focus
   asked for by a window that holds it only as the one under the pointer of an X server
   that gives the focus to no window — as a server starts, and as it leaves the focus once

@@ -75,11 +75,11 @@
 //!
 //! **And on X11 a chord another program holds as it is registered is asked
 //! for again before it is refused**: the [`Held`] is answered at once,
-//! holding nothing yet, the chord is asked for every quarter of a second for
-//! [`ASKED_AGAIN_FOR`], and where it was never granted `on_lost` is told
-//! [`Refused::Taken`] then. The program may be a window of Noctua's own
-//! that retires as the desktop replacing it starts, and holds the chord
-//! until its next reach of a daemon.
+//! holding nothing yet ([`Held::granted`]), the chord is asked for every
+//! quarter of a second for [`ASKED_AGAIN_FOR`], and where it was never
+//! granted `on_lost` is told [`Refused::Taken`] then. The program may be a
+//! window of Noctua's own that retires as the desktop replacing it starts,
+//! and holds the chord until its next reach of a daemon.
 //!
 //! # What this answers (`§2.4`)
 //!
@@ -606,19 +606,38 @@ pub(crate) fn guarded_once(on_lost: impl FnOnce(Refused) + Send + 'static) -> On
 /// ```
 #[derive(Debug)]
 pub struct Held {
-    /// The system's registration, kept for its drop alone.
-    #[cfg_attr(not(test), expect(dead_code, reason = "held for its drop alone"))]
+    /// The system's registration, kept for its drop and asked whether it
+    /// was granted.
     registration: Registration,
     /// What keeps this on the thread that made it.
     _here: PhantomData<*const ()>,
+}
+
+impl Held {
+    /// Whether the system has granted the chord: on Windows and macOS always,
+    /// a registration there being made only once it is; on X11 at once where
+    /// no other program held the chord as it was registered, and otherwise
+    /// only once the chord asked for again is ([`ASKED_AGAIN_FOR`]).
+    ///
+    /// **A registration not yet granted hears no press**, and holds no grab
+    /// that could fire and take the focus from a window: what holds the
+    /// chord meanwhile hears each press. Once granted it stays so, a loss
+    /// afterwards being told through `on_lost` ([`register`]).
+    #[must_use]
+    pub fn granted(&self) -> bool {
+        match &self.registration {
+            Registration::X11(grabbed) => grabbed.granted(),
+            Registration::Native(_) => true,
+        }
+    }
 }
 
 /// A registration, as a system holds one.
 #[derive(Debug)]
 #[allow(
     dead_code,
-    reason = "each is held for its drop alone, and which of them a build can read differs by \
-              system: one of the two has no value on each"
+    reason = "a native hotkey is held for its drop alone, and which of the two a build can read \
+              differs by system: one of them has no value on each"
 )]
 enum Registration {
     /// An X server's grab of the chord.
@@ -683,8 +702,8 @@ pub const ASKED_AGAIN_FOR: core::time::Duration =
 ///
 /// **On X11 a chord another program holds is asked for again, not refused**:
 /// the [`Held`] is answered at once, holding nothing until the server grants
-/// the chord, which is asked for for [`ASKED_AGAIN_FOR`] before `on_lost` is
-/// told it is taken. Windows and macOS refuse it at once.
+/// the chord ([`Held::granted`]), which is asked for for [`ASKED_AGAIN_FOR`]
+/// before `on_lost` is told it is taken. Windows and macOS refuse it at once.
 ///
 /// **`on_lost` is called at most once, and on X11 alone**, from the thread
 /// the presses arrive on, when the chord stops being this process's, or is

@@ -1946,8 +1946,18 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 
 /// How long a window waits, once its system says it lost the system's focus,
 /// before it acts on the loss: [`AWAY_AFTER`] where a registration of its own
-/// hears the Leader — one it holds, `registered`, and that has not said it
-/// stopped delivering, `unheard` — and nothing anywhere else.
+/// hears the Leader — one it holds and the system granted the chord,
+/// `registered` (`nc_platform::leader::Held::granted`), and that has not said
+/// it stopped delivering, `unheard` — and nothing anywhere else.
+///
+/// **A registration on X11 still asking for a chord another program held as
+/// it was registered hears nothing**, for up to
+/// `nc_platform::leader::ASKED_AGAIN_FOR`: it holds no grab that could fire,
+/// so it makes no pair to wait for, and a press goes to the holder — a
+/// desktop run beside this one, or the window this one replaces — which
+/// dispatches what the press comes to without waiting for this window, as
+/// what hears it does below. Held to [`AWAY_AFTER`] then, a window waited
+/// out that quarter of a second for nothing in its first five seconds.
 ///
 /// **A press the window does not hear is dispatched at once by what hears
 /// it**: on Windows the daemon (`nc_ipc::leader::listener_on`), and in a
@@ -6482,7 +6492,12 @@ impl Running<'_> {
                 event: WindowEvent::Focused(focused),
                 ..
             } => {
-                let wait = away_after(self.held.is_some(), self.unheard.is_some());
+                let wait = away_after(
+                    self.held
+                        .as_ref()
+                        .is_some_and(nc_platform::leader::Held::granted),
+                    self.unheard.is_some(),
+                );
                 let acted = self.system_focus.told(focused, Instant::now(), wait);
                 self.focusing(opened, acted);
             }
@@ -7161,7 +7176,8 @@ pub(crate) mod tests {
             (
                 false,
                 false,
-                "the daemon hears it, or a test's install asks for nothing",
+                "the daemon hears it, a test's install asks for nothing, or its registration on X11 \
+                 is not yet granted a chord another program held",
             ),
             (
                 false,
