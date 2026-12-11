@@ -6124,10 +6124,17 @@ rather than anything decided for the project, and each is a maintainer's to reop
   desktop is started again or the Leader is changed. **And where a person runs a second
   desktop by hand** beside the one the daemon started, the second asks for the chord the
   first holds for five seconds, is refused it, and says so on the info line both windows
-  draw, again at each reach of its daemon, though the first's registration hears every
+  draw, again at each reach of its daemon, while the first's registration hears every
   press — the program the line names is Noctua's own window, and neither freeing the keys
-  nor choosing another Leader is the remedy. On Windows the daemon holds the chord, which
-  ends with it. Not taken: a daemon's unit that takes the variables naming a display out
+  nor choosing another Leader is the remedy. **Unless the Leader is pressed in those five
+  seconds**: the first lets every grab go while the key is down, so the second's next ask
+  is granted, and the first, refused the chord once the key is up, asks again for five
+  seconds and then says the refusal; the second hears every press from then on, and once
+  it ends the Leader reaches nothing until a desktop is started again or the Leader is
+  changed — held against `Xvfb` by
+  `a_real_server_asks_again_for_a_chord_another_client_holds`, which presses while a
+  registration asks again. On Windows the daemon holds the chord, which ends with it. Not
+  taken: a daemon's unit that takes the variables naming a display out
   of what the manager starts, and a refusal left unsaid while a desktop the daemon started
   runs — each new mechanism, and the owner's to decide.
 - **On macOS a chord another application holds is not asked for again**: Carbon answers

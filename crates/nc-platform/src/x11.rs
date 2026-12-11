@@ -130,8 +130,13 @@
 //!   asks for the chord then is granted it, not refused as
 //!   [`Refused::Taken`]. That client keeps the chord for as long as it holds
 //!   it: this one has it back only if the other lets it go within the tries
-//!   above, and is otherwise told it lost it. Keeping the grabs through the
-//!   hold would close this, at the price of the focus taken from the window
+//!   above, and is otherwise told it lost it. A registration that asks for
+//!   the chord again because this one held it as it was first grabbed (5)
+//!   is such a client, asking every [`session::TRIED_EVERY`] for five
+//!   seconds: a press of the Leader while it asks hands it the chord, and
+//!   this one — which held the chord and heard the press — is told it lost
+//!   it once its own tries are refused. Keeping the grabs through the hold
+//!   would close this, at the price of the focus taken from the window
 //!   twenty-five times a second while the key repeats.
 //! - **While the Leader is held, its own repeats**, which reach the window
 //!   with the focus as any key's do.
@@ -2111,6 +2116,12 @@ pub(crate) mod session {
     /// held to [`Pace::within`] until the chord is granted, the asking again
     /// included ([`taken_then_read`]), since the wait for a press has no
     /// bound.
+    ///
+    /// **A press of the Leader while this asks again hands it the chord**
+    /// where the holder is a registration of this module's: that one lets
+    /// every grab go while the key is down ([`read_presses`]), so a try then
+    /// is granted, and the holder, refused the chord once the key is up, is
+    /// the one told it lost it, once its own tries are refused.
     ///
     /// # Errors
     ///
@@ -5643,7 +5654,9 @@ pub(crate) mod served {
     ///
     /// It is the second's once the first lets it go within the bound, with no
     /// loss told, and the second is told it is taken where the holder keeps
-    /// it, once the bound has passed and not before.
+    /// it, once the bound has passed and not before. A press of the Leader
+    /// while a registration asks again hands it the chord: the holder heard
+    /// the press, and is the one told the chord is taken.
     fn a_real_server_asks_again_for_a_chord_another_client_holds() {
         let (mut server, named) = a_real_server(&[]);
         let environment = |name: &str| (name == "DISPLAY").then(|| named.clone().into());
@@ -5705,6 +5718,33 @@ pub(crate) mod served {
             .recv_timeout(SOON)
             .expect("the chord is heard by who holds it");
         assert!(unheard.try_recv().is_err(), "and by nobody else");
+        std::thread::sleep(SETTLED);
+
+        let (handed, heard, kept) = paced();
+        let handed = handed.expect("answered at once, the chord another client holds asked again");
+        keyboard.down(&[alt, meta, SPACE]);
+        presses
+            .recv_timeout(SOON)
+            .expect("the holder hears the press");
+        // Held for eight tries of the one asking, any of which is granted.
+        std::thread::sleep(pace.tried_every * 8);
+        keyboard.up(&[alt, meta, SPACE]);
+        assert_eq!(
+            lost.recv_timeout(SOON),
+            Ok(Refused::Taken),
+            "a press while another registration asks again hands that one the chord, and the \
+             holder is told it is taken"
+        );
+        keyboard.chord(&[alt, meta, SPACE], tap);
+        heard
+            .recv_timeout(SOON)
+            .expect("the chord is heard by the one that asked again");
+        assert!(
+            presses.try_recv().is_err(),
+            "and not by the one that held it"
+        );
+        assert_eq!(kept.try_recv(), Err(mpsc::TryRecvError::Empty));
+        drop(handed);
         drop(kept_out);
         drop(asking);
         let _ = server.0.kill();
