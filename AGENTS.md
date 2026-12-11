@@ -2782,10 +2782,10 @@ measured, with the loop waiting a quarter of a second for every window again, th
 failed 3 of 3 runs at the word that the keyboard left, which came 258 to 263 ms after the
 loss; and that the loop asks `nc_platform::leader::Held::granted` of the registration it
 holds, and not only whether it holds one, which no test tells apart and no operator of
-`xtask/mutants.py` plants — measured, with `self.held.is_some()` put back, the two suites
-that ask for the Leader, `apps/desktop/tests/the_window_answers_what_waits.rs` and
-`apps/desktop/tests/the_window_hears_its_own_leader.rs`, passed; and that the loop acts on
-a loss only once `tao` has handed over every event it holds
+`xtask/mutants.py` plants — measured, with `self.held.is_some()` put back,
+`apps/desktop/tests/the_window_answers_what_waits.rs` and
+`apps/desktop/tests/the_window_hears_its_own_leader.rs`, which ask for the Leader, passed;
+and that the loop acts on a loss only once `tao` has handed over every event it holds
 (`host::acts_on_a_loss`, in `Running::turned`), which no unit test reaches — the test of
 that predicate replays the loop in a closure of its own — nor any suite on Linux:
 measured, with the loop acting on a loss at every event again, every suite of
