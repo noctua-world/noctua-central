@@ -3412,12 +3412,50 @@ enum Woke {
     Asked(Option<Ask>),
 }
 
+/// Where the asking thread tells the loop what came of what it asked: the
+/// loop's proxy, which wakes it, or what a test reads in the loop's place.
+trait Tells: Clone + Send + 'static {
+    /// Tells the loop `arrived`, which a loop that has ended does not hear.
+    fn tell(&self, arrived: Arrived);
+}
+
+/// The loop's proxy tells the loop, and wakes it.
+impl Tells for EventLoopProxy<Arrived> {
+    /// Sends `arrived` to the loop, where it still runs.
+    fn tell(&self, arrived: Arrived) {
+        // A loop that has ended has no use for what came.
+        let _ = self.send_event(arrived);
+    }
+}
+
+/// Tells the loop through `proxy` what `asker`'s connection is to its
+/// daemon, where it is not what the loop was last told, `told`, which it then
+/// is.
+///
+/// **Told as soon as a request has made it so, and not only once what was
+/// asked has ended** ([`Waiting::ran`]): a window whose attach a command's
+/// connection had refused was told it retired only once that command was
+/// answered, so it gave the Leader's chord back and announced where it runs
+/// only then — and a command the daemon answering holds for the person waits
+/// for the desktop that announcement starts, which then came only once the
+/// daemon's wait for a confirmation had lapsed.
+fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
+    if asker.standing() != *told {
+        *told = asker.standing();
+        proxy.tell(Arrived::Standing(*told));
+    }
+}
+
 /// What the asking thread holds while a command it lent its connection to
 /// runs: the queue the loop asks through, what was asked behind the command,
-/// and the commands let run on alone.
-struct Waiting<'held> {
-    /// What the loop is told a command ran through.
-    proxy: &'held EventLoopProxy<Arrived>,
+/// the commands let run on alone, and what the loop was last told the asking
+/// connection is to its daemon.
+struct Waiting<'held, T: Tells> {
+    /// What the loop is told a command ran through, and what the asking
+    /// connection is to its daemon.
+    proxy: &'held T,
+    /// What the loop was last told the asking connection is to its daemon.
+    standing: &'held mut Standing,
     /// What the loop asks.
     asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
     /// What was asked behind a command and is still to be asked.
@@ -3427,13 +3465,19 @@ struct Waiting<'held> {
 }
 
 /// A command run on the connection lent it, and what is asked meanwhile.
-impl Waiting<'_> {
+impl<T: Tells> Waiting<'_, T> {
     /// Runs the command `dispatch` names on the connection `asker` lends it —
     /// the attached one, made first where none is held, so a call it makes is
     /// held where the daemon holds one — taking what the loop asks meanwhile
     /// into the queue, until it ran, when its connection is taken back, or
     /// until [`lets_run_aside`] lets it run on alone, what let it go asked
     /// first; false once the loop has ended.
+    ///
+    /// **What attaching made the asking connection is told the loop before
+    /// the command runs** ([`standing_told`]): a window whose secret is
+    /// refused here retires, and gives the Leader's chord back and announces
+    /// where it runs, while the command waits on the daemon answering — for a
+    /// confirmation only the desktop that announcement starts can give.
     async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
         let Ask::Dispatch {
             command,
@@ -3445,13 +3489,14 @@ impl Waiting<'_> {
             return true;
         };
         let _ = asker.attached().await;
+        standing_told(asker, self.standing, self.proxy);
         let called = (command.clone(), arguments.to_canonical());
         let mut lent = Box::new(asker.lend());
         let told = self.proxy.clone();
         let mut running = tokio::spawn(async move {
             let refused = lent.run((&command, arguments), clear, locale).await;
             // A loop that has ended has no page to read again.
-            let _ = told.send_event(Arrived::Ran { command, refused });
+            told.tell(Arrived::Ran { command, refused });
             lent
         });
         loop {
@@ -3509,9 +3554,14 @@ fn asking(
 /// connection back ([`Asker::take_back`]). **A call held is the window's own**
 /// where it is the person's and names a command this window let run on alone,
 /// with the same arguments, which has not ended (`crate::over::here`).
+///
+/// **What the asking connection is to its daemon is told the loop as soon as
+/// a request has made it so** ([`standing_told`]): after each thing asked,
+/// and before a command runs, so a window that retires does so before the
+/// command that found its secret refused has ended.
 async fn asks_in_turn(
     found: Found,
-    proxy: &EventLoopProxy<Arrived>,
+    proxy: &impl Tells,
     mut asks: tokio::sync::mpsc::UnboundedReceiver<Ask>,
     secrets: &std::sync::mpsc::Receiver<nc_ipc::Secret>,
 ) {
@@ -3553,7 +3603,7 @@ async fn asks_in_turn(
                         .as_ref()
                         .and_then(Pending::read)
                         .map(|pending| crate::over::here(pending, &called));
-                    let _ = proxy.send_event(Arrived::Held(serial, pending));
+                    proxy.tell(Arrived::Held(serial, pending));
                 }
             }
             Ask::Surface(surface) => {
@@ -3566,7 +3616,7 @@ async fn asks_in_turn(
                     },
                     _ => Surfaced::Unasked,
                 };
-                let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
+                proxy.tell(Arrived::Surface(surface, surfaced));
             }
             Ask::Read {
                 place,
@@ -3575,7 +3625,7 @@ async fn asks_in_turn(
                 arguments,
             } => {
                 let read = asker.dispatch(&command, arguments).await.ok();
-                let _ = proxy.send_event(Arrived::Read {
+                proxy.tell(Arrived::Read {
                     place,
                     page,
                     command,
@@ -3587,17 +3637,18 @@ async fn asks_in_turn(
                 // the state then says; an answer the daemon did not take is
                 // asked for again.
                 let taken = asker.settle(pending, confirmed).await.is_ok();
-                let _ = proxy.send_event(Arrived::Settled(pending, taken));
+                proxy.tell(Arrived::Settled(pending, taken));
             }
             Ask::Note(note) => {
                 let taken = asker.note(note).await.is_ok();
                 // A loop that has ended has no use for the answer.
-                let _ = proxy.send_event(Arrived::Told(taken));
+                proxy.tell(Arrived::Told(taken));
             }
             Ask::Registry => registry_asked(&mut asker, proxy).await,
             dispatch @ Ask::Dispatch { .. } => {
                 let mut waiting = Waiting {
                     proxy,
+                    standing: &mut standing,
                     asks: &mut asks,
                     next: &mut next,
                     aside: &mut aside,
@@ -3614,10 +3665,7 @@ async fn asks_in_turn(
                 }
             }
         }
-        if asker.standing() != standing {
-            standing = asker.standing();
-            let _ = proxy.send_event(Arrived::Standing(standing));
-        }
+        standing_told(&asker, &mut standing, proxy);
     }
 }
 
@@ -3726,7 +3774,7 @@ fn picturing(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<Pi
 
 /// The registry, asked of the daemon `asker` reaches in each locale, sent to
 /// the loop through `proxy` once every locale answered.
-async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
+async fn registry_asked(asker: &mut Asker, proxy: &impl Tells) {
     let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
     for locale in nc_catalog::Locale::ALL {
         match asker.registry(*locale).await {
@@ -3735,7 +3783,7 @@ async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
         }
     }
     if listings.len() == nc_catalog::Locale::ALL.len() {
-        let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
+        proxy.tell(Arrived::Registry(Commands::from_registry(&listings)));
     }
 }
 
@@ -9138,6 +9186,188 @@ pub(crate) mod tests {
             *said.borrow(),
             ["given back", "announced", "announced again"]
         );
+    }
+
+    /// What the asking thread tells a test's stand-in for the loop: the
+    /// channel that stand-in reads.
+    impl super::Tells for std::sync::mpsc::Sender<super::Arrived> {
+        /// Sends `arrived` to the stand-in, which a stand-in that has ended
+        /// does not read.
+        fn tell(&self, arrived: super::Arrived) {
+            let _ = self.send(arrived);
+        }
+    }
+
+    /// The refusal a daemon answers with `code`.
+    fn refused(code: nc_catalog::ErrorCode) -> nc_ipc::Answer {
+        nc_ipc::Answer::Refused(nc_ipc::Refusal {
+            code,
+            kind: nc_ipc::RefusalKind::Denied,
+            sentence: "refused".to_owned(),
+        })
+    }
+
+    /// A daemon of `installed`'s install that started a desktop of its own,
+    /// as a window another daemon started reaches it, served on a thread of
+    /// its own until `stop` is sent, each connection on a task of its own.
+    ///
+    /// Every attach is refused, and its connection closed, as another
+    /// daemon's secret is; `held`, the window's command, is held for a
+    /// confirmation only the desktop it starts can give, where a window
+    /// announces it runs, and answered once such an announcement came within
+    /// `wait`, refused as not confirmed in time once that lapsed; every other
+    /// dispatch is answered with nothing, and an announcement taken.
+    fn holding_for_its_desktop(
+        installed: &nc_ipc::testing::Scratch,
+        token: nc_ipc::Token,
+        (held, wait): (&'static str, core::time::Duration),
+        stop: tokio::sync::oneshot::Receiver<()>,
+    ) -> std::thread::JoinHandle<()> {
+        use std::sync::Arc;
+        let (found, root, welcome) = (
+            installed.found.clone(),
+            installed.path(""),
+            installed.welcome(),
+        );
+        let (bound, ready) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            super::runtime().expect("a runtime").block_on(async move {
+                let lock =
+                    nc_platform::hold(&root, "instance.lock", &found.user).expect("the lock");
+                let endpoint = nc_platform::ipc::Endpoint::new(
+                    &found.layout.runtime,
+                    &found.layout.socket,
+                    found.layout.pipe.as_str(),
+                );
+                let mut listener = nc_ipc::listen(&endpoint, &found.user, &lock).expect("bound");
+                bound.send(()).expect("the test waits for the bind");
+                let (announced, heard) = tokio::sync::watch::channel(false);
+                let (announced, token, welcome) =
+                    (Arc::new(announced), Arc::new(token), Arc::new(welcome));
+                let mut stop = stop;
+                loop {
+                    let accepted = tokio::select! {
+                        accepted = listener.accept() => accepted,
+                        _ = &mut stop => return,
+                    };
+                    let Ok(accepted) = accepted else { continue };
+                    let (announced, mut heard, token, welcome) = (
+                        Arc::clone(&announced),
+                        heard.clone(),
+                        Arc::clone(&token),
+                        Arc::clone(&welcome),
+                    );
+                    tokio::spawn(async move {
+                        let Ok(mut served) = nc_ipc::serve(accepted.stream, &token, &welcome).await
+                        else {
+                            return;
+                        };
+                        while let Ok(Some(request)) = served.next().await {
+                            let answer = match request {
+                                nc_ipc::Request::AttachDesktop { .. } => {
+                                    let refusal =
+                                        refused(nc_catalog::ErrorCode::DaemonAttachRefused);
+                                    let _ = served.answer(&refusal).await;
+                                    return;
+                                }
+                                nc_ipc::Request::Display(_) => {
+                                    announced.send_replace(true);
+                                    nc_ipc::Answer::Displayed
+                                }
+                                nc_ipc::Request::Dispatch { command, .. } if command == held => {
+                                    let came = heard.wait_for(|came| *came);
+                                    match tokio::time::timeout(wait, came).await {
+                                        Ok(Ok(_)) => nc_ipc::Answer::Result(Value::Null),
+                                        _ => {
+                                            refused(nc_catalog::ErrorCode::KernelNotConfirmedInTime)
+                                        }
+                                    }
+                                }
+                                _ => nc_ipc::Answer::Result(Value::Null),
+                            };
+                            if served.answer(&answer).await.is_err() {
+                                return;
+                            }
+                        }
+                    });
+                }
+            });
+        });
+        ready
+            .recv_timeout(core::time::Duration::from_secs(60))
+            .expect("the daemon bound its endpoint");
+        thread
+    }
+
+    /// A command a retiring window runs, held by the daemon answering for the
+    /// desktop it starts, is confirmed by that desktop.
+    ///
+    /// The window's attach is refused as the command is asked, its secret
+    /// another daemon's, and the loop is told it retired before the command
+    /// is waited for: so it gives the Leader's chord back and announces where
+    /// it runs while the daemon still holds the command, and the desktop that
+    /// announcement starts can confirm it. Told only once the command was
+    /// answered, the loop announced nothing until the daemon's wait had
+    /// lapsed, and the command was refused as not confirmed in time.
+    #[test]
+    fn a_command_whose_attach_retired_the_window_is_confirmable_by_the_desktop_it_announced() {
+        use crate::client::Standing;
+        /// The command the window runs, which the daemon holds.
+        const HELD: &str = "notes.delete";
+        let installed = nc_ipc::testing::Scratch::new("retire");
+        let token = nc_ipc::Token::fresh().expect("a token");
+        installed.token(&token);
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let wait = core::time::Duration::from_secs(5);
+        let daemon = holding_for_its_desktop(&installed, token, (HELD, wait), stopped);
+        let (told, heard) = std::sync::mpsc::channel::<super::Arrived>();
+        let (asks, asked) = tokio::sync::mpsc::unbounded_channel();
+        let (secrets, handed) = std::sync::mpsc::channel();
+        secrets
+            .send(nc_ipc::Secret::from_bytes([9; 32]))
+            .expect("the asking thread takes the secret");
+        asks.send(Ask::bare(HELD, nc_catalog::Locale::En))
+            .expect("the asking thread takes the command");
+        let found = installed.found.clone();
+        let asking = std::thread::spawn(move || {
+            let runtime = super::runtime_that_keeps_alive().expect("a runtime");
+            runtime.block_on(super::asks_in_turn(found, &told, asked, &handed));
+        });
+        let mut order = Vec::new();
+        let refused = loop {
+            match heard
+                .recv_timeout(wait * 6)
+                .expect("the asking thread tells the loop what came")
+            {
+                super::Arrived::Standing(Standing::Retired) => {
+                    order.push("retired");
+                    let environment = nc_ipc::Graphical::new([("DISPLAY", ":7")]).ok();
+                    super::runtime()
+                        .expect("a runtime")
+                        .block_on(crate::client::announce(&installed.found, environment))
+                        .expect("the daemon takes the announcement");
+                }
+                super::Arrived::Ran { command, refused } => {
+                    order.push("ran");
+                    assert_eq!(command, HELD);
+                    break refused;
+                }
+                _ => {}
+            }
+        };
+        assert_eq!(
+            order,
+            ["retired", "ran"],
+            "the loop is told the window retired before the command it ran has ended"
+        );
+        assert_eq!(
+            refused, None,
+            "the command is confirmed by the desktop the announcement started"
+        );
+        drop(asks);
+        asking.join().expect("the asking thread ends with the loop");
+        let _ = stop.send(());
+        daemon.join().expect("the daemon ends");
     }
 
     /// The loop wakes for a followed page as it wakes for the alert line:

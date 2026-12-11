@@ -20417,7 +20417,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 14, 2),
         ("desktop/footer.rs", 115, 5),
-        ("desktop/host.rs", 362, 17),
+        ("desktop/host.rs", 373, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -23442,8 +23442,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 974 scratches this tree
-    /// builds, 886 of the 974 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 975 scratches this tree
+    /// builds, 887 of the 975 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23539,7 +23539,7 @@ mod the_frozen_path_rule {
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 2, 1),
         ("desktop/following_the_daemon.rs", 9, 9),
-        ("desktop/host.rs", 2, 2),
+        ("desktop/host.rs", 3, 3),
         ("desktop/main.rs", 2, 2),
         ("desktop/the_window_opens_hidden.rs", 2, 2),
         ("nc-catalog-compiler/ledger.rs", 1, 0),
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28361;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28378;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26640,7 +26640,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9878;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9889;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26657,7 +26657,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3403;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3407;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26674,7 +26674,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [618, 68, 117, 123, 139];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [617, 68, 117, 123, 139];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26691,7 +26691,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 38069;
+    const THE_REARRANGEMENTS_JUDGED: usize = 38089;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26709,7 +26709,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1368;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1367;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26745,8 +26745,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1368 of 38,069 are accepted by the first-line
-    /// rule alone, and 1065 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1367 of 38,089 are accepted by the first-line
+    /// rule alone, and 1064 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26767,7 +26767,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **618 ascending sorts, 68 descending, 117
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **617 ascending sorts, 68 descending, 117
     /// swaps, 123 rotations and 139 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26778,7 +26778,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3403 of
+    /// this tree offers, **3407 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39422,7 +39422,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4283] = [
+    static OPERATORS: [(&str, &str, &str); 4284] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -56024,6 +56024,11 @@ mod the_meta_gate {
             "desktop_host",
             "given_back_then",
             "a window that retired gives the chord back before it announces where it runs",
+        ),
+        (
+            "desktop_host",
+            "ran",
+            "a window a command's attach retired is told so before the command is waited for",
         ),
         (
             "desktop_host",
