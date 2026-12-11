@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28378;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28379;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -39422,7 +39422,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4284] = [
+    static OPERATORS: [(&str, &str, &str); 4286] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -52948,6 +52948,16 @@ mod the_meta_gate {
             "platform_x11",
             "taken_then_read",
             "a chord found taken as it is first grabbed is told lost only once it was asked for again",
+        ),
+        (
+            "platform_x11",
+            "over",
+            "a chord another client holds as it is first grabbed is asked for again within the bound",
+        ),
+        (
+            "platform_x11",
+            "taken_then_read",
+            "a chord granted once it was asked for again is waited on with no bound",
         ),
         (
             "platform_x11",

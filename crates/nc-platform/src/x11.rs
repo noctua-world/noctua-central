@@ -2107,7 +2107,10 @@ pub(crate) mod session {
     /// the chord is lost, [`Refused::Taken`], and the connection closed. A
     /// window that retires holds the chord until its next reach of a
     /// daemon, and the desktop that replaces it asks for the chord as it
-    /// starts ([`crate::leader::ASKED_AGAIN_FOR`]).
+    /// starts ([`crate::leader::ASKED_AGAIN_FOR`]). Every read and write is
+    /// held to [`Pace::within`] until the chord is granted, the asking again
+    /// included ([`taken_then_read`]), since the wait for a press has no
+    /// bound.
     ///
     /// # Errors
     ///
@@ -2163,7 +2166,9 @@ pub(crate) mod session {
             Err(Refused::Taken) => true,
             Err(refused) => return Err(refused),
         };
-        writer.stream.within(None).map_err(|error| unsent(&error))?;
+        if !taken {
+            writer.stream.within(None).map_err(|error| unsent(&error))?;
+        }
         let writer = Arc::new(Mutex::new(writer));
         let (shared, grabbed) = (Arc::clone(&writer), grabs.clone());
         let reader = std::thread::Builder::new()
@@ -2231,6 +2236,12 @@ pub(crate) mod session {
     /// [`Pace::tried_every`] has passed, as one taken while the Leader's key
     /// was down is ([`regrab`]); then the presses read ([`read_presses`]).
     ///
+    /// **The bound on each read and write, [`Pace::within`], is lifted only
+    /// once the chord is granted**, here where it was asked for again as
+    /// [`over`] lifts it where it was granted at once: a server that stops
+    /// answering while the chord is asked for again ends the reading, and the
+    /// caller is told, rather than leaving this thread waiting.
+    ///
     /// # Errors
     ///
     /// Why the reading ended: [`Refused::Taken`] where the chord was another
@@ -2249,6 +2260,12 @@ pub(crate) mod session {
             let_go(writer, grabs)?;
             std::thread::sleep(pace.tried_every);
             regrab(writer, reading, grabs, pace)?;
+            writer
+                .lock()
+                .map_err(|_| gone())?
+                .stream
+                .within(None)
+                .map_err(|error| unsent(&error))?;
         }
         read_presses(writer, reading, grabs, keycode, pace, on_press)
     }
@@ -4454,14 +4471,16 @@ pub(crate) mod served {
     ///
     /// The registration is answered at once; the chord is asked for the times
     /// the pace says, whatever part of it the server did grant let go before
-    /// each, as one taken while the key was down is; and only after the last
-    /// is the caller told, once, that it is another program's.
+    /// each, as one taken while the key was down is, every answer read within
+    /// the bound; and only after the last is the caller told, once, that it
+    /// is another program's.
     #[test]
     fn a_chord_another_client_holds_is_refused_as_taken() {
         let (server, client) = Server::start(Answers {
             taken: true,
             ..WILLING
         });
+        let watched = client.second().expect("a second handle");
         let (held, presses, lost) = grabbed_at(client, hurried(3));
         let held = held.expect("answered at once, the chord to be asked for again");
         assert_eq!(
@@ -4483,6 +4502,12 @@ pub(crate) mod served {
             "refused, let go, asked three times more, let go between them, and then the \
              connection is closed"
         );
+        assert_eq!(
+            *watched.0.bounds.lock().expect("unpoisoned"),
+            [Some(super::session::WITHIN)],
+            "a chord asked for again is read within the bound, which a chord never granted \
+             never lifts"
+        );
         assert!(presses.try_recv().is_err());
         assert_eq!(
             lost.recv_timeout(SOON),
@@ -4496,11 +4521,13 @@ pub(crate) mod served {
     /// once the other has let it go.
     ///
     /// The first grab and the next are refused and each let go, the third is
-    /// granted, within the times the pace says, and no loss is told.
+    /// granted, within the times the pace says, and no loss is told; the bound
+    /// on the answers is lifted once the third is granted.
     #[test]
     fn a_chord_another_client_holds_as_it_is_grabbed_is_granted_once_let_go() {
         let (server, client) = Server::start(WILLING);
         server.taken_for.store(16, Ordering::SeqCst);
+        let watched = client.second().expect("a second handle");
         let (held, presses, lost) = grabbed_at(client, hurried(3));
         let held = held.expect("answered at once, the chord to be asked for again");
         let mut expected = the_registration();
@@ -4518,6 +4545,11 @@ pub(crate) mod served {
             .recv_timeout(SOON)
             .expect("the chord is this client's, and its press is heard");
         assert_eq!(lost.try_recv(), Err(mpsc::TryRecvError::Empty));
+        assert_eq!(
+            *watched.0.bounds.lock().expect("unpoisoned"),
+            [Some(super::session::WITHIN), None],
+            "the chord asked for again was read within the bound, lifted once it was granted"
+        );
         drop(held);
     }
 
