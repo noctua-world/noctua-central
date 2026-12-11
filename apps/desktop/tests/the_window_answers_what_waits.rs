@@ -488,9 +488,18 @@ fn message_of(read: &Value) -> String {
 
 /// The window the desktop `printed` is of hidden, through `run`, and the
 /// Leader pressed on `display` by `keys` ([`leader_keys`]): the window shown
-/// by the press, and the info line saying nothing of the chord taken — that
-/// desktop, started `after` what the step names, having been granted the
-/// chord its registration asked for.
+/// by the press, and the info line saying nothing of the chord taken: the
+/// Leader reaches the desktop started `after` what the step names.
+///
+/// **Not that its registration was granted the chord at once.** On X11 one
+/// refused it while the window it replaced still held it asks again for
+/// `nc_platform::leader::ASKED_AGAIN_FOR` with nothing said, and is granted
+/// it at its first try after that window gave it back, which the step has
+/// waited for ([`until_retired`]) before this; so an overlap shorter than that
+/// passes here. That none comes is held by the restorer's mark of a start
+/// that names a display, and by
+/// `a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs`
+/// among the host's tests.
 fn the_leader_shows_it(
     display: &Display,
     printed: &mut Printed,
@@ -1800,7 +1809,8 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     );
     // **The Leader shows the window of the desktop the daemon restored
     // started**: asked for once the window it replaced had given the chord
-    // back, so its registration was granted it.
+    // back, as the mark above holds — the press alone would pass as well had
+    // it been asked for sooner and asked for again until then.
     let (held, key) = leader_keys(nc_channel::keys::effective(&found).leader);
     the_leader_shows_it(
         &display,

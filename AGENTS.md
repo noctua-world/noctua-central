@@ -6107,15 +6107,22 @@ rather than anything decided for the project, and each is a maintainer's to reop
   daemon started there starts its desktop only where the window it replaces announces it
   runs, which that window does only once it has retired and given the chord back
   (`host::given_back_then`, `client::announce`), whatever either process takes to start.
-  `apps/desktop/tests/the_window_answers_what_waits.rs` holds it by a press of the Leader
-  after the countdown's restore and after restore now — 3 of 3 runs on an idle machine and
-  6 of 6 under 16 busy loops — and by its restorer, which marks any start that names a
-  display; its stand-in for the CLI starts the daemon itself, as an install with no
-  restorer registered does. Started with the window's display, before a chord refused so
-  was asked for again, the daemon restored started its desktop as its kernel served, up to
-  `ipc_heartbeat_ms` before that window's next reach of a daemon retired it, and the
-  Leader reached nothing once that window had ended — 6 of 6 runs under 16 busy loops, and
-  1 of 1 on an idle machine with that window's next reach planted 9 s on. **No suite runs
+  `apps/desktop/tests/the_window_answers_what_waits.rs` holds it by its restorer, which
+  marks any start that names a display — the countdown's, and the CLI's restore now runs —
+  and `host`'s `a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs`
+  holds the order; the suite's stand-in for the CLI starts the daemon itself, as an install
+  with no restorer registered does. **Its press of the Leader after each of those restores
+  holds only that the Leader reaches the window of the desktop that daemon started**, and
+  not that no overlap came: a desktop that asked while the retiring window held the chord
+  asks again with nothing said, and is granted it at its first try after that window gave
+  it back, which the press waits for, so an overlap shorter than `ASKED_AGAIN_FOR` passes
+  it. At 676d646, before a chord refused so was asked for again, the press held the order
+  as well — 3 of 3 runs on an idle machine and 6 of 6 under 16 busy loops. Started with
+  the window's display, before a chord refused so was asked for again, the daemon restored
+  started its desktop as its kernel served, up to `ipc_heartbeat_ms` before that window's
+  next reach of a daemon retired it, and the Leader reached nothing once that window had
+  ended — 6 of 6 runs under 16 busy loops, and 1 of 1 on an idle machine with that
+  window's next reach planted 9 s on. **No suite runs
   the overlap whole**: none starts a daemon through a manager, from the line or from a
   terminal, while a window of the daemon before it holds the chord; the asking again is
   held by `nc_platform`'s suite, against a server written beside it and against `Xvfb` at
