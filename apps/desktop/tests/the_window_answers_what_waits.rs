@@ -1810,8 +1810,7 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     );
     // **The Leader shows the window of the desktop the daemon restored
     // started**: asked for once the window it replaced had given the chord
-    // back, as the mark above holds — the press alone would pass as well had
-    // it been asked for sooner and asked for again until then.
+    // back, as the mark above holds.
     let (held, key) = leader_keys(nc_channel::keys::effective(&found).leader);
     the_leader_shows_it(
         &display,
