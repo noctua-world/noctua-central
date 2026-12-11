@@ -6194,11 +6194,13 @@ rather than anything decided for the project, and each is a maintainer's to reop
   keyboard still on the window, rule 2's; elsewhere a loss is acted on at once
   (`host::away_after`) — on X11 as well while the window's registration asks for a chord
   another client holds, held as it was registered or granted that client while the
-  Leader's key was down, from the first try refused once the key is up: it holds no grab
-  that could fire until it is granted (`nc_platform::leader::Held::granted`), the holder
-  hearing each press — and
+  Leader's key was down, from the first try refused once the key is up, until it is granted
+  (`nc_platform::leader::Held::granted`), and once it is refused as taken: the holder hears
+  each press, and its grab that fires takes that focus from the window and gives it back,
+  so a tap the holder dispatches can be judged with the keyboard on no part, rule 1's — and
   a tap dispatched before the window's word reaches the daemon
-  — read back within 20 ms of the loss under `Xvfb` — is judged so too, while the focus
+  — read back within 20 ms of the loss under `Xvfb` — is judged with the keyboard still on
+  the window too, while the focus
   asked for by a window that holds it only as the one under the pointer of an X server
   that gives the focus to no window — as a server starts, and as it leaves the focus once
   the window that held it is gone — is reported by GTK as the focus lost and taken again,

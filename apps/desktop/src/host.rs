@@ -1953,12 +1953,14 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 /// **A registration on X11 asking for a chord another program holds hears
 /// nothing**: one held as it was registered, and one granted to another
 /// program while the Leader's key was down, from the first try refused once
-/// the key is up. It holds no grab that could fire, so it makes no pair to
-/// wait for, and a press goes to the holder — a desktop run beside this one,
+/// the key is up. A press goes to the holder — a desktop run beside this one,
 /// or the window this one replaces — which dispatches what the press comes
-/// to without waiting for this window, as what hears it does below. Held to
-/// [`AWAY_AFTER`] then, a window waited out that quarter of a second for
-/// nothing.
+/// to without waiting for this window, as what hears it does below. The
+/// holder's grab that fires takes the input focus from the window holding it
+/// and gives it back, as the window's own does ([`AWAY_AFTER`]). Acted on at
+/// once here, that loss can say seat 1's keyboard left the window before the
+/// tap the holder dispatches is judged, so a tap from a prompt line the
+/// window held can open no menu.
 ///
 /// **A press the window does not hear is dispatched at once by what hears
 /// it**: on Windows the daemon (`nc_ipc::leader::listener_on`), and in a

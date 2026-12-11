@@ -10676,7 +10676,7 @@ WEAKENINGS = [
      "                .within(Some(pace.within))\n                .map_err(|error| unsent(&error))?;\n        }\n        read_presses("),
     # **A registration asking for a chord another client holds is not said
     # granted**: the window acts on a loss of its focus at once while it is
-    # not, since a registration holding no grab makes no pair to wait for.
+    # not.
     ("platform_x11", "granted", "a registration is said granted only once the server granted the chord",
      "            self.granted.load(Ordering::Acquire)\n",
      "            true\n"),
