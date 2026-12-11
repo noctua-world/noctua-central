@@ -5474,7 +5474,8 @@ never said granted,
 `a_chord_another_client_holds_as_it_is_grabbed_is_granted_once_let_go`,
 `a_chord_taken_while_the_key_was_down_is_asked_for_again`,
 `a_chord_another_client_keeps_is_lost_and_its_loss_is_told`,
-`a_server_gone_with_the_chord_held_is_a_loss_told`, and
+`a_server_gone_with_the_chord_held_is_a_loss_told`,
+`a_registration_dropped_while_its_reading_waits_ends_the_wait`, and
 `what_a_server_sends_unasked_is_read_past_to_the_answer_asked_for`, where the server sends
 `MappingNotify` and another request's reply before its map and a reply that says every key
 is up before each answer about the keys); against sockets of the test's own,

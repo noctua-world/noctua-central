@@ -10645,6 +10645,11 @@ WEAKENINGS = [
     ("platform_x11", "drop", "a registration dropped is not a chord lost",
      "                writer.dropped = true;\n",
      ""),
+    # **A registration dropped while its reading waits ends that wait**, rather
+    # than holding the thread that drops it for the rest of the wait.
+    ("platform_x11", "waited", "a registration dropped ends its reading's wait at once",
+     "        match ended.recv_timeout(long) {",
+     "        std::thread::sleep(long);\n        match ended.recv_timeout(Duration::ZERO) {"),
     ("platform_x11", "regrab", "a chord taken while the key was down is asked for again",
      "                Err(Refused::Taken) if tried < pace.tries => {",
      "                Err(Refused::Taken) if false => {"),
@@ -10658,7 +10663,7 @@ WEAKENINGS = [
      "            Err(Refused::Taken) => true,",
      "            Err(Refused::Taken) => return Err(Refused::Taken),"),
     ("platform_x11", "taken_then_read", "a chord found taken as it is first grabbed is told lost only once it was asked for again",
-     "            std::thread::sleep(pace.tried_every);\n            regrab(writer, reading, grabs, pace)?;\n",
+     "            waited(ended, pace.tried_every)?;\n            regrab(writer, reading, grabs, pace, ended)?;\n",
      "            return Err(Refused::Taken);\n"),
     ("platform_x11", "over", "a chord another client holds as it is first grabbed is asked for again within the bound",
      "        if !taken {\n            writer.stream.within(None)",

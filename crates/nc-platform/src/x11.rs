@@ -1853,7 +1853,7 @@ pub(crate) mod session {
     use std::io::Read as _;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
     use nc_schema::keys::{Key, Modifiers};
@@ -1963,6 +1963,9 @@ pub(crate) mod session {
         /// Whether the server has granted the chord, which the thread that
         /// reads the presses says once it is ([`taken_then_read`]).
         granted: Arc<AtomicBool>,
+        /// What the drop sends to end a wait of the thread that reads the
+        /// presses ([`waited`]).
+        ending: mpsc::Sender<()>,
         /// The thread reading the presses.
         reader: Option<std::thread::JoinHandle<()>>,
     }
@@ -1993,9 +1996,9 @@ pub(crate) mod session {
     }
 
     impl<W: Wire> Drop for Grabbed<W> {
-        /// Lets every grab go, closes the connection, and waits for the
-        /// reading thread — which a closed connection ends — unless this is
-        /// that thread.
+        /// Lets every grab go, closes the connection — which ends a read of
+        /// the thread that reads the presses — ends a wait of that thread's
+        /// ([`waited`]), and waits for it unless this is that thread.
         fn drop(&mut self) {
             if let Ok(mut writer) = self.writer.lock() {
                 writer.dropped = true;
@@ -2004,6 +2007,7 @@ pub(crate) mod session {
                 }
                 writer.stream.close();
             }
+            let _ = self.ending.send(());
             if let Some(reader) = self.reader.take()
                 && reader.thread().id() != std::thread::current().id()
             {
@@ -2214,6 +2218,7 @@ pub(crate) mod session {
         let granted = Arc::new(AtomicBool::new(!taken));
         let writer = Arc::new(Mutex::new(writer));
         let (shared, grabbed, said) = (Arc::clone(&writer), grabs.clone(), Arc::clone(&granted));
+        let (ending, ended) = mpsc::channel();
         let reader = std::thread::Builder::new()
             .name("nc-leader-x11".to_owned())
             .spawn(move || {
@@ -2223,7 +2228,7 @@ pub(crate) mod session {
                     &mut reading,
                     &grabbed,
                     keycode,
-                    pace,
+                    (pace, &ended),
                     &said,
                     &on_press,
                 );
@@ -2252,6 +2257,7 @@ pub(crate) mod session {
             writer,
             grabs,
             granted,
+            ending,
             reader: Some(reader),
         })
     }
@@ -2297,14 +2303,14 @@ pub(crate) mod session {
         reading: &mut W,
         grabs: &[(u32, u16, u8)],
         keycode: u8,
-        pace: Pace,
+        (pace, ended): (Pace, &mpsc::Receiver<()>),
         granted: &AtomicBool,
         on_press: &OnPress,
     ) -> Result<core::convert::Infallible, Refused> {
         if !granted.load(Ordering::Acquire) {
             let_go(writer, grabs)?;
-            std::thread::sleep(pace.tried_every);
-            regrab(writer, reading, grabs, pace)?;
+            waited(ended, pace.tried_every)?;
+            regrab(writer, reading, grabs, pace, ended)?;
             granted.store(true, Ordering::Release);
             writer
                 .lock()
@@ -2313,7 +2319,7 @@ pub(crate) mod session {
                 .within(None)
                 .map_err(|error| unsent(&error))?;
         }
-        read_presses(writer, reading, grabs, keycode, pace, on_press)
+        read_presses(writer, reading, grabs, keycode, pace, ended, on_press)
     }
 
     /// Reads the server's messages for as long as the connection lasts, and
@@ -2337,6 +2343,7 @@ pub(crate) mod session {
         grabs: &[(u32, u16, u8)],
         keycode: u8,
         pace: Pace,
+        ended: &mpsc::Receiver<()>,
         on_press: &OnPress,
     ) -> Result<core::convert::Infallible, Refused> {
         loop {
@@ -2346,7 +2353,7 @@ pub(crate) mod session {
             let_go(writer, grabs)?;
             on_press();
             loop {
-                std::thread::sleep(pace.asked_every);
+                waited(ended, pace.asked_every)?;
                 let asked = writer
                     .lock()
                     .map_err(|_| gone())?
@@ -2358,7 +2365,7 @@ pub(crate) mod session {
                     break;
                 }
             }
-            regrab(writer, reading, grabs, pace)?;
+            regrab(writer, reading, grabs, pace, ended)?;
         }
     }
 
@@ -2409,6 +2416,7 @@ pub(crate) mod session {
         reading: &mut W,
         grabs: &[(u32, u16, u8)],
         pace: Pace,
+        ended: &mpsc::Receiver<()>,
     ) -> Result<(), Refused> {
         let mut tried = 1;
         loop {
@@ -2417,9 +2425,25 @@ pub(crate) mod session {
                 Err(Refused::Taken) if tried < pace.tries => {
                     tried += 1;
                     let_go(writer, grabs)?;
-                    std::thread::sleep(pace.tried_every);
+                    waited(ended, pace.tried_every)?;
                 }
                 answered => return answered,
+            }
+        }
+    }
+
+    /// Waits for `long`, unless the registration is dropped first.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Failed`] when the registration was dropped, whose drop
+    /// sends on `ended`'s other end: the wait ends at once, and the reading
+    /// with it.
+    fn waited(ended: &mpsc::Receiver<()>, long: Duration) -> Result<(), Refused> {
+        match ended.recv_timeout(long) {
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
+            Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(Refused::Failed("the registration was dropped".to_owned()))
             }
         }
     }
@@ -4604,6 +4628,86 @@ pub(crate) mod served {
         );
         assert!(held.granted(), "and the registration is said granted");
         drop(held);
+    }
+
+    /// A registration dropped while its reading waits ends that wait: the
+    /// drop returns within a tenth of it.
+    ///
+    /// Each wait is [`SOON`] long — before the chord another client held as it
+    /// was first grabbed is asked for again, before one taken while the key
+    /// was down is, and before the server is asked whether the key is still
+    /// down — and each registration is dropped once the server has heard what
+    /// it sends before that wait.
+    #[test]
+    fn a_registration_dropped_while_its_reading_waits_ends_the_wait() {
+        let timed = |server: &Server, held: Grabbed<Pipe>, expected: &[Vec<u8>], case: &str| {
+            assert_eq!(server.heard_once(expected.len()), expected, "{case}");
+            let dropping = Instant::now();
+            drop(held);
+            let took = dropping.elapsed();
+            assert!(
+                took < SOON / 10,
+                "{case}: dropped after {took:?} of a wait of {SOON:?}"
+            );
+        };
+        let slow = Pace {
+            asked_every: Duration::from_millis(1),
+            tried_every: SOON,
+            tries: 3,
+            ..Pace::USUAL
+        };
+
+        let (server, client) = Server::start(Answers {
+            taken: true,
+            ..WILLING
+        });
+        let (held, _, _) = grabbed_at(client, slow);
+        let mut expected = the_registration();
+        expected.extend(the_letting_go());
+        timed(
+            &server,
+            held.expect("answered at once, the chord to be asked for again"),
+            &expected,
+            "before a chord held as it was first grabbed is asked for again",
+        );
+
+        let (server, client) = Server::start(WILLING);
+        let (held, presses, _) = grabbed_at(client, slow);
+        let held = held.expect("grabbed");
+        server.taken_for.store(usize::MAX, Ordering::SeqCst);
+        server.send(&a_key_event(KEY_PRESS, SPACE));
+        presses.recv_timeout(SOON).expect("the press is heard");
+        let mut expected = the_registration();
+        expected.extend(the_letting_go());
+        expected.push(query_keymap().to_vec());
+        expected.extend(the_registration().split_off(2));
+        expected.extend(the_letting_go());
+        timed(
+            &server,
+            held,
+            &expected,
+            "before a chord taken while the key was down is asked for again",
+        );
+
+        let (server, client) = Server::start(WILLING);
+        let (held, presses, _) = grabbed_at(
+            client,
+            Pace {
+                asked_every: SOON,
+                ..slow
+            },
+        );
+        let held = held.expect("grabbed");
+        server.send(&a_key_event(KEY_PRESS, SPACE));
+        presses.recv_timeout(SOON).expect("the press is heard");
+        let mut expected = the_registration();
+        expected.extend(the_letting_go());
+        timed(
+            &server,
+            held,
+            &expected,
+            "before the server is asked whether the key is still down",
+        );
     }
 
     /// A server that refuses the connection, has no such key, or goes away
