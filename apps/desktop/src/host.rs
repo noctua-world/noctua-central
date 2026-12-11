@@ -3455,7 +3455,9 @@ impl Tells for EventLoopProxy<Arrived> {
 /// (`nc_platform::leader::ASKED_AGAIN_FOR`), so a person slower than those
 /// left the chord refused it, and the Leader reaching nothing once this
 /// window had ended. With no desktop of its own attached, that daemon
-/// refuses such a command at once (`NC-KERN-0006`), as it refuses any.
+/// refuses such a command at once as unconfirmed, as it refuses any —
+/// `NC-KERN-0032` for a switch of MCP to on, and `NC-KERN-0006` for the
+/// rest.
 fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
     if asker.standing() != *told {
         *told = asker.standing();

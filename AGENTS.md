@@ -2507,8 +2507,9 @@ call for the person only while its own desktop is attached (`apps/daemon/src/ser
 there the window's call waits for the person in that desktop, up to `confirmation_ttl_ms`, and
 the window no longer keeps the chord meanwhile — past the five seconds that desktop asks
 for it again, which left the chord refused it and the Leader reaching nothing once the
-window had ended; with none of its own attached, that daemon refuses the call at once
-(`NC-KERN-0006`), as it refuses any, and nothing waits — held by
+window had ended; with none of its own attached, that daemon refuses the call at once as
+unconfirmed — `NC-KERN-0006`, or `NC-KERN-0032` for a switch of MCP to on — as it refuses
+any, and nothing waits — held by
 `a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command` in
 `apps/desktop/src/host.rs`, against a daemon in the test that refuses every attach but its
 own desktop's and holds the command only while that desktop is attached, which confirms it
