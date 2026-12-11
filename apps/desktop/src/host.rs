@@ -6539,8 +6539,7 @@ pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
 ///
 /// A window that retired asks it once its loop has ended, on a runtime of its
 /// own, with the environment this process runs in
-/// ([`crate::client::environment`]). A daemon that does not take it starts its
-/// desktop at the next press of the Leader.
+/// ([`crate::client::environment`]).
 fn announced(found: &Found) {
     if let Ok(runtime) = runtime() {
         let environment = crate::client::environment(&|name| std::env::var_os(name));
