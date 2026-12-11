@@ -3496,9 +3496,7 @@ impl<T: Tells> Waiting<'_, T> {
     /// **What attaching made the asking connection is told the loop before
     /// the command runs** ([`standing_told`]): a window whose secret is
     /// refused here retires, and gives the Leader's chord back and announces
-    /// where it runs, without waiting for the command — which the daemon
-    /// answering holds for the person where its own desktop is attached, and
-    /// refuses at once where none is.
+    /// where it runs, without waiting for the command.
     async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
         let Ask::Dispatch {
             command,
