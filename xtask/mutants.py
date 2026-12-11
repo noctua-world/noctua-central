@@ -570,7 +570,7 @@ SOURCES = {
     # generators and the escaping each format needs, the commands each manager
     # is asked and the readers of what it answers. Decided by the module's own
     # tests over texts written out whole and answers recorded from each
-    # manager — never by the two beside them that register a real service,
+    # manager — never by the tests beside them that register a real service,
     # which the command below skips, since a run of those per operator would
     # register a unit with the developer's manager hundreds of times.
     "platform_service": os.path.join(ROOT, "crates/nc-platform/src/service.rs"),
