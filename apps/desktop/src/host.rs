@@ -3281,13 +3281,15 @@ pub(crate) fn now_ms() -> u64 {
 /// **Not one the CLI asks a service manager for**: where the install's
 /// restorer is registered, as a development install's is, the CLI's `start`
 /// — restore now's and start's alike — asks the manager, which starts the
-/// daemon in the manager's own environment and not in this one, with the
-/// display the graphical session gave that manager. That daemon starts its
+/// daemon in the manager's own environment and not in this one. Where the
+/// graphical session gave that manager its display, that daemon starts its
 /// desktop as its kernel serves, as one the manager restores does, and on
 /// X11 that desktop, where it asks for the chord before this window retires,
 /// asks for it again until this window, retired at its next reach of a
 /// daemon, has given it back: a heartbeat at most, and the chord is asked
-/// for again for two or more ([`listened`]).
+/// for again for two or more ([`listened`]). Where the session gave that
+/// manager none, that daemon too starts no desktop as its kernel serves, and
+/// starts one where this window retires and announces it runs.
 ///
 /// # Errors
 ///
