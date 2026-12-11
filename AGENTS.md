@@ -8623,8 +8623,9 @@ written: the reopening on Windows in both pull requests' runs and in the push ru
 c241ec0, at 334.0, 302.7 and 288.2 ms at the 95th percentile against 93.2 and 107.2 in the
 push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows — its slow
 ones spread through the first two of those runs and, in the other, every step from its 67th
-reopening to its 94th and, of the steps after them, the ones from its 97th reopening to its
-99th, and the shows of those runs past their row too, at 359.7, 312.0 and 247.9 ms — with no root
+reopening to its 94th, of the steps after them the ones from its 97th reopening to its
+99th, and of the steps before them its 31st show and its 33rd reopening alone, and the
+shows of those runs past their row too, at 359.7, 312.0 and 247.9 ms — with no root
 in the code found, d46c634 changing nothing of its path on Windows, cdccd85 only a patch
 release of serde and c241ec0 that and the token a show hands, which a window there takes
 none of, so written from those runs. Their samples of that reopening
