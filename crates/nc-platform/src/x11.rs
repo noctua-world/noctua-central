@@ -5803,11 +5803,12 @@ pub(crate) mod served {
     /// Against a real X server, a chord whose key is down is granted to a
     /// second registration, and its loss is told.
     ///
-    /// The chord is nobody's while the key is down. The first asks again
-    /// once the key is up, has the chord back when the second let it go, and
-    /// is told when the second kept it; a dropped registration gives the
-    /// chord back; and a registration left idle past the bound on its answers
-    /// still hears the chord.
+    /// The chord is nobody's while the key is down: the second, said granted
+    /// at once, hears the next press while the first asks again once the key
+    /// is up. The first has the chord back when the second let it go, and is
+    /// told when the second kept it; a dropped registration gives the chord
+    /// back; and a registration left idle past the bound on its answers still
+    /// hears the chord.
     fn a_real_server_grants_a_chord_held_down_and_tells_its_loss() {
         let (mut server, named) = a_real_server(&[]);
         let environment = |name: &str| (name == "DISPLAY").then(|| named.clone().into());
@@ -5820,10 +5821,12 @@ pub(crate) mod served {
         keyboard.down(&[alt, meta, SPACE]);
         presses.recv_timeout(SOON).expect("the chord is heard");
         std::thread::sleep(SETTLED);
-        let (second, _, _) = register();
-        let second = second.expect(
+        let (second, heard, _) = register();
+        let second = second.expect("a second client asking while the key is down is answered");
+        assert!(
+            second.granted(),
             "the chord is nobody's while its key is down, so a second client asking then is \
-             granted it",
+             granted it"
         );
         keyboard.up(&[alt, meta, SPACE]);
         std::thread::sleep(SETTLED + super::session::TRIED_EVERY);
@@ -5831,6 +5834,14 @@ pub(crate) mod served {
             lost.try_recv(),
             Err(mpsc::TryRecvError::Empty),
             "the first asks again before it calls the chord lost"
+        );
+        keyboard.chord(&[alt, meta, SPACE], tap);
+        heard
+            .recv_timeout(SOON)
+            .expect("the chord is the second's while the first asks again, and its press is heard");
+        assert!(
+            presses.recv_timeout(UNHEARD).is_err(),
+            "and not by the first"
         );
         drop(second);
         std::thread::sleep(SETTLED + super::session::TRIED_EVERY);
@@ -5868,7 +5879,8 @@ pub(crate) mod served {
             .expect("the chord is heard, however long after it was granted");
         std::thread::sleep(SETTLED);
         let (keeper, kept, _) = register();
-        let keeper = keeper.expect("granted while the key is down");
+        let keeper = keeper.expect("answered while the key is down");
+        assert!(keeper.granted(), "and granted, the chord nobody's then");
         keyboard.up(&[alt, meta, SPACE]);
         assert_eq!(
             lost.recv_timeout(SOON),

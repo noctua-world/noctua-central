@@ -5503,7 +5503,8 @@ once the holder lets the chord go within that bound, said granted only then, its
 and no loss told, and
 told it is taken only once the bound has passed where the holder keeps it
 (`a_real_server_asks_again_for_a_chord_another_client_holds`); a second registration is
-granted while the key is down, after which the first has the chord back
+granted while the key is down — said granted at once, and hearing the next press while the
+first asks again — after which the first has the chord back
 when the second lets it go and is told of its loss when the second keeps it; a dropped
 registration is given back; a registration left idle past the bound on its answers still
 hears the chord and is told of no loss; a server killed is a loss told, where what the loss
