@@ -3277,7 +3277,7 @@ pub(crate) fn now_ms() -> u64 {
 /// where this window, its secret refused at its next reach, retires and
 /// announces it runs — once it has given the chord back ([`given_back_then`]).
 /// Started with this window's display, before a chord another program holds
-/// was asked for again ([`listened`]), the countdown's restore started a
+/// was asked for again (`listened`), the countdown's restore started a
 /// desktop that asked for the chord up to a heartbeat before this window
 /// retired, which an X server refuses as another client's — said on the info
 /// line as another program's — and the Leader then reached nothing once this
@@ -3297,7 +3297,7 @@ pub(crate) fn now_ms() -> u64 {
 /// X11 that desktop, where it asks for the chord before this window retires,
 /// asks for it again until this window, retired at its next reach of a
 /// daemon, has given it back: a heartbeat at most, and the chord is asked
-/// for again for two or more ([`listened`]). On Linux, where the session gave
+/// for again for two or more (`listened`). On Linux, where the session gave
 /// that manager none, that daemon too starts no desktop as its kernel
 /// serves, and starts one where this window retires and announces it runs.
 ///
@@ -3952,7 +3952,7 @@ pub const fn reads_the_keys_again(read: u64, said: u64) -> bool {
 ///
 /// **On X11 a new chord another program holds is held, and nothing said of
 /// it yet**: it is asked for again, and said, as at the window's start, only
-/// once that has passed without it ([`listened`]).
+/// once that has passed without it (`listened`).
 pub fn rebind<H>(
     held: &mut Option<H>,
     (from, to): (nc_schema::keys::Leader, nc_schema::keys::Leader),
@@ -6529,7 +6529,7 @@ impl Running<'_> {
 /// another client holds. Announced first, that desktop was granted the chord
 /// only while this window's loop ended faster than the new desktop started;
 /// that desktop now asks for a chord refused so again for a bound
-/// ([`listened`]), and the order holds without it.
+/// (`listened`), and the order holds without it.
 pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
     drop(held.take());
     announce();
