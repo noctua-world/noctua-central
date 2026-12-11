@@ -9359,8 +9359,7 @@ pub(crate) mod tests {
     /// attached, until that desktop confirms it — which the test's stand-in
     /// for it does only once the loop was told the window retired. So the
     /// window gives the Leader's chord back while the command waits for the
-    /// person. Told only once the command was answered, the loop kept the
-    /// chord for as long as the daemon held it.
+    /// person.
     #[test]
     fn a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command() {
         use crate::client::Standing;

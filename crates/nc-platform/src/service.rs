@@ -3635,7 +3635,7 @@ mod tests {
     /// more. The group is read from the cgroup a unit's `ControlGroup` names,
     /// and only one written as systemd writes it — absolute, every component
     /// a plain name — so an answer never reads outside the hierarchy; a
-    /// refusal with nothing read says what it said before.
+    /// refusal with nothing read names no process.
     #[test]
     fn what_a_signal_to_end_left_is_killed_and_a_refusal_names_what_stays() {
         assert_eq!(
