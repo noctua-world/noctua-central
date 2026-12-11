@@ -586,9 +586,10 @@ pub(crate) fn guarded_once(on_lost: impl FnOnce(Refused) + Send + 'static) -> On
     })
 }
 
-/// A Leader registered: the chord is this process's until this drops, which
-/// gives it back — or, on X11, until `on_lost` is told it was lost
-/// ([`register`]).
+/// A Leader registered: the chord is this process's once the system granted
+/// it ([`Held::granted`]), which on X11 may be after this is answered, or
+/// never, and until this drops, which gives it back — or, on X11, until
+/// `on_lost` is told it was lost ([`register`]).
 ///
 /// Not `Send`, on any system: macOS takes the registration back on the thread
 /// that made it. The first block below is held to compiling, so that the
