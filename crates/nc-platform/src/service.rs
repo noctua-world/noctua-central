@@ -4811,8 +4811,8 @@ mod tests {
         }
 
         /// A scratch service whose program left a process of its own that
-        /// ignores `SIGTERM` is let go at its unregistration all the same —
-        /// and on systemd that process ends with it.
+        /// ignores `SIGTERM` on Unix is let go at its unregistration all the
+        /// same — and on systemd that process ends with it.
         ///
         /// **A signal to end is not an end**: systemd's own stop follows its
         /// `SIGTERM` with a `SIGKILL`, and a `systemctl kill` sends the one

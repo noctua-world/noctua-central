@@ -4530,7 +4530,7 @@ Scheduler's repetition, then started when asked within twenty seconds, which no
 repetition meets; one whose program leaves a process of its own as it exits 0, as a daemon
 leaves the desktop it started, let go at its unregistration, and on systemd that process
 ended with it by the signal to end, before anything is killed; one whose program leaves
-such a process that ignores `SIGTERM`, let go all the same, and on systemd that process
+such a process that ignores `SIGTERM` on Unix, let go all the same, and on systemd that process
 ended with it; one that a started scratch unit wants, on systemd, unregistered as still
 wanted — stopped, its file gone — and forgotten once that unit goes; and each gone from the
 manager once unregistered, its definition with it — and by the operators over
