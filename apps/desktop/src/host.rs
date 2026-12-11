@@ -1950,14 +1950,15 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 /// `registered` (`nc_platform::leader::Held::granted`), and that has not said
 /// it stopped delivering, `unheard` — and nothing anywhere else.
 ///
-/// **A registration on X11 still asking for a chord another program held as
-/// it was registered hears nothing**, for up to
-/// `nc_platform::leader::ASKED_AGAIN_FOR`: it holds no grab that could fire,
-/// so it makes no pair to wait for, and a press goes to the holder — a
-/// desktop run beside this one, or the window this one replaces — which
-/// dispatches what the press comes to without waiting for this window, as
-/// what hears it does below. Held to [`AWAY_AFTER`] then, a window waited
-/// out that quarter of a second for nothing in its first five seconds.
+/// **A registration on X11 asking for a chord another program holds hears
+/// nothing**: one held as it was registered, and one granted to another
+/// program while the Leader's key was down, from the first try refused once
+/// the key is up. It holds no grab that could fire, so it makes no pair to
+/// wait for, and a press goes to the holder — a desktop run beside this one,
+/// or the window this one replaces — which dispatches what the press comes
+/// to without waiting for this window, as what hears it does below. Held to
+/// [`AWAY_AFTER`] then, a window waited out that quarter of a second for
+/// nothing.
 ///
 /// **A press the window does not hear is dispatched at once by what hears
 /// it**: on Windows the daemon (`nc_ipc::leader::listener_on`), and in a
@@ -7178,7 +7179,7 @@ pub(crate) mod tests {
                 false,
                 false,
                 "the daemon hears it, a test's install asks for nothing, or its registration on X11 \
-                 is not yet granted a chord another program held",
+                 asks for a chord another program holds",
             ),
             (
                 false,

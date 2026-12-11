@@ -5508,8 +5508,8 @@ and no loss told, and
 told it is taken only once the bound has passed where the holder keeps it
 (`a_real_server_asks_again_for_a_chord_another_client_holds`); a second registration is
 granted while the key is down — said granted at once, and hearing the next press while the
-first asks again — after which the first has the chord back
-when the second lets it go and is told of its loss when the second keeps it; a dropped
+first asks again, not said granted then — after which the first has the chord back, said
+granted again, when the second lets it go and is told of its loss when the second keeps it; a dropped
 registration is given back; a registration left idle past the bound on its answers still
 hears the chord and is told of no loss; a server killed is a loss told, where what the loss
 is handed to panics once it has said so and what the panic carries is let go on the thread
@@ -6194,9 +6194,11 @@ rather than anything decided for the project, and each is a maintainer's to reop
   at that word, while a tap the window does not hear — `noctua leader` run within that
   quarter of a second, by hand or by a binding on another chord — is judged with the
   keyboard still on the window, rule 2's; elsewhere a loss is acted on at once
-  (`host::away_after`) — on X11 as well while the window's registration still asks for a
-  chord another client held as it was registered, which holds no grab that could fire until
-  it is granted (`nc_platform::leader::Held::granted`), the holder hearing each press — and
+  (`host::away_after`) — on X11 as well while the window's registration asks for a chord
+  another client holds, held as it was registered or granted that client while the
+  Leader's key was down, from the first try refused once the key is up: it holds no grab
+  that could fire until it is granted (`nc_platform::leader::Held::granted`), the holder
+  hearing each press — and
   a tap dispatched before the window's word reaches the daemon
   — read back within 20 ms of the loss under `Xvfb` — is judged so too, while the focus
   asked for by a window that holds it only as the one under the pointer of an X server

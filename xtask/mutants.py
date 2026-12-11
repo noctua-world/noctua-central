@@ -10666,7 +10666,7 @@ WEAKENINGS = [
      "            Err(Refused::Taken) => true,",
      "            Err(Refused::Taken) => return Err(Refused::Taken),"),
     ("platform_x11", "taken_then_read", "a chord found taken as it is first grabbed is told lost only once it was asked for again",
-     "            waited(ended, pace.tried_every)?;\n            regrab(writer, reading, grabs, pace, ended)?;\n",
+     "            waited(ended, pace.tried_every)?;\n            regrab(writer, reading, grabs, (pace, ended), granted)?;\n",
      "            return Err(Refused::Taken);\n"),
     ("platform_x11", "over", "a chord another client holds as it is first grabbed is asked for again within the bound",
      "        if !taken {\n            writer.stream.within(None)",
@@ -10674,15 +10674,18 @@ WEAKENINGS = [
     ("platform_x11", "taken_then_read", "a chord granted once it was asked for again is waited on with no bound",
      "                .within(None)\n                .map_err(|error| unsent(&error))?;\n        }\n        read_presses(",
      "                .within(Some(pace.within))\n                .map_err(|error| unsent(&error))?;\n        }\n        read_presses("),
-    # **A registration still asking for a chord another client holds is not
-    # said granted**: the window acts on a loss of its focus at once until it
-    # is, since a registration holding no grab makes no pair to wait for.
+    # **A registration asking for a chord another client holds is not said
+    # granted**: the window acts on a loss of its focus at once while it is
+    # not, since a registration holding no grab makes no pair to wait for.
     ("platform_x11", "granted", "a registration is said granted only once the server granted the chord",
      "            self.granted.load(Ordering::Acquire)\n",
      "            true\n"),
-    ("platform_x11", "taken_then_read", "a chord asked for again is said granted once a try is",
-     "            granted.store(true, Ordering::Release);\n",
+    ("platform_x11", "regrab", "a chord asked for again is said granted once a try is",
+     "            granted.store(answered.is_ok(), Ordering::Release);\n",
      ""),
+    ("platform_x11", "regrab", "a try refused is said not granted, whatever was granted before",
+     "            granted.store(answered.is_ok(), Ordering::Release);\n",
+     "            granted.fetch_or(answered.is_ok(), Ordering::Release);\n"),
     ("platform_x11", "get_keyboard_mapping", "one key's columns are asked for at a time",
      "    [101, 0, 2, 0, keycode, 1, 0, 0]",
      "    [101, 0, 2, 0, keycode, 2, 0, 0]"),

@@ -1958,8 +1958,8 @@ pub(crate) mod session {
         writer: Arc<Mutex<Writer<W>>>,
         /// Each grab made: the window, the mask and the keycode.
         grabs: Vec<(u32, u16, u8)>,
-        /// Whether the server has granted the chord, which the thread that
-        /// reads the presses says once it is ([`taken_then_read`]).
+        /// Whether the server granted the grabs last asked for, which the
+        /// thread that reads the presses says at each try ([`regrab`]).
         granted: Arc<AtomicBool>,
         /// What the drop sends to end a wait of the thread that reads the
         /// presses ([`waited`]).
@@ -1969,16 +1969,17 @@ pub(crate) mod session {
     }
 
     impl<W: Wire> Grabbed<W> {
-        /// Whether the server has granted the chord: at once where the first
-        /// grabs were, and where a chord another client held as it was first
-        /// grabbed is asked for again, only once a try is ([`over`]).
+        /// Whether the server granted the grabs this registration asked for
+        /// last: the first ([`over`]), or the last try of [`regrab`], which
+        /// asks for the chord again once the Leader's key is up, and where
+        /// another client held it as it was first grabbed.
         ///
-        /// **Until then this holds no grab that could fire**, so no press
-        /// reaches it and the server takes no focus from a window for it.
-        /// Once granted it stays so: a chord lost afterwards — to a client
-        /// granted it while the Leader's key was down, a press of this one's
-        /// having fired first, or with the server gone — is told through
-        /// [`Told::on_lost`].
+        /// **Where it did not, whatever part of the chord the server granted
+        /// is let go**, so no press reaches this and the server takes no focus
+        /// from a window for it until a try is granted. From a press until the
+        /// key is up the grabs are let go too ([`read_presses`]), and this
+        /// says what it said before the press. A chord refused at every try,
+        /// or the server gone, is told through [`Told::on_lost`].
         pub(crate) fn granted(&self) -> bool {
             self.granted.load(Ordering::Acquire)
         }
@@ -2306,8 +2307,7 @@ pub(crate) mod session {
         if !granted.load(Ordering::Acquire) {
             let_go(writer, grabs)?;
             waited(ended, pace.tried_every)?;
-            regrab(writer, reading, grabs, pace, ended)?;
-            granted.store(true, Ordering::Release);
+            regrab(writer, reading, grabs, (pace, ended), granted)?;
             writer
                 .lock()
                 .map_err(|_| gone())?
@@ -2315,7 +2315,15 @@ pub(crate) mod session {
                 .within(None)
                 .map_err(|error| unsent(&error))?;
         }
-        read_presses(writer, reading, grabs, keycode, pace, ended, on_press)
+        read_presses(
+            writer,
+            reading,
+            grabs,
+            keycode,
+            (pace, ended),
+            granted,
+            on_press,
+        )
     }
 
     /// Reads the server's messages for as long as the connection lasts, and
@@ -2338,8 +2346,8 @@ pub(crate) mod session {
         reading: &mut W,
         grabs: &[(u32, u16, u8)],
         keycode: u8,
-        pace: Pace,
-        ended: &mpsc::Receiver<()>,
+        (pace, ended): (Pace, &mpsc::Receiver<()>),
+        granted: &AtomicBool,
         on_press: &OnPress,
     ) -> Result<core::convert::Infallible, Refused> {
         loop {
@@ -2361,7 +2369,7 @@ pub(crate) mod session {
                     break;
                 }
             }
-            regrab(writer, reading, grabs, pace, ended)?;
+            regrab(writer, reading, grabs, (pace, ended), granted)?;
         }
     }
 
@@ -2400,7 +2408,8 @@ pub(crate) mod session {
     /// [`Pace::tries`] times in all: a program that asked only whether the
     /// chord was free has let it go by then, and one that keeps it has taken
     /// it. A chord found another client's as it was first grabbed is asked
-    /// for again here too ([`taken_then_read`]).
+    /// for again here too ([`taken_then_read`]). Whether each try was granted
+    /// is stored in `granted` ([`Grabbed::granted`]).
     ///
     /// # Errors
     ///
@@ -2411,13 +2420,15 @@ pub(crate) mod session {
         writer: &Mutex<Writer<W>>,
         reading: &mut W,
         grabs: &[(u32, u16, u8)],
-        pace: Pace,
-        ended: &mpsc::Receiver<()>,
+        (pace, ended): (Pace, &mpsc::Receiver<()>),
+        granted: &AtomicBool,
     ) -> Result<(), Refused> {
         let mut tried = 1;
         loop {
             let until = grab(&mut *writer.lock().map_err(|_| gone())?, grabs)?;
-            match grabs_answered(reading, until) {
+            let answered = grabs_answered(reading, until);
+            granted.store(answered.is_ok(), Ordering::Release);
+            match answered {
                 Err(Refused::Taken) if tried < pace.tries => {
                     tried += 1;
                     let_go(writer, grabs)?;
@@ -4426,12 +4437,14 @@ pub(crate) mod served {
     }
 
     /// A chord another client keeps is asked for the times the pace says and
-    /// no more, and then its loss is told, once, and the connection closed.
+    /// no more, and then its loss is told, once, and the connection closed;
+    /// the registration, granted at once, is said granted no longer.
     #[test]
     fn a_chord_another_client_keeps_is_lost_and_its_loss_is_told() {
         let (server, client) = Server::start(WILLING);
         let (held, presses, lost) = grabbed_at(client, hurried(3));
         let held = held.expect("grabbed");
+        assert!(held.granted(), "granted at once");
         server.taken_for.store(usize::MAX, Ordering::SeqCst);
         server.send(&a_key_event(KEY_PRESS, SPACE));
         presses.recv_timeout(SOON).expect("the press is heard");
@@ -4439,6 +4452,10 @@ pub(crate) mod served {
             lost.recv_timeout(SOON),
             Ok(Refused::Taken),
             "the caller is told the chord is another program's"
+        );
+        assert!(
+            !held.granted(),
+            "and the registration, refused the chord at its tries, is not said granted"
         );
         let mut expected = the_registration();
         expected.extend(the_letting_go());
@@ -5949,8 +5966,9 @@ pub(crate) mod served {
     ///
     /// The chord is nobody's while the key is down: the second, said granted
     /// at once, hears the next press while the first asks again once the key
-    /// is up. The first has the chord back when the second let it go, and is
-    /// told when the second kept it; a dropped registration gives the chord
+    /// is up, not said granted then. The first has the chord back, said
+    /// granted again, when the second let it go, and is told when the second
+    /// kept it; a dropped registration gives the chord
     /// back; and a registration left idle past the bound on its answers still
     /// hears the chord.
     fn a_real_server_grants_a_chord_held_down_and_tells_its_loss() {
@@ -5979,6 +5997,11 @@ pub(crate) mod served {
             Err(mpsc::TryRecvError::Empty),
             "the first asks again before it calls the chord lost"
         );
+        let up = Instant::now();
+        while held.granted() && up.elapsed() < SOON {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!held.granted(), "and is not said granted while it asks");
         keyboard.chord(&[alt, meta, SPACE], tap);
         heard
             .recv_timeout(SOON)
@@ -5993,6 +6016,7 @@ pub(crate) mod served {
         presses
             .recv_timeout(SOON)
             .expect("the second let the chord go, and it is the first's again");
+        assert!(held.granted(), "and the first is said granted again");
         std::thread::sleep(SETTLED);
         drop(held);
 

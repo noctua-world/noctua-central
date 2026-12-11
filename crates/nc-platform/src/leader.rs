@@ -614,15 +614,18 @@ pub struct Held {
 }
 
 impl Held {
-    /// Whether the system has granted the chord: on Windows and macOS always,
-    /// a registration there being made only once it is; on X11 at once where
-    /// no other program held the chord as it was registered, and otherwise
-    /// only once the chord asked for again is ([`ASKED_AGAIN_FOR`]).
+    /// Whether the system granted the chord as this registration last asked
+    /// for it: on Windows and macOS always, a registration there being made
+    /// only once it is; on X11 at once where no other program held the chord
+    /// as it was registered, and otherwise only once the chord asked for
+    /// again is ([`ASKED_AGAIN_FOR`]) — and not from a try refused once the
+    /// Leader's key is up, the chord granted to another program while the key
+    /// was down, until a try is granted.
     ///
-    /// **A registration not yet granted hears no press**, and holds no grab
+    /// **A registration not said granted hears no press**, and holds no grab
     /// that could fire and take the focus from a window: what holds the
-    /// chord meanwhile hears each press. Once granted it stays so, a loss
-    /// afterwards being told through `on_lost` ([`register`]).
+    /// chord meanwhile hears each press. A chord refused at every try, or the
+    /// server gone, is told through `on_lost` ([`register`]).
     #[must_use]
     pub fn granted(&self) -> bool {
         match &self.registration {
