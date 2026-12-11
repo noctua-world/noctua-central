@@ -6137,14 +6137,18 @@ rather than anything decided for the project, and each is a maintainer's to reop
   first holds for five seconds, is refused it, and says so on the info line both windows
   draw, again at each reach of its daemon, while the first's registration hears every
   press — the program the line names is Noctua's own window, and neither freeing the keys
-  nor choosing another Leader is the remedy. **Unless the Leader is pressed in those five
-  seconds**: the first lets every grab go while the key is down, so the second's next ask
-  is granted, and the first, refused the chord once the key is up, asks again for five
-  seconds and then says the refusal; the second hears every press from then on, and once
-  it ends the Leader reaches nothing until a desktop is started again or the Leader is
-  changed — held against `Xvfb` by
-  `a_real_server_asks_again_for_a_chord_another_client_holds`, which presses while a
-  registration asks again. On Windows the daemon holds the chord, which ends with it. Not
+  nor choosing another Leader is the remedy. **Unless the Leader is held, in those five
+  seconds, while one of the second's tries falls** — any hold of about a quarter of a
+  second or more, a shorter tap only where a try falls inside it: the first lets every
+  grab go while the key is down, so a try of the second's made then is granted, and the
+  first, refused the chord once the key is up, asks again for five seconds and then says
+  the refusal; the second hears every press from then on, and once it ends the Leader
+  reaches nothing until a desktop is started again or the Leader is changed. A tap
+  between two tries hands nothing over: the first grabs again as soon as it reads the key
+  up, which it asks every 10 ms (`x11::session::ASKED_EVERY`), and the second's next try
+  is refused as the last was. Held against `Xvfb` by
+  `a_real_server_asks_again_for_a_chord_another_client_holds`, which holds the key down
+  through eight of a registration's tries while it asks again. On Windows the daemon holds the chord, which ends with it. Not
   taken: a daemon's unit that takes the variables naming a display out
   of what the manager starts, and a refusal left unsaid while a desktop the daemon started
   runs — each new mechanism, and the owner's to decide.

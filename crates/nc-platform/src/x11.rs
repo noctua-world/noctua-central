@@ -133,11 +133,16 @@
 //!   above, and is otherwise told it lost it. A registration that asks for
 //!   the chord again because this one held it as it was first grabbed (5)
 //!   is such a client, asking every [`session::TRIED_EVERY`] for five
-//!   seconds: a press of the Leader while it asks hands it the chord, and
-//!   this one — which held the chord and heard the press — is told it lost
-//!   it once its own tries are refused. Keeping the grabs through the hold
-//!   would close this, at the price of the focus taken from the window
-//!   twenty-five times a second while the key repeats.
+//!   seconds: a press of the Leader held while one of its tries falls —
+//!   any hold of about a quarter of a second or more, a shorter tap only
+//!   where a try falls inside it — hands it the chord, and this one — which
+//!   held the chord and heard the press — is told it lost it once its own
+//!   tries are refused. A tap between two tries hands nothing over: this
+//!   one grabs again as soon as it reads the key up, which it asks every
+//!   [`session::ASKED_EVERY`], and the next try is refused as the last
+//!   was. Keeping the grabs through the hold would close this, at the
+//!   price of the focus taken from the window twenty-five times a second
+//!   while the key repeats.
 //! - **While the Leader is held, its own repeats**, which reach the window
 //!   with the focus as any key's do.
 //! - **A modifier map changed after the registration.** The masks are read
@@ -2117,11 +2122,15 @@ pub(crate) mod session {
     /// included ([`taken_then_read`]), since the wait for a press has no
     /// bound.
     ///
-    /// **A press of the Leader while this asks again hands it the chord**
-    /// where the holder is a registration of this module's: that one lets
-    /// every grab go while the key is down ([`read_presses`]), so a try then
-    /// is granted, and the holder, refused the chord once the key is up, is
-    /// the one told it lost it, once its own tries are refused.
+    /// **A press of the Leader held while one of this one's tries falls
+    /// hands it the chord** where the holder is a registration of this
+    /// module's — any hold of about one [`Pace::tried_every`] or more, a
+    /// shorter tap only where a try falls inside it: that one lets every
+    /// grab go while the key is down ([`read_presses`]), so a try then is
+    /// granted, and the holder, refused the chord once the key is up, is the
+    /// one told it lost it, once its own tries are refused. A tap between
+    /// two tries hands nothing over, the holder grabbing again as soon as it
+    /// reads the key up, which it asks every [`Pace::asked_every`].
     ///
     /// # Errors
     ///
@@ -5655,8 +5664,9 @@ pub(crate) mod served {
     /// It is the second's once the first lets it go within the bound, with no
     /// loss told, and the second is told it is taken where the holder keeps
     /// it, once the bound has passed and not before. A press of the Leader
-    /// while a registration asks again hands it the chord: the holder heard
-    /// the press, and is the one told the chord is taken.
+    /// held through tries of a registration that asks again hands it the
+    /// chord: the holder heard the press, and is the one told the chord is
+    /// taken.
     fn a_real_server_asks_again_for_a_chord_another_client_holds() {
         let (mut server, named) = a_real_server(&[]);
         let environment = |name: &str| (name == "DISPLAY").then(|| named.clone().into());
