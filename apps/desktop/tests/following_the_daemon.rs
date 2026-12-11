@@ -12,8 +12,8 @@ use std::time::Instant;
 
 use nc_canon::Value;
 use nc_desktop::client::{
-    Asker, Flow, Heard, NOT_RUNNING_YET_AGAIN, Standing, again_after, again_once, environment,
-    follow, found_dead, secret_from, watch_wait,
+    Asker, Flow, Heard, NOT_RUNNING_YET_AGAIN, Standing, again_after, again_once, announce,
+    environment, follow, found_dead, secret_from, watch_wait,
 };
 use nc_ipc::client::Unasked;
 use nc_ipc::testing::{Scratch, Script, Scripted};
@@ -421,8 +421,8 @@ fn the_environment_announced_is_the_windows_own_where_it_names_a_display() {
 /// what it was asked, and answers a held call only once attached; a window
 /// with no secret asks the daemon nothing for an answer; and a secret a
 /// daemon refuses is let go for good — the asker retires, an ordinary
-/// client on a connection made again, which attaches no more, and on which
-/// it first announces the graphical environment it was told it runs in.
+/// client on a connection made again, which attaches no more and announces
+/// nothing.
 #[test]
 fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refused() {
     let installed = Scratch::new("attach");
@@ -445,9 +445,9 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
                 vec![Answer::Attached, Answer::Settled, Answer::Settled],
                 // Made again by `renew`: the attach, refused.
                 vec![Answer::Refused(refusal)],
-                // Retired: where it runs announced, the dispatch it was
-                // asked, and no attach.
-                vec![Answer::Displayed, Answer::Result(Value::Null)],
+                // Retired: the dispatch it was asked, no attach, and nothing
+                // announced.
+                vec![Answer::Result(Value::Null)],
             ],
         },
     );
@@ -473,9 +473,6 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
 
         let mut asker = Asker::new(installed.found.clone());
         asker.hand(secret_from(&[9_u8; 32][..]).expect("a secret"));
-        asker.runs_in(environment(&|name| {
-            (name == "DISPLAY").then(|| std::ffi::OsString::from(":7"))
-        }));
         assert_eq!(asker.standing(), Standing::Plain, "nothing proven yet");
         assert_eq!(
             asker.attached().await.expect("attached"),
@@ -526,11 +523,47 @@ fn an_asker_attaches_by_its_secret_answers_once_attached_and_retires_when_refuse
             "confirm 4",
             "decline 5",
             "attach",
-            "display :7",
             "dispatch"
         ],
         "{heard:?}"
     );
+}
+
+/// Where a window that retired runs is announced on a connection of its own,
+/// an ordinary client's, which attaches nothing; and nothing is announced, nor
+/// any connection made, where no display is named.
+#[test]
+fn a_window_that_retired_announces_where_it_runs_on_a_connection_of_its_own() {
+    let installed = Scratch::new("announce");
+    let token = Token::fresh().expect("a token");
+    installed.token(&token);
+    let daemon = Scripted::serve(
+        &installed,
+        Script {
+            token,
+            welcome: installed.welcome(),
+            connections: vec![vec![Answer::Displayed]],
+        },
+    );
+    let runs_at = environment(&|name| (name == "DISPLAY").then(|| std::ffi::OsString::from(":7")));
+    runtime().block_on(async {
+        announce(&installed.found, runs_at)
+            .await
+            .expect("announced");
+        announce(&installed.found, None)
+            .await
+            .expect("nothing to announce");
+    });
+    let heard = daemon.heard();
+    let displayed: Vec<Vec<(&str, &str)>> = heard
+        .iter()
+        .filter_map(|request| match request {
+            Request::Display(announced) => Some(announced.pairs().collect()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(displayed, [[("DISPLAY", ":7")]], "{heard:?}");
+    assert_eq!(heard.len(), 1, "{heard:?}");
 }
 
 /// A command and an answer to a held call whose connection the daemon

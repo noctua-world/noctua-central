@@ -570,7 +570,7 @@ SOURCES = {
     # generators and the escaping each format needs, the commands each manager
     # is asked and the readers of what it answers. Decided by the module's own
     # tests over texts written out whole and answers recorded from each
-    # manager — never by the two beside them that register a real service,
+    # manager — never by the tests beside them that register a real service,
     # which the command below skips, since a run of those per operator would
     # register a unit with the developer's manager hundreds of times.
     "platform_service": os.path.join(ROOT, "crates/nc-platform/src/service.rs"),
@@ -10465,6 +10465,9 @@ WEAKENINGS = [
     ("platform_leader", "is_activation", "a token is at most the longest one",
      "    (1..=ACTIVATION_MAX).contains(&token.len())",
      "    (1..).contains(&token.len())"),
+    ("platform_leader", "granted", "an X11 registration is said granted only once the chord is",
+     "            Registration::X11(grabbed) => grabbed.granted(),",
+     "            Registration::X11(_) => true,"),
     ("platform_x11", "parse", "a display on another machine is never dialled",
      "            _ => Err(unreadable()),",
      "            _ => Ok(Self { path: None, number }),"),
@@ -10645,6 +10648,11 @@ WEAKENINGS = [
     ("platform_x11", "drop", "a registration dropped is not a chord lost",
      "                writer.dropped = true;\n",
      ""),
+    # **A registration dropped while its reading waits ends that wait**, rather
+    # than holding the thread that drops it for the rest of the wait.
+    ("platform_x11", "waited", "a registration dropped ends its reading's wait at once",
+     "        match ended.recv_timeout(long) {",
+     "        std::thread::sleep(long);\n        match ended.recv_timeout(Duration::ZERO) {"),
     ("platform_x11", "regrab", "a chord taken while the key was down is asked for again",
      "                Err(Refused::Taken) if tried < pace.tries => {",
      "                Err(Refused::Taken) if false => {"),
@@ -10654,6 +10662,30 @@ WEAKENINGS = [
     ("platform_x11", "regrab", "a chord granted in part is let go before it is asked for again",
      "                    tried += 1;\n                    let_go(writer, grabs)?;\n",
      "                    tried += 1;\n"),
+    ("platform_x11", "over", "a chord another client holds as it is first grabbed is asked for again",
+     "            Err(Refused::Taken) => true,",
+     "            Err(Refused::Taken) => return Err(Refused::Taken),"),
+    ("platform_x11", "taken_then_read", "a chord found taken as it is first grabbed is told lost only once it was asked for again",
+     "            waited(ended, pace.tried_every)?;\n            regrab(writer, reading, grabs, (pace, ended), granted)?;\n",
+     "            return Err(Refused::Taken);\n"),
+    ("platform_x11", "over", "a chord another client holds as it is first grabbed is asked for again within the bound",
+     "        if !taken {\n            writer.stream.within(None)",
+     "        {\n            writer.stream.within(None)"),
+    ("platform_x11", "taken_then_read", "a chord granted once it was asked for again is waited on with no bound",
+     "                .within(None)\n                .map_err(|error| unsent(&error))?;\n        }\n        read_presses(",
+     "                .within(Some(pace.within))\n                .map_err(|error| unsent(&error))?;\n        }\n        read_presses("),
+    # **A registration asking for a chord another client holds is not said
+    # granted**: the window acts on a loss of its focus at once while it is
+    # not.
+    ("platform_x11", "granted", "a registration is said granted only once the server granted the chord",
+     "            self.granted.load(Ordering::Acquire)\n",
+     "            true\n"),
+    ("platform_x11", "regrab", "a chord asked for again is said granted once a try is",
+     "            granted.store(answered.is_ok(), Ordering::Release);\n",
+     ""),
+    ("platform_x11", "regrab", "a try refused is said not granted, whatever was granted before",
+     "            granted.store(answered.is_ok(), Ordering::Release);\n",
+     "            granted.fetch_or(answered.is_ok(), Ordering::Release);\n"),
     ("platform_x11", "get_keyboard_mapping", "one key's columns are asked for at a time",
      "    [101, 0, 2, 0, keycode, 1, 0, 0]",
      "    [101, 0, 2, 0, keycode, 2, 0, 0]"),
@@ -10904,8 +10936,11 @@ WEAKENINGS = [
      "                self.on_systemds_links(\"disable\", name, directory),\n",
      ""),
     ("platform_service", "to_stop", "an unregistration signals what the stop left in the unit's group",
-     "                words([\n                    \"--user\",\n                    \"kill\",\n                    \"--kill-whom=all\",\n                    \"--signal=SIGTERM\",\n                    name,\n                ]),\n",
+     "                words([\"--user\", \"kill\", \"--signal=SIGTERM\", name]),\n",
      ""),
+    ("platform_service", "to_kill_what_is_left", "an unregistration kills what a signal to end left in the unit's group",
+     "            Manager::Systemd => vec![words([\"--user\", \"kill\", \"--signal=SIGKILL\", name])],",
+     "            Manager::Systemd => Vec::new(),"),
     ("platform_service", "lingered", "lingering already kept is never asked for again",
      "    if answer.succeeded && answer.out.trim() == \"yes\" {",
      "    if false {"),
@@ -12016,6 +12051,9 @@ WEAKENINGS = [
     ("desktop_host", "to_hand", "a later show no tap raised hands no token",
      "        handed(mirror)\n    } else {\n        None",
      "        handed(mirror)\n    } else {\n        handed(mirror)"),
+    ("desktop_host", "owe", "a desktop's first owed show is first once",
+     "    *owed_once = true;\n",
+     ""),
     ("desktop_host", "taken_in_front", "a window found in front that holds the focus takes nothing",
      "    front && !holds && !showed",
      "    front && !showed"),
@@ -12718,9 +12756,9 @@ WEAKENINGS = [
     ("desktop_client", "settle", "an answer whose connection was found dead is sent once more",
      "        if found_dead(&asked) {\n            return self.settle_once(pending, confirmed).await;",
      "        if found_dead(&asked) && false {\n            return self.settle_once(pending, confirmed).await;"),
-    ("desktop_client", "connection", "a window that retires announces where it runs",
-     "                        let _ = ordinary.display(environment).await;",
-     "                        drop(environment);"),
+    ("desktop_client", "announce", "a window that retired announces where it runs",
+     "    let Some(environment) = environment else {",
+     "    let Some(environment) = environment.filter(|_| false) else {"),
     ("desktop_client", "run", "what the next undo takes back is said before the undo runs",
      "        if let Some(shown) = crate::host::shown_before(command)\n",
      "        if let Some(shown) = crate::host::shown_before(command).filter(|_| false)\n"),
@@ -12799,6 +12837,12 @@ WEAKENINGS = [
     ("desktop_host", "flow_of", "the loop ends for a window that retired",
      "        (Standing::Retired, ..) => ControlFlow::Exit,",
      "        (Standing::Retired, ..) => ControlFlow::Wait,"),
+    ("desktop_host", "given_back_then", "a window that retired gives the chord back before it announces where it runs",
+     "    drop(held.take());\n    announce();",
+     "    announce();\n    drop(held.take());"),
+    ("desktop_host", "ran", "a window a command's attach retired is told so before the command is waited for",
+     "        standing_told(asker, self.standing, self.proxy);\n",
+     ""),
     ("desktop_host", "witnessed_line", "whether a window is attached is said",
      "        bit(window.attached),",
      "        bit(false),"),
@@ -15069,22 +15113,23 @@ ELSEWHERE = {
     "local_agents": ["cargo", "test", "-q", "-p", "nc-local", "--", "agents::"],
     # Each system's privacy, by its own crate's tests first, and then — in
     # `ALSO_RUN` — by the local database's suites that stand on it. **All of
-    # the crate but the three tests that register a real service**, which judge
+    # the crate but the tests that register a real service**, which judge
     # no clause of these files and would register units with the developer's
-    # manager three times for each operator.
+    # manager once for each such test and each operator.
     "platform": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_unix": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_testing": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     "platform_process": ["cargo", "test", "-q", "-p", "nc-platform", "--", "--skip", "with_the_manager"],
     # **The service manager's module, by its own tests alone**: the
     # generators' texts, the escaping, the readers and the commands — and not
-    # the three that register a real service, which judge none of its clauses.
+    # the tests that register a real service, which judge none of its clauses.
     "platform_service": ["cargo", "test", "-q", "-p", "nc-platform", "--", "service::", "--skip", "with_the_manager"],
     "platform_clipboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "clipboard::"],
     # **Not the test that asks this system itself**, which on Linux starts a
-    # real X server: it decides one clause the others do not — that a
-    # registration guards the function it is handed — and is in `ALSO_RUN`
-    # for that, run only where these let a weakening through.
+    # real X server: it decides two clauses the others do not — that a
+    # registration guards the function it is handed, and that one still
+    # asking for the chord is not said granted — and is in `ALSO_RUN` for
+    # them, run only where these let a weakening through.
     "platform_leader": ["cargo", "test", "-q", "-p", "nc-platform", "--", "leader::", "--skip", "this_system_grants"],
     "platform_x11": ["cargo", "test", "-q", "-p", "nc-platform", "--", "x11::"],
     "platform_keyboard": ["cargo", "test", "-q", "-p", "nc-platform", "--", "keyboard::"],
@@ -15273,7 +15318,9 @@ ALSO_RUN = {
     # **The registration itself, against a real X server.** That `register`
     # hands the system a function with its panics caught is seen only where a
     # press arrives through one: the unit tests hold the guard, and this the
-    # registration that applies it. It needs `Xvfb` on `PATH`.
+    # registration that applies it. And `Held::granted` is asked of a `Held`,
+    # which on Linux only a registration with a real X server makes. It
+    # needs `Xvfb` on `PATH`.
     "platform_leader": ["cargo", "test", "-q", "-p", "nc-platform", "--", "this_system_grants"],
     # **The suite the CLI's grammar is excused by**: every catalog and
     # reference-plugin schema read from a command line, which the module's own

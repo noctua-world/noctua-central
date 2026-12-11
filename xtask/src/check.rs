@@ -12525,7 +12525,7 @@ const WHAT_ELSE_THIS_TOOL_SAYS: [&str; 843] = [
     "16.1 and 22.1 ms in the push runs of 81590e0 and ab76cb9, 11.9 and 12.2 (held) in the pull requests' runs of 81590e0 and ab76cb9, and 11.7 to 14.8 (held) in the eight CI runs of 2d0a333, 2f4973f, 9bf24ef and 3ac3345 before them; in the push run of 81590e0 the slow steps spread through it, 8.3 to 22.6 ms against 10.6 at the median, its shows at 54.0 ms at the median against 34.1 in the pull request's run of 81590e0, and in the push run of ab76cb9 they filled its first 140 steps, 13.9 ms at their median against 9.4 for the 60 after them",
     "201.1 ms in the push run of e363a44, its median 77.2 and its shows 54.8 to 405.6 ms, the slow ones spread through it, its reopenings at 196.0 (held) at the 95th percentile and the first of its cold starts' webviews made 3.3 s after its window started, against 49.2 (held) in the pull request's run of e363a44 and 37.6 to 111.4 (held) in the sixteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f and f19e4e6; a show there is the Leader's command through the daemon to the window's first frame, which e363a44 changed nothing of on Windows",
     "239.5 ms in the second pull request's run of 802c6b9, its median 38.0 and its reopenings 32.7 to 286.5 ms, its eighth and its eleventh shown 237.0 and 279.7 ms after the Leader's command against 27.6 to 93.3 for the rest, their windows loaded 107 and 108 ms before that command, and its shows at 120.5 (held) at the 95th percentile and up to 421.4 ms, its reopenings after a close up to 402.5; against 58.9 (held) in the push run of 802c6b9 and in the first pull request's run of 802c6b9, the same code, and 37.8 to 101.5 (held) in the eighteen CI runs of 2d0a333, 2f4973f, 9bf24ef, 3ac3345, 81590e0, ab76cb9, 016c42f, f19e4e6 and e363a44; a reopening after a crash there is timed from the Leader's command to the first frame of a window loaded before it, so its slow ones took a show's time, from that command through the daemon to the window shown",
-    "334.0 ms in the pull request's run of cdccd85, 302.7 in the pull request's run of d46c634 and 288.2 in the push run of c241ec0, their medians 71.7, 78.4 and 66.1 and their reopenings 58.6 to 629.3, 58.6 to 642.5 and 52.3 to 3330.0 ms — the slow ones spread through the first and the second, seven of them at 299.3 to 629.3 ms and eleven of them at 209.7 to 642.5, and in the third every step from its 67th reopening and its 68th show on slow, shows and reopenings taken in turn, 1109.7 and 3330.0 ms among them, after its first 66 at 52.3 to 181.2 — and their shows at 359.7, 312.0 and 247.9 at the 95th percentile, past the show's row too; against 93.2 and 107.2 (held) in the push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows, and 196.0 (held) in the push run of e363a44; a reopening there is the Leader's command through the daemon to the first frame of a window a close put away, a show's path, which d46c634 changed nothing of on Windows, cdccd85 only by a patch release of serde, and c241ec0 by that and the token a show hands, which a window there takes none of",
+    "334.0 ms in the pull request's run of cdccd85, 302.7 in the pull request's run of d46c634 and 288.2 in the push run of c241ec0, their medians 71.7, 78.4 and 66.1 and their reopenings 58.6 to 629.3, 58.6 to 642.5 and 52.3 to 3330.0 ms — the slow ones spread through the first and the second, seven of them at 299.3 to 629.3 ms and eleven of them at 209.7 to 642.5, and in the third, shows and reopenings taken in turn, every step from its 67th reopening to its 94th slow, at 91.8 to 3330.0 ms with 1109.7 among them, and of the steps after them only the ones from its 97th reopening to its 99th, at 186.3 to 271.7, the rest back at 52.4 to 86.8, against 52.3 to 87.4 for every step before its 67th reopening but its 31st show, at 346.9, and its 33rd reopening, at 181.2 — and their shows at 359.7, 312.0 and 247.9 at the 95th percentile, past the show's row too; against 93.2 and 107.2 (held) in the push runs of cdccd85 and d46c634, the code of d46c634 that of c241ec0 on Windows, and 196.0 (held) in the push run of e363a44; a reopening there is the Leader's command through the daemon to the first frame of a window a close put away, a show's path, which d46c634 changed nothing of on Windows, cdccd85 only by a patch release of serde, and c241ec0 by that and the token a show hands, which a window there takes none of",
     // The second lint's label, said `ok` or failed by `workspace` as each
     // whole-tree tool's is (`the_tools_that_judge_the_whole_tree`).
     "lints of what links no webview",
@@ -20415,9 +20415,9 @@ mod the_frozen_path_rule {
         ("desktop/client.rs", 33, 1),
         ("desktop/commands.rs", 42, 6),
         ("desktop/drawer.rs", 68, 4),
-        ("desktop/following_the_daemon.rs", 13, 2),
+        ("desktop/following_the_daemon.rs", 14, 2),
         ("desktop/footer.rs", 115, 5),
-        ("desktop/host.rs", 353, 17),
+        ("desktop/host.rs", 374, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -20599,16 +20599,16 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 16, 11),
         ("nc-platform/ipc.rs", 20, 13),
         ("nc-platform/keyboard.rs", 22, 2),
-        ("nc-platform/leader.rs", 56, 8),
+        ("nc-platform/leader.rs", 58, 9),
         ("nc-platform/lib.rs", 126, 27),
         ("nc-platform/macos.rs", 36, 31),
         ("nc-platform/process.rs", 54, 15),
-        ("nc-platform/service.rs", 187, 21),
+        ("nc-platform/service.rs", 198, 21),
         ("nc-platform/testing.rs", 58, 7),
         ("nc-platform/unix.rs", 108, 4),
         ("nc-platform/webview.rs", 15, 5),
         ("nc-platform/windows.rs", 159, 15),
-        ("nc-platform/x11.rs", 241, 39),
+        ("nc-platform/x11.rs", 248, 40),
         ("nc-policy/an_entity_type_is_a_name_cedar_parses.rs", 7, 3),
         ("nc-policy/cases.rs", 10, 13),
         ("nc-policy/lib.rs", 103, 20),
@@ -23442,8 +23442,8 @@ mod the_frozen_path_rule {
     /// [`super::LeavesNothingBehind`] exists because a test that panics removes
     /// nothing on the way out — its own doc records 2.6 MB and 168 files left
     /// under one name, and `crates/nc-policy`'s suite records 1,275
-    /// directories accumulated in an afternoon. Of the 972 scratches this tree
-    /// builds, 884 of the 972 are removed however the test leaves and 88 are
+    /// directories accumulated in an afternoon. Of the 975 scratches this tree
+    /// builds, 887 of the 975 are removed however the test leaves and 88 are
     /// removed only on the path that reaches the end of the function — which is
     /// every path except the one a failing test takes.
     ///
@@ -23538,8 +23538,8 @@ mod the_frozen_path_rule {
         ("daemon/the_binary_prepares_a_profile.rs", 2, 2),
         ("daemon/the_mark_survives_a_crash.rs", 2, 2),
         ("daemon/the_stop_mark_silences_every_restorer.rs", 2, 1),
-        ("desktop/following_the_daemon.rs", 8, 8),
-        ("desktop/host.rs", 2, 2),
+        ("desktop/following_the_daemon.rs", 9, 9),
+        ("desktop/host.rs", 3, 3),
         ("desktop/main.rs", 2, 2),
         ("desktop/the_window_opens_hidden.rs", 2, 2),
         ("nc-catalog-compiler/ledger.rs", 1, 0),
@@ -23575,7 +23575,7 @@ mod the_frozen_path_rule {
         ("nc-platform/clipboard.rs", 2, 2),
         ("nc-platform/lib.rs", 32, 32),
         ("nc-platform/process.rs", 3, 3),
-        ("nc-platform/service.rs", 8, 8),
+        ("nc-platform/service.rs", 9, 9),
         ("nc-platform/x11.rs", 10, 10),
         ("nc-policy/the_denial_gate_fires.rs", 87, 87),
         ("nc-prune/in_sqlite.rs", 16, 16),
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28306;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28396;
 
     /// How many rearrangements produce an arrangement already judged.
     ///
@@ -26640,7 +26640,7 @@ mod the_frozen_path_rule {
     /// before it is paid: a smaller tree, and not a gate reading less of the
     /// same one.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9874;
+    const THE_REARRANGEMENTS_ALREADY_JUDGED: usize = 9900;
 
     /// How many of the five rearrangements leave a block exactly as it was.
     ///
@@ -26657,7 +26657,7 @@ mod the_frozen_path_rule {
     /// It rises with every block written in line order, whose ascending sort is
     /// the block itself.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3400;
+    const THE_REARRANGEMENTS_THAT_MOVED_NOTHING: usize = 3411;
 
     /// Which rearrangements the residual is made of, not merely how many.
     ///
@@ -26674,7 +26674,7 @@ mod the_frozen_path_rule {
     /// before it is paid, so a residual smaller because the tree is smaller is
     /// told from one smaller because a rule stopped reaching it.
     #[cfg(test)]
-    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [620, 68, 117, 123, 139];
+    const THE_RESIDUAL_BY_SHAPE: [usize; 5] = [616, 68, 117, 123, 139];
 
     /// How many rearrangements this tree offers to judge at all.
     ///
@@ -26691,7 +26691,7 @@ mod the_frozen_path_rule {
     /// the thing counted getting smaller, never a rule that stopped reading.
     /// Which edit moved it is the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_JUDGED: usize = 37976;
+    const THE_REARRANGEMENTS_JUDGED: usize = 38124;
 
     /// What the first-line rule alone accepted, for the difference.
     ///
@@ -26709,7 +26709,7 @@ mod the_frozen_path_rule {
     /// once the block that raised it is rewritten as a summary, a blank line and
     /// the rest, or shown to need nothing.
     #[cfg(test)]
-    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1369;
+    const THE_REARRANGEMENTS_THE_FIRST_LINE_RULE_ACCEPTED: usize = 1366;
 
     /// A doc block begins where a sentence begins.
     ///
@@ -26745,8 +26745,8 @@ mod the_frozen_path_rule {
     /// every multi-line block through the five rearrangements an accident
     /// produces — an ascending line-wise sort, a descending one, a swap of the
     /// first two lines, a rotation and a reversal — and judges each by the same
-    /// rules the gates apply: **1369 of 37,976 are accepted by the first-line
-    /// rule alone, and 1067 survive all three.** All three numbers are frozen and
+    /// rules the gates apply: **1366 of 38,124 are accepted by the first-line
+    /// rule alone, and 1063 survive all three.** All three numbers are frozen and
     /// this sentence is held against them, so a rule that stops catching
     /// something is a number somebody has to write down — and so is a paragraph
     /// that drifts from one.
@@ -26767,7 +26767,7 @@ mod the_frozen_path_rule {
     /// Counted per rearrangement rather than in one number, a line-wise sort of
     /// a doc block in `crates/nc-canon/src/lib.rs` survived all three rules.
     /// The real residual is
-    /// [`THE_RESIDUAL_BY_SHAPE`] — **620 ascending sorts, 68 descending, 117
+    /// [`THE_RESIDUAL_BY_SHAPE`] — **616 ascending sorts, 68 descending, 117
     /// swaps, 123 rotations and 139 reversals** — so the reversal is one of its
     /// two largest parts, with the ascending sort, and not the whole.
     ///
@@ -26778,7 +26778,7 @@ mod the_frozen_path_rule {
     /// made the ascending sort look a far larger part of the gap than it is.
     /// Those are
     /// [`THE_REARRANGEMENTS_THAT_MOVED_NOTHING`], and of every rearrangement
-    /// this tree offers, **3400 of
+    /// this tree offers, **3411 of
     /// those were the identity** when it was last counted.
     ///
     /// What that costs is written down rather than closed: a rearrangement of a
@@ -39422,7 +39422,7 @@ mod the_meta_gate {
     /// block rather than beside the declaration, because a `//` note between a
     /// doc block and its item is a doc block that has stopped being above
     /// anything — which the rule two files up says.
-    static OPERATORS: [(&str, &str, &str); 4278] = [
+    static OPERATORS: [(&str, &str, &str); 4291] = [
         ("base32", "decode", "an empty text is not a value"),
         ("base32", "decode", "the width bound is a bound"),
         ("base32", "decode", "`O` is read as the digit it resembles"),
@@ -52633,6 +52633,11 @@ mod the_meta_gate {
             "a token is at most the longest one",
         ),
         (
+            "platform_leader",
+            "granted",
+            "an X11 registration is said granted only once the chord is",
+        ),
+        (
             "platform_x11",
             "parse",
             "a display on another machine is never dialled",
@@ -52926,6 +52931,11 @@ mod the_meta_gate {
         ),
         (
             "platform_x11",
+            "waited",
+            "a registration dropped ends its reading's wait at once",
+        ),
+        (
+            "platform_x11",
             "regrab",
             "a chord taken while the key was down is asked for again",
         ),
@@ -52938,6 +52948,41 @@ mod the_meta_gate {
             "platform_x11",
             "regrab",
             "a chord granted in part is let go before it is asked for again",
+        ),
+        (
+            "platform_x11",
+            "over",
+            "a chord another client holds as it is first grabbed is asked for again",
+        ),
+        (
+            "platform_x11",
+            "taken_then_read",
+            "a chord found taken as it is first grabbed is told lost only once it was asked for again",
+        ),
+        (
+            "platform_x11",
+            "over",
+            "a chord another client holds as it is first grabbed is asked for again within the bound",
+        ),
+        (
+            "platform_x11",
+            "taken_then_read",
+            "a chord granted once it was asked for again is waited on with no bound",
+        ),
+        (
+            "platform_x11",
+            "granted",
+            "a registration is said granted only once the server granted the chord",
+        ),
+        (
+            "platform_x11",
+            "regrab",
+            "a chord asked for again is said granted once a try is",
+        ),
+        (
+            "platform_x11",
+            "regrab",
+            "a try refused is said not granted, whatever was granted before",
         ),
         (
             "platform_x11",
@@ -53304,6 +53349,11 @@ mod the_meta_gate {
             "platform_service",
             "to_stop",
             "an unregistration signals what the stop left in the unit's group",
+        ),
+        (
+            "platform_service",
+            "to_kill_what_is_left",
+            "an unregistration kills what a signal to end left in the unit's group",
         ),
         (
             "platform_service",
@@ -54865,6 +54915,11 @@ mod the_meta_gate {
         ),
         (
             "desktop_host",
+            "owe",
+            "a desktop's first owed show is first once",
+        ),
+        (
+            "desktop_host",
             "taken_in_front",
             "a window found in front that holds the focus takes nothing",
         ),
@@ -55875,8 +55930,8 @@ mod the_meta_gate {
         ),
         (
             "desktop_client",
-            "connection",
-            "a window that retires announces where it runs",
+            "announce",
+            "a window that retired announces where it runs",
         ),
         (
             "desktop_client",
@@ -55999,6 +56054,16 @@ mod the_meta_gate {
             "desktop_host",
             "flow_of",
             "the loop ends for a window that retired",
+        ),
+        (
+            "desktop_host",
+            "given_back_then",
+            "a window that retired gives the chord back before it announces where it runs",
+        ),
+        (
+            "desktop_host",
+            "ran",
+            "a window a command's attach retired is told so before the command is waited for",
         ),
         (
             "desktop_host",

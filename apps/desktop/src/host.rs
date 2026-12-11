@@ -116,7 +116,7 @@
 //! connection it was lent, and the read that draws a held call's question
 //! and the answer to one never wait behind it, nor does what the window asks
 //! after them. A window whose secret a daemon refuses was another daemon's:
-//! it announces where it runs and ends.
+//! it gives the Leader's chord back, then announces where it runs, and ends.
 //! **Before an undo, the info line says what it takes back**
 //! ([`SHOWN_BEFORE`], `crate::client::Asker::run`): `kernel.history`'s next
 //! step, and the agent that made it.
@@ -1946,8 +1946,21 @@ pub const AWAY_AFTER: Duration = Duration::from_millis(250);
 
 /// How long a window waits, once its system says it lost the system's focus,
 /// before it acts on the loss: [`AWAY_AFTER`] where a registration of its own
-/// hears the Leader — one it holds, `registered`, and that has not said it
-/// stopped delivering, `unheard` — and nothing anywhere else.
+/// hears the Leader — one it holds and the system granted the chord,
+/// `registered` (`nc_platform::leader::Held::granted`), and that has not said
+/// it stopped delivering, `unheard` — and nothing anywhere else.
+///
+/// **A registration on X11 asking for a chord another program holds hears
+/// nothing**: one held as it was registered, and one granted to another
+/// program while the Leader's key was down, from the first try refused once
+/// the key is up. A press goes to the holder — a desktop run beside this one,
+/// or the window this one replaces — which dispatches what the press comes
+/// to without waiting for this window, as what hears it does below. The
+/// holder's grab that fires takes the input focus from the window holding it
+/// and gives it back, as the window's own does ([`AWAY_AFTER`]). Acted on at
+/// once here, that loss can say seat 1's keyboard left the window before the
+/// tap the holder dispatches is judged, so a tap from a prompt line the
+/// window held can open no menu.
 ///
 /// **A press the window does not hear is dispatched at once by what hears
 /// it**: on Windows the daemon (`nc_ipc::leader::listener_on`), and in a
@@ -3057,6 +3070,19 @@ pub fn to_hand(mirror: &Mirror, tapped: bool, first: bool) -> Option<String> {
     }
 }
 
+/// The token a show that owes this process's window the focus hands.
+///
+/// It is read from the state `mirror` ([`to_hand`]), and `owed_once` —
+/// whether a show has owed the window the system's focus since the process
+/// started — is set by it: the first such show hands the state's token
+/// whatever raised the window, a later one only where a tap raised it
+/// (`tapped`).
+pub fn owe(owed_once: &mut bool, mirror: &Mirror, tapped: bool) -> Option<String> {
+    let first = !*owed_once;
+    *owed_once = true;
+    to_hand(mirror, tapped, first)
+}
+
 /// What the event loop asks of the daemon, on the asking thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
@@ -3247,19 +3273,36 @@ pub(crate) fn now_ms() -> u64 {
 /// window's environment** (`nc_ipc::Graphical::DISPLAYS`), as a service
 /// manager outside the graphical session starts a daemon.
 ///
-/// **So the daemon it starts starts no desktop as its kernel serves**, while
-/// this window still holds the Leader's chord: it starts one where this
-/// window, its secret refused at its next reach, announces it runs as it
-/// retires ([`crate::client::Asker::runs_in`]), the chord given back as the
-/// window's loop ends. Started with this window's display, the countdown's
-/// restore started a desktop that asked for the chord up to a heartbeat
-/// before this window retired, which an X server refuses as another
-/// client's — said on the info line as another program's — and the Leader
-/// then reached nothing once this window had ended: in 6 of 6 runs under 16
-/// busy loops, and in 1 of 1 with this window's next reach planted 9 s on,
-/// which passed with the variables taken out. Taken out, the desktop started
-/// asked for the chord 105 to 109 ms after this window let it go, measured on
-/// an idle machine in 9 of 9 restores.
+/// **So, on Linux, a daemon it starts itself starts no desktop as its kernel
+/// serves**, while this window still holds the Leader's chord — the
+/// countdown's, `--restored`, and the CLI's `start` where no restorer is
+/// registered for the install, which starts the daemon itself: it starts one
+/// where this window, its secret refused at its next reach, retires and
+/// announces it runs — once it has given the chord back ([`given_back_then`]).
+/// Started with this window's display, before a chord another program holds
+/// was asked for again (`listened`), the countdown's restore started a
+/// desktop that asked for the chord up to a heartbeat before this window
+/// retired, which an X server refuses as another client's — said on the info
+/// line as another program's — and the Leader then reached nothing once this
+/// window had ended: in 6 of 6 runs under 16 busy loops, and in 1 of 1 with
+/// this window's next reach planted 9 s on, which passed with the variables
+/// taken out. On macOS and Windows a daemon starts its desktop as its kernel
+/// serves whatever its variables name: on macOS, whether Carbon refuses a
+/// chord this window still holds is not claimed, and one it refuses is not
+/// asked for again; on Windows the daemon holds the chord, not this window.
+///
+/// **Not one the CLI asks a service manager for**: where the install's
+/// restorer is registered, as a development install's is, the CLI's `start`
+/// — restore now's and start's alike — asks the manager, which starts the
+/// daemon in the manager's own environment and not in this one. Where the
+/// graphical session gave that manager its display, that daemon starts its
+/// desktop as its kernel serves, as one the manager restores does, and on
+/// X11 that desktop, where it asks for the chord before this window retires,
+/// asks for it again until this window, retired at its next reach of a
+/// daemon, has given it back: a heartbeat at most, and the chord is asked
+/// for again for two or more (`listened`). On Linux, where the session gave
+/// that manager none, that daemon too starts no desktop as its kernel
+/// serves, and starts one where this window retires and announces it runs.
 ///
 /// # Errors
 ///
@@ -3384,12 +3427,54 @@ enum Woke {
     Asked(Option<Ask>),
 }
 
+/// Where the asking thread tells the loop what came of what it asked: the
+/// loop's proxy, which wakes it, or what a test reads in the loop's place.
+trait Tells: Clone + Send + 'static {
+    /// Tells the loop `arrived`, which a loop that has ended does not hear.
+    fn tell(&self, arrived: Arrived);
+}
+
+/// The loop's proxy tells the loop, and wakes it.
+impl Tells for EventLoopProxy<Arrived> {
+    /// Sends `arrived` to the loop, where it still runs.
+    fn tell(&self, arrived: Arrived) {
+        // A loop that has ended has no use for what came.
+        let _ = self.send_event(arrived);
+    }
+}
+
+/// Tells the loop through `proxy` what `asker`'s connection is to its
+/// daemon, where it is not what the loop was last told, `told`, which it then
+/// is.
+///
+/// **Told as soon as a request has made it so, and not only once what was
+/// asked has ended** ([`Waiting::ran`]), so a window whose attach a command's
+/// connection had refused gives the Leader's chord back and announces where
+/// it runs without waiting for that command. A command the daemon answering
+/// holds for the person, which it does only while its own desktop is
+/// attached, waits there until the person answers, for up to the catalog's
+/// `confirmation_ttl_ms` — far longer than the five seconds that desktop
+/// asks for the chord again on X11 (`nc_platform::leader::ASKED_AGAIN_FOR`).
+/// With no desktop of its own attached, that daemon refuses such a command
+/// at once as unconfirmed, as it refuses any — `NC-KERN-0032` for a switch
+/// of MCP to on, and `NC-KERN-0006` for the rest.
+fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
+    if asker.standing() != *told {
+        *told = asker.standing();
+        proxy.tell(Arrived::Standing(*told));
+    }
+}
+
 /// What the asking thread holds while a command it lent its connection to
 /// runs: the queue the loop asks through, what was asked behind the command,
-/// and the commands let run on alone.
-struct Waiting<'held> {
-    /// What the loop is told a command ran through.
-    proxy: &'held EventLoopProxy<Arrived>,
+/// the commands let run on alone, and what the loop was last told the asking
+/// connection is to its daemon.
+struct Waiting<'held, T: Tells> {
+    /// What the loop is told a command ran through, and what the asking
+    /// connection is to its daemon.
+    proxy: &'held T,
+    /// What the loop was last told the asking connection is to its daemon.
+    standing: &'held mut Standing,
     /// What the loop asks.
     asks: &'held mut tokio::sync::mpsc::UnboundedReceiver<Ask>,
     /// What was asked behind a command and is still to be asked.
@@ -3399,13 +3484,18 @@ struct Waiting<'held> {
 }
 
 /// A command run on the connection lent it, and what is asked meanwhile.
-impl Waiting<'_> {
+impl<T: Tells> Waiting<'_, T> {
     /// Runs the command `dispatch` names on the connection `asker` lends it —
     /// the attached one, made first where none is held, so a call it makes is
     /// held where the daemon holds one — taking what the loop asks meanwhile
     /// into the queue, until it ran, when its connection is taken back, or
     /// until [`lets_run_aside`] lets it run on alone, what let it go asked
     /// first; false once the loop has ended.
+    ///
+    /// **What attaching made the asking connection is told the loop before
+    /// the command runs** ([`standing_told`]): a window whose secret is
+    /// refused here retires, and gives the Leader's chord back and announces
+    /// where it runs, without waiting for the command.
     async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
         let Ask::Dispatch {
             command,
@@ -3417,13 +3507,14 @@ impl Waiting<'_> {
             return true;
         };
         let _ = asker.attached().await;
+        standing_told(asker, self.standing, self.proxy);
         let called = (command.clone(), arguments.to_canonical());
         let mut lent = Box::new(asker.lend());
         let told = self.proxy.clone();
         let mut running = tokio::spawn(async move {
             let refused = lent.run((&command, arguments), clear, locale).await;
             // A loop that has ended has no page to read again.
-            let _ = told.send_event(Arrived::Ran { command, refused });
+            told.tell(Arrived::Ran { command, refused });
             lent
         });
         loop {
@@ -3481,16 +3572,19 @@ fn asking(
 /// connection back ([`Asker::take_back`]). **A call held is the window's own**
 /// where it is the person's and names a command this window let run on alone,
 /// with the same arguments, which has not ended (`crate::over::here`).
+///
+/// **What the asking connection is to its daemon is told the loop as soon as
+/// a request has made it so** ([`standing_told`]): after each thing asked,
+/// and before a command runs, so a window that retires does so, and gives
+/// the Leader's chord back, while the command that found its secret refused
+/// may still be held.
 async fn asks_in_turn(
     found: Found,
-    proxy: &EventLoopProxy<Arrived>,
+    proxy: &impl Tells,
     mut asks: tokio::sync::mpsc::UnboundedReceiver<Ask>,
     secrets: &std::sync::mpsc::Receiver<nc_ipc::Secret>,
 ) {
     let mut asker = Asker::new(found);
-    // What a window whose secret is refused announces, so the daemon
-    // answering starts its own desktop where this one ran.
-    asker.runs_in(crate::client::environment(&|name| std::env::var_os(name)));
     let mut standing = asker.standing();
     let mut next = std::collections::VecDeque::new();
     let mut aside: Vec<Aside> = Vec::new();
@@ -3528,7 +3622,7 @@ async fn asks_in_turn(
                         .as_ref()
                         .and_then(Pending::read)
                         .map(|pending| crate::over::here(pending, &called));
-                    let _ = proxy.send_event(Arrived::Held(serial, pending));
+                    proxy.tell(Arrived::Held(serial, pending));
                 }
             }
             Ask::Surface(surface) => {
@@ -3541,7 +3635,7 @@ async fn asks_in_turn(
                     },
                     _ => Surfaced::Unasked,
                 };
-                let _ = proxy.send_event(Arrived::Surface(surface, surfaced));
+                proxy.tell(Arrived::Surface(surface, surfaced));
             }
             Ask::Read {
                 place,
@@ -3550,7 +3644,7 @@ async fn asks_in_turn(
                 arguments,
             } => {
                 let read = asker.dispatch(&command, arguments).await.ok();
-                let _ = proxy.send_event(Arrived::Read {
+                proxy.tell(Arrived::Read {
                     place,
                     page,
                     command,
@@ -3562,17 +3656,18 @@ async fn asks_in_turn(
                 // the state then says; an answer the daemon did not take is
                 // asked for again.
                 let taken = asker.settle(pending, confirmed).await.is_ok();
-                let _ = proxy.send_event(Arrived::Settled(pending, taken));
+                proxy.tell(Arrived::Settled(pending, taken));
             }
             Ask::Note(note) => {
                 let taken = asker.note(note).await.is_ok();
                 // A loop that has ended has no use for the answer.
-                let _ = proxy.send_event(Arrived::Told(taken));
+                proxy.tell(Arrived::Told(taken));
             }
             Ask::Registry => registry_asked(&mut asker, proxy).await,
             dispatch @ Ask::Dispatch { .. } => {
                 let mut waiting = Waiting {
                     proxy,
+                    standing: &mut standing,
                     asks: &mut asks,
                     next: &mut next,
                     aside: &mut aside,
@@ -3589,10 +3684,7 @@ async fn asks_in_turn(
                 }
             }
         }
-        if asker.standing() != standing {
-            standing = asker.standing();
-            let _ = proxy.send_event(Arrived::Standing(standing));
-        }
+        standing_told(&asker, &mut standing, proxy);
     }
 }
 
@@ -3701,7 +3793,7 @@ fn picturing(found: Found, proxy: EventLoopProxy<Arrived>) -> std::io::Result<Pi
 
 /// The registry, asked of the daemon `asker` reaches in each locale, sent to
 /// the loop through `proxy` once every locale answered.
-async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
+async fn registry_asked(asker: &mut Asker, proxy: &impl Tells) {
     let mut listings = Vec::with_capacity(nc_catalog::Locale::ALL.len());
     for locale in nc_catalog::Locale::ALL {
         match asker.registry(*locale).await {
@@ -3710,7 +3802,7 @@ async fn registry_asked(asker: &mut Asker, proxy: &EventLoopProxy<Arrived>) {
         }
     }
     if listings.len() == nc_catalog::Locale::ALL.len() {
-        let _ = proxy.send_event(Arrived::Registry(Commands::from_registry(&listings)));
+        proxy.tell(Arrived::Registry(Commands::from_registry(&listings)));
     }
 }
 
@@ -3855,6 +3947,10 @@ pub const fn reads_the_keys_again(read: u64, said: u64) -> bool {
 /// `held` holds replaced by what asking came to, `ask` — and what the info
 /// line is then to say of it; nothing, and nothing asked, where the Leader is
 /// the same (`NOCTUA.md §12.15`).
+///
+/// **On X11 a new chord another program holds is held, and nothing said of
+/// it yet**: it is asked for again, and said, as at the window's start, only
+/// once that has passed without it (`listened`).
 pub fn rebind<H>(
     held: &mut Option<H>,
     (from, to): (nc_schema::keys::Leader, nc_schema::keys::Leader),
@@ -3906,11 +4002,34 @@ fn labels_read() -> nc_platform::keyboard::Labels {
     nc_platform::keyboard::read(&|name| std::env::var_os(name))
 }
 
+/// On X11 a chord another program holds as the window asks for it is asked
+/// for again for two of a connection's beats, `ipc_heartbeat_ms`, or longer.
+///
+/// **The first beat is the overlap this closes**: a window of Noctua's own
+/// that retires as a desktop replacing it starts holds the chord until its
+/// next reach of a daemon, a beat at most after that daemon answers — where
+/// the daemon is one a service manager starts with the session's display,
+/// which starts its desktop as its kernel serves. The second is margin for a
+/// loaded machine: that window's turn of its loop, the release, and the
+/// asking window's next try.
+const _: () = assert!(
+    nc_platform::leader::ASKED_AGAIN_FOR.as_millis()
+        >= 2 * nc_catalog::DAEMON.ipc_heartbeat_ms as u128
+);
+
 /// Asks this system for the Leader of `keymap`, for the install `found`,
 /// where its desktop is the listener: what is held for as long as the window
 /// runs, and what the info line is to say where nothing is — the refusal,
 /// or the binding a compositor delivers it by. A press, and a registration
 /// lost, reach the loop through `proxy`.
+///
+/// **On X11 a chord another program holds is no refusal yet**: the
+/// registration is held, asking for the chord again for
+/// `nc_platform::leader::ASKED_AGAIN_FOR`, and the info line says nothing of
+/// it unless that has passed without the chord, when its loss reaches the
+/// loop through `proxy` as `[NC-CHAN-0020]`. So a window this one replaces,
+/// which holds the chord until its next reach of a daemon retires it, hands
+/// it over with nothing said. On macOS the refusal is said at once.
 fn listened(
     found: &Found,
     keymap: &Keymap,
@@ -4822,7 +4941,7 @@ struct Running<'said> {
     handed: Option<String>,
     /// Whether a show or a tap has owed this window the system's focus since
     /// the process started: the first that does hands the token the state
-    /// holds, whatever raised the window ([`to_hand`]).
+    /// holds, whatever raised the window ([`owe`]).
     owed_once: bool,
     /// Where seat 1's keyboard is in the page, as far as the window knows:
     /// where it last put it, or where the page last said it went — kept
@@ -4845,7 +4964,8 @@ struct Running<'said> {
     /// each moment ([`woken_at`]), and the moment told it last ([`to_tell`]).
     waking: (std::sync::mpsc::Sender<Instant>, Option<Instant>),
     /// The Leader this window asked the system for, held on this thread, the
-    /// event loop's, until the loop has ended or a setting changed it.
+    /// event loop's, until the window retired, the loop has ended or a
+    /// setting changed it.
     held: Option<nc_platform::leader::Held>,
     /// The count of writes of the keybinding configuration the keys in force
     /// were read at (`Mirror::keys`).
@@ -5461,8 +5581,7 @@ impl Running<'_> {
         let (showed, owes) = apply(opened, self.showing, tapped);
         if owes {
             self.owed = Some(Instant::now());
-            self.handed = to_hand(&self.mirror, tapped, !self.owed_once);
-            self.owed_once = true;
+            self.handed = owe(&mut self.owed_once, &self.mirror, tapped);
         }
         self.focus_if_owed(opened, showed);
         if showed {
@@ -6023,6 +6142,11 @@ impl Running<'_> {
             }
             Arrived::Standing(standing) => {
                 self.standing = standing;
+                if standing == Standing::Retired {
+                    // Given back at once, as the loop ends here: where this
+                    // window runs is announced only after it was.
+                    drop(self.held.take());
+                }
                 if standing == Standing::Attached {
                     // A call whose reading was lost with the connection is
                     // read again on the one attached now.
@@ -6368,7 +6492,12 @@ impl Running<'_> {
                 event: WindowEvent::Focused(focused),
                 ..
             } => {
-                let wait = away_after(self.held.is_some(), self.unheard.is_some());
+                let wait = away_after(
+                    self.held
+                        .as_ref()
+                        .is_some_and(nc_platform::leader::Held::granted),
+                    self.unheard.is_some(),
+                );
                 let acted = self.system_focus.told(focused, Instant::now(), wait);
                 self.focusing(opened, acted);
             }
@@ -6389,11 +6518,36 @@ impl Running<'_> {
     }
 }
 
+/// Gives the Leader's chord `held` back, where it is still held, and only then runs `announce`.
+///
+/// **So a window that retired announces where it runs only once it holds the
+/// chord no longer**: the daemon answering starts a desktop there as soon as
+/// it hears, which asks for the chord as soon as its own window is made, and
+/// an X server refuses a grab another client holds; refused, that desktop
+/// asks for the chord again every quarter of a second, for a bound
+/// (`listened`).
+pub fn given_back_then<H>(held: &mut Option<H>, announce: impl FnOnce()) {
+    drop(held.take());
+    announce();
+}
+
+/// Announces where this window runs to the daemon of `found`'s install.
+///
+/// A window that retired asks it once its loop has ended, on a runtime of its
+/// own, with the environment this process runs in
+/// ([`crate::client::environment`]).
+fn announced(found: &Found) {
+    if let Ok(runtime) = runtime() {
+        let environment = crate::client::environment(&|name| std::env::var_os(name));
+        let _ = runtime.block_on(crate::client::announce(found, environment));
+    }
+}
+
 /// The line a test's install prints when its window retires: its secret was
 /// another daemon's, and the daemon answering starts a desktop of its own.
 ///
-/// **Printed once the window has given the Leader's chord back**, before its
-/// own window is let go.
+/// **Printed once the window has given the Leader's chord back** and
+/// announced where it runs, before its own window is let go.
 pub const RETIRED: &str = "retired";
 
 /// What the event loop does next: it ends for a window that retired, wakes
@@ -6589,13 +6743,17 @@ fn running(found: Found, said: &mut dyn FnMut(&str), benched: bool) -> Result<()
     };
     running.ask(Ask::Registry);
     event_loop.run_return(|event, _, flow| *flow = running.turned(&mut opened, event));
-    // **The chord given back first**, before the window and its webview are
-    // let go: a window that retired announced where it runs, and the desktop
-    // that starts there asks for the chord as soon as its own window is made.
-    drop(running.held.take());
-    if running.standing == Standing::Retired
-        && let Some(witness) = running.witness.as_mut()
-    {
+    // **The chord given back first**, before a window that retired announces
+    // where it runs and before the window and its webview are let go: the
+    // desktop that starts there asks for the chord as soon as its own window
+    // is made.
+    let retired = running.standing == Standing::Retired;
+    given_back_then(&mut running.held, || {
+        if retired {
+            announced(&running.found);
+        }
+    });
+    if retired && let Some(witness) = running.witness.as_mut() {
         witness(RETIRED);
     }
     drop(opened);
@@ -6824,6 +6982,59 @@ pub(crate) mod tests {
         );
     }
 
+    /// Only a desktop's first owed show hands the state's token untapped.
+    ///
+    /// The first show that owes the window the system's focus hands the
+    /// token the state holds though no tap raised it; a later show no tap
+    /// raised hands none, and a tap hands its own whenever it comes — a
+    /// first show that was a tap's among them, after which an untapped one
+    /// hands none.
+    #[test]
+    fn only_a_desktops_first_owed_show_hands_the_states_token_untapped() {
+        use super::owe;
+        let mut kept = crate::mirror::tests::as_watched(state(&[true, false]));
+        if let nc_canon::Value::Object(top) = &mut kept
+            && let Some(nc_canon::Value::Object(shell)) = top.get_mut("shell")
+            && let Some(nc_canon::Value::Array(windows)) = shell.get_mut("windows")
+            && let Some(nc_canon::Value::Object(first)) = windows.first_mut()
+        {
+            first.insert("raised".to_owned(), nc_canon::Value::Integer(6));
+            first.insert("activation".to_owned(), nc_canon::Value::text("dGVzdA0123"));
+        }
+        let mut mirror = Mirror::new();
+        mirror
+            .watched(Changed {
+                revision: 1,
+                state: Some(kept),
+            })
+            .expect("the state is read");
+        let token = Some("dGVzdA0123");
+        let mut owed_once = false;
+        for (tapped, hands, what) in [
+            (false, token, "the first show, which no tap raised"),
+            (false, None, "a later show no tap raised"),
+            (true, token, "a tap's own"),
+            (false, None, "a show after the tap, which no tap raised"),
+        ] {
+            assert_eq!(
+                owe(&mut owed_once, &mirror, tapped).as_deref(),
+                hands,
+                "{what}"
+            );
+        }
+        let mut owed_once = false;
+        assert_eq!(
+            owe(&mut owed_once, &mirror, true).as_deref(),
+            token,
+            "a first show a tap raised"
+        );
+        assert_eq!(
+            owe(&mut owed_once, &mirror, false),
+            None,
+            "a show after a first one a tap raised"
+        );
+    }
+
     /// A window that lost the system's focus says seat 1's keyboard left it,
     /// and one that took it back says the keyboard is where its page holds
     /// it, each only where the state holds otherwise.
@@ -6962,7 +7173,8 @@ pub(crate) mod tests {
             (
                 false,
                 false,
-                "the daemon hears it, or a test's install asks for nothing",
+                "the daemon hears it, a test's install asks for nothing, or its registration on X11 \
+                 asks for a chord another program holds",
             ),
             (
                 false,
@@ -8967,6 +9179,266 @@ pub(crate) mod tests {
         );
         assert_eq!(same, None);
         assert_eq!(*said.borrow(), ["asked new", "let go old"]);
+    }
+
+    /// A window that retired gives the Leader's chord back before it announces where it runs.
+    ///
+    /// One whose chord was given back already, as the loop gives it back on
+    /// hearing the window retired, announces all the same.
+    #[test]
+    fn a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        /// A registration that says when it is given back.
+        struct Noted(Rc<RefCell<Vec<&'static str>>>);
+        /// Says it was given back.
+        impl Drop for Noted {
+            /// Writes down that it was given back.
+            fn drop(&mut self) {
+                self.0.borrow_mut().push("given back");
+            }
+        }
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let mut held = Some(Noted(Rc::clone(&said)));
+        super::given_back_then(&mut held, || said.borrow_mut().push("announced"));
+        assert!(held.is_none(), "the chord is held no longer");
+        assert_eq!(*said.borrow(), ["given back", "announced"]);
+        super::given_back_then(&mut held, || said.borrow_mut().push("announced again"));
+        assert_eq!(
+            *said.borrow(),
+            ["given back", "announced", "announced again"]
+        );
+    }
+
+    /// What the asking thread tells a test's stand-in for the loop: the
+    /// channel that stand-in reads.
+    impl super::Tells for std::sync::mpsc::Sender<super::Arrived> {
+        /// Sends `arrived` to the stand-in, which a stand-in that has ended
+        /// does not read.
+        fn tell(&self, arrived: super::Arrived) {
+            let _ = self.send(arrived);
+        }
+    }
+
+    /// The refusal a daemon answers with `code`.
+    fn refused(code: nc_catalog::ErrorCode) -> nc_ipc::Answer {
+        nc_ipc::Answer::Refused(nc_ipc::Refusal {
+            code,
+            kind: nc_ipc::RefusalKind::Denied,
+            sentence: "refused".to_owned(),
+        })
+    }
+
+    /// A daemon of `installed`'s install whose own desktop attaches by
+    /// proving `desktop`, served on a thread of its own until `stop` is sent,
+    /// each connection on a task of its own; `holds` is sent each time it
+    /// holds `held`.
+    ///
+    /// **It holds a call as `apps/daemon/src/server.rs` does**: any other
+    /// attach is refused, and its connection closed, as another daemon's
+    /// secret is; `held`, a command that cannot be undone, is held for the
+    /// person's confirmation while a connection is attached — answered once
+    /// that connection confirms within `wait`, refused as not confirmed in
+    /// time once that lapsed — and refused at once (`NC-KERN-0006`) while
+    /// none is, since nobody could answer it; every other request is
+    /// answered with nothing.
+    fn holding_while_its_desktop_is_attached(
+        installed: &nc_ipc::testing::Scratch,
+        (token, desktop): (nc_ipc::Token, nc_ipc::Secret),
+        (held, wait): (&'static str, core::time::Duration),
+        holds: std::sync::mpsc::Sender<()>,
+        stop: tokio::sync::oneshot::Receiver<()>,
+    ) -> std::thread::JoinHandle<()> {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (found, root, welcome) = (
+            installed.found.clone(),
+            installed.path(""),
+            installed.welcome(),
+        );
+        let (bound, ready) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            super::runtime().expect("a runtime").block_on(async move {
+                let lock =
+                    nc_platform::hold(&root, "instance.lock", &found.user).expect("the lock");
+                let endpoint = nc_platform::ipc::Endpoint::new(
+                    &found.layout.runtime,
+                    &found.layout.socket,
+                    found.layout.pipe.as_str(),
+                );
+                let mut listener = nc_ipc::listen(&endpoint, &found.user, &lock).expect("bound");
+                bound.send(()).expect("the test waits for the bind");
+                let (confirmed, settled) = tokio::sync::watch::channel(false);
+                let attached = Arc::new(AtomicUsize::new(0));
+                let (confirmed, desktop, token, welcome) = (
+                    Arc::new(confirmed),
+                    Arc::new(desktop),
+                    Arc::new(token),
+                    Arc::new(welcome),
+                );
+                let mut stop = stop;
+                loop {
+                    let accepted = tokio::select! {
+                        accepted = listener.accept() => accepted,
+                        _ = &mut stop => return,
+                    };
+                    let Ok(accepted) = accepted else { continue };
+                    let (attached, confirmed, mut settled, desktop) = (
+                        Arc::clone(&attached),
+                        Arc::clone(&confirmed),
+                        settled.clone(),
+                        Arc::clone(&desktop),
+                    );
+                    let (holds, token, welcome) =
+                        (holds.clone(), Arc::clone(&token), Arc::clone(&welcome));
+                    tokio::spawn(async move {
+                        let Ok(mut served) = nc_ipc::serve(accepted.stream, &token, &welcome).await
+                        else {
+                            return;
+                        };
+                        let mut this = false;
+                        while let Ok(Some(request)) = served.next().await {
+                            let answer = match request {
+                                nc_ipc::Request::AttachDesktop { proof }
+                                    if !this && desktop.proves(&proof, served.drawn()) =>
+                                {
+                                    this = true;
+                                    attached.fetch_add(1, Ordering::SeqCst);
+                                    nc_ipc::Answer::Attached
+                                }
+                                nc_ipc::Request::AttachDesktop { .. } => {
+                                    let refusal =
+                                        refused(nc_catalog::ErrorCode::DaemonAttachRefused);
+                                    let _ = served.answer(&refusal).await;
+                                    break;
+                                }
+                                nc_ipc::Request::Confirm { .. } if this => {
+                                    confirmed.send_replace(true);
+                                    nc_ipc::Answer::Settled
+                                }
+                                nc_ipc::Request::Dispatch { command, .. }
+                                    if command == held && attached.load(Ordering::SeqCst) > 0 =>
+                                {
+                                    let _ = holds.send(());
+                                    let came = settled.wait_for(|came| *came);
+                                    match tokio::time::timeout(wait, came).await {
+                                        Ok(Ok(_)) => nc_ipc::Answer::Result(Value::Null),
+                                        _ => {
+                                            refused(nc_catalog::ErrorCode::KernelNotConfirmedInTime)
+                                        }
+                                    }
+                                }
+                                nc_ipc::Request::Dispatch { command, .. } if command == held => {
+                                    refused(nc_catalog::ErrorCode::KernelUnconfirmed)
+                                }
+                                _ => nc_ipc::Answer::Result(Value::Null),
+                            };
+                            if served.answer(&answer).await.is_err() {
+                                break;
+                            }
+                        }
+                        if this {
+                            attached.fetch_sub(1, Ordering::SeqCst);
+                        }
+                    });
+                }
+            });
+        });
+        ready
+            .recv_timeout(core::time::Duration::from_secs(60))
+            .expect("the daemon bound its endpoint");
+        thread
+    }
+
+    /// A window a command's attach retired is told so while the daemon
+    /// answering holds that command for its own desktop.
+    ///
+    /// The window's attach is refused as the command is asked, its secret
+    /// another daemon's, and the daemon holds the command, its own desktop
+    /// attached, until that desktop confirms it — which the test's stand-in
+    /// for it does only once the loop was told the window retired. So the
+    /// window gives the Leader's chord back while the command waits for the
+    /// person.
+    #[test]
+    fn a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command() {
+        use crate::client::Standing;
+        /// The command the window runs, which the daemon holds.
+        const HELD: &str = "notes.delete";
+        /// The secret the daemon handed the desktop it started.
+        const ITS_OWN: [u8; 32] = [7; 32];
+        let installed = nc_ipc::testing::Scratch::new("retire");
+        let token = nc_ipc::Token::fresh().expect("a token");
+        installed.token(&token);
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let (holds, held) = std::sync::mpsc::channel();
+        let wait = core::time::Duration::from_secs(5);
+        let daemon = holding_while_its_desktop_is_attached(
+            &installed,
+            (token, nc_ipc::Secret::from_bytes(ITS_OWN)),
+            (HELD, wait),
+            holds,
+            stopped,
+        );
+        let runtime = super::runtime().expect("a runtime");
+        let mut desktop = runtime.block_on(async {
+            let mut desktop = nc_ipc::client::connect(&installed.found)
+                .await
+                .expect("the daemon answers");
+            desktop
+                .attach(&nc_ipc::Secret::from_bytes(ITS_OWN))
+                .await
+                .expect("the desktop it started attaches");
+            desktop
+        });
+        let (told, heard) = std::sync::mpsc::channel::<super::Arrived>();
+        let (asks, asked) = tokio::sync::mpsc::unbounded_channel();
+        let (secrets, handed) = std::sync::mpsc::channel();
+        secrets
+            .send(nc_ipc::Secret::from_bytes([9; 32]))
+            .expect("the asking thread takes the secret");
+        asks.send(Ask::bare(HELD, nc_catalog::Locale::En))
+            .expect("the asking thread takes the command");
+        let found = installed.found.clone();
+        let asking = std::thread::spawn(move || {
+            let runtime = super::runtime_that_keeps_alive().expect("a runtime");
+            runtime.block_on(super::asks_in_turn(found, &told, asked, &handed));
+        });
+        let mut order = Vec::new();
+        let refused = loop {
+            match heard
+                .recv_timeout(wait * 6)
+                .expect("the asking thread tells the loop what came")
+            {
+                super::Arrived::Standing(Standing::Retired) => {
+                    order.push("retired");
+                    held.recv_timeout(wait * 6)
+                        .expect("the daemon holds the command for its desktop");
+                    runtime
+                        .block_on(desktop.settle(1, true))
+                        .expect("its desktop confirms the command");
+                }
+                super::Arrived::Ran { command, refused } => {
+                    order.push("ran");
+                    assert_eq!(command, HELD);
+                    break refused;
+                }
+                _ => {}
+            }
+        };
+        assert_eq!(
+            order,
+            ["retired", "ran"],
+            "the loop is told the window retired while the command it ran is held"
+        );
+        assert_eq!(
+            refused, None,
+            "the command held is answered as its desktop confirmed it"
+        );
+        drop(asks);
+        asking.join().expect("the asking thread ends with the loop");
+        drop(desktop);
+        let _ = stop.send(());
+        daemon.join().expect("the daemon ends");
     }
 
     /// The loop wakes for a followed page as it wakes for the alert line:

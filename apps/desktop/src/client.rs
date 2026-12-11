@@ -30,10 +30,10 @@
 //! shorter, longer or never ends — and stays an ordinary client, which can
 //! confirm nothing ([`Standing::Plain`]). **A secret a daemon refuses was
 //! another daemon's** — the one that started this window is gone, and the one
-//! answering starts a desktop of its own — so the window lets the secret go,
-//! announces the graphical environment it runs in where it names a display
-//! ([`Asker::runs_in`]), so the daemon answering can start its own there, and
-//! retires ([`Standing::Retired`]).
+//! answering starts a desktop of its own — so the window lets the secret go
+//! and retires ([`Standing::Retired`]); once it has given the Leader's chord
+//! back, it announces the graphical environment it runs in where it names a
+//! display ([`announce`]), so the daemon answering can start its own there.
 //!
 //! **The asking connection is kept alive, and one found dead is made again
 //! under the request that found it.** A connection says it is there by a
@@ -239,6 +239,30 @@ pub fn environment(
     nc_ipc::Graphical::new(read.iter().map(|(name, value)| (*name, value.as_str()))).ok()
 }
 
+/// Announces where a window that retired runs to the daemon of `found`'s install.
+///
+/// The graphical `environment` it runs in ([`environment`]) goes on a
+/// connection of its own, an ordinary client's, so that daemon starts a
+/// desktop of its own there; nothing is sent where none names a display.
+/// **Asked only once the window has given the Leader's chord back**
+/// (`crate::host::given_back_then`), since the desktop that daemon starts asks
+/// for the chord as soon as its own window is made.
+///
+/// # Errors
+///
+/// What `nc_ipc::client::connect` refuses, and what the connection's
+/// `display` does.
+pub async fn announce(
+    found: &Found,
+    environment: Option<nc_ipc::Graphical>,
+) -> Result<(), Unasked> {
+    let Some(environment) = environment else {
+        return Ok(());
+    };
+    let mut announcing = nc_ipc::client::connect(found).await?;
+    announcing.display(environment).await
+}
+
 /// Whether `asked` failed as a connection found dead does: closed by the
 /// daemon, saying why or not, before the request was answered — and not as
 /// one never made, a daemon that answered, or one silent, which is still
@@ -297,9 +321,6 @@ pub struct Asker {
     secret: Option<nc_ipc::Secret>,
     /// What the connection held is to its daemon.
     standing: Standing,
-    /// The graphical environment this process runs in, where one names a
-    /// display: announced to the daemon that refuses the secret held.
-    environment: Option<nc_ipc::Graphical>,
 }
 
 impl Asker {
@@ -311,17 +332,7 @@ impl Asker {
             connection: None,
             secret: None,
             standing: Standing::Plain,
-            environment: None,
         }
-    }
-
-    /// Tells this asker the graphical `environment` its process runs in,
-    /// where one names a display ([`environment`]): **what it announces once
-    /// a daemon refuses its secret**, on the ordinary connection it then
-    /// makes, so the daemon answering starts a desktop of its own there. One
-    /// that cannot be told starts it at the next press of the Leader.
-    pub fn runs_in(&mut self, environment: Option<nc_ipc::Graphical>) {
-        self.environment = environment;
     }
 
     /// Hands this asker `secret`, the one the daemon handed this process: the
@@ -357,7 +368,6 @@ impl Asker {
             connection: self.connection.take(),
             secret: None,
             standing: self.standing,
-            environment: None,
         }
     }
 
@@ -383,7 +393,9 @@ impl Asker {
     /// The connection held, made first when none is, and attached by the
     /// secret held where it is not yet. **A secret the daemon refuses is let
     /// go, for good** ([`Standing::Retired`]): the daemon closes a connection
-    /// it refused an attach on, so another is made, an ordinary client's.
+    /// it refused an attach on, so another is made, an ordinary client's, on
+    /// which nothing is announced — the window announces where it runs once
+    /// it has given the Leader's chord back ([`announce`]).
     async fn connection(&mut self) -> Result<&mut Connection, Unasked> {
         if self.connection.is_none() {
             // A connection made anew proves nothing yet: the one this asker
@@ -403,13 +415,7 @@ impl Asker {
                     self.secret = None;
                     self.standing = Standing::Retired;
                     self.connection = None;
-                    let mut ordinary = nc_ipc::client::connect(&self.found).await?;
-                    if let Some(environment) = self.environment.clone() {
-                        // A daemon that does not take it starts its desktop
-                        // at the next press of the Leader.
-                        let _ = ordinary.display(environment).await;
-                    }
-                    self.connection = Some(ordinary);
+                    self.connection = Some(nc_ipc::client::connect(&self.found).await?);
                 }
                 Err(unasked) => {
                     self.connection = None;

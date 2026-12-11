@@ -144,7 +144,8 @@ pub fn refusal(refused: &Refused) -> Refusal {
 /// What asking for the Leader came to, where it was not refused.
 #[derive(Debug)]
 pub enum Listening<H> {
-    /// The system holds the chord for this process until `H` is dropped.
+    /// The registration `register` answered, held until `H` is dropped: whether
+    /// the system granted it the chord, `nc_platform::leader::Held::granted` answers.
     Held(H),
     /// The session's compositor delivers the Leader by its own binding, which
     /// runs `noctua leader`: nothing was asked.

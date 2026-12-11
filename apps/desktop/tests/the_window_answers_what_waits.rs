@@ -69,12 +69,11 @@
 //! name one out of what it starts: the desktop it starts is started only
 //! where the window it retired announced it runs. **And every desktop asks
 //! for the Leader as a real install's does**
-//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`), so the Leader pressed once a
-//! daemon was restored shows the window of the desktop that daemon started:
-//! started with the window's display, a restored daemon started its desktop
-//! as its kernel served, while the window it would retire still held the
-//! chord, and the X server refused that desktop the chord, which reached
-//! nothing once the window that held it ended.
+//! (`nc_desktop::host::ASKS_FOR_THE_LEADER`): the Leader pressed once a
+//! daemon was restored shows the window of the desktop that daemon started,
+//! and the press holds only that the Leader reaches that window. That the
+//! daemon was started with no display named is held by the mark the
+//! restorer's script leaves where one is.
 //!
 //! **It stands aside where a test may press no key** — on macOS and Windows
 //! (`nc_platform::system::A_TEST_PRESSES_A_KEY`) — saying so by the system's
@@ -488,9 +487,20 @@ fn message_of(read: &Value) -> String {
 
 /// The window the desktop `printed` is of hidden, through `run`, and the
 /// Leader pressed on `display` by `keys` ([`leader_keys`]): the window shown
-/// by the press, and the info line saying nothing of the chord taken — that
-/// desktop, started `after` what the step names, having been granted the
-/// chord its registration asked for.
+/// by the press, and the info line saying nothing of the chord taken: the
+/// Leader reaches the desktop started `after` what the step names.
+///
+/// **Not that its registration was granted the chord at once.** On X11 one
+/// refused it while the window it replaced still held it asks again for
+/// `nc_platform::leader::ASKED_AGAIN_FOR` with nothing said, and is granted
+/// it at its first try after that window gave it back. The step has waited
+/// for the giving back ([`until_retired`]) before this, and not for that
+/// try, which comes up to a quarter of a second later; so an overlap shorter
+/// than that bound passes here, unless the press lands before the try, where
+/// it meets no grab and the window is never shown. That none comes is held
+/// by the restorer's mark of a start that names a display, and by
+/// `a_window_that_retired_gives_the_chord_back_before_it_announces_where_it_runs`
+/// among the host's tests.
 fn the_leader_shows_it(
     display: &Display,
     printed: &mut Printed,
@@ -814,10 +824,10 @@ fn switching_mcp_on(
 /// the window staying there; asked by the system to close, it is hidden as
 /// the state then says. The daemon killed is said lost, counted down and
 /// restored by the window, with no display of its own; and the window the
-/// first daemon started announces where it runs and retires, and the second
-/// starts its own there, which attaches in its turn and whose window the
-/// Leader shows — as it does that of the desktop of the daemon restore now
-/// starts.
+/// first daemon started retires and, the chord given back, announces where it
+/// runs, and the second starts its own there, which attaches in its turn and
+/// whose window the Leader shows — as it does that of the desktop of the
+/// daemon restore now starts.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -1765,9 +1775,10 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     printed.until("its alert line", |line| shows(line, "alert"));
 
     // **Counted down and restored by the window**, as a restorer starts the
-    // daemon; the first daemon's window, its secret refused, announces the
-    // display it runs in and retires, and the daemon restored — naming no
-    // display of its own — starts a desktop of its own there, which attaches.
+    // daemon; the first daemon's window, its secret refused, retires, gives
+    // the chord back and then announces the display it runs in, and the
+    // daemon restored — naming no display of its own — starts a desktop of
+    // its own there, which attaches.
     let retired = Printed::at(&layout.desktop_err).path.clone();
     let mut old = std::fs::File::open(&retired).expect("the first desktop's standard error");
     // **Attached and shown**, as the state it restored says: a desktop says
@@ -1799,7 +1810,7 @@ fn the_desktop_its_daemon_started_answers_what_waits_and_restores_it() {
     );
     // **The Leader shows the window of the desktop the daemon restored
     // started**: asked for once the window it replaced had given the chord
-    // back, so its registration was granted it.
+    // back, as the mark above holds.
     let (held, key) = leader_keys(nc_channel::keys::effective(&found).leader);
     the_leader_shows_it(
         &display,

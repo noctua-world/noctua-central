@@ -80,6 +80,23 @@ const RESTART_AFTER_MAX: Duration = Duration::from_secs(3_600);
 /// this passes.
 const FORGOTTEN_WITHIN: Duration = Duration::from_secs(20);
 
+/// How far into [`FORGOTTEN_WITHIN`] a unit systemd still holds is waited
+/// for before what is left in its group is killed.
+///
+/// **`SIGKILL` once, past this** ([`Registrar::unregister`]): a `systemctl
+/// kill` sends only the signal it names, never the `SIGCONT` and the
+/// `SIGKILL` systemd's own stop follows a `SIGTERM` with, so a process left
+/// in the group that does not end on `SIGTERM` — stopped, traced, or deaf
+/// to it — kept the unit loaded past the bound at every unregistration
+/// asked. One that ends on it is let go well before: a development
+/// install's desktop, its 48 tasks, within half a second, measured with
+/// systemd 260.
+const KILLED_AFTER: Duration = Duration::from_secs(5);
+
+/// The kill comes well inside the bound: a group it ends has as long again
+/// to be let go before the unregistration is refused.
+const _: () = assert!(KILLED_AFTER.as_secs() * 2 < FORGOTTEN_WITHIN.as_secs());
+
 /// How often a wait on a manager's answer asks again.
 const ASKED_EVERY: Duration = Duration::from_millis(100);
 
@@ -415,6 +432,40 @@ fn shown(text: &str) -> String {
     out.escape_debug().to_string()
 }
 
+/// Where the cgroup file system is mounted: the unified hierarchy, and then
+/// the one systemd names for itself where the hierarchy is split.
+const CGROUP_ROOTS: [&str; 2] = ["/sys/fs/cgroup", "/sys/fs/cgroup/systemd"];
+
+/// The file that lists the processes of the cgroup `group` under `root`.
+///
+/// Only for a group written as systemd writes a unit's — absolute, every
+/// component a plain name — and nothing for any other, so what the manager
+/// answers never reads outside the hierarchy.
+fn procs_of(root: &Path, group: &str) -> Option<PathBuf> {
+    let relative = group.strip_prefix('/')?;
+    let plain = relative
+        .split('/')
+        .all(|part| !part.is_empty() && part != "." && part != "..");
+    plain.then(|| root.join(relative).join("cgroup.procs"))
+}
+
+/// The processes a cgroup's `cgroup.procs` lists, one number a line.
+fn pids_in(listed: &str) -> Vec<u32> {
+    listed
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect()
+}
+
+/// The process `pid`, for a refusal: its number, and the name the kernel
+/// gives it where that can be read.
+fn process_named(pid: u32) -> String {
+    match std::fs::read_to_string(format!("/proc/{pid}/comm")) {
+        Ok(name) => format!("{pid} ({})", shown(name.trim_end())),
+        Err(_) => pid.to_string(),
+    }
+}
+
 /// The systemd user unit that runs `service` and restarts it on failure.
 ///
 /// `Restart=on-failure` restarts a death by a signal — but `SIGTERM`, `SIGINT`,
@@ -428,7 +479,7 @@ fn shown(text: &str) -> String {
 /// the interface outlives its daemon's absence (`NOCTUA.md §11.1`); under
 /// systemd's default every process of the unit's group would go with it.
 /// Until the unit is unregistered, which signals what is left in its group
-/// ([`Registrar::unregister`]).
+/// and kills what outlives that ([`Registrar::unregister`]).
 ///
 /// **A service the graphical session starts is a run, not a daemon**
 /// ([`Wanted::WithTheGraphicalSession`]): `Type=oneshot`, ordered after
@@ -1067,7 +1118,14 @@ pub enum Error {
         said: String,
     },
     /// A service was unregistered, and its manager still knows it.
-    StillRegistered(String),
+    StillRegistered {
+        /// The service's name.
+        name: String,
+        /// What the manager still holds of it, where that can be read: on
+        /// systemd, each process left in the unit's group, by its number and
+        /// the name the kernel gives it.
+        left: Vec<String>,
+    },
     /// A unit was unregistered — stopped, its links and its definition gone —
     /// and systemd still holds it, wanted by a unit it runs, until it reads
     /// its units again: a unit kept in the runtime directory, which is a
@@ -1095,10 +1153,17 @@ impl core::fmt::Display for Error {
                  has changed shape, and its reader in `nc_platform::service` with it",
                 shown(said)
             ),
-            Self::StillRegistered(name) => write!(
+            Self::StillRegistered { name, left } if left.is_empty() => write!(
                 formatter,
                 "`{name}` was unregistered and its manager still knows it: ask the manager \
                  what holds it, and remove it by hand"
+            ),
+            Self::StillRegistered { name, left } => write!(
+                formatter,
+                "`{name}` was unregistered and its manager still knows it, its group still \
+                 holding {} after a signal to end and a kill: ask the manager what holds it, \
+                 and remove it by hand",
+                left.join(", ")
             ),
             Self::StillWanted(name) => write!(
                 formatter,
@@ -1466,7 +1531,9 @@ impl Registrar {
     /// whose unit stops its program alone, every process left in the unit's
     /// group is signalled once it is stopped — the desktop a daemon started
     /// among them — since a group that holds one keeps the unit loaded
-    /// whatever else lets it go.
+    /// whatever else lets it go; and what is still there `KILLED_AFTER`
+    /// into the bound is killed, once, since a process stopped, traced or
+    /// deaf to that signal outlives it.
     ///
     /// **A unit systemd's running units still want is let go by one reload,
     /// and only a real install's.** The links [`Registrar::enable`] makes are
@@ -1484,7 +1551,8 @@ impl Registrar {
     /// removed, [`Error::Refused`] and [`Error::Unreadable`] when what the
     /// manager knows cannot be asked, [`Error::StillWanted`] for a unit in the
     /// runtime directory a running unit still wants, and
-    /// [`Error::StillRegistered`] when the manager still knows the name.
+    /// [`Error::StillRegistered`] when the manager still knows the name —
+    /// naming what the unit's group still holds, where systemd's can be read.
     pub fn unregister(&self, name: &str, directory: &Path) -> Result<(), Error> {
         self.takes(name)?;
         for arguments in self.to_stop(name, directory) {
@@ -1494,8 +1562,9 @@ impl Registrar {
         for arguments in self.to_forget(name) {
             self.ask(&arguments)?;
         }
-        let until = std::time::Instant::now() + FORGOTTEN_WITHIN;
+        let asked = std::time::Instant::now();
         let mut reloaded = false;
+        let mut killed = false;
         while self.is_registered(name)? {
             if !reloaded && self.still_wanted(name)? {
                 let reload = self
@@ -1505,8 +1574,18 @@ impl Registrar {
                 reloaded = true;
                 continue;
             }
-            if std::time::Instant::now() >= until {
-                return Err(Error::StillRegistered(name.to_owned()));
+            if !killed && asked.elapsed() >= KILLED_AFTER {
+                for arguments in self.to_kill_what_is_left(name) {
+                    self.ask(&arguments)?;
+                }
+                killed = true;
+                continue;
+            }
+            if asked.elapsed() >= FORGOTTEN_WITHIN {
+                return Err(Error::StillRegistered {
+                    name: name.to_owned(),
+                    left: self.left_in(name),
+                });
             }
             std::thread::sleep(ASKED_EVERY);
         }
@@ -1791,21 +1870,18 @@ impl Registrar {
     /// nothing wanting it — measured with systemd 260: a development
     /// install's unit, inactive, held by the 48 tasks of its desktop, was
     /// let go within half a second of them being signalled, and not in the
-    /// bound [`Registrar::unregister`] waits without it. A unit with nothing
-    /// left refuses the kill, which is read as nothing to do, as the stop of
-    /// a unit already stopped is.
+    /// bound [`Registrar::unregister`] waits without it. A unit still loaded
+    /// with nothing left in its group takes the kill and signals nothing —
+    /// without `--fail`, a kill that signals nothing is no error — and one
+    /// already let go refuses it as not loaded: both are nothing to do, as
+    /// the stop of a unit already stopped is, and the unregistration reads
+    /// no step's answer.
     fn to_stop(&self, name: &str, directory: &Path) -> Vec<Vec<OsString>> {
         match self.manager {
             Manager::Systemd => vec![
                 self.on_systemds_links("disable", name, directory),
                 words(["--user", "stop", name]),
-                words([
-                    "--user",
-                    "kill",
-                    "--kill-whom=all",
-                    "--signal=SIGTERM",
-                    name,
-                ]),
+                words(["--user", "kill", "--signal=SIGTERM", name]),
             ],
             Manager::Launchd => vec![words(["bootout", &self.target(name)])],
             Manager::TaskScheduler => vec![
@@ -1822,6 +1898,50 @@ impl Registrar {
             Manager::Systemd => vec![words(["--user", "reset-failed", name])],
             Manager::Launchd | Manager::TaskScheduler => Vec::new(),
         }
+    }
+
+    /// What kills what is left of the service `name` once a stop and a
+    /// signal to end did not have its manager let it go.
+    ///
+    /// On systemd, every process still in the unit's group, by `SIGKILL`,
+    /// which ends a process stopped or traced as well; nothing under the
+    /// others, whose registration a process the program left detached does
+    /// not hold.
+    fn to_kill_what_is_left(&self, name: &str) -> Vec<Vec<OsString>> {
+        match self.manager {
+            Manager::Systemd => vec![words(["--user", "kill", "--signal=SIGKILL", name])],
+            Manager::Launchd | Manager::TaskScheduler => Vec::new(),
+        }
+    }
+
+    /// What systemd still holds in the unit `name`'s group, for a refusal to
+    /// name: each process its cgroup lists, by its number and the name the
+    /// kernel gives it.
+    ///
+    /// **Read where it is cheap, and otherwise nothing**: one question to the
+    /// manager and the cgroup's own list. Under the other managers, and
+    /// where the group cannot be read, the refusal names nothing more.
+    fn left_in(&self, name: &str) -> Vec<String> {
+        let asked = match self.manager {
+            Manager::Systemd => self.ask(&words([
+                "--user",
+                "show",
+                "--property=ControlGroup",
+                "--value",
+                name,
+            ])),
+            Manager::Launchd | Manager::TaskScheduler => return Vec::new(),
+        };
+        let Ok(answer) = asked.and_then(Answer::succeeded) else {
+            return Vec::new();
+        };
+        let group = answer.out.trim();
+        CGROUP_ROOTS
+            .iter()
+            .filter_map(|root| procs_of(Path::new(root), group))
+            .find_map(|procs| std::fs::read_to_string(procs).ok())
+            .map(|listed| pids_in(&listed).into_iter().map(process_named).collect())
+            .unwrap_or_default()
     }
 
     /// What asks systemd whether a running unit still wants the unit `name`:
@@ -2036,8 +2156,8 @@ mod tests {
     use super::{
         Counters, Error, Found, Lingering, Manager, Registrar, Service, Wanted, csv_fields,
         definition, first_words, in_an_absolute_entry, launchd_labels, launchd_plist, not_held,
-        systemd_unit, systemd_word, task_names, task_xml, under, utf16_with_its_mark,
-        wanted_once_gone, windows_argument, words, xml_text,
+        pids_in, process_named, procs_of, systemd_unit, systemd_word, task_names, task_xml, under,
+        utf16_with_its_mark, wanted_once_gone, windows_argument, words, xml_text,
     };
 
     /// The user every definition below is written for, a SID, so that a task's
@@ -3475,13 +3595,7 @@ mod tests {
         );
         // **What a stop left in the unit's group signalled after it**, which
         // keeps the unit loaded otherwise.
-        let left = words([
-            "--user",
-            "kill",
-            "--kill-whom=all",
-            "--signal=SIGTERM",
-            unit,
-        ]);
+        let left = words(["--user", "kill", "--signal=SIGTERM", unit]);
         assert_eq!(
             systemd.to_stop(unit, persistent),
             [
@@ -3511,6 +3625,76 @@ mod tests {
                 "{manager}"
             );
         }
+    }
+
+    /// What a signal to end left in a unit's group is killed, and a refusal
+    /// as still registered names what stays.
+    ///
+    /// **Killed on systemd alone**, by `SIGKILL`, which ends a process
+    /// stopped or traced as well; launchd and Task Scheduler are told nothing
+    /// more. The group is read from the cgroup a unit's `ControlGroup` names,
+    /// and only one written as systemd writes it — absolute, every component
+    /// a plain name — so an answer never reads outside the hierarchy; a
+    /// refusal with nothing read names no process.
+    #[test]
+    fn what_a_signal_to_end_left_is_killed_and_a_refusal_names_what_stays() {
+        assert_eq!(
+            registrar(Manager::Systemd).to_kill_what_is_left("x.service"),
+            [words(["--user", "kill", "--signal=SIGKILL", "x.service"])]
+        );
+        for manager in [Manager::Launchd, Manager::TaskScheduler] {
+            assert_eq!(
+                registrar(manager).to_kill_what_is_left("x"),
+                Vec::<Vec<OsString>>::new(),
+                "{manager}"
+            );
+        }
+        let root = Path::new("/sys/fs/cgroup");
+        let group = "/user.slice/user-1000.slice/user@1000.service/app.slice/x.service";
+        assert_eq!(
+            procs_of(root, group),
+            Some(PathBuf::from(
+                "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/x.service\
+                 /cgroup.procs"
+            ))
+        );
+        for refused in [
+            "",
+            "/",
+            "user.slice/x.service",
+            "/user.slice/../../etc",
+            "/user.slice/./x.service",
+            "/user.slice//x.service",
+            "/user.slice/x.service/",
+        ] {
+            assert_eq!(procs_of(root, refused), None, "{refused:?}");
+        }
+        assert_eq!(pids_in("4242\n77\n\nnot a pid\n 9 \n"), [4242, 77, 9]);
+        assert_eq!(
+            process_named(u32::MAX),
+            u32::MAX.to_string(),
+            "no such process"
+        );
+        let left = Error::StillRegistered {
+            name: "x.service".to_owned(),
+            left: vec!["4242 (sh)".to_owned(), "77".to_owned()],
+        }
+        .to_string();
+        assert!(
+            left.contains("`x.service` was unregistered and its manager still knows it")
+                && left.contains("4242 (sh), 77"),
+            "{left}"
+        );
+        let nothing_read = Error::StillRegistered {
+            name: "x.service".to_owned(),
+            left: Vec::new(),
+        }
+        .to_string();
+        assert_eq!(
+            nothing_read,
+            "`x.service` was unregistered and its manager still knows it: ask the manager \
+             what holds it, and remove it by hand"
+        );
     }
 
     /// A unit still wanted once its file is gone is read so from systemd's
@@ -4038,8 +4222,8 @@ mod tests {
                 return;
             }
             drop(instances);
-            if mode == "leave" {
-                leave_a_process();
+            if mode == "leave" || mode == "leave-deaf" {
+                leave_a_process(mode == "leave-deaf");
             }
             if mode == "wait" {
                 let until = Instant::now() + A_CHILD_WAITS_AT_MOST;
@@ -4059,9 +4243,14 @@ mod tests {
         /// a job's own process group once the job's program exits, and the
         /// desktop is in a group of its own.
         ///
+        /// **`deaf`, it ignores `SIGTERM`** on Unix: started through
+        /// `/bin/sh`, which sets the signal ignored and then runs this program
+        /// in its place, keeping it so — a desktop stopped, traced or deaf to
+        /// a signal to end, which only a kill ends.
+        ///
         /// **It never panics**, as [`be_a_scratch_service`] does not: a child
         /// that cannot be started is one the test waiting for it says so of.
-        fn leave_a_process() {
+        fn leave_a_process(deaf: bool) {
             let Ok(program) = std::env::current_exe() else {
                 return;
             };
@@ -4077,7 +4266,15 @@ mod tests {
                 reason = "a scratch service's program starting itself again, its streams \
                           going nowhere, as the desktop a daemon starts outlives it"
             )]
-            let mut command = std::process::Command::new(program);
+            let mut command = if deaf && cfg!(unix) {
+                let mut shell = std::process::Command::new("/bin/sh");
+                shell
+                    .args(["-c", "trap '' TERM; exec \"$0\" \"$@\""])
+                    .arg(program);
+                shell
+            } else {
+                std::process::Command::new(program)
+            };
             command
                 .args(arguments)
                 .stdin(std::process::Stdio::null())
@@ -4581,6 +4778,10 @@ mod tests {
         /// a development install over one whose daemon had started its desktop
         /// (Stage 16's end-to-end run). Under the other managers what was
         /// left is no part of the registration, and ends with its scratch.
+        ///
+        /// **Let go by the signal to end, before anything is killed**: on
+        /// systemd, a process left that ends on `SIGTERM` is gone before the
+        /// kill that follows at `KILLED_AFTER`, which never stands in for it.
         #[test]
         fn a_service_whose_program_left_a_process_is_let_go_with_what_it_left() {
             if let Some((mode, scratch, carried)) = as_a_scratch_service() {
@@ -4594,18 +4795,79 @@ mod tests {
             );
             let left = scratch.wait_for(2, &name, WITHIN)[1].0;
             scratch.counted_once(&name, |now| !now.running(), "down after it exited 0");
+            let unregistering = Instant::now();
             scratch.unregister();
             if MANAGER == Manager::Systemd {
-                let alive = PathBuf::from(format!("/proc/{left}"));
-                let until = Instant::now() + WITHIN;
-                while alive.exists() {
-                    assert!(
-                        Instant::now() < until,
-                        "`{name}` was unregistered and the process its program left, \
-                         {left}, outlived it by {WITHIN:?}"
-                    );
-                    std::thread::sleep(Duration::from_millis(100));
-                }
+                let took = unregistering.elapsed();
+                assert!(
+                    took < super::super::KILLED_AFTER,
+                    "`{name}` was let go {took:?} after it was unregistered, past the \
+                     {:?} after which what its group holds is killed: the process its \
+                     program left did not end on the signal to end",
+                    super::super::KILLED_AFTER
+                );
+                is_gone(&name, left);
+            }
+        }
+
+        /// A scratch service whose program left a process of its own that
+        /// ignores `SIGTERM` on Unix is let go at its unregistration all the
+        /// same — and on systemd that process ends with it.
+        ///
+        /// **A signal to end is not an end**: systemd's own stop follows its
+        /// `SIGTERM` with a `SIGKILL`, and a `systemctl kill` sends the one
+        /// signal it names, so a process deaf to it — a desktop stopped,
+        /// traced or ignoring it — kept the unit's group, and the unit,
+        /// loaded past the unregistration's bound, which then refused it as
+        /// still known at every attempt. On Linux the process is first held
+        /// to ignoring the signal, as the kernel says it does. Under the
+        /// other managers what was left holds no registration, deaf or not.
+        #[test]
+        fn a_service_whose_program_left_a_process_deaf_to_sigterm_is_let_go_with_it() {
+            if let Some((mode, scratch, carried)) = as_a_scratch_service() {
+                be_a_scratch_service(&mode, &scratch, &carried);
+                return;
+            }
+            let mut scratch = Scratch::new();
+            let name = scratch.register(
+                "a_service_whose_program_left_a_process_deaf_to_sigterm_is_let_go_with_it",
+                "leave-deaf",
+            );
+            let left = scratch.wait_for(2, &name, WITHIN)[1].0;
+            scratch.counted_once(&name, |now| !now.running(), "down after it exited 0");
+            if cfg!(target_os = "linux") {
+                let status = std::fs::read_to_string(format!("/proc/{left}/status"))
+                    .expect("the process left is read");
+                let ignored = status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("SigIgn:"))
+                    .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+                    .expect("the signals it ignores");
+                // `SIGTERM` is signal 15, the mask's fifteenth bit.
+                assert_ne!(
+                    ignored & (1 << 14),
+                    0,
+                    "the process `{name}`'s program left, {left}, ends on `SIGTERM`, \
+                     which this test needs it not to: {ignored:x}"
+                );
+            }
+            scratch.unregister();
+            if MANAGER == Manager::Systemd {
+                is_gone(&name, left);
+            }
+        }
+
+        /// Waits for `left`, the process the program of `name` left, to end.
+        fn is_gone(name: &str, left: u32) {
+            let alive = PathBuf::from(format!("/proc/{left}"));
+            let until = Instant::now() + WITHIN;
+            while alive.exists() {
+                assert!(
+                    Instant::now() < until,
+                    "`{name}` was unregistered and the process its program left, {left}, \
+                     outlived it by {WITHIN:?}"
+                );
+                std::thread::sleep(Duration::from_millis(100));
             }
         }
 
