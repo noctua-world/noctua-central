@@ -20417,7 +20417,7 @@ mod the_frozen_path_rule {
         ("desktop/drawer.rs", 68, 4),
         ("desktop/following_the_daemon.rs", 14, 2),
         ("desktop/footer.rs", 115, 5),
-        ("desktop/host.rs", 373, 17),
+        ("desktop/host.rs", 374, 17),
         ("desktop/keys.rs", 34, 3),
         ("desktop/lib.rs", 0, 18),
         ("desktop/main.rs", 37, 6),
@@ -26621,7 +26621,7 @@ mod the_frozen_path_rule {
     /// paragraph it follows and never after a bare `///`. Which edit moved it is
     /// the commit message's to say, not this block's.
     #[cfg(test)]
-    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28380;
+    const THE_PARAGRAPH_OPENINGS_JUDGED: usize = 28381;
 
     /// How many rearrangements produce an arrangement already judged.
     ///

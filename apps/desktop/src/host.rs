@@ -3438,9 +3438,14 @@ impl Tells for EventLoopProxy<Arrived> {
 /// asked has ended** ([`Waiting::ran`]): a window whose attach a command's
 /// connection had refused was told it retired only once that command was
 /// answered, so it gave the Leader's chord back and announced where it runs
-/// only then — and a command the daemon answering holds for the person waits
-/// for the desktop that announcement starts, which then came only once the
-/// daemon's wait for a confirmation had lapsed.
+/// only then. A command the daemon answering holds for the person, which it
+/// does only while its own desktop is attached, waits there until the
+/// person answers, for up to the catalog's `confirmation_ttl_ms` — far
+/// longer than the five seconds that desktop asks for the chord again
+/// (`nc_platform::leader::ASKED_AGAIN_FOR`), so a person slower than those
+/// left the chord refused it, and the Leader reaching nothing once this
+/// window had ended. With no desktop of its own attached, that daemon
+/// refuses such a command at once (`NC-KERN-0006`), as it refuses any.
 fn standing_told(asker: &Asker, told: &mut Standing, proxy: &impl Tells) {
     if asker.standing() != *told {
         *told = asker.standing();
@@ -3478,8 +3483,9 @@ impl<T: Tells> Waiting<'_, T> {
     /// **What attaching made the asking connection is told the loop before
     /// the command runs** ([`standing_told`]): a window whose secret is
     /// refused here retires, and gives the Leader's chord back and announces
-    /// where it runs, while the command waits on the daemon answering — for a
-    /// confirmation only the desktop that announcement starts can give.
+    /// where it runs, without waiting for the command — which the daemon
+    /// answering holds for the person where its own desktop is attached, and
+    /// refuses at once where none is.
     async fn ran(&mut self, asker: &mut Asker, dispatch: Ask) -> bool {
         let Ask::Dispatch {
             command,
@@ -3559,8 +3565,9 @@ fn asking(
 ///
 /// **What the asking connection is to its daemon is told the loop as soon as
 /// a request has made it so** ([`standing_told`]): after each thing asked,
-/// and before a command runs, so a window that retires does so before the
-/// command that found its secret refused has ended.
+/// and before a command runs, so a window that retires does so, and gives
+/// the Leader's chord back, while the command that found its secret refused
+/// may still be held.
 async fn asks_in_turn(
     found: Found,
     proxy: &impl Tells,
@@ -9209,23 +9216,28 @@ pub(crate) mod tests {
         })
     }
 
-    /// A daemon of `installed`'s install that started a desktop of its own,
-    /// as a window another daemon started reaches it, served on a thread of
-    /// its own until `stop` is sent, each connection on a task of its own.
+    /// A daemon of `installed`'s install whose own desktop attaches by
+    /// proving `desktop`, served on a thread of its own until `stop` is sent,
+    /// each connection on a task of its own; `holds` is sent each time it
+    /// holds `held`.
     ///
-    /// Every attach is refused, and its connection closed, as another
-    /// daemon's secret is; `held`, the window's command, is held for a
-    /// confirmation only the desktop it starts can give, where a window
-    /// announces it runs, and answered once such an announcement came within
-    /// `wait`, refused as not confirmed in time once that lapsed; every other
-    /// dispatch is answered with nothing, and an announcement taken.
-    fn holding_for_its_desktop(
+    /// **It holds a call as `apps/daemon/src/server.rs` does**: any other
+    /// attach is refused, and its connection closed, as another daemon's
+    /// secret is; `held`, a command that cannot be undone, is held for the
+    /// person's confirmation while a connection is attached — answered once
+    /// that connection confirms within `wait`, refused as not confirmed in
+    /// time once that lapsed — and refused at once (`NC-KERN-0006`) while
+    /// none is, since nobody could answer it; every other request is
+    /// answered with nothing.
+    fn holding_while_its_desktop_is_attached(
         installed: &nc_ipc::testing::Scratch,
-        token: nc_ipc::Token,
+        (token, desktop): (nc_ipc::Token, nc_ipc::Secret),
         (held, wait): (&'static str, core::time::Duration),
+        holds: std::sync::mpsc::Sender<()>,
         stop: tokio::sync::oneshot::Receiver<()>,
     ) -> std::thread::JoinHandle<()> {
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         let (found, root, welcome) = (
             installed.found.clone(),
             installed.path(""),
@@ -9243,9 +9255,14 @@ pub(crate) mod tests {
                 );
                 let mut listener = nc_ipc::listen(&endpoint, &found.user, &lock).expect("bound");
                 bound.send(()).expect("the test waits for the bind");
-                let (announced, heard) = tokio::sync::watch::channel(false);
-                let (announced, token, welcome) =
-                    (Arc::new(announced), Arc::new(token), Arc::new(welcome));
+                let (confirmed, settled) = tokio::sync::watch::channel(false);
+                let attached = Arc::new(AtomicUsize::new(0));
+                let (confirmed, desktop, token, welcome) = (
+                    Arc::new(confirmed),
+                    Arc::new(desktop),
+                    Arc::new(token),
+                    Arc::new(welcome),
+                );
                 let mut stop = stop;
                 loop {
                     let accepted = tokio::select! {
@@ -9253,31 +9270,44 @@ pub(crate) mod tests {
                         _ = &mut stop => return,
                     };
                     let Ok(accepted) = accepted else { continue };
-                    let (announced, mut heard, token, welcome) = (
-                        Arc::clone(&announced),
-                        heard.clone(),
-                        Arc::clone(&token),
-                        Arc::clone(&welcome),
+                    let (attached, confirmed, mut settled, desktop) = (
+                        Arc::clone(&attached),
+                        Arc::clone(&confirmed),
+                        settled.clone(),
+                        Arc::clone(&desktop),
                     );
+                    let (holds, token, welcome) =
+                        (holds.clone(), Arc::clone(&token), Arc::clone(&welcome));
                     tokio::spawn(async move {
                         let Ok(mut served) = nc_ipc::serve(accepted.stream, &token, &welcome).await
                         else {
                             return;
                         };
+                        let mut this = false;
                         while let Ok(Some(request)) = served.next().await {
                             let answer = match request {
+                                nc_ipc::Request::AttachDesktop { proof }
+                                    if !this && desktop.proves(&proof, served.drawn()) =>
+                                {
+                                    this = true;
+                                    attached.fetch_add(1, Ordering::SeqCst);
+                                    nc_ipc::Answer::Attached
+                                }
                                 nc_ipc::Request::AttachDesktop { .. } => {
                                     let refusal =
                                         refused(nc_catalog::ErrorCode::DaemonAttachRefused);
                                     let _ = served.answer(&refusal).await;
-                                    return;
+                                    break;
                                 }
-                                nc_ipc::Request::Display(_) => {
-                                    announced.send_replace(true);
-                                    nc_ipc::Answer::Displayed
+                                nc_ipc::Request::Confirm { .. } if this => {
+                                    confirmed.send_replace(true);
+                                    nc_ipc::Answer::Settled
                                 }
-                                nc_ipc::Request::Dispatch { command, .. } if command == held => {
-                                    let came = heard.wait_for(|came| *came);
+                                nc_ipc::Request::Dispatch { command, .. }
+                                    if command == held && attached.load(Ordering::SeqCst) > 0 =>
+                                {
+                                    let _ = holds.send(());
+                                    let came = settled.wait_for(|came| *came);
                                     match tokio::time::timeout(wait, came).await {
                                         Ok(Ok(_)) => nc_ipc::Answer::Result(Value::Null),
                                         _ => {
@@ -9285,11 +9315,17 @@ pub(crate) mod tests {
                                         }
                                     }
                                 }
+                                nc_ipc::Request::Dispatch { command, .. } if command == held => {
+                                    refused(nc_catalog::ErrorCode::KernelUnconfirmed)
+                                }
                                 _ => nc_ipc::Answer::Result(Value::Null),
                             };
                             if served.answer(&answer).await.is_err() {
-                                return;
+                                break;
                             }
+                        }
+                        if this {
+                            attached.fetch_sub(1, Ordering::SeqCst);
                         }
                     });
                 }
@@ -9301,27 +9337,47 @@ pub(crate) mod tests {
         thread
     }
 
-    /// A command a retiring window runs, held by the daemon answering for the
-    /// desktop it starts, is confirmed by that desktop.
+    /// A window a command's attach retired is told so while the daemon
+    /// answering holds that command for its own desktop.
     ///
     /// The window's attach is refused as the command is asked, its secret
-    /// another daemon's, and the loop is told it retired before the command
-    /// is waited for: so it gives the Leader's chord back and announces where
-    /// it runs while the daemon still holds the command, and the desktop that
-    /// announcement starts can confirm it. Told only once the command was
-    /// answered, the loop announced nothing until the daemon's wait had
-    /// lapsed, and the command was refused as not confirmed in time.
+    /// another daemon's, and the daemon holds the command, its own desktop
+    /// attached, until that desktop confirms it — which the test's stand-in
+    /// for it does only once the loop was told the window retired. So the
+    /// window gives the Leader's chord back while the command waits for the
+    /// person. Told only once the command was answered, the loop kept the
+    /// chord for as long as the daemon held it.
     #[test]
-    fn a_command_whose_attach_retired_the_window_is_confirmable_by_the_desktop_it_announced() {
+    fn a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command() {
         use crate::client::Standing;
         /// The command the window runs, which the daemon holds.
         const HELD: &str = "notes.delete";
+        /// The secret the daemon handed the desktop it started.
+        const ITS_OWN: [u8; 32] = [7; 32];
         let installed = nc_ipc::testing::Scratch::new("retire");
         let token = nc_ipc::Token::fresh().expect("a token");
         installed.token(&token);
         let (stop, stopped) = tokio::sync::oneshot::channel();
+        let (holds, held) = std::sync::mpsc::channel();
         let wait = core::time::Duration::from_secs(5);
-        let daemon = holding_for_its_desktop(&installed, token, (HELD, wait), stopped);
+        let daemon = holding_while_its_desktop_is_attached(
+            &installed,
+            (token, nc_ipc::Secret::from_bytes(ITS_OWN)),
+            (HELD, wait),
+            holds,
+            stopped,
+        );
+        let runtime = super::runtime().expect("a runtime");
+        let mut desktop = runtime.block_on(async {
+            let mut desktop = nc_ipc::client::connect(&installed.found)
+                .await
+                .expect("the daemon answers");
+            desktop
+                .attach(&nc_ipc::Secret::from_bytes(ITS_OWN))
+                .await
+                .expect("the desktop it started attaches");
+            desktop
+        });
         let (told, heard) = std::sync::mpsc::channel::<super::Arrived>();
         let (asks, asked) = tokio::sync::mpsc::unbounded_channel();
         let (secrets, handed) = std::sync::mpsc::channel();
@@ -9343,11 +9399,11 @@ pub(crate) mod tests {
             {
                 super::Arrived::Standing(Standing::Retired) => {
                     order.push("retired");
-                    let environment = nc_ipc::Graphical::new([("DISPLAY", ":7")]).ok();
-                    super::runtime()
-                        .expect("a runtime")
-                        .block_on(crate::client::announce(&installed.found, environment))
-                        .expect("the daemon takes the announcement");
+                    held.recv_timeout(wait * 6)
+                        .expect("the daemon holds the command for its desktop");
+                    runtime
+                        .block_on(desktop.settle(1, true))
+                        .expect("its desktop confirms the command");
                 }
                 super::Arrived::Ran { command, refused } => {
                     order.push("ran");
@@ -9360,14 +9416,15 @@ pub(crate) mod tests {
         assert_eq!(
             order,
             ["retired", "ran"],
-            "the loop is told the window retired before the command it ran has ended"
+            "the loop is told the window retired while the command it ran is held"
         );
         assert_eq!(
             refused, None,
-            "the command is confirmed by the desktop the announcement started"
+            "the command held is answered as its desktop confirmed it"
         );
         drop(asks);
         asking.join().expect("the asking thread ends with the loop");
+        drop(desktop);
         let _ = stop.send(());
         daemon.join().expect("the daemon ends");
     }

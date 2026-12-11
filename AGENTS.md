@@ -2502,13 +2502,17 @@ made again (`Asker::renew`), so the refusal is met at once and not at the next r
 person happens to cause. **A command whose attach meets the refusal retires the window
 before that command is waited for** (`host::standing_told`, called in `Waiting::ran` as
 soon as the attach is answered, as well as after each thing asked): the window gives the
-chord back and announces while the daemon answering still holds the command, so a call of
-the window's own that daemon holds for the person is confirmed in the desktop the
-announcement starts, and is not refused once the daemon's wait for a confirmation lapses
-— held by
-`a_command_whose_attach_retired_the_window_is_confirmable_by_the_desktop_it_announced` in
-`apps/desktop/src/host.rs`, against a daemon in the test that refuses every attach and
-holds the command until a display is announced. **Before an undo it runs, the window says what the undo takes
+chord back and announces without waiting for that command. The daemon answering holds a
+call for the person only while its own desktop is attached (`apps/daemon/src/server.rs`):
+there the window's call waits for the person in that desktop, up to `confirmation_ttl_ms`, and
+the window no longer keeps the chord meanwhile — past the five seconds that desktop asks
+for it again, which left the chord refused it and the Leader reaching nothing once the
+window had ended; with none of its own attached, that daemon refuses the call at once
+(`NC-KERN-0006`), as it refuses any, and nothing waits — held by
+`a_window_a_commands_attach_retired_is_told_so_while_its_daemon_holds_that_command` in
+`apps/desktop/src/host.rs`, against a daemon in the test that refuses every attach but its
+own desktop's and holds the command only while that desktop is attached, which confirms it
+once the window was told it retired. **Before an undo it runs, the window says what the undo takes
 back** (`Asker::run`, `host::SHOWN_BEFORE`): `kernel.history`'s next step, and the agent
 that made it, on the info line, then the undo — held over a scripted daemon by
 `what_the_window_runs_says_the_undo_first_and_its_refusal_after` in
